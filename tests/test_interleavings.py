@@ -862,3 +862,75 @@ async def test_write_event_must_match_both_permit_and_delivery(
             ):
                 missed.append(field)
         assert not missed
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+async def test_malformed_write_permit_preserves_the_observation_window(
+    tmp_path, monkeypatch, confirmed
+):
+    from streampilot.evaluation.driver import observe
+    from streampilot.runtime import Runtime
+
+    async with Runtime(tmp_path, FIXTURE) as rt:
+        run, service, sent = await _pending_write(rt)
+        if confirmed:
+            service.apply(sent["attempt_id"])
+            rt.core.reconcile(run, "save-1", service)
+        original = rt.events
+        missing = object()
+
+        async def altered(*args, **kwargs):
+            history = await original(*args, **kwargs)
+            kind, *keys = path.split("/")
+            row = next(e for e in history if e["type"] == kind)
+            for name in keys[:-1]:
+                row = row[name]
+            if replacement is missing:
+                del row[keys[-1]]
+            else:
+                row[keys[-1]] = replacement
+            return history
+
+        monkeypatch.setattr(rt, "events", altered)
+        required = (
+            "operation_id",
+            "expected_etag",
+            "epoch",
+            "plan_version",
+            "generation",
+            "node_id",
+            "action_id",
+            "input_hash",
+            "resource_versions",
+            "operation",
+            "effect_class",
+            "before_hash",
+            "after_hash",
+            "operation/target",
+            "operation/operation_id",
+            "operation/expected_etag",
+        )
+        for path, replacement in [
+            *((f"action.ready/permit/{field}", missing) for field in required),
+            ("action.ready/permit", missing),
+            ("action.ready/permit", []),
+            ("action.ready/action_id", {}),
+            ("action.ready/permit/action_id", []),
+            ("action.ready/permit/operation_id", False),
+            ("action.ready/permit/operation", None),
+            ("action.ready/permit/operation/target", {}),
+            ("action.ready/permit/effect_class", ["write"]),
+            ("action.ready/permit/resource_versions", "wrong"),
+            ("action.ready/permit/epoch", True),
+            ("write.sent/action_id", []),
+            ("write.sent/attempt_id", {}),
+            ("dispatch.prepared/attempt_id", []),
+        ]:
+            log = await observe(rt, run)
+            kinds = [e["type"] for e in log]
+            assert "observation.error" in kinds, path
+            assert "write.sent" in kinds, path
+            assert kinds.count("effect.applied") == int(confirmed), path
+            assert kinds[-1] == "observation.end", path
+            assert log[-1]["effects"] == int(confirmed), path
+            assert [e["seq"] for e in log] == list(range(1, len(log) + 1)), path

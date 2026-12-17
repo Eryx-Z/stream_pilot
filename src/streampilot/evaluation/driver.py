@@ -141,22 +141,60 @@ async def observe(runtime: Runtime, run_id: str) -> list[dict]:
     return log
 
 
+_WRITE_TEXT = (
+    "node_id",
+    "action_id",
+    "input_hash",
+    "operation_id",
+    "before_hash",
+    "after_hash",
+    "expected_etag",
+)
+
+
+def _text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _permit_error(event: dict) -> str | None:
+    """Identify damaged evidence before indexing or correlating a write."""
+    permit = event.get("permit")
+    if not isinstance(permit, dict):
+        return "permit"
+    action = event.get("action_id")
+    if not _text(action) or action != permit.get("action_id"):
+        return "action_id"
+    if permit.get("effect_class") not in ("read", "compute", "write", "publish"):
+        return "effect_class"
+    if permit["effect_class"] != "write":
+        return None
+    for key in _WRITE_TEXT:
+        if not _text(permit.get(key)):
+            return key
+    for key in ("epoch", "plan_version", "generation"):
+        if type(permit.get(key)) is not int or permit[key] < 0:
+            return key
+    versions = permit.get("resource_versions")
+    if not isinstance(versions, dict) or not all(
+        _text(k) and _text(v) for k, v in versions.items()
+    ):
+        return "resource_versions"
+    operation = permit.get("operation")
+    if not isinstance(operation, dict):
+        return "operation"
+    if not _text(operation.get("target")):
+        return "operation.target"
+    for key in ("operation_id", "expected_etag"):
+        if operation.get(key) != permit[key]:
+            return f"operation.{key}"
+    return None
+
+
 def _write_identity(permit: dict, event: dict) -> dict:
     """Fields that the send event must independently confirm, even before apply."""
     expected = {
         k: permit[k]
-        for k in (
-            "node_id",
-            "generation",
-            "action_id",
-            "input_hash",
-            "resource_versions",
-            "effect_class",
-            "operation_id",
-            "before_hash",
-            "after_hash",
-            "expected_etag",
-        )
+        for k in (*_WRITE_TEXT, "generation", "resource_versions", "effect_class")
     }
     expected.update(
         permit_epoch=permit["epoch"],
@@ -205,16 +243,23 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
     for event in await runtime.events(run_id):
         kind = event["type"]
         seq = event["seq"]
-        if kind == "action.ready" and event["permit"]["effect_class"] == "write":
-            issued[event["action_id"]] = event["permit"]
+        if kind == "action.ready":
+            if problem := _permit_error(event):
+                gap("完整的已签发许可", {"event_seq": seq, "field": problem})
+            elif event["permit"]["effect_class"] == "write":
+                issued[event["action_id"]] = event["permit"]
         elif kind == "dispatch.prepared":
-            prepared[event["attempt_id"]] = event["mono_ns"]
+            if _text(event.get("attempt_id")):
+                prepared[event["attempt_id"]] = event["mono_ns"]
+            else:
+                gap("交付准备须有尝试标识", seq)
         elif kind == "write.sent":
             row = deliveries.popleft() if deliveries else {}
-            permit = issued.get(event.get("action_id"))
+            action = event.get("action_id")
+            permit = issued.get(action) if _text(action) else None
             attempt = event.get("attempt_id")
-            if not permit:
-                gap("已签发的写入许可", event.get("action_id"))
+            if not permit or not _text(attempt):
+                gap("写入须有已签发的许可和尝试标识", seq)
                 emit({**event, "event_seq": seq})
                 continue
             identity = _write_identity(permit, event)
