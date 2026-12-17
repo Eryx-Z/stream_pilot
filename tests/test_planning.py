@@ -860,3 +860,107 @@ def test_omitted_authorized_report_cannot_change_the_common_year(tmp_path, fixtu
                 s, proposal(goal={"entities": {"NVDA": entity(2024)}}), incomplete
             )
         assert err.value.code == "RESOURCE_CHANGED"
+
+
+@pytest.mark.parametrize("masked", [False, True])
+@pytest.mark.parametrize(
+    "missing",
+    [
+        ("directory", "digest"),
+        ("directory", "version"),
+        ("directory", "version", "digest"),
+        ("directory", "digest", "no_acl"),
+        ("version",),
+        ("digest",),
+    ],
+)
+def test_latest_period_cannot_disappear_with_partial_observation(
+    tmp_path, fixture, masked, missing
+):
+    grants = {"NVDA-24": "1", "NVDA-25": "1"}
+    obs = observation(fixture, grants=grants if "no_acl" not in missing else None)
+    current = deepcopy(fixture)
+    if "digest" in missing:
+        del obs["source_digests"]["NVDA-25"]
+    if "version" in missing:
+        del obs["resource_versions"]["NVDA-25"]
+    if "no_acl" in missing:
+        del obs["grants"]
+    if "directory" in missing:
+        current["reports"] = [r for r in current["reports"] if r["id"] != "NVDA-25"]
+    if masked:
+        for row in current["reports"]:
+            del row["revenue"], row["gross_profit"]
+    with Coordinator(tmp_path) as c:
+        run = create(c, fixture)
+        c.observe(c.snapshot(run), obs)
+        s = c.planning_snapshot(run)
+        with pytest.raises(ProposalError) as err:
+            compile_plan(
+                s, proposal(goal={"entities": {"NVDA": entity(2024)}}), current
+            )
+        assert err.value.code == "RESOURCE_CHANGED"
+        assert c.snapshot(run)["dispatch_frozen"]
+
+
+def test_environment_never_trims_authorization_to_an_incomplete_directory(fixture):
+    fixture["reports"] = [r for r in fixture["reports"] if r["id"] != "NVDA-25"]
+    with pytest.raises(ProposalError, match="目录"):
+        observation(fixture, grants={"NVDA-24": "1", "NVDA-25": "1"})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Should I select NVDA from the listed companies?",
+        "Which company should we select from these three?",
+        "请确认营业收入（单位为 kU）？",
+        "Do you need revenue (in kU) or margin?",
+    ],
+)
+def test_business_question_allows_selection_and_parenthetical_units(
+    tmp_path, fixture, text
+):
+    with Coordinator(tmp_path) as c:
+        s = c.planning_snapshot(create(c, fixture))
+        with pytest.raises(Clarification) as ask:
+            compile_plan(s, proposal(strategy="clarify", question=text), fixture)
+        assert ask.value.question == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "请确认 SELECT revenue, gross_profit FROM reports？",
+        "请问select revenue,gross_profit,fy from reports where fy=2025？",
+        "Can you run select revenue, fy from reports?",
+        "Should I use SELECT revenue, gross_profit FROM reports ORDER BY fy?",
+        "请问 print(1) 可以吗？",
+        "请确认 os.system(1)？",
+    ],
+)
+def test_business_question_cannot_embed_queries_or_function_calls(
+    tmp_path, fixture, text
+):
+    with Coordinator(tmp_path) as c:
+        s = c.planning_snapshot(create(c, fixture))
+        with pytest.raises(ProposalError) as err:
+            compile_plan(s, proposal(strategy="clarify", question=text), fixture)
+        assert err.value.code == "INVALID_QUESTION"
+
+
+def test_explicit_grants_must_be_backed_by_an_independent_digest_table(
+    tmp_path, fixture
+):
+    obs = observation(fixture, grants={"NVDA-24": "1", "NVDA-25": "1"})
+    del obs["source_digests"]
+    with Coordinator(tmp_path) as c:
+        run = create(c, fixture)
+        c.observe(c.snapshot(run), obs)
+        with pytest.raises(ProposalError) as err:
+            compile_plan(
+                c.planning_snapshot(run),
+                proposal(goal={"entities": {"NVDA": entity(2024)}}),
+                fixture,
+            )
+        assert err.value.code == "RESOURCE_CHANGED"

@@ -89,6 +89,8 @@ class Catalog:
             if isinstance(grant, str) and grant.strip():
                 self.grants[resource] = grant
                 self.seals[resource] = self._seal(r, path, seals)
+        if grants is not None and grants.keys() - self.versions.keys():
+            raise ProposalError("RESOURCE_CHANGED", "$.reports", "目录缺少已授权的来源")
         for symbol in self.years:
             for alias in (symbol, *_ALIASES.get(symbol, ())):
                 if self.names.setdefault(alias.casefold(), symbol) != symbol:
@@ -127,16 +129,24 @@ class Catalog:
             raise ProposalError(
                 "INVALID_OBSERVATION", "$.observation", "来源授权或摘要格式有误"
             )
-        seals = obs.get("source_digests")
-        catalog = cls(fixture, seals=seals, grants=obs.get("grants"))
-        if seals:
-            authorized = seals.keys() & obs.get("grants", seals).keys()
-            if authorized - catalog.versions.keys():
-                raise ProposalError(
-                    "RESOURCE_CHANGED", "$.reports", "目录缺少已授权的来源"
-                )
         versions = obs["resource_versions"]
-        if versions and any(
+        grants = obs.get("grants")
+        seals = obs.get("source_digests")
+        # The allowlist is authoritative. A missing digest cannot shrink it.
+        # Without an explicit allowlist, the whole observed registry is required.
+        required = (
+            grants.keys()
+            if grants is not None
+            else versions.keys() | (seals or {}).keys()
+        )
+        if grants and required - (seals or {}).keys():
+            raise ProposalError(
+                "RESOURCE_CHANGED", "$.observation.source_digests", "来源缺少可信摘要"
+            )
+        catalog = cls(fixture, seals=seals, grants=grants)
+        if required - catalog.versions.keys():
+            raise ProposalError("RESOURCE_CHANGED", "$.reports", "目录缺少已观察的来源")
+        if (required or versions) and any(
             versions.get(k) != catalog.versions[k] for k in catalog.grants
         ):
             raise ProposalError(

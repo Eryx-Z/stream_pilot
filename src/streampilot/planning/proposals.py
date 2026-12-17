@@ -30,10 +30,13 @@ class Clarification(Exception):
 def _question(value: object, path: str) -> str:
     """Permit one plain-language question or polite request, never a command."""
     text = normalize("NFKC", value.strip()) if isinstance(value, str) else ""
-    # 'select' is a normal verb in questions. SQL statements have a separate form.
+    # A natural choice can be "from the listed companies". A projection
+    # followed by a bare relation name is outside this question grammar.
     command = re.search(
         r"\b(?:(?:truncate|drop|alter|create)\s+(?:table|view|database|index)|"
-        r"insert\s+into|delete\s+from|update\s+\w+\s+set|select\s+(?!one\b)\w+\s+from|"
+        r"insert\s+into|delete\s+from|update\s+\w+\s+set|"
+        r"select +[\w.,]+(?: +[\w.,]+)* +from +"
+        r"(?!(?:the|these|those|this|that|a|an|my|your|our) +\w)\w+|"
         r"exec|eval|import)\b",
         text,
         re.IGNORECASE | re.ASCII,
@@ -47,7 +50,9 @@ def _question(value: object, path: str) -> str:
         re.IGNORECASE,
     )
     if (
-        not re.fullmatch(r"[\w ，。！、：《》‘’“”\-.,!:%]+\??", text)
+        not re.fullmatch(r"[\w 。、：《》‘’“”\-.,!:%()]+\??", text)
+        or re.search(r"[a-zA-Z_]\w*\(", text, re.ASCII)
+        or not re.fullmatch(r"(?:[^()]|\([^()]+\))*", text)
         or command
         or not (question or english)
     ):
