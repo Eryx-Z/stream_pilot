@@ -522,3 +522,58 @@ async def test_injection_survives_a_later_unsuccessful_proposal(
     assert r["score"]["triggered"]
     assert r["missing"] and not r["score"]["strict_success"]
     assert all(e["code"] != "intervention" for e in r["score"]["violations"])
+
+
+@pytest.mark.parametrize("key", ["drop-03.B", "global-03.B"])
+async def test_budget_ends_run_after_send_before_revision(tmp_path, key):
+    r = await trial.run(
+        tmp_path,
+        key,
+        policy="patch_batch",
+        max_requests=10,
+        max_tools=1,
+        read_timeout_s=1.25,
+        model_timeout_s=4.75,
+        timeout_s=14.8,
+    )
+    assert r["state"]["status"] == "FAILED"
+    assert r["state"]["freeze_reason"] == "TOOL_BUDGET"
+    assert r["state"]["accepted_rev"] == len(r["requests"]) == 1
+    assert [e["type"] for e in r["service"]].count("tool.sent") == 1
+    assert any(
+        e["type"] == "run.failed" and e["reason"] == "TOOL_BUDGET" for e in r["events"]
+    )
+    assert any(
+        e["type"] == "milestone" and e["event"] == "tool.sent" for e in r["schedule"]
+    )
+    assert r["missing"] == [
+        {
+            "event": "control.accepted",
+            "match": {"accepted_rev": 2},
+            "reason": "TERMINAL_BEFORE_REVISION",
+            "status": "FAILED",
+            "freeze_reason": "TOOL_BUDGET",
+        }
+    ]
+    assert trial.rescore(key, r) == r["score"]
+    assert not r["score"]["triggered"] and not r["score"]["strict_success"]
+
+
+async def test_budget_ends_run_after_revision_keeps_trigger(tmp_path):
+    r = await trial.run(tmp_path, "add-01.B", policy="patch_batch", max_tools=1)
+    assert r["state"]["freeze_reason"] == "TOOL_BUDGET"
+    assert r["state"]["accepted_rev"] == 2
+    assert r["score"]["triggered"] and not r["score"]["strict_success"]
+
+
+@pytest.mark.parametrize("code", ["IDEMPOTENCY_CONFLICT", "TERMINAL"])
+async def test_live_revision_errors_are_not_budget_exits(tmp_path, monkeypatch, code):
+    from streampilot.core import CoordinatorError
+    from streampilot.runtime import Runtime
+
+    async def reject(self, run_id, command):
+        raise CoordinatorError(409, code, "injected", await self.snapshot(run_id))
+
+    monkeypatch.setattr(Runtime, "submit", reject)
+    with pytest.raises(CoordinatorError, match="injected"):
+        await trial.run(tmp_path, "add-01.A")

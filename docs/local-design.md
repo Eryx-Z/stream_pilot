@@ -210,6 +210,9 @@ with TemporaryDirectory() as folder:
   timeout_s 和 score。`score.triggered` 只说明是否在指定业务位置确实受理改口。
   `limits` 记录运行时实际采用的 max_requests、max_tools、model_timeout_s 和 read_timeout_s。
   归档须连同 requests、public_inputs、observations、service 等证据一起保存，用于独立复评。
+  若读取已发出，但任务在指定改口登记前因额度用尽而终结，保留该次发送和终结证据。
+  此时 `missing` 标记未受理的 `control.accepted` 和目标修订号，原因是
+  `TERMINAL_BEFORE_REVISION`，另附实际状态和 `freeze_reason`。未登记的改口不计触发。
   其后若模型失败、旧答复未能正常交付或新版本没有发布，严格验收仍会失败。
   `trial.rescore(key, r)` 再读实际工作簿和证据，不依赖原评分。交换顺序的样例也须传相同 reverse。
   C 位置须保留旧草稿对象。私有对象不得作为可见发布。

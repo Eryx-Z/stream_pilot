@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from streampilot.core import CoordinatorError
-from streampilot.core.journal import digest
+from streampilot.core.journal import TERMINAL, digest
 from streampilot.execution.semantic import Planner
 from streampilot.providers.replay import ReplayPlanner
 from streampilot.runtime import Runtime
@@ -427,7 +427,9 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
 
 
 class _Missing(Exception):
-    pass
+    def __init__(self, reason: str, *, revision: int | None = None):
+        super().__init__(reason)
+        self.revision = revision
 
 
 class _Experiment:
@@ -466,10 +468,27 @@ class _Experiment:
             self.run = receipt["run_id"]
         else:
             command = {"kind": "revise", "client_event_id": key, "text": step["text"]}
-            if update := step.get("update"):
-                receipt = await self.rt.edit(self.run, update, command=command)
-            else:
-                receipt = await self.rt.submit(self.run, command)
+            try:
+                if update := step.get("update"):
+                    receipt = await self.rt.edit(self.run, update, command=command)
+                else:
+                    receipt = await self.rt.submit(self.run, command)
+            except CoordinatorError as error:
+                # A watched send permits the scheduler to run on, including
+                # exhausting its quota before this control can be accepted.
+                if (error.status_code, error.code, error.run_id) != (
+                    409,
+                    "TERMINAL",
+                    self.run,
+                ):
+                    raise
+                state = await self.rt.snapshot(self.run)
+                if (
+                    state["status"] not in TERMINAL
+                    or state["accepted_rev"] != revision - 1
+                ):
+                    raise
+                raise _Missing("TERMINAL_BEFORE_REVISION", revision=revision) from error
         self.schedule.append(
             {
                 "type": "accepted",
@@ -767,13 +786,19 @@ async def run_case(
                     if isinstance(exc, TimeoutError)
                     else "MISSING_TRIGGER",
                 )
-            exp.missing.append(
-                {
-                    "reason": str(exc) or "TIMEOUT",
-                    "event": point.name if point else None,
-                    "match": point.match if point else {},
-                }
-            )
+            missing = {
+                "reason": str(exc) or "TIMEOUT",
+                "event": point.name if point else None,
+                "match": point.match if point else {},
+            }
+            if isinstance(exc, _Missing) and exc.revision is not None:
+                missing.update(
+                    event="control.accepted",
+                    match={"accepted_rev": exc.revision},
+                    status=state["status"],
+                    freeze_reason=state["freeze_reason"],
+                )
+            exp.missing.append(missing)
         finally:
             for point in barriers.points:
                 point.release(cleanup=True)
