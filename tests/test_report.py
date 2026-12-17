@@ -356,3 +356,20 @@ def test_draft_verifies_bound_data_with_only_the_public_directory(tmp_path, fixt
         ):
             with pytest.raises(ProposalError):
                 prepare_draft(state, fixture, permit={**permit, **override})
+
+
+def test_draft_rejects_source_content_changed_without_version(tmp_path, fixture):
+    with Coordinator(tmp_path) as c:
+        run = run_goal(c, fixture, {"NVDA": detail(2025)})
+        state = execute(c, run, fixture)
+        permit = c.issue(run, "publish")
+        for key in ["revenue", "gross_profit"]:
+            changed = deepcopy(fixture)
+            changed["reports"][1][key] = 444
+            with pytest.raises(ProposalError) as error:
+                prepare_draft(state, changed, permit=permit)
+            assert error.value.code == "RESOURCE_CHANGED"
+        assert not c.publications(run)
+        assert prepare_draft(state, fixture, permit=permit).verify(
+            prepare_draft(state, fixture).content
+        )

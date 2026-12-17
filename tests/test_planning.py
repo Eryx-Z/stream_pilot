@@ -698,3 +698,165 @@ def test_invalidation_reasons_and_history_are_durable(tmp_path, fixture):
         with pytest.raises(ProposalError) as err:
             compile_plan(state, proposal(3, 2, "patch", changes=[]), fixture)
         assert err.value.code == "MUTABLE_NOTES"
+
+
+def test_sealed_directory_needs_no_amounts_and_denied_data_are_opaque(
+    tmp_path, fixture
+):
+    only = {"NVDA-25": "read-1"}
+    request = proposal(goal={"entities": {"NVDA": entity(2025)}})
+    masked = deepcopy(fixture)
+    for record in masked["reports"]:
+        record.pop("gross_profit")
+        record.pop("revenue")
+    with Coordinator(tmp_path) as c:
+        run = create(c, fixture)
+        observed = observation(fixture, grants=only)
+        c.observe(c.snapshot(run), observed)
+        s = c.planning_snapshot(run)
+        visible = compile_plan(s, request, masked)
+        assert visible == compile_plan(s, request, fixture)
+        assert set(index(visible)["publish"]["read_set"]) == {"NVDA-25"}
+        opaque = deepcopy(fixture)
+        for r in opaque["reports"]:
+            if r["id"] not in only:
+                r["gross_profit"] = object()  # even hashing the value would fail
+        assert compile_plan(s, request, opaque) == visible
+        assert observation(opaque, grants=only) == observed
+        with pytest.raises(ProposalError, match="权限"):
+            compile_plan(s, proposal(goal={"entities": {"AMD": entity(2025)}}), masked)
+        for missing in ({}, None):
+            incomplete = deepcopy(observed)
+            if missing is None:
+                incomplete.pop("source_digests")
+            else:
+                incomplete["source_digests"] = missing
+            c.observe(c.snapshot(run), incomplete)
+            with pytest.raises(ProposalError):
+                compile_plan(c.planning_snapshot(run), request, masked)
+
+
+@pytest.mark.parametrize("wire", ["mapping", "array", "patch"])
+def test_empty_intermediate_target_revokes_all_identities_but_is_never_installed(
+    tmp_path, fixture, wire
+):
+    single = {"entities": {"NVDA": entity(2025)}}
+    if wire == "patch":
+        withdrawal = proposal(
+            2, 1, "patch", changes=[{"op": "remove_entity", "entity": "NVDA"}]
+        )
+        redo = proposal(
+            3,
+            1,
+            "patch",
+            changes=[
+                {
+                    "op": "add_entity",
+                    "entity": "NVDA",
+                    "years": [2025],
+                    "metrics": ["revenue", "gross_margin"],
+                }
+            ],
+        )
+    else:
+        withdrawal = proposal(2, 1, goal={"entities": [] if wire == "array" else {}})
+        redo = proposal(3, 1, goal=single)
+    with Coordinator(tmp_path) as c:
+        run = create(c, fixture)
+        initial = install(c, c.planning_snapshot(run), proposal(goal=single), fixture)
+        pending = c.dispatch(c.issue(run, "fetch/NVDA/2025"), lambda envelope: None)[
+            "attempt_id"
+        ]
+        raw = fixture["reports"][1]
+        c.verified(run, pending, raw)
+        alone = revise(c, run, 2)
+        with pytest.raises(ProposalError):
+            compile_plan(alone, withdrawal, fixture)
+        assert c.snapshot(run)["dispatch_frozen"]
+        combined = revise(c, run, 3)
+        result = install(c, combined, {"proposals": [withdrawal, redo]}, fixture)
+        assert result["goal"] == initial["goal"]
+        assert all(n["generation"] == 2 for n in result["nodes"])
+        assert c.complete(run, pending, raw)["type"] == "result.quarantined"
+        assert not c.snapshot(run)["bindings"]
+        assert [
+            e["through_rev"] for e in c.events(run) if e["type"] == "plan.installed"
+        ] == [1, 3]
+
+
+def test_one_current_clarification_is_independent_of_wrapping(tmp_path, fixture):
+    with Coordinator(tmp_path) as c:
+        run = create(c, fixture)
+        install(
+            c,
+            c.planning_snapshot(run),
+            proposal(goal={"entities": {"AMD": entity(2025)}}),
+            fixture,
+        )
+        revise(c, run, 2)
+        s = revise(c, run, 3)
+        ask = proposal(3, 1, "clarify", question="请问要选择哪个财年？")
+        for body in (ask, {"proposals": [ask]}):
+            with pytest.raises(Clarification) as question:
+                compile_plan(s, body, fixture, strategy="patch")
+            assert question.value.question == ask["question"]
+        early = {**ask, "through_rev": 2}
+        for batch in (
+            [early, {}],
+            [early, ask],
+            [proposal(2, 1, "patch", changes=[]), ask],
+            [early],
+        ):
+            with pytest.raises(ProposalError):
+                compile_plan(s, {"proposals": batch}, fixture)
+        assert (
+            c.snapshot(run)["applied_rev"] == 1 and c.snapshot(run)["dispatch_frozen"]
+        )
+
+
+def test_question_must_be_a_single_plain_language_prompt(tmp_path, fixture):
+    with Coordinator(tmp_path) as c:
+        run = create(c, fixture)
+        s = c.planning_snapshot(run)
+        for text in (
+            "Which year should I select?",
+            "Please select a company.",
+            "Please select one from the following years.",
+            "Should I use U or kU?",
+            "本报告要用 U 还是 kU？",
+            "请选择年度。",
+            "请确认统计口径",
+        ):
+            body = proposal(strategy="clarify", question=text)
+            with pytest.raises(Clarification) as question:
+                compile_plan(s, body, fixture)
+            assert question.value.question == text
+        for text in (
+            "TRUNCATE TABLE reports",
+            "TRUNCATE TABLE reports?",
+            "请确认 TRUNCATE TABLE reports？",
+            "请确认TRUNCATE TABLE reports？",
+            "ALTER TABLE data ADD gross_profit",
+            "SELECT fy FROM accounts",
+            "哪个财年？哪个单位？",
+            "What unit? DROP TABLE reports",
+            "run.py",
+            "执行 import os",
+        ):
+            with pytest.raises(ProposalError):
+                compile_plan(s, proposal(strategy="clarify", question=text), fixture)
+
+
+def test_omitted_authorized_report_cannot_change_the_common_year(tmp_path, fixture):
+    with Coordinator(tmp_path) as c:
+        run = create(c, fixture)
+        s = c.planning_snapshot(run)
+        incomplete = {
+            **fixture,
+            "reports": [r for r in fixture["reports"] if r["id"] != "NVDA-25"],
+        }
+        with pytest.raises(ProposalError) as err:
+            compile_plan(
+                s, proposal(goal={"entities": {"NVDA": entity(2024)}}), incomplete
+            )
+        assert err.value.code == "RESOURCE_CHANGED"

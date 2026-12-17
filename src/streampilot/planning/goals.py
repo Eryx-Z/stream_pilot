@@ -48,7 +48,7 @@ def unit(value: object, path: str) -> str:
     return value
 
 
-def goal(raw: dict, catalog: Catalog, path: str) -> dict:
+def goal(raw: dict, catalog: Catalog, path: str, *, intermediate: bool = False) -> dict:
     fields(raw, path, {"entities"}, ("summary", "as_of", "unit", "user_owned_fields"))
     if raw.get("as_of", catalog.as_of) != catalog.as_of:
         raise ProposalError("INVALID_DATE", path + ".as_of", "日期与固定数据快照不一致")
@@ -60,7 +60,7 @@ def goal(raw: dict, catalog: Catalog, path: str) -> dict:
         pairs = entries.items()
     else:
         pairs = []
-        for item in array(entries, key):
+        for item in array(entries, key, empty=intermediate):
             fields(item, key, {"entity", "display_years", "metrics"})
             pairs.append(
                 (item["entity"], {k: v for k, v in item.items() if k != "entity"})
@@ -71,7 +71,7 @@ def goal(raw: dict, catalog: Catalog, path: str) -> dict:
         if symbol in entities:
             raise ProposalError("DUPLICATE", key, "同一公司登记多次")
         entities[symbol] = scope(details, key + "." + symbol)
-    if not entities:
+    if not entities and not intermediate:
         raise ProposalError("EMPTY_GOAL", key, "至少需要一家公司")
     mean = summary(raw.get("summary", {}), catalog, path + ".summary")
     if mean["members"] is not None and set(mean["members"]) - entities.keys():
@@ -88,4 +88,4 @@ def goal(raw: dict, catalog: Catalog, path: str) -> dict:
 
 
 def normalize_goal(raw: dict, fixture: dict) -> dict:
-    return goal(raw, Catalog(fixture), "$.goal")
+    return goal(raw, Catalog(fixture, grants={}), "$.goal")

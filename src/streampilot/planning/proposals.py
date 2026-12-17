@@ -2,6 +2,7 @@
 
 import re
 from copy import deepcopy
+from unicodedata import normalize
 
 from . import goals
 from .catalog import Catalog
@@ -24,6 +25,34 @@ class Clarification(Exception):
     def __init__(self, question: str):
         super().__init__(question)
         self.question = question
+
+
+def _question(value: object, path: str) -> str:
+    """Permit one plain-language question or polite request, never a command."""
+    text = normalize("NFKC", value.strip()) if isinstance(value, str) else ""
+    # 'select' is a normal verb in questions. SQL statements have a separate form.
+    command = re.search(
+        r"\b(?:(?:truncate|drop|alter|create)\s+(?:table|view|database|index)|"
+        r"insert\s+into|delete\s+from|update\s+\w+\s+set|select\s+(?!one\b)\w+\s+from|"
+        r"exec|eval|import)\b",
+        text,
+        re.IGNORECASE | re.ASCII,
+    )
+    question = re.search(
+        r"请|哪|吗|呢|什么|是否|还是|如何|多少|几[年家]|[\u3400-\u9fff].*\?$", text
+    )
+    english = re.match(
+        r"(?:please|which|what|when|how|is|are|do|can|could|should|would|may)\b",
+        text,
+        re.IGNORECASE,
+    )
+    if (
+        not re.fullmatch(r"[\w ，。！、：《》‘’“”\-.,!:%]+\??", text)
+        or command
+        or not (question or english)
+    ):
+        raise ProposalError("INVALID_QUESTION", path, "需要单个纯文本问题")
+    return value.strip()
 
 
 def validate(
@@ -52,21 +81,7 @@ def validate(
     if {k for k in PAYLOADS.values() if raw.get(k) is not None} != {PAYLOADS[kind]}:
         raise ProposalError("INVALID_PAYLOAD", path, "提案应恰好携带一种匹配的非空载荷")
     if kind == "clarify":
-        value = raw["question"]
-        if (
-            not isinstance(value, str)
-            or not value.strip()
-            or not re.fullmatch(r"[\w ，。！？、（）：《》‘’“”\-.,?!%]+", value)
-            or re.search(
-                r"\b(select|drop|delete|insert|update|alter|exec|import|eval)\b",
-                value,
-                re.IGNORECASE,
-            )
-        ):
-            raise ProposalError(
-                "INVALID_QUESTION", path + ".question", "需要单个纯文本问题"
-            )
-        raise Clarification(value.strip())
+        raise Clarification(_question(raw["question"], path + ".question"))
     return kind
 
 
@@ -152,4 +167,7 @@ def patch(
                 raise ProposalError(
                     "METRIC_CONFLICT", key + ".metric", "待删除的指标不存在"
                 )
-    return goals.goal(target, catalog, path), removed
+    if not entities and target["summary"]["members"] == []:
+        # Withdrawing the last explicit member clears its membership, too.
+        target["summary"]["members"] = None
+    return target, removed

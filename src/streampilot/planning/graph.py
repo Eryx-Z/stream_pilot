@@ -66,13 +66,8 @@ def templates(goal: dict, catalog: Catalog, obs: dict) -> tuple[list[dict], list
                 f"$.goal.entities.{company}",
                 f"找不到 {company} 财年 {fy} 的报告",
             )
-        grants = obs.get("grants")
-        grant = (
-            grants.get(source)
-            if isinstance(grants, dict)
-            else ("1" if "grants" not in obs else None)
-        )
-        if not isinstance(grant, str) or not grant.strip():
+        grant = catalog.grants.get(source)
+        if not grant:
             raise ProposalError(
                 "READ_DENIED", "$.observation.grants", f"缺少读取 {source} 的权限"
             )

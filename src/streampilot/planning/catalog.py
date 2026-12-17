@@ -3,6 +3,7 @@
 import re
 from datetime import date
 from decimal import Decimal
+from typing import Self
 
 from streampilot.core.journal import digest
 
@@ -31,7 +32,13 @@ def _identifier(value: object, path: str) -> str:
 class Catalog:
     """Read the trusted directory. Raw monetary values are never retained here."""
 
-    def __init__(self, fixture: dict, *, seals: dict[str, str] | None = None):
+    def __init__(
+        self,
+        fixture: dict,
+        *,
+        seals: dict[str, str] | None = None,
+        grants: dict[str, str] | None = None,
+    ):
         self.as_of = fixture.get("as_of")
         try:
             if date.fromisoformat(self.as_of).isoformat() != self.as_of:
@@ -45,6 +52,7 @@ class Catalog:
             raise ProposalError("UNKNOWN_UNIT", "$.unit", "数据源单位未登记")
         self.versions: dict[str, str] = {}
         self.seals: dict[str, str] = {}
+        self.grants: dict[str, str] = {}
         self.source: dict[tuple[str, int], str] = {}
         self.years: dict[str, set[int]] = {}
         self.names: dict[str, str] = {}
@@ -75,30 +83,66 @@ class Catalog:
                 raise ProposalError("DUPLICATE_SOURCE", path, "来源或公司财年登记重复")
             self.source[symbol, year] = resource
             self.versions[resource] = version
-            if seals is None:
-                if not {"revenue", "gross_profit"} <= r.keys():
-                    raise ProposalError("MISSING_FIELD", path, "来源缺少营业收入或毛利")
-                try:
-                    self.seals[resource] = digest(
-                        {"unit": self.unit, **r, "version": version}
-                    )
-                except (TypeError, ValueError) as exc:
-                    raise ProposalError(
-                        "INVALID_SOURCE", path, "来源数据不能编码"
-                    ) from exc
-            else:
-                if resource not in seals:
-                    raise ProposalError(
-                        "RESOURCE_CHANGED", path, "目录中存在未确认的来源"
-                    )
-                self.seals[resource] = seals[resource]
             self.years.setdefault(symbol, set()).add(year)
+            # Denied rows may expose only their directory entry. Never hash their bodies.
+            grant = "1" if grants is None else grants.get(resource)
+            if isinstance(grant, str) and grant.strip():
+                self.grants[resource] = grant
+                self.seals[resource] = self._seal(r, path, seals)
         for symbol in self.years:
             for alias in (symbol, *_ALIASES.get(symbol, ())):
                 if self.names.setdefault(alias.casefold(), symbol) != symbol:
                     raise ProposalError(
                         "AMBIGUOUS_ENTITY", "$.reports", "公司名称登记有歧义"
                     )
+
+    def _seal(self, row: dict, path: str, seals: dict[str, str] | None) -> str:
+        expected = seals.get(row["id"]) if seals is not None else None
+        if seals is not None and (
+            not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected)
+        ):
+            raise ProposalError("RESOURCE_CHANGED", path, "来源缺少可信摘要")
+        amounts = {"revenue", "gross_profit"}
+        if not amounts.intersection(row) and expected:
+            return expected
+        if not amounts <= row.keys():
+            raise ProposalError("MISSING_FIELD", path, "来源缺少营业收入或毛利")
+        try:
+            actual = digest(
+                {"unit": self.unit, **row, "version": self.versions[row["id"]]}
+            )
+        except (TypeError, ValueError) as exc:
+            raise ProposalError("INVALID_SOURCE", path, "来源数据不能编码") from exc
+        if expected is not None and actual != expected:
+            raise ProposalError("RESOURCE_CHANGED", path, "来源内容与观测摘要不一致")
+        return actual
+
+    @classmethod
+    def observed(cls, fixture: dict, obs: dict) -> Self:
+        """Shared preflight for compilation and verification of a private draft."""
+        if any(
+            k in obs and not isinstance(obs[k], dict)
+            for k in ("grants", "source_digests")
+        ):
+            raise ProposalError(
+                "INVALID_OBSERVATION", "$.observation", "来源授权或摘要格式有误"
+            )
+        seals = obs.get("source_digests")
+        catalog = cls(fixture, seals=seals, grants=obs.get("grants"))
+        if seals:
+            authorized = seals.keys() & obs.get("grants", seals).keys()
+            if authorized - catalog.versions.keys():
+                raise ProposalError(
+                    "RESOURCE_CHANGED", "$.reports", "目录缺少已授权的来源"
+                )
+        versions = obs["resource_versions"]
+        if versions and any(
+            versions.get(k) != catalog.versions[k] for k in catalog.grants
+        ):
+            raise ProposalError(
+                "RESOURCE_CHANGED", "$.reports", "来源版本与观测快照不匹配"
+            )
+        return catalog
 
     def symbol(self, value: object, path: str) -> str:
         if isinstance(value, str) and (
@@ -116,7 +160,7 @@ def observation(
     grants: dict[str, str] | None = None,
 ) -> dict:
     """Environment input for Coordinator.create / submit / resume / observe."""
-    catalog = Catalog(fixture)
+    catalog = Catalog(fixture, grants=grants)
     return {
         "resource_versions": catalog.versions,
         "source_digests": catalog.seals,
@@ -125,7 +169,5 @@ def observation(
         if notes_etag is not None
         else fixture.get("notes_etag", "1"),
         "focus": focus,
-        "grants": dict(grants)
-        if grants is not None
-        else dict.fromkeys(catalog.versions, "1"),
+        "grants": catalog.grants,
     }

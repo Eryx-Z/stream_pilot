@@ -223,7 +223,7 @@ def prepare_draft(
     """Verify the installed templates and bound inputs before rendering private bytes."""
     validate_graph(state["nodes"])
     obs = state["observation"]
-    catalog = Catalog(fixture, seals=obs.get("source_digests"))
+    catalog = Catalog.observed(fixture, obs)
     expected, _ = templates(state["goal"], catalog, obs)
     actual = [
         {k: v for k, v in n.items() if k not in ("generation", "input_hash")}

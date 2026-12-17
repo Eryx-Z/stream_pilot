@@ -16,19 +16,26 @@ def _ordered(snapshot: dict, raw: dict) -> list[tuple[dict, int, str]]:
         raise ProposalError("MISSING_REVISION", "$.revisions", "修订列表不连续")
     # A recovery or new observation may require revalidation without a new command.
     revisions = pending or [accepted]
-    if "proposals" in raw:
+    wrapped = "proposals" in raw
+    if wrapped:
         fields(raw, "$", {"proposals"})
         proposals = array(raw["proposals"], "$.proposals")
-        if len(proposals) == len(revisions):
-            return [
-                (p, rev, f"$.proposals[{i}]")
-                for i, (p, rev) in enumerate(zip(proposals, revisions))
-            ]
-    elif len(revisions) == 1 or raw.get("strategy") == "clarify":
-        return [(raw, accepted, "$")]
-    raise ProposalError(
-        "MISSING_REVISION", "$.proposals", "必须按顺序覆盖每条未处理修订"
-    )
+    else:
+        proposals = [raw]
+    # Clarification belongs to the entire request. Never invoke it before
+    # rejecting a mixed batch, even when its remaining entries are malformed.
+    if any(isinstance(p, dict) and p.get("strategy") == "clarify" for p in proposals):
+        if len(proposals) != 1:
+            raise ProposalError("INVALID_PAYLOAD", "$.proposals", "澄清问题须单独提交")
+        revisions = [accepted]
+    if len(proposals) != len(revisions):
+        raise ProposalError(
+            "MISSING_REVISION", "$.proposals", "必须按顺序覆盖每条未处理修订"
+        )
+    return [
+        (p, rev, f"$.proposals[{i}]" if wrapped else "$")
+        for i, (p, rev) in enumerate(zip(proposals, revisions))
+    ]
 
 
 def compile_plan(
@@ -39,9 +46,9 @@ def compile_plan(
     strategy: str | None = None,
 ) -> dict:
     """Validate all prefixes privately. Only the final graph is eligible for install."""
-    catalog = Catalog(fixture)
     obs = snapshot["observation"]
-    history = _check_sources(catalog, obs, snapshot["metadata"])
+    catalog = Catalog.observed(fixture, obs)
+    history = _check_sources(catalog, snapshot["metadata"])
     note_history = dict(snapshot["metadata"].get("note_history", {}))
     if any(not isinstance(value, str) for value in obs["user_notes"].values()):
         raise ProposalError(
@@ -63,25 +70,35 @@ def compile_plan(
     count = 0
     for request, rev, path in _ordered(snapshot, parse_proposal(proposal)):
         kind = validate(request, snapshot["plan_version"], rev, path, strategy)
+        intermediate = target is not None and rev < snapshot["accepted_rev"]
         if kind == "patch":
-            target, removed = patch(
-                target, request["changes"], catalog, path + ".changes"
-            )
+            raw, removed = patch(target, request["changes"], catalog, path + ".changes")
             count += len(request["changes"])
             if count > 32:
                 raise ProposalError(
                     "CHANGE_LIMIT", path + ".changes", "合并后不能超过 32 个变更"
                 )
         else:
-            target = goal(request["goal"], catalog, path + ".goal")
+            raw = request["goal"]
             removed = set()
+        target = goal(
+            raw,
+            catalog,
+            path + ".goal" if kind == "replace" else path + ".changes",
+            intermediate=intermediate,
+        )
         prior = nodes
-        nodes, added = templates(target, catalog, snapshot["observation"])
+        # A validated empty prefix only retires identities. Never produce an
+        # executable graph for it or erase the generation ledger.
+        nodes, added = (
+            templates(target, catalog, obs) if target["entities"] else ([], [])
+        )
         reasons = stamp(nodes, prior, generations, removed)
         changes.extend(
             {"revision": rev, "node_id": k, "reason": v} for k, v in reasons.items()
         )
-        validate_graph(nodes)
+        if nodes or not intermediate:
+            validate_graph(nodes)
     return {
         "goal": target,
         "nodes": nodes,
@@ -95,14 +112,11 @@ def compile_plan(
     }
 
 
-def _check_sources(catalog: Catalog, obs: dict, previous: dict) -> dict:
+def _check_sources(catalog: Catalog, previous: dict) -> dict:
     history = {k: dict(v) for k, v in previous.get("source_history", {}).items()}
     seals = catalog.seals
-    if "source_digests" in obs and obs["source_digests"] != seals:
-        raise ProposalError("RESOURCE_CHANGED", "$.reports", "来源与观测快照不匹配")
-    for key, version in catalog.versions.items():
-        if obs["resource_versions"] and obs["resource_versions"].get(key) != version:
-            raise ProposalError("RESOURCE_CHANGED", "$.reports", "来源与观测快照不匹配")
+    for key in seals:
+        version = catalog.versions[key]
         if history.setdefault(key, {}).setdefault(version, seals[key]) != seals[key]:
             raise ProposalError(
                 "MUTABLE_SOURCE", "$.reports", "同一来源版本不可变更内容"
