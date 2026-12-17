@@ -5,6 +5,30 @@ import shlex
 from . import trial
 
 
+def absence(prefix_error: dict | None) -> dict:
+    """No measured session exists. Reconstruct the entire empty evidence shape."""
+    if prefix_error is None:
+        error = {"code": "PROVIDER_STARTUP_FAILED", "category": "infrastructure"}
+        field, event = "startup_error", "provider.started"
+    else:
+        error = prefix_error
+        field, event = "preparation_error", "prefix.restored"
+    return {
+        field: error,
+        "prefix": None,
+        "prefix_requests": 0,
+        "state": {"status": "NOT_STARTED", "freeze_reason": error["code"]},
+        "missing": [{"event": event, "reason": error["code"]}],
+        "events": [],
+        "requests": [],
+        "public_inputs": [],
+        "observations": [],
+        "service": [],
+        "barriers": [],
+        "schedule": [],
+    }
+
+
 def replay_command(entry: dict) -> str:
     return shlex.join(
         [
@@ -28,13 +52,14 @@ def _issue(score: dict, run: dict) -> dict | None:
     first = score["first_failure"]
     if not first:
         return None
-    if error := run.get("preparation_error"):
+    if error := run.get("preparation_error") or run.get("startup_error"):
+        startup = "startup_error" in run
         return {
             "category": error["category"],
             "event_seq": None,
-            "type": "prefix.failed",
+            "type": "provider.failed" if startup else "prefix.failed",
             "code": error["code"],
-            "expected": "完成中立前缀",
+            "expected": "启动规划服务" if startup else "完成中立前缀",
             "actual": error["code"],
         }
     events = run["events"]

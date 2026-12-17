@@ -12,7 +12,7 @@ from pathlib import Path
 
 from streampilot.core.journal import digest, encode
 
-from . import _files, cases, diagnosis, playback
+from . import _files, _timing, cases, diagnosis, playback
 
 MAX_ATTEMPTS = 3
 _STREAMS = ("events", "observations", "requests", "service")
@@ -61,8 +61,11 @@ def writer(root: Path, m: dict) -> Iterator[None]:
             if digest(_files.read(path)) != digest(m):
                 raise ValueError("目录已有不同清单，禁止混用或覆盖")
         else:
-            if any(p.name != ".writer" for p in root.iterdir()):
-                raise ValueError("非空目录缺少原清单，禁止覆盖")
+            for p in root.iterdir():
+                if p.name != ".writer" and (
+                    not _files.pending(p, path) or digest(_files.read(p)) != digest(m)
+                ):
+                    raise ValueError("非空目录缺少原清单，禁止覆盖")
             _files.put(path, m)
         yield
 
@@ -77,33 +80,63 @@ def _inventory(path: Path) -> dict:
     return records
 
 
-def _latest(root: Path, entry: dict) -> Path | None:
+def _start(m: dict, entry: dict, number: int, timestamp: str) -> dict:
+    return {
+        "manifest_id": m["manifest_id"],
+        **entry,
+        "attempt": number,
+        "retry_of": number - 1 if number > 1 else None,
+        "started_utc": timestamp,
+    }
+
+
+def _check_start(file: Path, m: dict, entry: dict, number: int) -> None:
+    start = _files.read(file)
+    stamp = start.get("started_utc")
+    if (
+        not isinstance(stamp, str)
+        or datetime.fromisoformat(stamp).tzinfo != UTC
+        or digest(start) != digest(_start(m, entry, number, stamp))
+    ):
+        raise ValueError("历史启动记录与清单或重试编号不符")
+
+
+def _history(root: Path, m: dict, entry: dict) -> list[Path]:
+    """Only a terminal pre-link directory can precede the durable start record."""
     parent = _attempts(root, entry)
+    attempts = []
     if not parent.exists():
-        return None
+        return attempts
     count = sum(1 for _ in parent.iterdir())
+    if count > MAX_ATTEMPTS:
+        raise ValueError("启动记录数量超出重试上限")
     for number in range(1, count + 1):
-        if not _safe(parent / str(number)).is_dir():
-            raise ValueError("启动记录缺失，禁止重试")
-    return parent / str(count) if count else None
+        path = _safe(parent / str(number))
+        if not path.is_dir():
+            raise ValueError("启动编号不连续，禁止重试")
+        start = path / "start.json"
+        if number == count and not start.exists():
+            for candidate in path.iterdir():
+                if not _files.pending(candidate, start):
+                    raise ValueError("中断目录已有暂存证据或未知文件，但缺少启动记录")
+                _check_start(candidate, m, entry, number)
+            break
+        if number < count and (path / "seal.json").exists():
+            raise ValueError("封存后又有启动记录，禁止重试")
+        _check_start(start, m, entry, number)
+        attempts.append(path)
+    return attempts
 
 
 def begin(root: Path, m: dict, entry: dict) -> Path:
-    last = _latest(root, entry)
-    number = int(last.name) + 1 if last else 1
+    attempts = _history(root, m, entry)
+    number = len(attempts) + 1
     if number > MAX_ATTEMPTS:
         raise ValueError(f"已达重试上限 {MAX_ATTEMPTS}，请检查中断原因并新建实验")
     path = _attempts(root, entry) / str(number)
-    path.mkdir(parents=True)
+    path.mkdir(parents=True, exist_ok=True)
     _files.put(
-        path / "start.json",
-        {
-            "manifest_id": m["manifest_id"],
-            **entry,
-            "attempt": number,
-            "retry_of": number - 1 if last else None,
-            "started_utc": datetime.now(UTC).isoformat(),
-        },
+        path / "start.json", _start(m, entry, number, datetime.now(UTC).isoformat())
     )
     folder = path / "stage"
     folder.mkdir()
@@ -120,39 +153,36 @@ def _move(stage: Path, target: Path) -> None:
     _files.sync(stage.parent)
 
 
-def _check_seal(folder: Path, attempt: Path) -> None:
-    seal = _files.read(attempt / "seal.json")
-    files = _inventory(folder)
-    if seal.get("files") != files or seal.get("start") != _files.checksum(
-        attempt / "start.json"
-    ):
-        missing = sorted(
-            k
-            for k in set(files) | set(seal.get("files", {}))
-            if files.get(k) != seal.get("files", {}).get(k)
+def _seal(folder: Path, attempts: list[Path]) -> dict:
+    return {
+        "files": _inventory(folder),
+        "start": _files.checksum(attempts[-1] / "start.json"),
+        "prior_starts": [_files.checksum(a / "start.json") for a in attempts[:-1]],
+    }
+
+
+def _check_seal(folder: Path, attempts: list[Path]) -> None:
+    seal = _files.read(attempts[-1] / "seal.json")
+    expected = _seal(folder, attempts)
+    if seal != expected:
+        saved = seal.get("files")
+        files = expected["files"]
+        missing = (
+            sorted(k for k in set(files) | set(saved) if files.get(k) != saved.get(k))
+            if isinstance(saved, dict)
+            else []
         )
-        raise ValueError(f"证据缺失或已改变 {folder} {' '.join(missing)}")
+        raise ValueError(f"证据或启动记录缺失或已改变 {folder} {' '.join(missing)}")
 
 
 def restore(root: Path, m: dict, entry: dict) -> bool:
     target = run_path(root, entry)
-    last = _latest(root, entry)
-    if last and (last / "seal.json").exists() and not target.exists():
-        stage = _safe(last / "stage")
-        _check_seal(stage, last)
+    attempts = _history(root, m, entry)
+    if attempts and (attempts[-1] / "seal.json").exists() and not target.exists():
+        stage = _safe(attempts[-1] / "stage")
+        _check_seal(stage, attempts)
         _move(stage, target)
-    if target.exists():
-        return True
-    if last:
-        for number in range(1, int(last.name) + 1):
-            path = last.parent / str(number)
-            if (path / "seal.json").exists():
-                raise ValueError("已封存的运行缺失，不得重新派发")
-            if (path / "start.json").exists():
-                start = _files.read(path / "start.json")
-                if start.get("manifest_id") != m["manifest_id"]:
-                    raise ValueError("中断的运行属于不同清单")
-    return False
+    return target.exists()
 
 
 def _inputs(m: dict, entry: dict) -> dict:
@@ -178,11 +208,20 @@ def _identity(m: dict, entry: dict, result: dict) -> None:
     }
     if digest(config) != digest({k: result.get(k) for k in config}):
         raise ValueError("运行的模式、预算、种子或分配与清单不符")
-    if result.get("preparation_error"):
-        if result["mode"] != "same_state" or result["events"] or result["requests"]:
-            raise ValueError("中立前缀失败记录不一致")
-        return
     state = result["state"]
+    if state["status"] == "NOT_STARTED":
+        prefix_error = result.get("preparation_error")
+        expected = diagnosis.absence(prefix_error)
+        if (
+            ("startup_error" in result) == ("preparation_error" in result)
+            or (prefix_error and result["mode"] != "same_state")
+            or digest(expected) != digest({k: result.get(k) for k in expected})
+            or result.get("prefix_restored")
+        ):
+            raise ValueError("启动失败的原因、终态或空调用证据不完整")
+        return
+    if "startup_error" in result or "preparation_error" in result:
+        raise ValueError("已启动的运行含错误的启动失败标记")
     if (
         not result["events"]
         or not re.fullmatch(r"[a-f0-9]{32}", state["run_id"])
@@ -209,12 +248,31 @@ def _check_databases(folder: Path, data: dict) -> None:
     def connect(file: Path) -> sqlite3.Connection:
         return sqlite3.connect(file.as_uri() + "?mode=ro&immutable=1", uri=True)
 
-    if data.get("preparation_error"):
+    if data["state"]["status"] == "NOT_STARTED":
+        if (folder / "state.sqlite3").exists() or (folder / "services").exists():
+            raise ValueError("启动失败却存在业务数据库")
         return
     state = data["state"]
-    path = folder / "services" / state["run_id"] / "reads.sqlite3"
-    with closing(connect(path)) as service:
+    services = folder / "services" / state["run_id"]
+    with closing(connect(services / "writes.sqlite3")) as writes:
+        for table, column, event in (
+            ("deliveries", "attempt_id", "write.sent"),
+            ("commits", "server_commit_id", "effect.applied"),
+        ):
+            ids = [
+                row[0]
+                for row in writes.execute(
+                    f"SELECT {column} FROM {table} ORDER BY rowid"
+                )
+            ]
+            if ids != [o[column] for o in data["observations"] if o["type"] == event]:
+                raise ValueError("独立写入数据库与观察记录不符")
+    with closing(connect(services / "reads.sqlite3")) as service:
         bounds = dict(service.execute("SELECT seq,upper_ns FROM control_times"))
+        if set(bounds) != {
+            e["seq"] for e in data["events"] if e["type"] == "control.accepted"
+        }:
+            raise ValueError("数据库缺少匹配的控制回执")
         reads = [
             {**json.loads(body), "type": kind, "attempt_id": attempt, "mono_ns": at}
             for kind, attempt, at, body in service.execute(
@@ -269,12 +327,13 @@ def finish(root: Path, m: dict, entry: dict, folder: Path, result: dict) -> dict
             f.flush()
             os.fsync(f.fileno())
     _files.sync(folder)
-    _files.put(
-        attempt / "seal.json",
-        {"files": _inventory(folder), "start": _files.checksum(attempt / "start.json")},
-    )
+    attempts = _history(root, m, entry)
+    # Audit the actual bytes after all streams have been flushed. An invalid
+    # stage remains unsealed, so it cannot be counted or delivered as complete.
+    verified = _read_export(root, m, entry, folder, len(attempts))
+    _files.put(attempt / "seal.json", _seal(folder, attempts))
     _move(folder, run_path(root, entry))
-    return score
+    return verified["score"]
 
 
 def read_prefix(root: Path, m: dict, entry: dict) -> dict:
@@ -286,45 +345,65 @@ def read_prefix(root: Path, m: dict, entry: dict) -> dict:
     ):
         raise ValueError("中立前缀属于其他实验")
     p = data["prefix"]
-    if p is not None and digest(p["state"]) != p["digest"]:
+    if (
+        (p is None) != (data["error"] is not None)
+        or type(data["preparation_ns"]) is not int
+        or data["preparation_ns"] < 0
+        or (p is not None and digest(p["state"]) != p["digest"])
+    ):
         raise ValueError("中立前缀内容已改变")
     return data
 
 
-def read_run(root: Path, m: dict, entry: dict) -> dict:
-    """Validate bytes and attribution; reopen actual workbooks and rerun the oracle."""
-    folder = run_path(root, entry)
+def verify_execution(folder: Path, m: dict, entry: dict, data: dict) -> dict:
+    """One audit for a freshly exported stage, a sealed run or offline re-execution."""
     try:
-        attempt = _latest(root, entry)
-        if not attempt or not folder.is_dir() or entry not in m["runs"]:
-            raise ValueError(f"清单中的运行不存在或尚未完成 {folder}")
-        _check_seal(folder, attempt)
+        _identity(m, entry, data)
+        _check_databases(folder, data)
+        if data["events"]:
+            _timing.check(data)
+        artifacts = _safe(folder / "artifacts" / data["state"].get("run_id", ""))
+        data = {**data, "artifacts": artifacts}
+        data["score"] = diagnosis.score(data, diagnosis.replay_command(entry))
+        data["digests"] = playback.digests(data)
+        return data
+    except (
+        KeyError,
+        OSError,
+        TypeError,
+        AttributeError,
+        IndexError,
+        sqlite3.Error,
+    ) as exc:
+        raise ValueError("运行证据不完整或数据库损坏") from exc
+
+
+def _read_export(root: Path, m: dict, entry: dict, folder: Path, attempt: int) -> dict:
+    try:
         if digest(_files.read(folder / "manifest.json")) != digest(_header(m, entry)):
             raise ValueError("运行清单不符")
         data = _files.read(folder / "run.json")
-        if data["attempt"] != int(attempt.name):
+        if data["attempt"] != attempt:
             raise ValueError("运行启动编号不一致")
         data["prefix"] = None
         if m["mode"] == "same_state":
             if data["prefix_sha256"] != _files.checksum(prefix_path(root, entry)):
                 raise ValueError("配对的中立前缀已改变")
             prepared = read_prefix(root, m, entry)
+            if prepared["error"] != data.get("preparation_error"):
+                raise ValueError("中立前缀制备的失败证据不符")
             data["prefix"] = prepared["prefix"] if data["prefix_restored"] else None
             data["preparation_ns"] = prepared["preparation_ns"]
         for stream in _STREAMS:
             with (folder / f"{stream}.jsonl").open(encoding="utf-8") as f:
                 data[stream] = [json.loads(line) for line in f]
-        _identity(m, entry, data)
-        _check_databases(folder, data)
+        data = verify_execution(folder, m, entry, data)
         artifacts = folder / "artifacts"
-        data["artifacts"] = _safe(artifacts / data["state"].get("run_id", ""))
         if digest(_files.read(artifacts / "inputs.json")) != digest(_inputs(m, entry)):
             raise ValueError("合成输入或日程不符")
         score = _files.read(folder / "scores.json")
-        data["score"] = diagnosis.score(data, diagnosis.replay_command(entry))
         if digest(score) != digest(data["score"]):
             raise ValueError("归档评分与离线复评不一致")
-        data["digests"] = playback.digests(data)
         if data["digests"] != _files.read(artifacts / "normalized.json"):
             raise ValueError("归档的事件或工作簿摘要不一致")
         return data
@@ -337,3 +416,13 @@ def read_run(root: Path, m: dict, entry: dict) -> dict:
         sqlite3.Error,
     ) as exc:
         raise ValueError(f"运行证据不完整 {folder}") from exc
+
+
+def read_run(root: Path, m: dict, entry: dict) -> dict:
+    """Validate bytes and attribution; reopen actual workbooks and rerun the oracle."""
+    folder = run_path(root, entry)
+    attempts = _history(root, m, entry)
+    if not attempts or not folder.is_dir() or entry not in m["runs"]:
+        raise ValueError(f"清单中的运行不存在或尚未完成 {folder}")
+    _check_seal(folder, attempts)
+    return _read_export(root, m, entry, folder, len(attempts))

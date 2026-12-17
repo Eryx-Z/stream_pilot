@@ -8,9 +8,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from streampilot.core.journal import digest
-from streampilot.execution.semantic import Planner
+from streampilot.execution.semantic import Planner, ProviderError
 
-from . import _files, archive, driver, manifest, playback, trial
+from . import _files, archive, diagnosis, driver, manifest, playback, trial
 
 
 @dataclass(frozen=True)
@@ -67,29 +67,15 @@ async def _prepare(m: dict, entry: dict) -> dict:
     }
 
 
-def _not_started(m: dict, entry: dict, preparation: dict, folder: Path) -> dict:
+def _not_started(
+    m: dict, entry: dict, folder: Path, prefix_error: dict | None = None
+) -> dict:
     # This arm belongs to the denominator but never obtained a runtime or a permit.
     result = {
         **entry,
         **{k: m[k] for k in ("mode", "seed", "reverse", "timeout_s", "limits")},
-        "preparation_error": preparation["error"],
-        "prefix": None,
-        "prefix_requests": 0,
-        "state": {
-            "status": "NOT_STARTED",
-            "freeze_reason": preparation["error"]["code"],
-        },
-        "missing": [
-            {"event": "prefix.restored", "reason": preparation["error"]["code"]}
-        ],
+        **diagnosis.absence(prefix_error),
         "artifacts": folder / "artifacts",
-        "events": [],
-        "requests": [],
-        "public_inputs": [],
-        "observations": [],
-        "service": [],
-        "barriers": [],
-        "schedule": [],
     }
     result["score"] = trial.rescore(entry["case_id"], result, reverse=m["reverse"])
     return result
@@ -103,8 +89,13 @@ async def _execute(
     preparation: dict | None,
 ) -> dict:
     if preparation and preparation["error"]:
-        return _not_started(m, entry, preparation, folder)
-    planner = provider.factory() if provider else None
+        return _not_started(m, entry, folder, preparation["error"])
+    try:
+        planner = provider.factory() if provider else None
+    except (OSError, ProviderError) as exc:
+        if isinstance(exc, ProviderError) and exc.code != "MODEL_UNAVAILABLE":
+            raise ValueError("提供器初始化被拒绝，检查配置和模型身份") from None
+        return _not_started(m, entry, folder)
     if provider and (
         planner is None
         or any(
@@ -192,7 +183,10 @@ async def replay(root: Path, entry: dict) -> dict:
             prep = await _prepare(m, entry)
             if prep["error"] != previous["preparation_error"]:
                 raise ValueError("重放与原中立前缀失败记录不一致")
-            current = _not_started(m, entry, prep, Path(tmp))
+            current = _not_started(m, entry, Path(tmp), prep["error"])
+        elif previous.get("startup_error"):
+            # Reconstruct the recorded pre-call failure, never retry a live factory.
+            current = _not_started(m, entry, Path(tmp))
         else:
             planner = playback.Playback(previous)
             current = await trial.run(
@@ -211,7 +205,11 @@ async def replay(root: Path, entry: dict) -> dict:
             )
             if planner.remaining:
                 raise ValueError("重放未消费全部模型调用记录")
-        digests = playback.digests(current)
+        try:
+            current = archive.verify_execution(Path(tmp), m, entry, current)
+        except ValueError as exc:
+            raise ValueError(f"重放证据无效，{exc}") from exc
+        digests = current["digests"]
         different = [k for k in digests if digests[k] != previous["digests"][k]]
         if different:
             raise ValueError(f"重放证据不一致 {', '.join(different)}")

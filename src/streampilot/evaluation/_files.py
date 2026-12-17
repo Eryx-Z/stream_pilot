@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -21,10 +22,35 @@ def sync(directory: Path) -> None:
         os.close(fd)
 
 
+def _temporary_prefix(path: Path, content_digest: str) -> str:
+    return f".streampilot-{path.name}-{content_digest}-"
+
+
+def pending(file: Path, target: Path) -> bool:
+    """Identify a complete, private pre-link file without deleting it."""
+    return (
+        file.parent == target.parent
+        and file.name.startswith(f".streampilot-{target.name}-")
+        and not file.is_symlink()
+        and file.is_file()
+        and file.stat().st_nlink == 1
+        and re.fullmatch(
+            re.escape(_temporary_prefix(target, checksum(file))) + r"[a-z0-9_]{8}",
+            file.name,
+        )
+        is not None
+    )
+
+
 def put(path: Path, record: dict) -> None:
     content = (encode(record) + "\n").encode()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+    prefix = (
+        _temporary_prefix(path, sha256(content).hexdigest())
+        if path.name in {"start.json", "manifest.json"}
+        else ".streampilot-"
+    )
+    with NamedTemporaryFile(dir=path.parent, prefix=prefix, delete=False) as stream:
         temporary = Path(stream.name)
         try:
             stream.write(content)

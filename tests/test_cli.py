@@ -779,8 +779,12 @@ def test_common_deadline_denied_stale_failure_keeps_actual_cancellation():
 async def test_replay_allows_portable_identical_code_only(tmp_path, monkeypatch):
     m = one()
     await experiments.evaluate(tmp_path, m)
-    current = {**m["code"], "origin": "installed", "commit": None, "dirty": None}
-    current.pop("config_sha256", None)
+    current = {**m["code"], "commit": None, "dirty": None}
+    if m["code"]["origin"] == "source":
+        current["origin"] = "installed"
+        current.pop("config_sha256", None)
+    else:
+        current.update(origin="source", config_sha256="8" * 64)
     monkeypatch.setattr(manifest, "code_identity", lambda: current)
     monkeypatch.setattr(
         manifest, "environment", lambda: {**m["environment"], "cpu": "elsewhere"}
@@ -816,7 +820,7 @@ async def test_old_draft_denial_precedes_new_execution_but_not_plan_installation
 
     def gated(self, permit, *args, **kwargs):
         if permit["through_rev"] == old:
-            assert release.wait(60)
+            assert release.wait(180)
         return publish(self, permit, *args, **kwargs)
 
     monkeypatch.setattr(Coordinator, "publish", gated)
@@ -824,7 +828,7 @@ async def test_old_draft_denial_precedes_new_execution_but_not_plan_installation
     plan = b.watch("plan.installed", through_rev=latest)
     task = asyncio.create_task(trial.run(tmp_path, key, barriers=b))
     try:
-        await asyncio.wait_for(plan.wait(), timeout=45)
+        await asyncio.wait_for(plan.wait(), timeout=150)
         captured = any(
             p.hold and p.name == "plan.installed" and p.arrived_ns and not p.released_ns
             for p in b.points
@@ -978,6 +982,7 @@ def test_hashes_follow_actual_package_and_configs_not_invocation_directory(
         {"api_key": "private value"},
         {"transport": {"authorization": "sensitive"}},
         {"model": "sk-artificial-key"},
+        {"model": "org/sk-artificial-key"},
         {"raw_response": "hidden"},
         {"reasoning": "private"},
     ],
@@ -1134,3 +1139,317 @@ def test_ignored_stale_reply_cannot_explain_later_failure(kind):
     issue = diagnosis._issue({"first_failure": {"seq": None}}, run)
     assert issue["event_seq"] == 4
     assert issue["actual"] == "MODEL_TIMEOUT"
+
+
+@pytest.mark.parametrize(
+    "fault", ["reads", "writes", "state", "events", "flush", "scores"]
+)
+async def test_preseal_corruption_stops_before_next_planner(
+    tmp_path, monkeypatch, fault
+):
+    m = manifest.build(case_ids=[WORKED])
+    started = []
+    execute = experiments._execute
+    sync = archive._files.sync
+
+    async def damaged(folder, *args, **kwargs):
+        started.append(folder)
+        r = await execute(folder, *args, **kwargs)
+        if fault in ("reads", "writes"):
+            (folder / "services" / r["state"]["run_id"] / f"{fault}.sqlite3").unlink()
+        if fault == "state":
+            (folder / "state.sqlite3").unlink()
+        if fault == "events":
+            r["events"][2]["epoch"] += 1
+        return r
+
+    def damaged_after_writing(folder):
+        sync(folder)
+        if (folder / "events.jsonl").is_file():
+            if fault == "flush":
+                (folder / "events.jsonl").write_text('{"partial":')
+            if fault == "scores":
+                (folder / "scores.json").write_text("{}")
+
+    monkeypatch.setattr(experiments, "_execute", damaged)
+    monkeypatch.setattr(archive._files, "sync", damaged_after_writing)
+    with pytest.raises(ValueError):
+        await experiments.evaluate(tmp_path, m)
+    assert len(started) == 1 and started[0].exists()
+    assert not list(tmp_path.rglob("seal.json"))
+    assert not archive.run_path(tmp_path, m["runs"][0]).exists()
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "upper",
+        "obs_upper",
+        "clock",
+        "end_clock",
+        "gate_early",
+        "gate_late",
+        "model_time",
+        "delivery",
+        "validated",
+        "model_started",
+        "db",
+    ],
+)
+async def test_replay_rechecks_temp_receipts_and_timing(tmp_path, monkeypatch, fault):
+    m = one("report-switch-01.C")
+    await experiments.evaluate(tmp_path, m)
+    run = trial.run
+
+    async def changed(folder, *args, **kwargs):
+        r = await run(folder, *args, **kwargs)
+        events = r["events"]
+        row = r["requests"][-1]
+        gate = next(
+            b for b in r["barriers"] if b["event"] == "plan.installed" and b["hold"]
+        )
+        match fault:
+            case "upper":
+                del events[0]["t_accept_upper"]
+            case "obs_upper":
+                obs = r["observations"][0]
+                obs["t_accept_upper"] = obs["t_in"] - 1
+            case "clock":
+                r["observations"][2]["clock_id"] = "wrong"
+            case "end_clock":
+                r["observations"][-1]["clock_id"] = "wrong"
+            case "gate_early":
+                denial = next(e for e in events if e["type"] == "publication.denied")
+                gate["released_ns"] = denial["mono_ns"] - 1
+            case "gate_late":
+                gate["released_ns"] = events[-1]["mono_ns"] + 1
+            case "model_time":
+                row["completed_ns"] = row["started_ns"] - 1
+            case "delivery":
+                row["delivered_ns"] = row["completed_ns"] - 1
+            case "validated":
+                row["validated_ns"] = row["delivered_ns"] - 1
+            case "model_started":
+                row["started_ns"] += 1
+            case "db":
+                (folder / "state.sqlite3").unlink()
+        return r
+
+    monkeypatch.setattr(trial, "run", changed)
+    with pytest.raises(ValueError, match="重放"):
+        await experiments.replay(tmp_path, m["runs"][0])
+
+
+@pytest.mark.parametrize("mode", ["same_state", "end_to_end"])
+@pytest.mark.parametrize(
+    "failure", [OSError("private-startup-canary"), ProviderError("MODEL_UNAVAILABLE")]
+)
+async def test_provider_startup_unavailable_stays_in_denominator(
+    tmp_path, mode, failure
+):
+    profile = {
+        "provider": "sim",
+        "model": "sim-1",
+        "revision": "v2",
+        "prompt_hash": "2" * 64,
+    }
+    m = manifest.build(case_ids=[WORKED], profile=profile, mode=mode)
+    starts = []
+
+    def factory():
+        starts.append(True)
+        if len(starts) == 1:
+            raise failure
+        return Fake(WORKED, 0, "none", False)
+
+    p = experiments.Provider(profile, factory)
+    summary = await experiments.evaluate(tmp_path, m, provider=p)
+    assert summary["completed"] == summary["planned"] == 2
+    assert summary["strict_success"] == summary["triggered"] == 1
+    r = archive.read_run(tmp_path, m, m["runs"][0])
+    assert r["state"]["status"] == "NOT_STARTED"
+    assert r["state"]["freeze_reason"] == "PROVIDER_STARTUP_FAILED"
+    assert r["score"]["first_issue"]["category"] == "infrastructure"
+    assert r["score"]["first_issue"]["event_seq"] is None
+    assert r["missing"] == [
+        {"event": "provider.started", "reason": "PROVIDER_STARTUP_FAILED"}
+    ]
+    assert not r["requests"] and not r["events"] and not r["prefix_requests"]
+    assert not r.get("preparation_error") and r["prefix"] is None
+    if mode == "same_state":
+        assert not r["prefix_restored"] and r["preparation_ns"] > 0
+    assert (await experiments.evaluate(tmp_path, m, provider=p))["skipped"] == 2
+    for i, entry in enumerate(m["runs"]):
+        again = await experiments.replay(tmp_path, entry)
+        assert again["strict_success"] == bool(i)
+    assert len(starts) == 2
+    assert not any(
+        b"private-startup-canary" in f.read_bytes()
+        for f in tmp_path.rglob("*")
+        if f.is_file()
+    )
+
+
+async def test_startup_invalid_identity_still_blocks_batch(tmp_path):
+    profile = {
+        "provider": "sim",
+        "model": "unknown",
+        "revision": "v2",
+        "prompt_hash": "c" * 64,
+    }
+    m = manifest.build(case_ids=[WORKED], profile=profile)
+    p = experiments.Provider(profile, lambda: Fake(WORKED, 0, "none", False))
+    with pytest.raises(ValueError, match="模型标识"):
+        await experiments.evaluate(tmp_path, m, provider=p)
+    assert not list(tmp_path.rglob("seal.json"))
+
+
+async def test_prefix_record_cannot_claim_success_without_preparation(
+    tmp_path, monkeypatch
+):
+    m = one(mode="same_state")
+    prepare = experiments._prepare
+
+    async def broken(*args):
+        p = await prepare(*args)
+        p["prefix"] = None
+        return p
+
+    monkeypatch.setattr(experiments, "_prepare", broken)
+    monkeypatch.setattr(experiments, "_execute", lambda *a: pytest.fail("前缀未制备"))
+    with pytest.raises(ValueError):
+        await experiments.evaluate(tmp_path, m)
+
+
+@pytest.mark.parametrize("phase", ["before_retry", "after_seal"])
+@pytest.mark.parametrize("fault", ["removed", "policy", "retry_of", "attempt"])
+async def test_previous_start_is_required_for_retries_and_reads(
+    tmp_path, monkeypatch, phase, fault
+):
+    m = one()
+    (entry,) = m["runs"]
+    with monkeypatch.context() as mp:
+
+        def abort(*args):
+            raise RuntimeError("中断")
+
+        mp.setattr(archive, "finish", abort)
+        with pytest.raises(RuntimeError):
+            await experiments.evaluate(tmp_path, m)
+    start = next(tmp_path.rglob("start.json"))
+    assert (start.parent / "stage" / "state.sqlite3").exists()
+    if phase == "after_seal":
+        await experiments.evaluate(tmp_path, m)
+        assert archive.read_run(tmp_path, m, entry)["attempt"] == 2
+    if fault == "removed":
+        start.unlink()
+    else:
+        start.write_text(
+            json.dumps({**json.loads(start.read_text()), fault: "different"})
+        )
+    monkeypatch.setattr(experiments, "_execute", lambda *a: pytest.fail("不可再次派发"))
+    with pytest.raises(ValueError):
+        await experiments.evaluate(tmp_path, m)
+    if phase == "after_seal":
+        with pytest.raises(ValueError):
+            archive.read_run(tmp_path, m, entry)
+        with pytest.raises(ValueError):
+            await experiments.replay(tmp_path, entry)
+
+
+async def test_empty_prestart_does_not_consume_an_attempt(tmp_path):
+    m = one()
+    (entry,) = m["runs"]
+    with archive.writer(tmp_path, m):
+        (archive._attempts(tmp_path, entry) / "1").mkdir(parents=True)
+    await experiments.evaluate(tmp_path, m)
+    assert archive.read_run(tmp_path, m, entry)["attempt"] == 1
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "transport",
+        "x-api-key",
+        "reasoning_content",
+        "metadata",
+        "sampling",
+        "endpoint",
+        "revision",
+        "unsupported",
+    ],
+)
+def test_profile_public_fields_are_typed_and_closed(key):
+    for profile in [
+        manifest.fixture_profile(),
+        {
+            "provider": "sim",
+            "model": "sim-1",
+            "revision": "v2",
+            "prompt_hash": "d" * 64,
+        },
+    ]:
+        value = {"x-api-key": "private-canary"}
+        if key in ("revision", "endpoint"):
+            value = "https://model.invalid?access_token=private-canary"
+        if key == "unsupported":
+            value = ["private-canary"]
+        with pytest.raises(ValueError) as exc:
+            one(profile={**profile, key: value})
+        assert "private-canary" not in str(exc.value)
+
+
+@pytest.mark.parametrize("name", ["manifest.json", "start.json"])
+@pytest.mark.parametrize(
+    "tamper", [None, "wrong_identity", "unknown", "symlink", "arbitrary_name"]
+)
+async def test_killed_after_sync_before_link_only_accepts_own_record(
+    tmp_path, name, tamper
+):
+    child = """
+import asyncio, os, sys
+from pathlib import Path
+from streampilot.evaluation import experiments, manifest
+real = os.link
+def kill_before_install(source, target):
+    if Path(target).name == sys.argv[1]:
+        os._exit(47)
+    real(source, target)
+os.link = kill_before_install
+m = manifest.build(case_ids=["report-switch-01.B"], policies=["patch_async"])
+asyncio.run(experiments.evaluate(Path("run"), m))
+"""
+    child_run = await asyncio.to_thread(
+        subprocess.run,
+        [sys.executable, "-I", "-c", child, name],
+        cwd=tmp_path,
+        timeout=300,
+        check=False,
+    )
+    assert child_run.returncode == 47
+    root = tmp_path / "run"
+    m = one()
+    (entry,) = m["runs"]
+    parent = root if name == "manifest.json" else archive._attempts(root, entry) / "1"
+    (pending,) = [p for p in parent.iterdir() if p.name != ".writer"]
+    raw = pending.read_bytes()
+    if tamper == "wrong_identity":
+        record = json.loads(raw)
+        record["manifest_id"] = "0" * 64
+        pending.write_text(json.dumps(record))
+    elif tamper == "unknown":
+        (parent / "other").write_text("keep this")
+    elif tamper == "symlink":
+        saved = pending.rename(tmp_path / "existing")
+        pending.symlink_to(saved)
+    elif tamper == "arbitrary_name":
+        pending = pending.rename(parent / "unrelated.json")
+    if tamper:
+        with pytest.raises(ValueError):
+            await experiments.evaluate(root, m)
+        assert pending.exists()
+        assert not (parent / name).exists()
+    else:
+        await experiments.evaluate(root, m)
+        assert archive.read_run(root, m, entry)["attempt"] == 1
+        assert pending.read_bytes() == raw

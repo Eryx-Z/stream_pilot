@@ -150,26 +150,40 @@ def fixture_profile() -> dict:
     }
 
 
-def _public(value: object) -> None:
-    """Reject transport secrets or payloads accidentally passed as public metadata."""
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if not isinstance(key, str) or re.fullmatch(
-                r"api[_-]?key|authorization|headers?|password|secret|credentials?|"
-                r"(access_|refresh_)?token|raw(_response)?|reasoning|messages?",
-                key,
-                re.IGNORECASE,
-            ):
-                raise ValueError("公开配置不能包含凭据、请求正文、原始响应或私有推理")
-            _public(item)
-    elif isinstance(value, list):
-        for item in value:
-            _public(item)
-    elif isinstance(value, str):
-        if re.search(r"(?i)\b(?:sk-|bearer\s)|://[^/\s]+@", value):
-            raise ValueError("公开配置不能包含密钥或连接凭据")
-    elif value is not None and type(value) not in (int, float, bool):
-        raise ValueError("公开配置只接受 JSON 值")
+def _public(profile: dict) -> None:
+    """Only the local fixture and the explicit public test adapter contract."""
+    required = {"provider", "model", "revision", "prompt_hash"}
+    if not isinstance(profile, dict) or not required <= profile.keys():
+        raise ValueError("提供器公开配置缺少模型、版本或提示摘要")
+    for key in required:
+        value = profile[key]
+        if (
+            not isinstance(value, str)
+            or not re.fullmatch(r"[A-Za-z0-9._/+:-]{1,160}", value)
+            or "://" in value
+            or re.search(r"(?i)\bsk-", value)
+        ):
+            raise ValueError("公开模型标识无效或含传输信息")
+    if not re.fullmatch(r"[a-f0-9]{64}", profile["prompt_hash"]):
+        raise ValueError("公开提示摘要须为 SHA-256")
+    if profile["provider"] == "fixture-replay":
+        expected = fixture_profile()
+        if profile.keys() != expected.keys():
+            raise ValueError("固定回放仅接受登记的公开配置")
+        # Offline analysis may inspect an older prompt or schema implementation.
+        if not isinstance(profile["schema_hash"], str) or not re.fullmatch(
+            r"[a-f0-9]{64}", profile["schema_hash"]
+        ):
+            raise ValueError("公开模式摘要须为 SHA-256")
+        expected.update(
+            prompt_hash=profile["prompt_hash"], schema_hash=profile["schema_hash"]
+        )
+        if profile["model"] == "fixture-clarify":
+            expected["model"] = "fixture-clarify"
+        if digest(profile) != digest(expected):
+            raise ValueError("固定回放仅接受登记的公开配置")
+    elif profile.keys() != required:
+        raise ValueError("提供器公开配置只能包含标识与摘要")
 
 
 def _assignment(
@@ -246,11 +260,6 @@ def build(
         raise ValueError("交换次序只适用于贯穿 B 的诊断复验")
     config = fixture_profile() if profile is None else deepcopy(profile)
     _public(config)
-    if not isinstance(config, dict) or not all(
-        isinstance(config.get(k), str) and config[k]
-        for k in ("provider", "model", "revision", "prompt_hash")
-    ):
-        raise ValueError("提供器公开配置缺少模型、版本或提示摘要")
     m = {
         "schema_version": 1,
         "spec_version": "1.0",

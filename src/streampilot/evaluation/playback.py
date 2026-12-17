@@ -318,13 +318,13 @@ class _Canonical:
         if isinstance(data, list):
             return [self.clean(v) for v in data]
         if isinstance(data, dict):
-            obj = {k: self.clean(v, k) for k, v in data.items() if k not in _TIMES}
+            obj = {k: self.clean(v, k) for k, v in data.items()}
             if data.get("reason") in self.invalid and "proposed" in data:
                 # A replay-only validation surrogate has the exact public error
                 # and path, not the original validator's translated UI message.
                 obj["proposed"] = data["reason"]
             return obj
-        if field in _PHASES:
+        if field in _PHASES or field in _TIMES:
             return data is not None
         if field in _SEQ and type(data) is int:
             return self.order.get(data, data)
