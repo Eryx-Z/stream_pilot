@@ -463,3 +463,58 @@ async def test_alias_in_cache_declaration_invalidates_both_owners(tmp_path):
     score = reject(key, r)
     statuses = {row["node_id"]: row["status"] for row in score["compute_reuse"]}
     assert statuses[first] == statuses[second] == "unverified"
+
+
+@pytest.mark.parametrize("change", ["missing", "extra", "duplicate", "reverse"])
+async def test_service_damage_does_not_shift_independent_read_proofs(tmp_path, change):
+    key = "mean-02.C"
+    r = await trial.run(tmp_path, key)
+    history = r["service"]
+    sent = history[0]
+    assert sent["type"] == "tool.sent"
+    if change == "missing":
+        del history[0]
+    elif change == "extra":
+        history.insert(0, {**sent, "attempt_id": "spurious", "dispatch_seq": 9000})
+    elif change == "duplicate":
+        history.append(dict(sent))
+    else:
+        history[0], history[1] = history[1], history[0]
+    score = reject(key, r)
+    assert len(score["compute_reuse"]) == 9
+    for row in score["compute_reuse"]:
+        dependent = row["node_id"].split("/", 1)[1] == sent["node_id"].split("/", 1)[1]
+        unsupported = dependent and change in {"missing", "duplicate"}
+        assert row["status"] == ("unverified" if unsupported else "verified")
+
+
+@pytest.mark.parametrize("change", ["first", "second", "reverse", "ambiguous"])
+async def test_service_redeliveries_have_distinct_receipts(tmp_path, change):
+    key = "race-03.C"
+    r = await trial.run(tmp_path, key)
+    assert r["score"]["strict_success"]
+    callbacks = [
+        e
+        for e in r["observations"]
+        if e["type"] == "callback.delivered" and e["resource"] == "NVDA-24"
+    ]
+    first, second = callbacks
+    assert first["attempt_id"] == second["attempt_id"] and second["duplicate"]
+    history = r["service"]
+    i, j = [
+        i
+        for i, e in enumerate(history)
+        if e["type"] == "callback.delivered" and e["attempt_id"] == first["attempt_id"]
+    ]
+    if change == "reverse":
+        history[i], history[j] = history[j], history[i]
+    elif change == "ambiguous":
+        history.append(dict(history[i]))
+    else:
+        del history[i if change == "first" else j]
+    score = reject(key, r)
+    matched = {
+        c["seq"]: c["passed"] for c in score["checks"] if c["code"] == "service_receipt"
+    }
+    assert matched[first["seq"]] == (change not in {"first", "ambiguous"})
+    assert matched[second["seq"]] == (change != "second")

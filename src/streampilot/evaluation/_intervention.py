@@ -39,6 +39,15 @@ def _preceded(event: dict, control: dict) -> bool:
     )
 
 
+def _receipt_key(row: dict) -> str:
+    # Redelivery preserves the attempt and dispatch. Its service time identifies
+    # the occurrence even if the first callback's receipt has been lost.
+    fields = ("attempt_id", "dispatch_seq", "type")
+    if row.get("type") == "callback.delivered":
+        fields += ("mono_ns",)
+    return _digest([row.get(k) for k in fields])
+
+
 class Intervention:
     def __init__(self, data: dict, truth: dict, case: dict, script: dict, run: dict):
         self.run, self.script, self.data = run, script, data
@@ -557,7 +566,12 @@ class Intervention:
         verified, callbacks, received, sent = {}, {}, {}, {}
         adopted = set()
         active, nodes, bound = {}, {}, {}
-        service = iter(self.run["service"])
+        service = self.run["service"]
+        positions: dict[str, list[int]] = {}
+        for index, row in enumerate(service):
+            if isinstance(row, dict):
+                positions.setdefault(_receipt_key(row), []).append(index)
+        order = []
         plan = {}
         previous = {}
         rev = 0
@@ -571,7 +585,10 @@ class Intervention:
                 plan = e
                 nodes, bound = self.check_bindings(e, rev, previous, received)
             elif kind in ("tool.sent", "tool.verified", "callback.delivered"):
-                receipt = next(service, {})
+                candidates = positions.pop(_receipt_key(e), [])
+                index = candidates[0] if len(candidates) == 1 else None
+                order.append(index)
+                receipt = service[index] if index is not None else {}
                 match = (*_IDENTITY, "dispatch_seq", "type", "mono_ns")
                 if kind != "tool.sent":
                     match += ("artifact_digest",)
@@ -580,9 +597,9 @@ class Intervention:
                     e,
                     "service_receipt",
                     matched,
-                    "与独立的实际服务记录逐条一致",
-                    receipt.get("attempt_id"),
-                    attempt,
+                    "每次派发、校验和回调须有唯一且一致的服务回执",
+                    [attempt, e.get("dispatch_seq"), kind],
+                    candidates,
                     "infrastructure",
                 )
                 if kind == "tool.sent":
@@ -675,16 +692,14 @@ class Intervention:
                     e["sources"],
                     "dependency",
                 )
+        expected_order = list(range(len(service)))
         self.check(
             {},
             "service_tail",
-            next(service, None) is None,
-            "每一条真实交付都在观察窗口内",
-            len(self.run["service"]),
-            sum(
-                e["type"] in ("tool.sent", "tool.verified", "callback.delivered")
-                for e in self.log
-            ),
+            order == expected_order,
+            "观察窗口须按原序覆盖全部服务回执且每条恰好一次",
+            expected_order,
+            order,
             "infrastructure",
         )
 
