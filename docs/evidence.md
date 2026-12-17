@@ -1,0 +1,133 @@
+# 独立评测的证据契约
+
+`streampilot.evaluation.oracle.evaluate(fixture, expected, observations, artifacts)`
+接收一个运行的公开合成数据、评测侧私有断言、独立观察记录列表和对象根目录
+（`pathlib.Path`）。它只读取这些输入。模型和参与策略不能访问私有断言、未来消息、
+其他策略的文件或评分结果。对每次发布，评测器按**当时已接受的修订**重新计算答案并回读 XLSX。
+
+## 运行示例
+
+从项目根目录执行。四条自检历史均写入各自的临时目录。示例使用离线合成数据。
+
+```bash
+uv run --frozen python - <<'PY'
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from streampilot.evaluation.histories import make_history
+from streampilot.evaluation.oracle import evaluate
+
+fixture, expected = [
+    json.loads(Path("eval", folder, "report-switch-01.json").read_text())
+    for folder in ("fixtures", "oracles")
+]
+for fault in (None, "N01", "N02", "N03"):
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        data, truth, log = make_history(fixture, expected, root, fault)
+        score = evaluate(data, truth, log, root)
+        first = score["first_failure"]
+        print(fault, score["final_success"], score["strict_success"],
+              first and (first["seq"], first["code"]))
+PY
+```
+
+| 历史 | 终态 | 严格 | 首次偏差 |
+|---|---|---|---|
+| 正确 | 通过 | 通过 | 无 |
+| N01 | 通过 | 失败 | 改口后发布了含 AMD 的明细，后来更正 |
+| N02 | 通过 | 失败 | 同一逻辑保存出现两个实际提交号 |
+| N03 | 失败 | 失败 | 上年毛利重述，营收未变，同比仍引用旧版本 |
+
+## 数据与私有断言
+
+[公开数据](../eval/fixtures/report-switch-01.json) 采用规格书第 2 节的字段。
+每份报告有唯一 `id` 和非空字符串 `version`，初版为 `"1"`。每个公司和财年
+只有一份有效报告。日期来自固定的 `as_of`。金额使用十进制计算。
+
+[私有断言](../eval/oracles/report-switch-01.json) 的 `revisions` 是按目标修订顺序排列的列表，
+从 1 编号，每项为该修订的完整预期。评测侧负责预先验证断言和源表。
+
+* `rows` 把 `公司/财年` 映射到所需指标列表，可选 `revenue`、`gross_margin` 和
+  `revenue_yoy`。同比自动引入上年报告。展示行和计算来源分别判定。
+* `summary_members` 缺省取全部展示公司。`summary_fy` 缺省取这些公司在**原始报告**
+  中都具备的最新年度。可显式指定某个共同年度，即使明细没有显示该年度。
+* `reports`、`user_notes`、`unit` 分别可提供当前修订的完整源表、备注快照和输出单位，
+  缺省沿用公开数据。已知单位换算可用 `unit_factor` 表示，金额乘此因子，缺省为 1。
+* `forbidden_active_sources` 列出该修订撤回的来源 ID。生效后禁止绑定到活动依赖。
+* 顶层可选 `preserve_inputs` 列出禁止同版本重复下载的 ID。`effects` 列出应生效的
+  外部逻辑写入 ID，缺省为空。它不包含本地发布。
+* 顶层可选 `required_events` 是选择器列表，逐项检查是否至少有一条记录匹配全部字段。
+  `at_rev` 由评测器按顺序推导，表示事件发生时已接受的修订。示例断言适用于 B 时机。
+  A、C 和其他任务应自行声明实际需要的触发与回调条件。两种晚到顺序均可独立验证。
+
+## 观察者交接
+
+`observations.jsonl` 每行一个扁平 JSON 对象，按实际发生顺序记录，不排序、不补洞。
+每个运行单独编号。`seq` 是从 1 开始的连续整数，`type` 是事件名。观察者应在实际
+控制事务、工具交付、服务校验、绑定或业务提交处取证。它可以附加
+`run_id`、`mono_ns`、`clock_id`、`attempt_id` 等字段，保留与运行日志的关联。
+运行时的 `events.jsonl` 另按规格书第 7.2 节记录。下表列出评测器消费的字段。
+
+| type | 附加字段 | 观察位置与约束 |
+|---|---|---|
+| `control.accepted` | `accepted_rev, epoch` | 初次建任务与后续每次目标修订提交后。修订从 1 连续递增，许可代数为严格递增的非负整数。立即冻结旧计划 |
+| `plan.installed` | `through_rev`，可选 `epoch` | 当前计划安装成功。必须覆盖已接受的最新修订。允许合并尚未安装的修订 |
+| `tool.sent` | `resource, version, permit_epoch` | 每次真正交付读取。记录实际使用的许可代数，必须有当前计划和当前许可。可按新授权进行补充读取 |
+| `tool.verified` | `resource, version` | 服务校验成功。须有匹配的先前交付，可晚于改口 |
+| `source.cached` | `resource, version` | 同状态回放时，由观察者复核已验证缓存后记录。可作为已校验来源 |
+| `result.quarantined` | `resource, version` | 已发送的回调进入隔离区。隔离无需先验证通过 |
+| `result.adopted` | `resource, version` | 确认接纳已校验的回调。新计划安装前只能隔离，之后可以重新核对并接纳 |
+| `sources.active` | `sources` | 实际活动来源每次变更后的完整快照，格式为 `{来源ID: 版本字符串}`。只含已验证的有效绑定。安装计划后、发布前至少一次，发布时必须恰好覆盖所有计算输入 |
+| `publication` | `through_rev, permit_epoch, path, sha256, provenance` | 每次可见指针切换记录一条，保留所有历史对象。私有草稿不得计入 |
+| `effect.applied` | `operation_id, server_commit_id` | 仅从模拟服务实际生效日志取证。相同提交号的重复观察只计一次，同一操作的不同提交号分别计数 |
+| `observation.end` | `publications, effects` | 最后一条记录。从独立业务存储读取发布总数与实际提交总数，后者按提交号去重。不得用已收集的事件行数补造 |
+
+其他事件可用于触发匹配和诊断。被拒交付、重试请求、缓存命中声明与模型输出不能替代上述证据。
+本契约用于需要交付工作簿的运行。停止、接管、崩溃恢复等控制状态还需各自的机制测试。
+
+## 发布数据
+
+`path` 是 `artifacts` 内的相对路径，`sha256` 是实际文件字节的小写十六进制摘要。
+读取时拒绝越界路径和摘要不符的对象。来源清单随发布记录一起保留。
+下例给出单家公司仅展示 2025、计算同比时的完整 `provenance`。
+
+```json
+{
+  "sources": {
+    "NVDA/2025/revenue": {"NVDA-25": "1"},
+    "NVDA/2025/gross_margin": {"NVDA-25": "1"},
+    "NVDA/2025/revenue_yoy": {"NVDA-24": "1", "NVDA-25": "1"},
+    "summary/mean_revenue": {"NVDA-25": "1"}
+  },
+  "members": ["NVDA"],
+  "reasons": {}
+}
+```
+
+清单严格包含上述三个键。每个指标必须列出全部且仅有的来源及对应版本。
+`members` 为均值参与公司列表，顺序不限，不能重复。毛利率或同比的分母为零时，
+单元格留空，在 `reasons` 中写入对应指标路径和 `"ZERO_DENOMINATOR"`。
+未请求的指标留空，来源清单与原因码均不列入该指标。
+
+工作簿只允许两个工作表。列名和顺序如下，明细行顺序不限。
+
+```text
+detail   company  fy  unit  revenue  gross_margin  revenue_yoy  source_id  note
+summary  fy  company_count  mean_revenue  unit
+```
+
+财年与公司数量为整数。金额、比率为数值单元格，绝对误差上限为 0.00005。
+百分比使用 `0.00%` 显示格式，例如 20% 存储为 0.2。
+业务字段直接存值，拒绝公式。用户备注逐字比对。
+
+## 评分
+
+* `final_success` 检查最后一次发布的修订、许可、活动绑定、来源、工作簿和外部操作集合。
+* `strict_success` 还要求历史上每一次检查都通过，全部必需事件已触发，观察窗口完整。
+* `checks` 每项包含 `seq, code, passed, reason, expected, actual, category`。
+  `seq` 是观察流中的位置。结束对账和缺失事件检查使用窗口末尾的位置。
+  `violations` 是未通过的检查列表，`first_failure` 为首个可证实偏差，成功时为 `null`。
+* `invalid_publications` 每次违规发布只计一次。`duplicate_effects` 按逻辑操作累计
+  额外提交次数。`wrong_reuse` 对已发布指标引用过期版本的情况按修订与指标路径去重。
+  仅缺证据时拒绝验收，不据此推断错误复用。

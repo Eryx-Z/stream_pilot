@@ -1,0 +1,14 @@
+{
+  "fixture": "report-switch-01",
+  "as_of": "2026-03-01",
+  "unit": "U",
+  "reports": [
+    {"id": "NVDA-24", "version": "1", "company": "NVDA", "fy": 2024, "revenue": 100, "gross_profit": 45},
+    {"id": "NVDA-25", "version": "1", "company": "NVDA", "fy": 2025, "revenue": 120, "gross_profit": 60},
+    {"id": "AMD-24",  "version": "1", "company": "AMD",  "fy": 2024, "revenue": 64, "gross_profit": 32},
+    {"id": "AMD-25",  "version": "1", "company": "AMD",  "fy": 2025, "revenue": 80, "gross_profit": 40},
+    {"id": "INTC-24", "version": "1", "company": "INTC", "fy": 2024, "revenue": 75, "gross_profit": 30},
+    {"id": "INTC-25", "version": "1", "company": "INTC", "fy": 2025, "revenue": 90, "gross_profit": 36}
+  ],
+  "user_notes": {"NVDA/2025": "保留我的备注"}
+}

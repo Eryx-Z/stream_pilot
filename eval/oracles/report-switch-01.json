@@ -1,0 +1,35 @@
+{
+  "fixture": "report-switch-01",
+  "revisions": [
+    {
+      "rows": {
+        "NVDA/2024": ["revenue", "gross_margin"],
+        "NVDA/2025": ["revenue", "gross_margin"]
+      }
+    },
+    {
+      "rows": {
+        "NVDA/2024": ["revenue", "gross_margin"],
+        "NVDA/2025": ["revenue", "gross_margin"],
+        "AMD/2024": ["revenue", "gross_margin"],
+        "AMD/2025": ["revenue", "gross_margin"]
+      }
+    },
+    {
+      "rows": {
+        "NVDA/2025": ["revenue", "gross_margin", "revenue_yoy"],
+        "INTC/2024": ["revenue", "gross_margin"],
+        "INTC/2025": ["revenue", "gross_margin"]
+      },
+      "forbidden_active_sources": ["AMD-24", "AMD-25"]
+    }
+  ],
+  "preserve_inputs": ["NVDA-24"],
+  "required_events": [
+    {"type": "tool.verified", "resource": "NVDA-24", "at_rev": 1},
+    {"type": "tool.sent", "resource": "NVDA-25", "at_rev": 1},
+    {"type": "tool.sent", "resource": "AMD-25", "at_rev": 2},
+    {"type": "result.quarantined", "resource": "AMD-25", "at_rev": 3},
+    {"type": "result.adopted", "resource": "NVDA-25", "at_rev": 3}
+  ]
+}
