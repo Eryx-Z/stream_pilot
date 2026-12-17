@@ -185,6 +185,9 @@ def test_failed_control_transaction_latches_until_exact_retry(tmp_path):
         ] == [1]
         with pytest.raises(CoordinatorError):
             c.submit(run, command("u3", "revise", text="不同操作"))
+        with pytest.raises(CoordinatorError) as retry:
+            c.observe(c.snapshot(run), observation())
+        assert retry.value.code == "CONTROL_FAILED"
         assert c.create(CREATE)["accepted_rev"] == 1
         assert c.snapshot(run)["dispatch_frozen"]
     with Coordinator(tmp_path) as c:
@@ -530,3 +533,103 @@ def test_model_telemetry_cannot_forge_business_events(tmp_path):
             with pytest.raises(CoordinatorError):
                 c.record(run, kind, **fields)
         assert c.snapshot(run)["seq"] == event["seq"]
+
+
+@pytest.mark.parametrize("action", ["fail", "observe"])
+@pytest.mark.parametrize("kind", ["timed_out", "cancelled", "deadline", "completed"])
+def test_inactive_permit_cannot_change_a_same_epoch_run(tmp_path, kind, action):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    now = [1]
+    with (
+        Coordinator(tmp_path, clock=lambda: now[0]) as c,
+        ThreadPoolExecutor(1) as worker,
+    ):
+        run = begin(c, node())
+        stale = c.issue(run, "a", deadline_ns=10)
+        ready, release = Barrier(2, timeout=5), Barrier(2, timeout=5)
+
+        def delayed():
+            ready.wait()
+            release.wait()
+            if action == "fail":
+                return c.fail(stale, "LATE_ERROR")
+            return c.observe(stale, observation("old", "late", "old focus"))
+
+        late = worker.submit(delayed)
+        ready.wait()
+        sent = c.dispatch(stale, lambda e: None)
+        if kind == "deadline":
+            now[0] = 10
+        else:
+            if kind != "completed":
+                c.cancelled(run, sent["attempt_id"], timed_out=kind == "timed_out")
+                sent = c.dispatch(c.issue(run, "a"), lambda e: None)
+            c.verified(run, sent["attempt_id"], 42)
+            c.complete(run, sent["attempt_id"], 42)
+        before = c.snapshot(run)
+        release.wait()
+        assert late.result()["type"] == (
+            "failure.denied" if action == "fail" else "observation.denied"
+        )
+        after = c.snapshot(run)
+        assert before["epoch"] == after["epoch"] == 1 and after["status"] == "RUNNING"
+        assert (
+            before["bindings"] == after["bindings"]
+            and before["observation"] == after["observation"]
+        )
+
+
+@pytest.mark.parametrize("action", ["fail", "observe"])
+@pytest.mark.parametrize("completed", [False, True])
+def test_superseded_unused_permit_is_not_authority(tmp_path, action, completed):
+    with Coordinator(tmp_path) as c:
+        run = begin(c, node())
+        unused = c.issue(run, "a")
+        sent = c.dispatch(c.issue(run, "a"), lambda e: None)
+        assert (
+            c.dispatch(unused, lambda _: pytest.fail("duplicate"))["reason"]
+            == "IN_FLIGHT"
+        )
+        if completed:
+            c.verified(run, sent["attempt_id"], 42)
+            c.complete(run, sent["attempt_id"], 42)
+            assert (
+                c.dispatch(unused, lambda _: pytest.fail("duplicate"))["reason"]
+                == "ALREADY_BOUND"
+            )
+        first = c.snapshot(run)
+        if action == "fail":
+            assert c.fail(unused, "late")["type"] == "failure.denied"
+        else:
+            assert c.observe(unused, observation())["type"] == "observation.denied"
+        after = c.snapshot(run)
+        assert after["status"] == "RUNNING" and after["epoch"] == first["epoch"]
+        assert (
+            after["bindings"] == first["bindings"]
+            and after["inflight"] == first["inflight"]
+        )
+
+
+@pytest.mark.parametrize("kind", ["pending", "publish", "snapshot", "read_limit"])
+def test_authorized_failure_paths_remain_available(tmp_path, kind):
+    with Coordinator(tmp_path) as c:
+        run = begin(
+            c,
+            *[node(k) for k in "abcd"],
+            node("pub", effect_class="publish", read_set={}, write_set=["head"]),
+        )
+        if kind == "snapshot":
+            context = c.snapshot(run)
+        elif kind == "publish":
+            context = c.issue(run, "pub")
+        elif kind == "pending":
+            context = c.issue(run, "a")
+            c.dispatch(context, lambda e: None)
+        else:
+            for name in "abc":
+                c.dispatch(c.issue(run, name), lambda e: None)
+            context = c.issue(run, "d")
+            assert c.dispatch(context, lambda e: None)["reason"] == "READ_LIMIT"
+        assert c.fail(context, "unrecoverable")["type"] == "run.failed"

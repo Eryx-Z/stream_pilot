@@ -207,16 +207,10 @@ def evidence(envelope: dict) -> dict:
     )
 
 
-def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
-    if reason := deny_reason(j, run, permit):
-        return reason
-    if permit["effect_class"] == "write":
-        return effects.deny_reason(j, run, permit["operation"])
-    if permit["effect_class"] not in ("read", "compute"):
-        return "WRONG_EFFECT"
+def superseded(j: Journal, run: dict, permit: dict, current: list[dict]) -> str | None:
+    """Another attempt owns this exact input, or the result is already bound."""
     if permit["node_id"] in inputs(j, run):
         return "ALREADY_BOUND"
-    current = inflight(j, run)
     if any(
         all(
             a[k] == permit[k]
@@ -231,6 +225,19 @@ def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
         for a in current
     ):
         return "IN_FLIGHT"
+    return None
+
+
+def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
+    if reason := deny_reason(j, run, permit):
+        return reason
+    if permit["effect_class"] == "write":
+        return effects.deny_reason(j, run, permit["operation"])
+    if permit["effect_class"] not in ("read", "compute"):
+        return "WRONG_EFFECT"
+    current = inflight(j, run)
+    if reason := superseded(j, run, permit, current):
+        return reason
     if (
         permit["effect_class"] == "read"
         and sum(a["effect_class"] == "read" for a in current) >= 3

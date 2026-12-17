@@ -197,9 +197,7 @@ class Coordinator:
             return control.fail(j, snapshot, reason)
 
     def observe(self, snapshot: dict, observation: dict) -> dict:
-        j = self._j
-        with j.gate(control=True), j.transaction():
-            return control.observe(j, snapshot, observation)
+        return control.observe(self._j, snapshot, observation)
 
     def record(self, run_id: str, event_type: str, **fields) -> dict:
         """Append sanitized metrics. No authority or business event is injectable."""

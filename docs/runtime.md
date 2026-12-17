@@ -69,14 +69,28 @@ with TemporaryDirectory() as folder, Coordinator(Path(folder)) as c:
   独立资源变更用 `observe(snapshot, observation)`，旧上下文会被拒绝。
 * `resolve` 另带 `conflict_id`、`resource_version` 和 `decision`。采用当前冲突的 `choices`。
   已确认外部差异可选 `keep_current`，语义或回调冲突可选 `replan`。
-  对同一字段再次编辑后应先重新对账。未知写入不可用裁决抹去。
+  对同一字段再次编辑后应先重新对账。若新观察已确认资源版本变化，
+  旧冲突标记为 `stale`，继续阻塞直到重新对账。省略观察参数也不能裁决旧版本。
+  未知写入不可用裁决抹去。只有当前尝试的回执才能支持裁决。
   裁决后仍需显式恢复。永久停止先取 `control.accepted`，
   分发器清空本地队列并释放受控按键后才调用 `quiesce(run_id, keys_released=True)`。
   `control.quiesced.inflight_external` 列出仍可能晚到的尝试。
 * `CoordinatorError.status_code` 和 `as_dict()` 提供 404、409、422 或 503 的错误详情。
-  数据库拒写控制记录时回滚，进程内立即冻结。另在目录持久化事件指纹，
-  用原命令重试或永久停止解除互锁。若整块磁盘均不可写，故障标记也可能无法持久化。
-  此时须保留错误回执并在重新规划前重送未登记命令。恢复总会使旧许可失效。
+  数据库拒写命令或资源观察时回滚，进程内立即冻结，并在目录持久化故障指纹。
+  重新打开目录后仍须处理原先的故障，或者永久停止。若整块磁盘均不可写，
+  故障标记也可能无法持久化。此时须保留错误回执并在重新规划前补交失败的操作。
+  恢复总会使旧许可失效。
+
+### 收到 503 后重试
+
+命令失败时用原事件 ID 和相同正文再提交。独立资源观察失败时，先调用
+`state = c.snapshot(run_id)` 确认 `freeze_reason == "CONTROL_FAILED"`，
+再从环境重新读取完整的备注、备注版本、资源版本和焦点。用
+`c.observe(state, fresh_observation)` 重试。不能用失败前的运行上下文或部分观察解除冻结。
+如果失败的观察与已保存的旧值不同，不能直接回填旧值。重试可使用失败时的观察内容，
+也可使用环境中更新的完整内容。成功后 `resource.observed.reconfirmed` 为真，
+epoch 递增。运行中的任务退回重新规划，暂停或等候用户的任务仍需明确恢复。
+两类故障不可相互清除。期间不得继续分发或发布。
 
 ## 计划、许可与回调
 
@@ -92,7 +106,9 @@ with TemporaryDirectory() as folder, Coordinator(Path(folder)) as c:
    内核拒绝代数倒退及删除后同代重建。
 3. `wait_for_user(snapshot, reason, *, question=None)` 处理当前规划的歧义或超时。
    `fail(snapshot, reason)` 接受当前运行快照、规划快照或许可，记录失败原因、冲突和未决操作。
-   迟到的旧上下文不能终结新计划。
+   `fail` 和 `observe` 都核对许可期限及其对应尝试的活动状态。即使 epoch 未变，
+   已完成、取消、超时或被同输入的另一尝试替代的许可也不能再终结任务或更新观察。
+   `READ_LIMIT` 只表示当前没有空槽，许可仍可在到期前重试。
 4. `issue(run_id, node_id, *, deadline_ns=None)` 返回持久化许可副本。截止时间是同一时钟域的绝对纳秒。
    `dispatch(permit, handoff)` 在交付前重新检查授权与截止时间。同步 `handoff(envelope)`
    是模拟传输接受点，必须快速返回，不可重入协调器。放入应用层等待队列不能充当实际交付。
@@ -144,7 +160,13 @@ write = {"node_id":"save", "generation":1, "input_hash":"save-v1", "effect_class
 该过程中可以接收控制命令。结果为 `APPLIED / ABSENT / UNKNOWN / CONFLICT`。
 只有服务明确拒绝了同一次尝试、原版本和值仍匹配、目标支持幂等且计划仍授权时，
 才允许新许可按原操作键再发一次。缺失日志不能证明未落地。
-换计划沿用已确认操作时可能出现 `RECHECK`，须重新对账才能发布。
+回读期间可继续接受控制。若活跃运行的 epoch 在对账过程中变化，
+`reconcile.completed.observed_epoch` 保留开始核对时的代数。
+`receipt_state` 记录当时的事实，`operation_state` 为 `RECHECK`。
+此时须重新对账，再规划或发布。若服务在查询日志和回读字段之间恰好落地，
+仅凭值相同仍然保留未知状态，下一次对账须确认当前尝试、服务提交号、值和版本。
+确认后清除不确定性。用户写回同一值但版本更新仍属真实冲突。
+换计划沿用已确认操作时也可能出现 `RECHECK`，须重新对账才能发布。
 撤回后发现已落地的写入保留 `effect.residual`，不自动补偿。
 
 ## 取证与验证

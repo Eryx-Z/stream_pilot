@@ -4,9 +4,10 @@ import json
 import os
 import re
 import sqlite3
-from contextlib import suppress
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 
-from . import conflicts, effects
+from . import actions, conflicts, effects
 from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
 
 _FIELDS = {
@@ -108,6 +109,7 @@ def _transition(
         return status
     if observed is not None:
         j.update(run, observation=observation(observed))
+        conflicts.invalidate(j, run, run["observation"]["resource_versions"])
     return status if status in ("PAUSED", "WAITING_USER") else "REPLANNING"
 
 
@@ -250,6 +252,39 @@ def _fault_marker(
         os.close(fd)
 
 
+@contextmanager
+def _control_transaction(
+    j: Journal, run_id: str | None, kind: str, fingerprint: str
+) -> Iterator[None]:
+    """Latch a failed control before releasing the gate. Clear only after commit."""
+    with j.gate(control=True):
+        try:
+            with j.transaction():
+                yield
+        except (sqlite3.Error, OSError) as exc:
+            context = {"run_id": run_id}
+            if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
+                j.faults.setdefault(run_id, fingerprint)
+                with suppress(OSError):
+                    _fault_marker(j, run_id, j.faults[run_id])
+                with suppress(sqlite3.Error, CoordinatorError):
+                    context = j.run(run_id)
+            message = (
+                "资源观察记录失败，请重新读取运行和资源快照"
+                if kind == "observe"
+                else "控制记录失败，请重试原事件"
+            )
+            raise CoordinatorError(503, "CONTROL_FAILED", message, context) from exc
+        if run_id in j.faults and (
+            j.faults[run_id] == fingerprint
+            or kind == "stop"
+            or (kind == "observe" and j.faults[run_id].startswith("observe."))
+        ):
+            with suppress(OSError):
+                _fault_marker(j, run_id, j.faults[run_id], clear=True)
+            del j.faults[run_id]
+
+
 def accept(
     j: Journal, run_id: str | None, command: dict, observed: dict | None
 ) -> dict:
@@ -257,28 +292,8 @@ def accept(
     kind = _validate(command, run_id)
     command = dict(command)
     payload_hash = digest(command)
-    with j.gate(control=True):
-        try:
-            with j.transaction():
-                receipt = _accept(
-                    j, run_id, command, kind, payload_hash, observed, t_in
-                )
-        except (sqlite3.Error, OSError) as exc:
-            context = {"run_id": run_id}
-            if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
-                j.faults.setdefault(run_id, payload_hash)
-                with suppress(OSError):
-                    _fault_marker(j, run_id, j.faults[run_id])
-                with suppress(sqlite3.Error, CoordinatorError):
-                    context = j.run(run_id)
-            raise CoordinatorError(
-                503, "CONTROL_FAILED", "控制记录失败，请重试原事件", context
-            ) from exc
-        if run_id in j.faults and (j.faults[run_id] == payload_hash or kind == "stop"):
-            with suppress(OSError):
-                _fault_marker(j, run_id, j.faults[run_id], clear=True)
-            del j.faults[run_id]
-        return receipt
+    with _control_transaction(j, run_id, kind, payload_hash):
+        return _accept(j, run_id, command, kind, payload_hash, observed, t_in)
 
 
 def recover(j: Journal) -> None:
@@ -313,13 +328,20 @@ def _current(j: Journal, run: dict, base: dict) -> bool:
         return False
     if "action_id" in base:
         issued = j.db.execute(
-            "SELECT envelope FROM permits WHERE action_id=?", (base["action_id"],)
+            """SELECT p.envelope,p.consumed,a.status FROM permits p
+               LEFT JOIN attempts a USING(action_id) WHERE p.action_id=?""",
+            (base["action_id"],),
         ).fetchone()
-        return bool(
-            issued
-            and issued[0] == encode(base)
-            and base["previous_head"] == run["head_id"]
-        )
+        if (
+            not issued
+            or issued["envelope"] != encode(base)
+            or base["previous_head"] != run["head_id"]
+            or (base["deadline_ns"] is not None and j.clock() >= base["deadline_ns"])
+        ):
+            return False
+        if issued["consumed"]:
+            return issued["status"] == "SENT"
+        return not actions.superseded(j, run, base, actions.inflight(j, run))
     return all(
         base.get(k) == run[k]
         for k in ("status", "accepted_rev", "applied_rev", "head_id")
@@ -351,12 +373,36 @@ def fail(j: Journal, base: dict, reason: str) -> dict:
 
 
 def observe(j: Journal, base: dict, value: dict) -> dict:
-    run = j.run(base["run_id"])
-    if run["status"] in TERMINAL or not _current(j, run, base):
-        return j.emit(run, "observation.denied", reason="STALE_OBSERVATION")
     updated = observation(value)
+    fingerprint = "observe." + digest(updated)
+    run_id = base["run_id"]
+    with _control_transaction(j, run_id, "observe", fingerprint):
+        run = j.run(run_id)
+        failure = j.faults.get(run_id)
+        current = run["status"] not in TERMINAL and _current(j, run, base)
+        if failure:
+            if not failure.startswith("observe."):
+                raise CoordinatorError(
+                    503, "CONTROL_FAILED", "请先重试原命令或停止", run
+                )
+            if (
+                not current
+                or base.get("freeze_reason") != "CONTROL_FAILED"
+                or not isinstance(value, dict)
+                or not observation(None).keys() <= value.keys()
+                or (failure != fingerprint and updated == run["observation"])
+            ):
+                raise CoordinatorError(
+                    503, "CONTROL_FAILED", "请重新读取运行和完整资源快照或停止", run
+                )
+        elif not current:
+            return j.emit(run, "observation.denied", reason="STALE_OBSERVATION")
+        return _observe(j, run, updated, reconfirm=bool(failure))
+
+
+def _observe(j: Journal, run: dict, updated: dict, *, reconfirm: bool) -> dict:
     changed = updated != run["observation"]
-    if changed:
+    if changed or reconfirm:
         mode = "REPLANNING" if run["status"] == "RUNNING" else run["status"]
         j.update(
             run,
@@ -365,10 +411,12 @@ def observe(j: Journal, base: dict, value: dict) -> dict:
             freeze_reason="RESOURCE_CHANGED",
             observation=updated,
         )
+    conflicts.invalidate(j, run, updated["resource_versions"])
     return j.emit(
         run,
         "resource.observed",
         changed=changed,
+        reconfirmed=reconfirm,
         focus=updated["focus"],
         resource_versions=updated["resource_versions"],
         notes_etag=updated["notes_etag"],

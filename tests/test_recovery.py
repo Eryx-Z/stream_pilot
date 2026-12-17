@@ -460,7 +460,8 @@ def test_withdrawal_after_delivery_is_checked_again_on_install(tmp_path):
         assert len(service.deliveries()) == len(service.commits()) == 1
 
 
-def test_unreachable_operation_log_still_reads_current_user_value(tmp_path):
+@pytest.mark.parametrize("missing", ["timeout", None, {}, {"state": "UNKNOWN"}])
+def test_unreachable_operation_log_still_reads_current_user_value(tmp_path, missing):
     from streampilot.execution.operations import LocalService
 
     with LocalService(tmp_path / "service") as service, Coordinator(tmp_path) as c:
@@ -469,16 +470,19 @@ def test_unreachable_operation_log_still_reads_current_user_value(tmp_path):
         c.dispatch(c.issue(run, "save"), service.send)
         service.edit("field", "hand edit")
 
-        class LookupTimeout:
+        class MissingReceipt:
             def lookup(self, operation_id):
-                raise TimeoutError
+                if missing == "timeout":
+                    raise TimeoutError
+                return missing
 
             def read(self, target):
                 return service.read(target)
 
-        assert c.reconcile(run, "save", LookupTimeout())["reason"] == "USER_EDIT"
+        assert c.reconcile(run, "save", MissingReceipt())["reason"] == "USER_EDIT"
         (item,) = c.snapshot(run)["conflicts"]
         assert item["current"] == "hand edit"
+        assert not item["choices"]
 
 
 def test_old_receipt_is_not_proof_after_a_plan_change(tmp_path):
@@ -609,3 +613,212 @@ def test_confirmed_current_write_can_satisfy_explicit_publish_dependency(tmp_pat
         permit, draft = stage(c, run, b"verified")
         assert c.publish(permit, draft)["type"] == "publication"
         assert len(service.commits()) == 1
+
+
+@pytest.mark.parametrize("landed", [True, False])
+def test_old_readback_cannot_authorize_current_epoch(tmp_path, landed):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from streampilot.execution.operations import LocalService
+
+    with (
+        LocalService(tmp_path / "service") as service,
+        Coordinator(tmp_path) as c,
+        ThreadPoolExecutor(2) as pool,
+    ):
+        service.seed("field", "old")
+        run = begin(c, write(), PUBLISH)
+        sent = c.dispatch(c.issue(run, "save"), service.handoff)
+        if landed:
+            service.apply(sent["attempt_id"])
+        else:
+            service.reject(sent["attempt_id"])
+        got_read, release = Event(), Event()
+
+        class HeldReadback:
+            def lookup(self, operation_id):
+                return service.lookup(operation_id)
+
+            def read(self, field):
+                stale = service.read(field)
+                got_read.set()
+                assert release.wait(5)
+                return stale
+
+        slow = pool.submit(c.reconcile, run, "save", HeldReadback())
+        assert got_read.wait(3)
+        try:
+            ack = pool.submit(
+                c.submit, run, command("u2", "revise", text="保持保存要求")
+            ).result(2)
+            assert ack["epoch"] == 2
+            service.edit("field", "changed by user")
+        finally:
+            release.set()
+        event = slow.result(3)
+        assert event["observed_epoch"] == 1 and event["epoch"] == 2
+        assert event["receipt_state"] == ("APPLIED" if landed else "ABSENT")
+        assert c.snapshot(run)["pending_writes"][0]["state"] == "RECHECK"
+        with pytest.raises(CoordinatorError, match="对账"):
+            c.planning_snapshot(run)
+        assert c.reconcile(run, "save", service)["reason"] == "USER_EDIT"
+        assert c.snapshot(run)["status"] == "WAITING_USER"
+        assert service.read("field")["value"] == "changed by user"
+        assert len(service.deliveries()) == 1 and not c.publications(run)
+
+
+def _keep(item):
+    return command(
+        "裁决",
+        "resolve",
+        conflict_id=item["conflict_id"],
+        resource_version=item["resource_version"],
+        decision="keep_current",
+    )
+
+
+@pytest.mark.parametrize("same_value_edit", [False, True])
+def test_service_lands_between_lookup_and_read(tmp_path, same_value_edit):
+    from streampilot.execution.operations import LocalService
+
+    with LocalService(tmp_path / "service") as service, Coordinator(tmp_path) as c:
+        service.seed("field", "old")
+        run = begin(c, write())
+        sent = c.dispatch(c.issue(run, "save"), service.handoff)
+
+        class Crossing:
+            def lookup(self, operation_id):
+                first = service.lookup(operation_id)
+                service.apply(sent["attempt_id"])
+                return first
+
+            def read(self, target):
+                return service.read(target)
+
+        c.reconcile(run, "save", Crossing())
+        assert c.snapshot(run)["pending_writes"]
+        if same_value_edit:
+            service.edit("field", "saved")
+        proof = c.reconcile(run, "save", service)
+        if same_value_edit:
+            assert proof["reason"] == "USER_EDIT"
+            (item,) = c.snapshot(run)["conflicts"]
+            assert item["resource_version"] == "3"
+        else:
+            assert proof["receipt_state"] == "APPLIED"
+            assert not c.snapshot(run)["conflicts"]
+            assert c.snapshot(run)["operations"][0]["state"] == "APPLIED"
+        assert len(service.deliveries()) == len(service.commits()) == 1
+
+
+def test_old_attempt_absence_cannot_waive_an_unconfirmed_retry(tmp_path):
+    from streampilot.execution.operations import LocalService
+
+    with LocalService(tmp_path / "service") as service, Coordinator(tmp_path) as c:
+        service.seed("field", "old")
+        run = begin(c, write())
+        first = c.dispatch(c.issue(run, "save"), service.handoff)
+        service.reject(first["attempt_id"])
+        c.reconcile(run, "save", service)
+        old = service.lookup("save")
+        retry = c.dispatch(c.issue(run, "save"), service.handoff)
+        service.edit("field", "actual edit")
+
+        class Stale:
+            def lookup(self, key):
+                return old
+
+            def read(self, key):
+                return service.read(key)
+
+        c.reconcile(run, "save", Stale())
+        (item,) = c.snapshot(run)["conflicts"]
+        with pytest.raises(CoordinatorError) as err:
+            c.submit(run, _keep(item))
+        assert err.value.status_code == 409
+        assert c.snapshot(run)["pending_writes"][0]["attempt_id"] == retry["attempt_id"]
+        service.reject(retry["attempt_id"])
+        assert c.reconcile(run, "save", service)["reason"] == "USER_EDIT"
+        (fresh,) = c.snapshot(run)["conflicts"]
+        assert fresh["current"] == "actual edit"
+        c.submit(run, _keep(fresh))
+        assert not c.snapshot(run)["pending_writes"]
+        assert not service.commits()
+
+
+def test_new_observation_invalidates_an_older_conflict_resolution(tmp_path):
+    from test_coordinator import observation
+
+    from streampilot.execution.operations import LocalService
+
+    with LocalService(tmp_path / "service") as service, Coordinator(tmp_path) as c:
+        service.seed("field", "old")
+        run = begin(c, write())
+        c.dispatch(c.issue(run, "save"), service.send)
+        service.edit("field", "user edit")
+        c.reconcile(run, "save", service)
+        (old,) = c.snapshot(run)["conflicts"]
+        service.edit("field", "newer user edit")
+        updated = {
+            **observation(),
+            "resource_versions": {"field": service.read("field")["etag"]},
+        }
+        c.observe(c.snapshot(run), updated)
+        with pytest.raises(CoordinatorError) as err:
+            c.submit(run, _keep(old))
+        assert err.value.code == "STALE_CONFLICT"
+        assert c.snapshot(run)["pending_writes"]
+        c.reconcile(run, "save", service)
+        (fresh,) = c.snapshot(run)["conflicts"]
+        assert fresh["current"] == "newer user edit"
+        c.submit(run, _keep(fresh))
+        assert not c.snapshot(run)["conflicts"]
+
+
+@pytest.mark.parametrize("reopen", [False, True])
+def test_failed_observation_freezes_until_reconfirmed_or_stopped(tmp_path, reopen):
+    import sqlite3
+
+    from test_coordinator import observation
+
+    original = observation()
+    fresh = observation("b", "用户新备注", "新窗口")
+    c = Coordinator(tmp_path)
+    try:
+        run = begin(c, PUBLISH, observation=original)
+        marker, draft = stage(c, run, b"obsolete")
+        before = c.snapshot(run)
+        with sqlite3.connect(tmp_path / "state.sqlite3") as fault:
+            fault.execute("""CREATE TRIGGER reject_observation BEFORE INSERT ON events
+                WHEN NEW.type='resource.observed' BEGIN SELECT RAISE(ABORT,'disk failed'); END""")
+            with pytest.raises(CoordinatorError) as failure:
+                c.observe(before, fresh)
+            assert failure.value.status_code == 503
+            fault.execute("DROP TRIGGER reject_observation")
+        assert not any(e["type"] == "resource.observed" for e in c.events(run))
+        if reopen:
+            c.close()
+            c = Coordinator(tmp_path)
+        state = c.snapshot(run)
+        assert state["dispatch_frozen"] and state["freeze_reason"] == "CONTROL_FAILED"
+        assert c.publish(marker, draft)["type"] == "publication.denied"
+        assert not c.publications(run)
+        with pytest.raises(CoordinatorError):
+            c.planning_snapshot(run)
+        with pytest.raises(CoordinatorError):
+            c.submit(run, command("u2", "revise", text="不能跳过观察"))
+        with pytest.raises(CoordinatorError):
+            c.observe(state, {"focus": "only"})
+        with pytest.raises(CoordinatorError):
+            c.observe(before, original)
+        with pytest.raises(CoordinatorError):
+            c.observe(c.snapshot(run), original)
+        assert c.snapshot(run)["dispatch_frozen"]
+        event = c.observe(c.snapshot(run), fresh)
+        assert event["type"] == "resource.observed" and event["epoch"] > before["epoch"]
+        assert c.planning_snapshot(run)["observation"] == fresh
+        assert c.publish(marker, draft)["reason"] == "STALE_EPOCH"
+        assert not c.publications(run)
+    finally:
+        c.close()

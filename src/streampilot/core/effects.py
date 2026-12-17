@@ -6,7 +6,7 @@ import sqlite3
 from streampilot.execution.operations import Readback
 
 from . import conflicts
-from .journal import CoordinatorError, Journal, digest, encode, uid
+from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
 
 
 def operations(j: Journal, run: dict) -> list[dict]:
@@ -167,14 +167,21 @@ def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str |
         ):
             return "CONFLICT", "USER_EDIT"
         return "APPLIED", None
+    if (
+        receipt.get("state") == "ABSENT"
+        and receipt.get("attempt_id") != item["attempt_id"]
+    ):
+        # The server can reject one delivery and still be processing the next.
+        return "UNKNOWN", "UNKNOWN_EFFECT"
+    if receipt.get("state") != "ABSENT" and digest(actual) == item["body_hash"]:
+        # A commit can land between lookup and read. Equality alone proves
+        # neither that this operation applied nor that a person edited it.
+        return "UNKNOWN", "UNKNOWN_EFFECT"
     if observed["etag"] != op["expected_etag"] or digest(actual) != digest(
         op["before"]
     ):
         return "CONFLICT", "USER_EDIT"
-    if (
-        receipt.get("state") != "ABSENT"
-        or receipt.get("attempt_id") != item["attempt_id"]
-    ):
+    if receipt.get("state") != "ABSENT":
         return "UNKNOWN", "UNKNOWN_EFFECT"
     if not op["idempotent"] or item["send_count"] >= 2:
         return "ABSENT", "RETRY_UNSAFE"
@@ -185,6 +192,7 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
     key = run_id, operation_id
     with j.gate(), j.transaction():
         run = j.run(run_id)
+        observed_epoch = run["epoch"]
         item = _record(j, run, operation_id)
         if not item:
             raise CoordinatorError(404, "UNKNOWN_OPERATION", "没有此逻辑操作", run)
@@ -213,7 +221,9 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
         receipt = service.lookup(operation_id)
     except (OSError, KeyError, sqlite3.Error):
         receipt = None
-    if not isinstance(receipt, dict):
+    if not isinstance(receipt, dict) or (
+        not receipt.get("operation_id") and receipt.get("state") in (None, "UNKNOWN")
+    ):
         receipt = {"operation_id": operation_id, "state": "UNKNOWN"}
     try:
         observed = service.read(op["target"])
@@ -231,20 +241,24 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
                 reason="STALE_READBACK",
             )
         state, reason = _classify(item, op, receipt, observed)
+        # The service was read outside the gate. An intervening command makes
+        # these facts historical, even when the incoming plan keeps this write.
+        stale = observed_epoch != run["epoch"] and run["status"] not in TERMINAL
+        current_state = "RECHECK" if stale else state
         commit = item["confirmed_commit"]
         if receipt.get("state") == "APPLIED" and reason in (None, "USER_EDIT"):
             commit = receipt["server_commit_id"]
         j.db.execute(
             """UPDATE operations SET state=?,receipt=?,token=NULL,confirmed_epoch=?,confirmed_commit=?
             WHERE run_id=? AND operation_id=?""",
-            (state, encode(receipt), run["epoch"], commit, *key),
+            (current_state, encode(receipt), observed_epoch, commit, *key),
         )
         if state != "UNKNOWN":
             j.db.execute(
                 "UPDATE attempts SET status=? WHERE attempt_id=?",
                 (state, item["attempt_id"]),
             )
-        if reason:
+        if reason and not stale:
             conflicts.block(
                 j,
                 run,
@@ -256,7 +270,7 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
                 proposed=op["body"],
                 operation_id=operation_id,
             )
-        elif state in ("APPLIED", "ABSENT"):
+        elif not stale and state in ("APPLIED", "ABSENT"):
             conflicts.clear_uncertainty(j, run, operation_id, state)
         residual = bool(commit) and _withdrawn(j, run, op)
         if residual:
@@ -272,6 +286,8 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
             after_hash=digest(observed.get("value")),
             server_commit_id=receipt.get("server_commit_id"),
             receipt_state=state,
+            observed_epoch=observed_epoch,
+            operation_state=current_state,
             resource_version=observed.get("etag"),
             residual=residual,
         )
