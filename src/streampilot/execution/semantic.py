@@ -28,6 +28,7 @@ class InvalidOutput:
 
     code: str
     path: str
+    structured: bool = False
 
 
 class Planner(Protocol):
@@ -346,6 +347,8 @@ class Planning:
                 invalid = None
                 try:
                     if isinstance(raw, InvalidOutput):
+                        if raw.structured:
+                            entry["structured_ns"] = self.clock()
                         raise ProposalError(
                             raw.code, raw.path, "录制的模型提案未通过校验"
                         )
@@ -353,7 +356,18 @@ class Planning:
                     entry["structured_ns"] = self.clock()
                 except ProposalError as problem:
                     invalid = problem
-                await self.checkpoint("planner.completed", {**info, "run_id": run})
+                try:
+                    await self.checkpoint("planner.completed", {**info, "run_id": run})
+                except asyncio.CancelledError:
+                    # The model slot has returned, but the reply was never delivered
+                    # or validated. Retain phase and usage, never the raw answer.
+                    entry.update(
+                        error_code="DELIVERY_CANCELLED",
+                        delivery_wait_ns=self.clock() - entry["completed_ns"],
+                    )
+                    raise
+                if invalid and invalid.code == "DELIVERY_CANCELLED":
+                    raise ProviderError("REPLAY_MISMATCH")
                 if self._expired():
                     raise ProviderError("RUN_TIMEOUT")
                 received = self.clock()

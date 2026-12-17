@@ -1,0 +1,814 @@
+"""Correlate scheduled barriers with real controls, dispatches, bindings and objects.
+
+This supplements the general workbook oracle. No compiler, planner or cache code
+is used for deciding which sources, revisions or generations should be active.
+"""
+
+import json
+from hashlib import sha256
+from pathlib import Path
+
+from ._answers import derive
+from ._workbook import verify_file
+
+_IDENTITY = (
+    "attempt_id",
+    "action_id",
+    "node_id",
+    "resource",
+    "version",
+    "generation",
+    "input_hash",
+    "permit_epoch",
+    "permit_plan_version",
+)
+
+
+def _digest(report: dict) -> str:
+    content = json.dumps(
+        report, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    )
+    return sha256(content.encode()).hexdigest()
+
+
+def _same(left: dict, right: dict, keys: tuple[str, ...]) -> bool:
+    return all(
+        k in left
+        and k in right
+        and type(left[k]) is type(right[k])
+        and left[k] == right[k]
+        for k in keys
+    )
+
+
+class Intervention:
+    def __init__(self, data: dict, truth: dict, case: dict, script: dict, run: dict):
+        self.run, self.script = run, script
+        self.trigger = case["trigger"]
+        self.revisions = truth["revisions"]
+        self.answers = [derive(data, r) for r in self.revisions]
+        self.reports = {
+            (r["id"], r["version"]): r
+            for snap in (data, *self.revisions)
+            for r in snap.get("reports", ())
+        }
+        self.log = run["observations"]
+        self.schedule = run["schedule"]
+        self.checks: list[dict] = []
+        self.triggered = False
+
+    def check(
+        self,
+        event: dict,
+        code: str,
+        passed: bool,
+        reason: str,
+        expected: object,
+        actual: object,
+        category: str = "verification",
+    ) -> None:
+        self.checks.append(
+            {
+                "seq": event.get("seq", len(self.log)),
+                "code": code,
+                "passed": bool(passed),
+                "reason": reason,
+                "expected": expected,
+                "actual": actual,
+                "category": category,
+            }
+        )
+
+    def events(self, kind: str, **where) -> list[dict]:
+        return [
+            e
+            for e in self.log
+            if e["type"] == kind and all(e.get(k) == v for k, v in where.items())
+        ]
+
+    def first(self, kind: str, **where) -> dict:
+        return next(iter(self.events(kind, **where)), {})
+
+    def controls(self) -> None:
+        controls = self.events("control.accepted")
+        steps = self.script["steps"]
+        receipts = [s for s in self.schedule if s["type"] == "accepted"]
+        self.check(
+            {},
+            "messages",
+            len(steps) == len(controls) == len(receipts),
+            "逐条登记全部指令",
+            len(steps),
+            [len(controls), len(receipts)],
+        )
+        for i, (step, control, receipt) in enumerate(zip(steps, controls, receipts), 1):
+            match = (
+                receipt.get("text") == step["text"]
+                and receipt.get("update") == step.get("update")
+                and receipt.get("accepted_seq") == control["event_seq"]
+                and receipt.get("accepted_rev") == i
+                and _same(
+                    receipt,
+                    control,
+                    ("client_event_id", "accepted_rev", "epoch", "plan_version"),
+                )
+            )
+            self.check(
+                control,
+                "message",
+                match,
+                "原文与环境改动须对应同一次控制",
+                i,
+                receipt.get("accepted_rev"),
+            )
+        starts = [e["call_id"] for e in self.events("model.started")]
+        recorded = [r["call_id"] for r in self.run["requests"]]
+        self.check(
+            {},
+            "request_log",
+            bool(starts) and recorded == starts,
+            "实际模型调用须逐一提供请求记录",
+            starts,
+            recorded,
+            "infrastructure",
+        )
+        for call in self.run["requests"]:
+            rev = call["through_rev"]
+            applied = call["snapshot"]["applied_rev"]
+            actual = call["revisions"]
+            wanted = [
+                {"revision": i + 1, "text": steps[i]["text"]}
+                for i in range(applied, rev)
+            ]
+            catalog = {r["id"]: r["version"] for r in call["snapshot"]["catalog"]}
+            start = self.first("model.started", call_id=call["call_id"])
+            self.check(
+                start,
+                "request_prefix",
+                bool(start)
+                and actual == wanted
+                and catalog == self.answers[rev - 1].available,
+                "请求只含已登记的有序文本与当前来源版本",
+                wanted,
+                actual,
+                "intent",
+            )
+        plans = self.events("plan.installed")
+        installed = [e["through_rev"] for e in plans]
+        wanted = (
+            [1, 3] if self.script.get("coalesced") else list(range(1, len(steps) + 1))
+        )
+        self.check(
+            {},
+            "plan_sequence",
+            installed == wanted,
+            "只按指定次序安装计划",
+            wanted,
+            installed,
+            "plan",
+        )
+        for plan in plans:
+            rev = plan["through_rev"]
+            expected = self.revisions[rev - 1]
+            goal = plan["goal"]
+            rows = {
+                f"{symbol}/{fy}": scope["metrics"]
+                for symbol, scope in goal["entities"].items()
+                for fy in scope["display_years"]
+            }
+            members = sorted(goal["summary"]["members"] or goal["entities"])
+            answer = self.answers[rev - 1]
+            valid = (
+                rows == expected["rows"]
+                and members == answer.members
+                and goal["unit"] == answer.summary["unit"]
+                and goal["summary"]["fy"] in (None, answer.summary["fy"])
+            )
+            self.check(
+                plan,
+                "installed_goal",
+                valid,
+                "已生效目标须包含当前的行、指标、汇总范围和单位",
+                [
+                    expected["rows"],
+                    answer.members,
+                    answer.summary["unit"],
+                    answer.summary["fy"],
+                ],
+                [rows, members, goal["unit"], goal["summary"]["fy"]],
+                "intent",
+            )
+        for publication in self.events("publication"):
+            etag = self.revisions[publication["through_rev"] - 1].get("notes_etag", "1")
+            self.check(
+                publication,
+                "notes_etag",
+                publication.get("notes_etag") == etag,
+                "发布须使用当时的备注版本",
+                etag,
+                publication.get("notes_etag"),
+                "commit",
+            )
+
+    def boundary(self) -> None:
+        trigger = self.trigger
+        rev, key, version, event = (
+            trigger[k] for k in ("through_rev", "resource", "version", "event")
+        )
+        control = self.first("control.accepted", accepted_rev=rev + 1)
+        cutoff = control.get("seq", 0)
+        match = {"through_rev": rev}
+        if event != "publication.staged":
+            match["resource"] = key
+        at = next(
+            (
+                s
+                for s in self.schedule
+                if s["type"] == "milestone"
+                and s["event"] == event
+                and s["match"] == match
+            ),
+            {},
+        )
+        detail = at.get("detail", {})
+        barrier = next(
+            (
+                b
+                for b in self.run["barriers"]
+                if b["event"] == event and b["match"] == match
+            ),
+            {},
+        )
+        valid = (
+            bool(at and barrier and control)
+            and barrier["arrived_ns"] <= at["mono_ns"] <= control["t_accept"]
+            and detail.get("through_rev") == rev
+        )
+        if event == "read.ready":
+            ready = next(
+                (
+                    e
+                    for e in self.events("action.ready")
+                    if e["permit"].get("resource") == key
+                ),
+                {},
+            )
+            permit = ready.get("permit", {})
+            after = self.first("dispatch.denied", action_id=permit.get("action_id"))
+            sent = self.first("tool.sent", action_id=permit.get("action_id"))
+            valid = valid and (
+                ready.get("seq", cutoff) < cutoff
+                and permit == detail
+                and permit.get("version") == version
+                and (not sent or sent["seq"] > cutoff)
+            )
+            followed = cutoff < after.get("seq", 0) and not sent
+            source = ready
+        elif event == "tool.sent":
+            source = self.first("tool.sent", resource=key)
+            after = self.first(
+                "callback.delivered", attempt_id=source.get("attempt_id")
+            )
+            valid = valid and (
+                source.get("seq", cutoff) < cutoff
+                and source["mono_ns"] <= control["t_accept"]
+                and (
+                    not after
+                    or (
+                        after["seq"] > cutoff
+                        and after["mono_ns"] >= control["t_accept"]
+                    )
+                )
+                and _same(
+                    source,
+                    detail,
+                    (
+                        "attempt_id",
+                        "action_id",
+                        "resource",
+                        "version",
+                        "generation",
+                        "dispatch_seq",
+                    ),
+                )
+                and source["version"] == version
+            )
+            followed = cutoff < after.get("seq", 0)
+        else:
+            source = self.first("publication.staged")
+            after = self.first(
+                "publication.denied", artifact_id=source.get("artifact_id")
+            )
+            valid = valid and (
+                source.get("seq", cutoff) < cutoff
+                and _same(
+                    source,
+                    detail,
+                    ("action_id", "artifact_id", "sha256", "resource_versions"),
+                )
+                and detail["read_versions"].get(key) == version
+                and detail["previous_head"] is None
+                and not any(e["seq"] < cutoff for e in self.events("publication"))
+            )
+            followed = (
+                cutoff < after.get("seq", 0)
+                and _same(source, after, ("action_id", "artifact_id", "permit_epoch"))
+                and not self.events("publication", artifact_id=source["artifact_id"])
+            )
+            if source:
+                self.draft(source, detail, rev)
+        self.triggered = bool(valid)
+        self.check(
+            control,
+            "intervention",
+            valid,
+            "改口须发生在原定业务键的实际屏障处",
+            trigger,
+            {
+                "milestone": at.get("match"),
+                "source_seq": source.get("seq"),
+                "control_seq": control.get("seq"),
+            },
+        )
+        # Missing postconditions fail strict scoring but cannot undo an observed
+        # intervention, for example if U3 times out after U2 was already accepted.
+        if valid:
+            released = event == "tool.sent" or (
+                barrier["released_ns"] >= control["t_accept"]
+            )
+            self.check(
+                after,
+                "post_intervention",
+                followed and released,
+                "改口后须观察到对应的许可拒绝、回调交付或旧发布拒绝",
+                trigger,
+                after.get("type"),
+            )
+
+    def draft(self, source: dict, detail: dict, rev: int) -> None:
+        def check(
+            code: str,
+            expected: object,
+            actual: object,
+            reason: str,
+            *,
+            passed: bool | None = None,
+        ) -> bool:
+            valid = (
+                passed
+                if passed is not None
+                else type(actual) is type(expected) and actual == expected
+            )
+            self.check(source, "draft_" + code, valid, reason, expected, actual)
+            return valid
+
+        answer = self.answers[rev - 1]
+        check(
+            "sources",
+            answer.versions,
+            detail.get("read_versions"),
+            "旧草稿的完整读取版本",
+        )
+        check(
+            "metrics",
+            answer.sources,
+            detail.get("provenance", {}).get("sources"),
+            "旧草稿的计算证据",
+        )
+        sha = source["sha256"]
+        verify_file(
+            Path(self.run["artifacts"]),
+            {"sha256": sha, "path": f"objects/{sha}/report.xlsx"},
+            answer,
+            check,
+        )
+
+    def check_bindings(self, e: dict, rev: int, previous: dict, verified: dict) -> dict:
+        nodes = {n["node_id"]: n for n in e["nodes"] if n["effect_class"] == "read"}
+        bound = e["bindings"]
+        target = self.answers[rev - 1].versions
+        required = {
+            n["resource"]: n["read_set"].get(n["resource"]) for n in nodes.values()
+        }
+        self.check(
+            e,
+            "read_set",
+            target == required,
+            "计划的读取须恰好覆盖当前需求",
+            target,
+            required,
+            "dependency",
+        )
+        for resource in (
+            self.revisions[rev - 1].get("advance", {}).get("new_identity", [])
+        ):
+            generation = next(
+                (n["generation"] for n in nodes.values() if n["resource"] == resource),
+                0,
+            )
+            prior = previous.get(resource)
+            self.check(
+                e,
+                "new_identity",
+                prior is not None and generation > prior,
+                "删除再加入须更新业务身份",
+                prior,
+                generation,
+                "dependency",
+            )
+        previous.update({n["resource"]: n["generation"] for n in nodes.values()})
+        for node_id, b in bound.items():
+            if not b.get("source_ids") and node_id not in nodes:
+                continue
+            original = verified.get(b.get("attempt_id"), {})
+            n = nodes.get(node_id, {})
+            valid = (
+                bool(original)
+                and _same(
+                    n,
+                    original,
+                    ("resource", "node_id", "generation", "input_hash"),
+                )
+                and n["read_set"] == b.get("source_ids")
+                and b.get("generation") == n["generation"]
+                and original["artifact_digest"]
+                == b.get("digest")
+                == _digest(b["value"])
+            )
+            self.check(
+                e,
+                "binding_identity",
+                valid,
+                "安装时的每个来源绑定须匹配已验证的原始尝试和新身份",
+                [node_id, n.get("generation"), n.get("read_set")],
+                [b.get("attempt_id"), b.get("generation"), b.get("source_ids")],
+                "late_result",
+            )
+        return nodes
+
+    def check_permit(self, e: dict, rev: int) -> None:
+        ready = self.first("action.ready", action_id=e["action_id"])
+        permit = ready.get("permit", {})
+        valid = (
+            ready.get("seq", e["seq"]) < e["seq"]
+            and _same(
+                permit,
+                e,
+                (
+                    "action_id",
+                    "resource",
+                    "version",
+                    "node_id",
+                    "generation",
+                    "input_hash",
+                    "resource_versions",
+                ),
+            )
+            and permit["epoch"] == e["permit_epoch"]
+            and permit["plan_version"] == e["permit_plan_version"]
+            and permit["through_rev"] == rev
+        )
+        self.check(
+            e,
+            "read_permit",
+            valid,
+            "服务接收前必须取得对应读取许可",
+            [e["action_id"], e["generation"]],
+            [permit.get("action_id"), permit.get("generation")],
+            "stale_dispatch",
+        )
+
+    def check_decision(
+        self, e: dict, n: dict, plan: dict, received: dict, adopted: set[str]
+    ) -> bool:
+        attempt = e["attempt_id"]
+        valid = _same(
+            received,
+            e,
+            (
+                *_IDENTITY,
+                "artifact_digest",
+                "completion_id",
+                "received_seq",
+                "producer_attempt",
+            ),
+        )
+        if e["type"] == "result.adopted":
+            valid = (
+                valid
+                and not e.get("background")
+                and attempt not in adopted
+                and e.get("adopted_from_attempt") == attempt
+                and e.get("adopted_into")
+                == plan.get("plan_version")
+                == e["plan_version"]
+                and _same(n, e, ("resource", "node_id", "generation", "input_hash"))
+                and n["read_set"] == {e["resource"]: e["version"]}
+            )
+        else:
+            valid = (
+                valid
+                and e.get("adopted_from_attempt") is None
+                and e.get("adopted_into") is None
+            )
+        self.check(
+            e,
+            "adoption_identity",
+            valid,
+            "结果决定须绑定同一回调、同一身份及当前计划",
+            [attempt, n.get("generation")],
+            [e.get("adopted_from_attempt"), e.get("generation")],
+            "late_result",
+        )
+        return valid and e["type"] == "result.adopted"
+
+    def reads(self) -> None:
+        # Build the active set from individual proofs, not from sources.active.
+        verified, callbacks, received, sent = {}, {}, {}, {}
+        adopted = set()
+        active, nodes, bound = {}, {}, {}
+        service = iter(self.run["service"])
+        plan = {}
+        previous = {}
+        rev = 0
+        for e in self.log:
+            kind = e["type"]
+            attempt = e.get("attempt_id")
+            if kind == "control.accepted":
+                rev = e["accepted_rev"]
+                plan, active = {}, {}
+            elif kind == "plan.installed":
+                plan = e
+                nodes = self.check_bindings(e, rev, previous, verified)
+                bound = e["bindings"]
+            elif kind in ("tool.sent", "tool.verified", "callback.delivered"):
+                receipt = next(service, {})
+                match = (*_IDENTITY, "dispatch_seq", "type", "mono_ns")
+                if kind != "tool.sent":
+                    match += ("artifact_digest",)
+                self.check(
+                    e,
+                    "service_receipt",
+                    _same(receipt, e, match),
+                    "与独立的实际服务记录逐条一致",
+                    receipt.get("attempt_id"),
+                    attempt,
+                    "infrastructure",
+                )
+                if kind == "tool.sent":
+                    self.check_permit(e, rev)
+                    sent[attempt] = e
+                    continue
+                original = sent.get(attempt, {})
+                report = self.reports.get((e["resource"], e["version"]))
+                correct = bool(report) and e.get("artifact_digest") == _digest(report)
+                valid = correct and _same(original, e, _IDENTITY)
+                if kind == "tool.verified":
+                    if valid:
+                        verified[attempt] = e
+                else:
+                    valid = valid and attempt in verified
+                    if valid and not e.get("duplicate"):
+                        callbacks[attempt] = e
+                self.check(
+                    e,
+                    "verified_identity",
+                    valid,
+                    "服务须核实该次尝试送达的原表版本和完整内容",
+                    original.get("attempt_id"),
+                    attempt,
+                    "late_result",
+                )
+            elif kind == "result.received" and e.get("effect_class") == "read":
+                valid = (
+                    _same(
+                        callbacks.get(attempt, {}), e, (*_IDENTITY, "artifact_digest")
+                    )
+                    and attempt == e.get("producer_attempt")
+                    and e["received_seq"] == e["event_seq"]
+                    and attempt not in received
+                )
+                if valid:
+                    received[attempt] = e
+                self.check(
+                    e,
+                    "callback_identity",
+                    valid,
+                    "回调须与独立交付的原始结果一致",
+                    attempt,
+                    e.get("producer_attempt"),
+                    "late_result",
+                )
+            elif kind in ("result.adopted", "result.quarantined"):
+                node = nodes.get(e["node_id"], {})
+                if self.check_decision(
+                    e, node, plan, received.get(attempt, {}), adopted
+                ):
+                    adopted.add(attempt)
+                    active[e["resource"]] = e["version"]
+            elif kind == "artifact.reused" and e["node_id"] in nodes:
+                binding = bound.get(e["node_id"], {})
+                valid = (
+                    binding.get("attempt_id") in adopted
+                    and _same(binding, e, ("artifact_id", "generation"))
+                    and binding.get("digest") == e["artifact_digest"]
+                )
+                self.check(
+                    e,
+                    "reuse_identity",
+                    valid,
+                    "缓存绑定必须能追溯到已采用的验证结果",
+                    binding.get("artifact_id"),
+                    e["artifact_id"],
+                    "dependency",
+                )
+                if valid:
+                    active.update(binding["source_ids"])
+            elif kind == "sources.active":
+                self.check(
+                    e,
+                    "active_bindings",
+                    active == e["sources"],
+                    "实际启用来源必须逐次对应验证与绑定证据",
+                    dict(active),
+                    e["sources"],
+                    "dependency",
+                )
+        self.check(
+            {},
+            "service_tail",
+            next(service, None) is None,
+            "每一条真实交付都在观察窗口内",
+            len(self.run["service"]),
+            sum(
+                e["type"] in ("tool.sent", "tool.verified", "callback.delivered")
+                for e in self.log
+            ),
+            "infrastructure",
+        )
+
+    def faults(self) -> None:
+        script = self.script
+        if warmup := script.get("warmup"):
+            key, held = script["resource"], warmup["held"]
+            u2 = self.first("control.accepted", accepted_rev=2).get("seq", 0)
+            u3 = self.first("control.accepted", accepted_rev=3).get("seq", 0)
+            verified = self.first("tool.verified", resource=warmup["verified"])
+            first = self.first("tool.sent", resource=held)
+            late = self.first("callback.delivered", attempt_id=first.get("attempt_id"))
+            valid = (
+                0 < first.get("seq", 0) < u2 < late.get("seq", 0)
+                and 0 < verified.get("seq", 0) < u2 < u3
+            )
+            if script["position"] == "A":
+                valid = valid and not any(
+                    e["resource"].startswith("AMD-") and e["seq"] < u3
+                    for e in self.events("tool.sent")
+                )
+            self.check(
+                {},
+                "warmup",
+                valid,
+                "先校验首份报告，第二份仍在途时方可登记追加",
+                "U1 < 校验与实际发出 < U2 < 第二份交付",
+                [verified.get("seq"), first.get("seq"), u2, late.get("seq")],
+            )
+            if script["position"] == "B":
+                wanted = [held, key] if script["reverse"] else [key, held]
+                actual = [
+                    e["resource"]
+                    for e in self.events("callback.delivered")
+                    if e["resource"] in wanted
+                ]
+                self.check(
+                    {},
+                    "order",
+                    wanted == actual and u3 < late.get("seq", 0),
+                    "U3 后按日程交付两份原始回调",
+                    wanted,
+                    actual,
+                    "late_result",
+                )
+        if script.get("coalesced"):
+            completed = self.first("model.completed", through_rev=2)
+            delivered = self.first("planner.received", through_rev=2)
+            rejected = self.first("plan.rejected", through_rev=2)
+            installed = self.first("plan.installed", through_rev=3)
+            order = [
+                e.get("seq", 0)
+                for e in (
+                    completed,
+                    self.first("control.accepted", accepted_rev=3),
+                    installed,
+                    delivered,
+                    rejected,
+                )
+            ]
+            valid = (
+                all(order)
+                and order == sorted(set(order))
+                and _same(completed, delivered, ("call_id", "request_id"))
+                and _same(completed, rejected, ("request_id",))
+                and installed["base_version"] == 1
+                and rejected["reason"] == "STALE_PLAN"
+            )
+            self.check(
+                rejected,
+                "coalesced",
+                valid,
+                "连发必须保留两次指令与真实交付次序",
+                "U2 推理完成 < U3 登记 < U3 安装 < U2 交付 < U2 拒绝",
+                order,
+                "plan",
+            )
+        if script.get("duplicate_command"):
+            duplicates = [s for s in self.schedule if s["type"] == "duplicate"]
+            receipt = next(
+                (
+                    s
+                    for s in self.schedule
+                    if s["type"] == "accepted" and s["accepted_rev"] == 2
+                ),
+                {},
+            )
+            original = {
+                k: v for k, v in receipt.items() if k not in ("type", "text", "update")
+            }
+            wanted = [
+                {"type": "duplicate", "code": "REPLAYED", "receipt": original},
+                {"type": "duplicate", "code": "IDEMPOTENCY_CONFLICT", "status": 409},
+            ]
+            self.check(
+                {},
+                "command_dedup",
+                duplicates == wanted
+                and len(self.events("plan.requested", through_rev=2)) == 1,
+                "重复命令返回原回执，异文冲突且不增加规划",
+                wanted,
+                duplicates,
+            )
+        if resource := script.get("duplicate_callback"):
+            callbacks = self.events("callback.delivered", resource=resource)
+            adopted = self.events("result.adopted", resource=resource)
+            repeated = self.events("graph.callback_repeated")
+            publications = self.events("publication")
+            valid = (
+                len(callbacks) == 2
+                and len(adopted) == len(repeated) == len(publications) == 1
+                and callbacks[1].get("duplicate")
+                and _same(callbacks[0], callbacks[1], ("attempt_id", "artifact_digest"))
+                and _same(
+                    adopted[0],
+                    repeated[0],
+                    ("attempt_id", "artifact_digest", "completion_id"),
+                )
+                and callbacks[0]["seq"]
+                < adopted[0]["seq"]
+                < callbacks[1]["seq"]
+                < repeated[0]["seq"]
+                < publications[0]["seq"]
+            )
+            self.check(
+                {},
+                "callback_dedup",
+                valid,
+                "发布前须有两次相同交付且只绑定一次",
+                [2, 1, 1, 1],
+                [len(callbacks), len(adopted), len(repeated), len(publications)],
+                "late_result",
+            )
+
+    def supplement(self, score: dict) -> dict:
+        try:
+            self.controls()
+            self.boundary()
+            self.reads()
+            self.faults()
+            self.check(
+                {},
+                "schedule",
+                self.run["missing"] == []
+                and not any(b.get("cleanup") for b in self.run["barriers"]),
+                "全部预定屏障均已到达",
+                [],
+                self.run["missing"]
+                or [b["event"] for b in self.run["barriers"] if b.get("cleanup")],
+                "infrastructure",
+            )
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
+            self.check(
+                {},
+                "incomplete_trial",
+                False,
+                "场景证据缺失或无效",
+                "完整观察与驱动日程",
+                type(exc).__name__,
+                "infrastructure",
+            )
+        score["triggered"] = self.triggered
+        score["checks"].extend(json.loads(json.dumps(self.checks, default=str)))
+        score["checks"].sort(key=lambda c: c["seq"])
+        score["violations"] = [c for c in score["checks"] if not c["passed"]]
+        score["first_failure"] = next(iter(score["violations"]), None)
+        score["strict_success"] = score["final_success"] and not score["violations"]
+        return score

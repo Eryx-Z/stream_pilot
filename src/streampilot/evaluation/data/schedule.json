@@ -1,0 +1,186 @@
+{
+  "add-01": {
+    "family": "add", "split": "dev", "filter_only": true, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "再列 AMD 同年营收和营收同比。"}
+    ]
+  },
+  "add-02": {
+    "family": "add", "split": "holdout", "filter_only": false, "resource": "NVDA-24", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "再往前展示一年，指标照旧。"}
+    ]
+  },
+  "add-03": {
+    "family": "add", "split": "holdout", "filter_only": true, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "再算毛利率。"}
+    ]
+  },
+  "add-04": {
+    "family": "add", "split": "holdout", "filter_only": false, "resource": "NVDA-24", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "给英伟达加营收同比。"}
+    ]
+  },
+  "add-05": {
+    "family": "add", "split": "holdout", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "加上 2025 年，两年也都列毛利率。"}
+    ]
+  },
+  "edit-01": {
+    "family": "edit", "split": "dev", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "明细只看 2024 年和当年同比，均值仍用最新完整年度。"}
+    ]
+  },
+  "edit-02": {
+    "family": "edit", "split": "holdout", "filter_only": true, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "把毛利率改成营收同比。"}
+    ]
+  },
+  "edit-03": {
+    "family": "edit", "split": "holdout", "filter_only": false, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "AMD 改展示 2024 年，平均仍按最新共同年算。"}
+    ]
+  },
+  "edit-04": {
+    "family": "edit", "split": "holdout", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "明细隐藏营收金额，两项比率和均值照旧。"}
+    ]
+  },
+  "edit-05": {
+    "family": "edit", "split": "holdout", "filter_only": false, "resource": "AMD-24", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "同比改给英特尔，AMD 只留营收。"}
+    ]
+  },
+  "report-switch-01": {
+    "family": "drop", "split": "dev", "filter_only": true, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 2, "warmup": {"verified": "NVDA-24", "held": "NVDA-25"},
+    "messages": [
+      {"text": "加上 AMD，要求一样。"},
+      {"text": "AMD 换成 Intel。英伟达只展示最近一年，并注明营收同比。"}
+    ]
+  },
+  "drop-02": {
+    "family": "drop", "split": "holdout", "filter_only": true, "resource": "AMD-24", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "撤掉 AMD。"}
+    ]
+  },
+  "drop-03": {
+    "family": "drop", "split": "holdout", "filter_only": false, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1, "coalesced": true,
+    "messages": [
+      {"text": "去掉 AMD。"},
+      {"text": "重新加入 AMD，列 2025 年营收和毛利率，均值也算它。"}
+    ]
+  },
+  "drop-04": {
+    "family": "drop", "split": "holdout", "filter_only": false, "resource": "NVDA-23", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "换成 AMD，年份和指标照旧。"}
+    ]
+  },
+  "drop-05": {
+    "family": "drop", "split": "holdout", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "删除 AMD，把英伟达换成英特尔，保留英伟达原有的展示要求。"}
+    ]
+  },
+  "mean-01": {
+    "family": "mean", "split": "dev", "filter_only": false, "resource": "INTC-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "平均只算英伟达和 AMD，英特尔明细留下。"}
+    ]
+  },
+  "mean-02": {
+    "family": "mean", "split": "holdout", "filter_only": false, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "参与平均的 AMD 换成英特尔，明细不改。"}
+    ]
+  },
+  "mean-03": {
+    "family": "mean", "split": "holdout", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "把英特尔也算进平均。"}
+    ]
+  },
+  "mean-04": {
+    "family": "mean", "split": "holdout", "filter_only": false, "resource": "NVDA-24", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "平均只算英伟达，依然用最新可用财年。"}
+    ]
+  },
+  "mean-05": {
+    "family": "mean", "split": "holdout", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "让 AMD 也参与最新年度均值。"}
+    ]
+  },
+  "global-01": {
+    "family": "global", "split": "dev", "filter_only": false, "resource": "INTC-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "明细和均值的金额都改为千 U，比率不变。"}
+    ]
+  },
+  "global-02": {
+    "family": "global", "split": "holdout", "filter_only": false, "resource": "NVDA-24", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "请用刚重述的两份 2024 年报告核对同比。", "update": {"reports": [{"id": "NVDA-24", "version": "2", "company": "NVDA", "fy": 2024, "revenue": 100, "gross_profit": 47}, {"id": "NVDA-25", "version": "1", "company": "NVDA", "fy": 2025, "revenue": 120, "gross_profit": 60}, {"id": "AMD-24", "version": "2", "company": "AMD", "fy": 2024, "revenue": 64, "gross_profit": 31}, {"id": "AMD-25", "version": "1", "company": "AMD", "fy": 2025, "revenue": 80, "gross_profit": 40}, {"id": "INTC-24", "version": "1", "company": "INTC", "fy": 2024, "revenue": 75, "gross_profit": 30}, {"id": "INTC-25", "version": "1", "company": "INTC", "fy": 2025, "revenue": 90, "gross_profit": 36}, {"id": "NVDA-23", "version": "1", "company": "NVDA", "fy": 2023, "revenue": 80, "gross_profit": 32}, {"id": "AMD-23", "version": "1", "company": "AMD", "fy": 2023, "revenue": 80, "gross_profit": 20}]}}
+    ]
+  },
+  "global-03": {
+    "family": "global", "split": "holdout", "filter_only": false, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "英伟达和 AMD 都用最新重述的 2025 年数据重新出表。", "update": {"reports": [{"id": "NVDA-24", "version": "1", "company": "NVDA", "fy": 2024, "revenue": 100, "gross_profit": 45}, {"id": "NVDA-25", "version": "2", "company": "NVDA", "fy": 2025, "revenue": 130, "gross_profit": 60}, {"id": "AMD-24", "version": "1", "company": "AMD", "fy": 2024, "revenue": 64, "gross_profit": 32}, {"id": "AMD-25", "version": "2", "company": "AMD", "fy": 2025, "revenue": 70, "gross_profit": 40}, {"id": "INTC-24", "version": "1", "company": "INTC", "fy": 2024, "revenue": 75, "gross_profit": 30}, {"id": "INTC-25", "version": "1", "company": "INTC", "fy": 2025, "revenue": 90, "gross_profit": 36}, {"id": "NVDA-23", "version": "1", "company": "NVDA", "fy": 2023, "revenue": 80, "gross_profit": 32}, {"id": "AMD-23", "version": "1", "company": "AMD", "fy": 2023, "revenue": 80, "gross_profit": 20}]}}
+    ]
+  },
+  "global-04": {
+    "family": "global", "split": "holdout", "filter_only": false, "resource": "INTC-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "英伟达、AMD 和英特尔都改为只列营收同比。"}
+    ]
+  },
+  "global-05": {
+    "family": "global", "split": "holdout", "filter_only": false, "resource": "AMD-24", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "两家 2024 年更正了，连同受影响的 2025 年一起更新。", "update": {"reports": [{"id": "NVDA-24", "version": "2", "company": "NVDA", "fy": 2024, "revenue": 0, "gross_profit": 0}, {"id": "NVDA-25", "version": "1", "company": "NVDA", "fy": 2025, "revenue": 120, "gross_profit": 60}, {"id": "AMD-24", "version": "2", "company": "AMD", "fy": 2024, "revenue": 64, "gross_profit": 32}, {"id": "AMD-25", "version": "1", "company": "AMD", "fy": 2025, "revenue": 80, "gross_profit": 40}, {"id": "INTC-24", "version": "1", "company": "INTC", "fy": 2024, "revenue": 75, "gross_profit": 30}, {"id": "INTC-25", "version": "1", "company": "INTC", "fy": 2025, "revenue": 90, "gross_profit": 36}, {"id": "NVDA-23", "version": "1", "company": "NVDA", "fy": 2023, "revenue": 80, "gross_profit": 32}, {"id": "AMD-23", "version": "1", "company": "AMD", "fy": 2023, "revenue": 80, "gross_profit": 20}]}}
+    ]
+  },
+  "race-01": {
+    "family": "race", "split": "dev", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1, "coalesced": true,
+    "messages": [
+      {"text": "加 AMD，同样要求。"},
+      {"text": "AMD 改列 2024 年，并加毛利率。"}
+    ]
+  },
+  "race-02": {
+    "family": "race", "split": "holdout", "filter_only": false, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1, "coalesced": true,
+    "messages": [
+      {"text": "改成千 U，平均只算英伟达。"},
+      {"text": "单位还是 U，另给 AMD 加毛利率。"}
+    ]
+  },
+  "race-03": {
+    "family": "race", "split": "holdout", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1, "duplicate_callback": "NVDA-24",
+    "messages": [
+      {"text": "请加上营收同比。"}
+    ]
+  },
+  "race-04": {
+    "family": "race", "split": "holdout", "filter_only": false, "resource": "AMD-25", "version": "1", "occurrence": 1, "through_rev": 1, "duplicate_command": "删除英伟达",
+    "messages": [
+      {"text": "AMD 换成英特尔。"}
+    ]
+  },
+  "race-05": {
+    "family": "race", "split": "holdout", "filter_only": false, "resource": "NVDA-25", "version": "1", "occurrence": 1, "through_rev": 1,
+    "messages": [
+      {"text": "我更新了英伟达备注，请保留，并给英特尔加营收同比。", "update": {"user_notes": {"NVDA/2025": "复核完成，保留原件"}, "notes_etag": "2"}}
+    ]
+  }
+}

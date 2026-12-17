@@ -89,8 +89,12 @@ class RecordedPlanner:
         if digest({k: record.get(k) for k in inputs}) != digest(inputs):
             raise ProviderError("REPLAY_MISMATCH")
         self._next += 1
+        if record.get("error_code") == "DELIVERY_CANCELLED":
+            return InvalidOutput("DELIVERY_CANCELLED", "$", "structured_ns" in record)
         if "proposal" in record:
             return deepcopy(record["proposal"])
         if errors := record.get("errors"):
-            return InvalidOutput(errors[0]["code"], errors[0]["path"])
+            return InvalidOutput(
+                errors[0]["code"], errors[0]["path"], "structured_ns" in record
+            )
         raise ProviderError(record.get("error_code", "REPLAY_MISMATCH"))

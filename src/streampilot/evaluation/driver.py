@@ -643,6 +643,9 @@ class _Experiment:
         await self.message(rev + 1)
         if self.case.get("coalesced"):
             await self.require(started)
+            # The first response has finished inference. Hold only delivery,
+            # so a single model slot is free to serve the combined revision.
+            await self.require(delivery)
             await self.message(rev + 2)
             latest = await self.require(installed)
             self.release(delivery)

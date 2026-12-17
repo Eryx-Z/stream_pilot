@@ -1,0 +1,307 @@
+[
+  {
+    "prefix": ["列英伟达 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "再列 AMD 同年营收和营收同比。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "revenue_yoy"]}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "revenue_yoy"]}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "再往前展示一年，指标照旧。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024, 2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "set_years", "entity": "NVDA", "years": [2024, 2025]}]
+  },
+  {
+    "prefix": ["给我 AMD 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"AMD": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["给我 AMD 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "再算毛利率。"],
+    "goal": {"entities": {"AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_metric", "entity": "AMD", "metric": "gross_margin"}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年和英特尔 2024 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2024], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "INTC", "years": [2024], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年和英特尔 2024 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "给英伟达加营收同比。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}, "INTC": {"display_years": [2024], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_metric", "entity": "NVDA", "metric": "revenue_yoy"}]
+  },
+  {
+    "prefix": ["列英伟达 2024 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2024], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列英伟达 2024 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "加上 2025 年，两年也都列毛利率。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "set_years", "entity": "NVDA", "years": [2024, 2025]}, {"op": "add_metric", "entity": "NVDA", "metric": "gross_margin"}]
+  },
+  {
+    "prefix": ["整理英伟达 2024、2025 年营收和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024, 2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2024, 2025], "metrics": ["revenue", "revenue_yoy"]}]
+  },
+  {
+    "prefix": ["整理英伟达 2024、2025 年营收和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "明细只看 2024 年和当年同比，均值仍用最新完整年度。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "set_years", "entity": "NVDA", "years": [2024]}]
+  },
+  {
+    "prefix": ["列 AMD 2025 年营收和毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "gross_margin"]}]
+  },
+  {
+    "prefix": ["列 AMD 2025 年营收和毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "把毛利率改成营收同比。"],
+    "goal": {"entities": {"AMD": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "remove_metric", "entity": "AMD", "metric": "gross_margin"}, {"op": "add_metric", "entity": "AMD", "metric": "revenue_yoy"}]
+  },
+  {
+    "prefix": ["列 AMD 和英特尔 2025 年营收，AMD 再列毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "gross_margin"]}, {"op": "add_entity", "entity": "INTC", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列 AMD 和英特尔 2025 年营收，AMD 再列毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "AMD 改展示 2024 年，平均仍按最新共同年算。"],
+    "goal": {"entities": {"AMD": {"display_years": [2024], "metrics": ["revenue", "gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "set_years", "entity": "AMD", "years": [2024]}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收、毛利率和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收、毛利率和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "明细隐藏营收金额，两项比率和均值照旧。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["gross_margin", "revenue_yoy"]}}},
+    "changes": [{"op": "remove_metric", "entity": "NVDA", "metric": "revenue"}]
+  },
+  {
+    "prefix": ["AMD 和英特尔都列 2025 年营收，AMD 加营收同比，英特尔加毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"AMD": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}, "INTC": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "revenue_yoy"]}, {"op": "add_entity", "entity": "INTC", "years": [2025], "metrics": ["revenue", "gross_margin"]}]
+  },
+  {
+    "prefix": ["AMD 和英特尔都列 2025 年营收，AMD 加营收同比，英特尔加毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "同比改给英特尔，AMD 只留营收。"],
+    "goal": {"entities": {"AMD": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}}},
+    "changes": [{"op": "remove_metric", "entity": "AMD", "metric": "revenue_yoy"}, {"op": "add_metric", "entity": "INTC", "metric": "revenue_yoy"}]
+  },
+  {
+    "prefix": ["整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}]
+  },
+  {
+    "prefix": ["整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。", "加上 AMD，要求一样。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}, "AMD": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}]
+  },
+  {
+    "prefix": ["整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。", "加上 AMD，要求一样。", "AMD 换成 Intel。英伟达只展示最近一年，并注明营收同比。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, "INTC": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "replace_entity", "from": "AMD", "to": "INTC", "inherit": ["display_years", "metrics"]}, {"op": "set_years", "entity": "NVDA", "years": [2025]}, {"op": "add_metric", "entity": "NVDA", "metric": "revenue_yoy"}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收，AMD 加营收同比。标出来源，保留原备注。另列英伟达最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}, "summary": {"members": ["NVDA"]}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "revenue_yoy"]}, {"op": "set_summary", "summary": {"members": ["NVDA"]}}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收，AMD 加营收同比。标出来源，保留原备注。另列英伟达最新共同财年的平均营收。", "撤掉 AMD。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}}, "summary": {"members": ["NVDA"]}},
+    "changes": [{"op": "remove_entity", "entity": "AMD"}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收，AMD 再加毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "gross_margin"]}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收，AMD 再加毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "去掉 AMD。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "remove_entity", "entity": "AMD"}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收，AMD 再加毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "去掉 AMD。", "重新加入 AMD，列 2025 年营收和毛利率，均值也算它。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "gross_margin"]}]
+  },
+  {
+    "prefix": ["整理英伟达 2024、2025 年营收和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "换成 AMD，年份和指标照旧。"],
+    "goal": {"entities": {"AMD": {"display_years": [2024, 2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "replace_entity", "from": "NVDA", "to": "AMD", "inherit": ["display_years", "metrics"]}]
+  },
+  {
+    "prefix": ["列英伟达 2024 年营收和 AMD 2025 年毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2024], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["gross_margin"]}]
+  },
+  {
+    "prefix": ["列英伟达 2024 年营收和 AMD 2025 年毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "删除 AMD，把英伟达换成英特尔，保留英伟达原有的展示要求。"],
+    "goal": {"entities": {"INTC": {"display_years": [2024], "metrics": ["revenue"]}}},
+    "changes": [{"op": "remove_entity", "entity": "AMD"}, {"op": "replace_entity", "from": "NVDA", "to": "INTC", "inherit": ["display_years", "metrics"]}]
+  },
+  {
+    "prefix": ["英伟达、AMD 和英特尔都列 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "INTC", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["英伟达、AMD 和英特尔都列 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "平均只算英伟达和 AMD，英特尔明细留下。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2025], "metrics": ["revenue"]}}, "summary": {"members": ["NVDA", "AMD"]}},
+    "changes": [{"op": "set_summary", "summary": {"members": ["NVDA", "AMD"]}}]
+  },
+  {
+    "prefix": ["英伟达、AMD 和英特尔都列 2025 年营收和毛利率。标出来源，保留原备注。另列英伟达和 AMD最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}, "summary": {"members": ["NVDA", "AMD"]}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "gross_margin"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "gross_margin"]}, {"op": "add_entity", "entity": "INTC", "years": [2025], "metrics": ["revenue", "gross_margin"]}, {"op": "set_summary", "summary": {"members": ["NVDA", "AMD"]}}]
+  },
+  {
+    "prefix": ["英伟达、AMD 和英特尔都列 2025 年营收和毛利率。标出来源，保留原备注。另列英伟达和 AMD最新共同财年的平均营收。", "参与平均的 AMD 换成英特尔，明细不改。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}, "summary": {"members": ["NVDA", "INTC"]}},
+    "changes": [{"op": "set_summary", "summary": {"members": ["NVDA", "INTC"]}}]
+  },
+  {
+    "prefix": ["英伟达和 AMD 列 2025 年营收，英特尔列 2024 年营收。标出来源，保留原备注。另列英伟达和 AMD最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2024], "metrics": ["revenue"]}}, "summary": {"members": ["NVDA", "AMD"]}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "INTC", "years": [2024], "metrics": ["revenue"]}, {"op": "set_summary", "summary": {"members": ["NVDA", "AMD"]}}]
+  },
+  {
+    "prefix": ["英伟达和 AMD 列 2025 年营收，英特尔列 2024 年营收。标出来源，保留原备注。另列英伟达和 AMD最新共同财年的平均营收。", "把英特尔也算进平均。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2024], "metrics": ["revenue"]}}},
+    "changes": [{"op": "set_summary", "summary": {"members": null}}]
+  },
+  {
+    "prefix": ["列英伟达和英特尔 2024 年毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024], "metrics": ["gross_margin"]}, "INTC": {"display_years": [2024], "metrics": ["gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2024], "metrics": ["gross_margin"]}, {"op": "add_entity", "entity": "INTC", "years": [2024], "metrics": ["gross_margin"]}]
+  },
+  {
+    "prefix": ["列英伟达和英特尔 2024 年毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "平均只算英伟达，依然用最新可用财年。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024], "metrics": ["gross_margin"]}, "INTC": {"display_years": [2024], "metrics": ["gross_margin"]}}, "summary": {"members": ["NVDA"]}},
+    "changes": [{"op": "set_summary", "summary": {"members": ["NVDA"]}}]
+  },
+  {
+    "prefix": ["英伟达列 2025 年，AMD 列 2024 年，都要营收和营收同比。标出来源，保留原备注。另列英伟达最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}, "AMD": {"display_years": [2024], "metrics": ["revenue", "revenue_yoy"]}}, "summary": {"members": ["NVDA"]}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "revenue_yoy"]}, {"op": "add_entity", "entity": "AMD", "years": [2024], "metrics": ["revenue", "revenue_yoy"]}, {"op": "set_summary", "summary": {"members": ["NVDA"]}}]
+  },
+  {
+    "prefix": ["英伟达列 2025 年，AMD 列 2024 年，都要营收和营收同比。标出来源，保留原备注。另列英伟达最新共同财年的平均营收。", "让 AMD 也参与最新年度均值。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}, "AMD": {"display_years": [2024], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "set_summary", "summary": {"members": null}}]
+  },
+  {
+    "prefix": ["英伟达列 2025 年营收、毛利率和营收同比，AMD 列 2025 年营收，英特尔列 2024 年营收和毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2024], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "INTC", "years": [2024], "metrics": ["revenue", "gross_margin"]}]
+  },
+  {
+    "prefix": ["英伟达列 2025 年营收、毛利率和营收同比，AMD 列 2025 年营收，英特尔列 2024 年营收和毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "明细和均值的金额都改为千 U，比率不变。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}, "INTC": {"display_years": [2024], "metrics": ["revenue", "gross_margin"]}}, "unit": "kU"},
+    "changes": [{"op": "set_unit", "unit": "kU"}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "revenue_yoy"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "revenue_yoy"]}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "请用刚重述的两份 2024 年报告核对同比。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": []
+  },
+  {
+    "prefix": ["英伟达和 AMD 都列 2025 年营收、毛利率和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}]
+  },
+  {
+    "prefix": ["英伟达和 AMD 都列 2025 年营收、毛利率和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "英伟达和 AMD 都用最新重述的 2025 年数据重新出表。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}}},
+    "changes": []
+  },
+  {
+    "prefix": ["英伟达、AMD 和英特尔都只列 2025 年毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["gross_margin"]}, "AMD": {"display_years": [2025], "metrics": ["gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["gross_margin"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["gross_margin"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["gross_margin"]}, {"op": "add_entity", "entity": "INTC", "years": [2025], "metrics": ["gross_margin"]}]
+  },
+  {
+    "prefix": ["英伟达、AMD 和英特尔都只列 2025 年毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "英伟达、AMD 和英特尔都改为只列营收同比。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue_yoy"]}, "AMD": {"display_years": [2025], "metrics": ["revenue_yoy"]}, "INTC": {"display_years": [2025], "metrics": ["revenue_yoy"]}}},
+    "changes": [{"op": "remove_metric", "entity": "NVDA", "metric": "gross_margin"}, {"op": "add_metric", "entity": "NVDA", "metric": "revenue_yoy"}, {"op": "remove_metric", "entity": "AMD", "metric": "gross_margin"}, {"op": "add_metric", "entity": "AMD", "metric": "revenue_yoy"}, {"op": "remove_metric", "entity": "INTC", "metric": "gross_margin"}, {"op": "add_metric", "entity": "INTC", "metric": "revenue_yoy"}]
+  },
+  {
+    "prefix": ["英伟达和 AMD 的 2024、2025 年都列营收、毛利率和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, "AMD": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2024, 2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, {"op": "add_entity", "entity": "AMD", "years": [2024, 2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}]
+  },
+  {
+    "prefix": ["英伟达和 AMD 的 2024、2025 年都列营收、毛利率和营收同比。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "两家 2024 年更正了，连同受影响的 2025 年一起更新。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}, "AMD": {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin", "revenue_yoy"]}}},
+    "changes": []
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "加 AMD，同样要求。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "加 AMD，同样要求。", "AMD 改列 2024 年，并加毛利率。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2024], "metrics": ["revenue", "gross_margin"]}}},
+    "changes": [{"op": "set_years", "entity": "AMD", "years": [2024]}, {"op": "add_metric", "entity": "AMD", "metric": "gross_margin"}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "改成千 U，平均只算英伟达。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}}, "summary": {"members": ["NVDA"]}, "unit": "kU"},
+    "changes": [{"op": "set_unit", "unit": "kU"}, {"op": "set_summary", "summary": {"members": ["NVDA"]}}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "改成千 U，平均只算英伟达。", "单位还是 U，另给 AMD 加毛利率。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue"]}, "AMD": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}}, "summary": {"members": ["NVDA"]}},
+    "changes": [{"op": "set_unit", "unit": "U"}, {"op": "add_metric", "entity": "AMD", "metric": "gross_margin"}]
+  },
+  {
+    "prefix": ["列英伟达 2025 年营收。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "请加上营收同比。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "add_metric", "entity": "NVDA", "metric": "revenue_yoy"}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收，英伟达再列毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "AMD": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "gross_margin"]}, {"op": "add_entity", "entity": "AMD", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列英伟达和 AMD 的 2025 年营收，英伟达再列毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "AMD 换成英特尔。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "replace_entity", "from": "AMD", "to": "INTC", "inherit": ["display_years", "metrics"]}]
+  },
+  {
+    "prefix": ["列英伟达和英特尔 2025 年营收，英伟达加毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["revenue"]}}},
+    "changes": [{"op": "add_entity", "entity": "NVDA", "years": [2025], "metrics": ["revenue", "gross_margin"]}, {"op": "add_entity", "entity": "INTC", "years": [2025], "metrics": ["revenue"]}]
+  },
+  {
+    "prefix": ["列英伟达和英特尔 2025 年营收，英伟达加毛利率。标出来源，保留原备注。另列所选公司最新共同财年的平均营收。", "我更新了英伟达备注，请保留，并给英特尔加营收同比。"],
+    "goal": {"entities": {"NVDA": {"display_years": [2025], "metrics": ["revenue", "gross_margin"]}, "INTC": {"display_years": [2025], "metrics": ["revenue", "revenue_yoy"]}}},
+    "changes": [{"op": "add_metric", "entity": "INTC", "metric": "revenue_yoy"}]
+  }
+]
