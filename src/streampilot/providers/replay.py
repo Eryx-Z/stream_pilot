@@ -1,0 +1,87 @@
+"""Fixed structured replies. A response is available only for matching user input."""
+
+from collections.abc import Iterable
+from copy import deepcopy
+
+from streampilot.core.journal import digest
+from streampilot.execution.semantic import InvalidOutput, ProviderError
+
+
+class ReplayPlanner:
+    provider = model = "fixture-replay"
+
+    def __init__(self, steps: Iterable[dict] = ()):
+        self._steps: list[dict] = []
+        for step in steps:
+            self.supply(step)
+        self.profile_id = digest(self._steps)
+
+    def supply(self, step: dict) -> None:
+        """Called only by the fixed-response driver as the corresponding text is delivered."""
+        self._steps.append(
+            {
+                key: deepcopy(step[key])
+                for key in ("text", "changes", "goal")
+                if key in step
+            }
+        )
+
+    async def propose(
+        self, snapshot: dict, revisions: list[dict], budget: dict
+    ) -> dict:
+        base = {"schema_version": 1, "base_plan_version": snapshot["plan_version"]}
+        strategy = snapshot["strategy"]
+        key = "changes" if strategy == "patch" else "goal"
+        proposals = []
+        for revision in revisions:
+            rev = revision["revision"]
+            if (
+                rev > len(self._steps)
+                or self._steps[rev - 1]["text"] != revision["text"]
+            ):
+                return {
+                    **base,
+                    "through_rev": snapshot["accepted_rev"],
+                    "strategy": "clarify",
+                    "question": "当前回放没有对应的指令，请确认原文或改用其他规划器。",
+                }
+            proposals.append(
+                {
+                    **base,
+                    "through_rev": rev,
+                    "strategy": strategy,
+                    key: deepcopy(self._steps[rev - 1][key]),
+                }
+            )
+        return {"proposals": proposals}
+
+
+class RecordedPlanner:
+    """Offline-only reconstruction from validated replies or public failure codes."""
+
+    model = provider = "recorded-replay"
+
+    def __init__(self, records: Iterable[dict]):
+        self._records = deepcopy(list(records))
+        self.profile_id = digest(self._records)
+        self._next = 0
+
+    @property
+    def remaining(self) -> int:
+        return len(self._records) - self._next
+
+    async def propose(
+        self, snapshot: dict, revisions: list[dict], budget: dict
+    ) -> dict | InvalidOutput:
+        if not self.remaining:
+            raise ProviderError("REPLAY_MISMATCH")
+        record = self._records[self._next]
+        inputs = {"snapshot": snapshot, "revisions": revisions, "budget": budget}
+        if digest({k: record.get(k) for k in inputs}) != digest(inputs):
+            raise ProviderError("REPLAY_MISMATCH")
+        self._next += 1
+        if "proposal" in record:
+            return deepcopy(record["proposal"])
+        if errors := record.get("errors"):
+            return InvalidOutput(errors[0]["code"], errors[0]["path"])
+        raise ProviderError(record.get("error_code", "REPLAY_MISMATCH"))

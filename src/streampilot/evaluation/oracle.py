@@ -33,6 +33,10 @@ class _Audit:
         self.failures: list[dict] = []
         self.seq = self.rev = self.plan = 0
         self.epoch = -1
+        self.blocked: str | None = None
+        self.conflicts: dict[str, str] = {}
+        self.terminal = False
+        self.ever_installed = False
         self.sent: Counter[tuple[str, str]] = Counter()
         self.attempts: dict[str, _Attempt] = {}
         self.verified: set[tuple[str, str]] = set()
@@ -301,7 +305,7 @@ class _Audit:
         self.invalid_publications += int(previous != len(self.failures))
 
     def _effect(self, event: dict) -> None:
-        if not self.plan:
+        if not self.ever_installed:
             self.check(
                 "control", 1, 0, "首次安装计划前没有外部写入授权", category="commit"
             )
@@ -338,6 +342,49 @@ class _Audit:
             )
         self.commits[commit] = operation
 
+    def _freeze(self, event: dict) -> None:
+        # Reconstruct authority from control events, never a claimed runtime status.
+        epoch = event.get("epoch")
+        if self.check(
+            "epoch",
+            f"> {self.epoch}",
+            epoch,
+            "控制变更后许可代数递增",
+            passed=type(epoch) is int and epoch > self.epoch,
+        ):
+            self.epoch = epoch
+        self.active = None
+        self.plan = 0
+
+    def _state(self, event: dict) -> None:
+        self._freeze(event)
+        kind = event.get("kind")
+        self.check(
+            "control_revision",
+            self.rev,
+            event.get("accepted_rev"),
+            "非目标控制事件不得修改修订号",
+        )
+        self.check("terminal", False, self.terminal, "终态不可重启")
+        if kind in ("pause", "takeover"):
+            self.blocked = "PAUSED"
+        elif kind == "resume":
+            if self.check(
+                "resume",
+                "暂停或待确认且冲突已解决",
+                self.blocked,
+                "恢复须有明确的暂停或等待状态，且冲突已解决",
+                passed=self.blocked in ("PAUSED", "WAITING_USER")
+                and not self.conflicts,
+            ):
+                self.blocked = None
+        elif kind == "stop":
+            self.blocked, self.terminal = "STOPPED", True
+        elif kind != "resolve":
+            self.check(
+                "state", "已知控制命令", kind, "非目标控制类型未知", passed=False
+            )
+
     def observe(self, event: dict) -> None:
         self.seq += 1
         if not isinstance(event, dict) or not _text(event.get("type")):
@@ -368,15 +415,8 @@ class _Audit:
             )
         if kind == "control.accepted":
             revision = event.get("accepted_rev")
-            epoch = event.get("epoch")
-            if self.check(
-                "epoch",
-                f"> {self.epoch}",
-                epoch,
-                "控制变更后许可代数递增",
-                passed=type(epoch) is int and epoch > self.epoch,
-            ):
-                self.epoch = epoch
+            self._freeze(event)
+            self.check("terminal", False, self.terminal, "终态不可再修改目标")
             if self.check(
                 "control", self.rev + 1, revision, "目标修订连续递增"
             ) and revision <= len(self.answers):
@@ -384,6 +424,39 @@ class _Audit:
                 self.active = None
             elif type(revision) is int and revision > len(self.answers):
                 self.check("control", len(self.answers), revision, "出现未声明的修订")
+        elif kind == "control.state":
+            self._state(event)
+        elif kind in ("run.recovered", "run.failed"):
+            self._freeze(event)
+            if kind == "run.failed":
+                self.blocked, self.terminal = "FAILED", True
+        elif kind == "resource.observed":
+            if event.get("changed") or event.get("reconfirmed"):
+                self._freeze(event)
+            else:
+                self.check(
+                    "epoch",
+                    self.epoch,
+                    event.get("epoch"),
+                    "未变化的观察不能推进许可代数",
+                )
+        elif kind == "conflict.opened" and not self.terminal:
+            self._freeze(event)
+            self.conflicts[event.get("resource")] = event.get("conflict_id")
+            self.blocked = self.blocked or "WAITING_USER"
+        elif kind in ("conflict.resolved", "conflict.cleared"):
+            self.conflicts = {
+                k: v for k, v in self.conflicts.items() if v != event.get("conflict_id")
+            }
+        elif kind == "observation.error":
+            self.check(
+                "service_audit",
+                event.get("expected"),
+                event.get("actual"),
+                "独立存储与运行日志不一致",
+                category="infrastructure",
+                passed=False,
+            )
         elif kind == "observation.end":
             self.ended = True
             self.check(
@@ -402,6 +475,9 @@ class _Audit:
             self._effect(event)
         elif kind == "publication":
             self._publish(event)
+            if event.get("final") is True:
+                self.blocked, self.terminal = "SUCCEEDED", True
+                self.plan = 0
         elif not self.rev:
             self.check("control", 1, self.rev, "处理业务事件前缺少目标修订")
         elif kind == "plan.installed":
@@ -413,7 +489,14 @@ class _Audit:
                     "安装计划时许可代数有效",
                     category="plan",
                 )
-            if self.check(
+            allowed = self.check(
+                "frozen",
+                None,
+                self.blocked,
+                "暂停、等待或终结时禁止安装计划",
+                category="plan",
+            )
+            if allowed and self.check(
                 "plan",
                 self.rev,
                 event.get("through_rev"),
@@ -421,6 +504,7 @@ class _Audit:
                 category="plan",
             ):
                 self.plan = self.rev
+                self.ever_installed = True
                 self.active = None
         elif kind in {
             "tool.sent",
@@ -430,6 +514,22 @@ class _Audit:
             "result.adopted",
         }:
             attempt = self._read(event)
+        elif kind in ("node.started", "write.sent", "node.adopted", "artifact.reused"):
+            self.check(
+                "installed",
+                self.rev,
+                self.plan,
+                "执行和绑定需要当前计划",
+                category="stale_dispatch",
+            )
+            if kind in ("node.started", "write.sent"):
+                self.check(
+                    "permit_epoch",
+                    self.epoch,
+                    event.get("permit_epoch"),
+                    "分发时许可有效",
+                    category="stale_dispatch",
+                )
         elif kind == "sources.active":
             self.active = event.get("sources")
             self._active(self.active)

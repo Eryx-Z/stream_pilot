@@ -134,6 +134,8 @@ def complete(j: Journal, run: dict, attempt_id: str, result: object) -> dict:
             reason = "INACTIVE_ATTEMPT"
         elif attempt["effect_class"] == "read" and not attempt["verified_digest"]:
             reason = "UNVERIFIED"
+        elif envelope.get("background") or (n and n.get("background")):
+            reason = "EXPORT_FILTERED"
         elif not actions.active(j, run):
             reason = "STATE_CHANGED"
         elif not _matches(n, envelope, current):
@@ -179,11 +181,15 @@ def complete(j: Journal, run: dict, attempt_id: str, result: object) -> dict:
     return outcome
 
 
-def rebind(j: Journal, run: dict, nodes: list[dict]) -> None:
+def rebind(
+    j: Journal, run: dict, nodes: list[dict], *, reads_only: bool = False
+) -> None:
     """Recheck persisted proofs in DAG order. Never relabel a cache hit as a callback."""
     current = {}
     for n in nodes:
         if n["effect_class"] not in ("read", "compute"):
+            continue
+        if reads_only and n["effect_class"] == "compute":
             continue
         candidates = j.db.execute(
             """SELECT a.*,p.envelope,t.attempt_id,c.decision,

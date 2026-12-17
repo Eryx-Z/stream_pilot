@@ -193,3 +193,5 @@ write = {"node_id":"save", "generation":1, "input_hash":"save-v1", "effect_class
 `publication.before_commit / publication.after_commit` 注入故障。正常运行不设置。
 运行 `uv run --frozen pytest -q tests/test_coordinator.py tests/test_recovery.py`
 复现交错和独立进程退出测试。
+
+真实工作簿、模型适配器、可信环境编辑和可控实验见[异步报表与受控实验](./async-runtime.md)。

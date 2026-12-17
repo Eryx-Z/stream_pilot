@@ -78,6 +78,10 @@ B 的示例要求 NVDA-25 在修订 1 发出，AMD-25 在修订 2 发出，两�
 | type | 附加字段 | 观察位置与约束 |
 |---|---|---|
 | `control.accepted` | `accepted_rev, epoch` | 初次建任务与后续每次目标修订提交后。修订从 1 连续递增，许可代数为严格递增的非负整数。立即冻结旧计划 |
+| `control.state` | `accepted_rev, epoch, kind` | 暂停、接管、恢复、裁决或停止。修订号保持不变，许可代数须递增 |
+| `resource.observed` | `epoch, changed, reconfirmed` | 资源变化或故障后重新确认将撤销旧许可。无变更的普通观察不能推进代数 |
+| `run.recovered`、`run.failed` | `epoch` | 恢复撤销旧许可。失败进入不可重启的终态 |
+| `conflict.opened`、`conflict.resolved`、`conflict.cleared` | `conflict_id`，打开时另有 `resource, epoch` | 出现未决冲突时禁止继续。解决冲突后仍须显式恢复 |
 | `plan.installed` | `through_rev`，可选 `epoch` | 当前计划安装成功。必须覆盖已接受的最新修订。允许合并尚未安装的修订 |
 | `tool.sent` | `attempt_id, resource, version, permit_epoch` | 每次真正交付读取。记录实际使用的许可代数，必须有当前计划和当前许可。可按新授权进行补充读取 |
 | `tool.verified` | `attempt_id, resource, version` | 服务校验成功。须有匹配的先前交付，可晚于改口 |
@@ -87,6 +91,7 @@ B 的示例要求 NVDA-25 在修订 1 发出，AMD-25 在修订 2 发出，两�
 | `sources.active` | `sources` | 实际活动来源每次变更后的完整快照，格式为 `{来源ID: 版本字符串}`。只含已验证的有效绑定。安装计划后、发布前至少一次，发布时必须恰好覆盖所有计算输入 |
 | `publication` | `through_rev, permit_epoch, path, sha256, provenance` | 每次可见指针切换记录一条，保留所有历史对象。私有草稿不得计入 |
 | `effect.applied` | `operation_id, server_commit_id` | 仅从模拟服务实际生效日志取证。相同提交号的重复观察只计一次，同一操作的不同提交号分别计数 |
+| `observation.error` | `expected, actual` | 观察失败或持久化业务账本不一致，严格验收失败 |
 | `observation.end` | `publications, effects` | 最后一条记录。从独立业务存储读取发布总数与实际提交总数，后者按提交号去重。不得用已收集的事件行数补造 |
 
 每次交付的 `attempt_id` 是运行内唯一的非空字符串。同一尝试的来源 ID 和版本必须一致。
@@ -94,6 +99,18 @@ B 的示例要求 NVDA-25 在修订 1 发出，AMD-25 在修订 2 发出，两�
 首次安装计划前已经生效的外部写入即使操作 ID 与期望相符，仍属违规。
 其他事件可用于触发匹配和诊断。被拒交付、重试请求、缓存命中声明与模型输出不能替代上述证据。
 本契约用于需要交付工作簿的运行。停止、接管、崩溃恢复等控制状态还需各自的机制测试。
+
+[异步驱动器](./async-runtime.md)的 `await observe(rt, run_id)` 在本地收尾后按协调器
+持久化顺序对账。`event_seq` 指回对应的运行日志。`tool.sent`、`tool.verified` 和
+`callback.delivered` 来自独立读取服务，逐条核对尝试、动作、代数、原许可、指纹、版本
+及结果摘要。真实交付时间须位于准备与确认之间。重复回调单独保留，沿用相同尝试和摘要。
+后台读取同样计数。写入交付和生效分别核对服务的 `deliveries()` 与 `commits()`。
+发布另从 `publications()` 取得可见版本及对象路径。额外记录、丢失记录和读取异常均显式失败。
+
+评分器按观察到的控制和冲突独立维护冻结状态。暂停、等待用户和终态期间禁止安装新计划、
+交付或激活结果。控制无需改变修订号也会撤销旧许可。晚到的服务校验和隔离仍可记录。
+`plan.installed` 可附安装时的目标、节点、元数据、绑定和后台读取，供离线指标计算。
+这些字段不能替代实际交付、服务验证或发布证据。
 
 ## 发布数据
 

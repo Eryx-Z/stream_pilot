@@ -1,0 +1,660 @@
+"""Local experiment driver. The runtime never receives this module's schedules."""
+
+import asyncio
+import sqlite3
+import time
+from collections import deque
+from copy import deepcopy
+from pathlib import Path
+
+from streampilot.core import CoordinatorError
+from streampilot.execution.semantic import Planner
+from streampilot.providers.replay import ReplayPlanner
+from streampilot.runtime import Runtime
+
+from . import _prefix
+
+
+class Barrier:
+    def __init__(self, name: str, match: dict, *, hold: bool):
+        self.name, self.match = name, match
+        self.arrived = asyncio.Event()
+        self.opened = asyncio.Event()
+        self.detail: dict | None = None
+        self.hold = hold
+        self.arrived_ns: int | None = None
+        self.released_ns: int | None = None
+        self.cleanup = False
+        if not hold:
+            self.opened.set()
+
+    async def wait(self) -> dict:
+        await self.arrived.wait()
+        return deepcopy(self.detail)
+
+    def release(self, *, cleanup: bool = False) -> None:
+        if not self.opened.is_set():
+            self.released_ns = time.monotonic_ns()
+            self.cleanup = cleanup
+            self.opened.set()
+
+    def evidence(self) -> dict:
+        return {
+            "event": self.name,
+            "match": self.match,
+            "hold": self.hold,
+            "arrived_ns": self.arrived_ns,
+            "released_ns": self.released_ns,
+            "cleanup": self.cleanup,
+        }
+
+
+class Barriers:
+    """One-shot semantic barriers, owned by the driver and never by a worker."""
+
+    def __init__(self):
+        self.points: list[Barrier] = []
+
+    def hold(self, event: str, **match) -> Barrier:
+        point = Barrier(event, match, hold=True)
+        self.points.append(point)
+        return point
+
+    def watch(self, event: str, **match) -> Barrier:
+        point = Barrier(event, match, hold=False)
+        self.points.append(point)
+        return point
+
+    async def __call__(self, event: str, fields: dict) -> None:
+        arrived = []
+        for point in self.points:
+            if (
+                point.detail is None
+                and point.name == event
+                and all(fields.get(k) == v for k, v in point.match.items())
+            ):
+                point.arrived_ns = time.monotonic_ns()
+                point.detail = deepcopy(fields)
+                point.arrived.set()
+                arrived.append(point)
+        for point in arrived:
+            await point.opened.wait()
+
+
+def report_switch(position: str = "B", *, reverse: bool = False) -> dict:
+    """Fixed user inputs and structured replies for the worked example."""
+
+    def pair() -> dict:
+        return {"display_years": [2024, 2025], "metrics": ["revenue", "gross_margin"]}
+
+    final = {
+        "display_years": [2025],
+        "metrics": ["revenue", "gross_margin", "revenue_yoy"],
+    }
+
+    def add(symbol: str) -> dict:
+        return {
+            "op": "add_entity",
+            "entity": symbol,
+            "years": pair()["display_years"],
+            "metrics": pair()["metrics"],
+        }
+
+    return {
+        "steps": [
+            {
+                "text": "整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。",
+                "goal": {"entities": {"NVDA": pair()}},
+                "changes": [add("NVDA")],
+            },
+            {
+                "text": "加上 AMD，要求一样。",
+                "goal": {"entities": {"NVDA": pair(), "AMD": pair()}},
+                "changes": [add("AMD")],
+            },
+            {
+                "text": "AMD 换成 Intel。英伟达只展示最近一年，并注明营收同比。",
+                "goal": {"entities": {"NVDA": final, "INTC": pair()}},
+                "changes": [
+                    {
+                        "op": "replace_entity",
+                        "from": "AMD",
+                        "to": "INTC",
+                        "inherit": ["display_years", "metrics"],
+                    },
+                    {"op": "set_years", "entity": "NVDA", "years": [2025]},
+                    {"op": "add_metric", "entity": "NVDA", "metric": "revenue_yoy"},
+                ],
+            },
+        ],
+        "position": position,
+        "resource": "AMD-25",
+        "warmup": {"verified": "NVDA-24", "held": "NVDA-25"},
+        "reverse": reverse,
+    }
+
+
+async def observe(runtime: Runtime, run_id: str) -> list[dict]:
+    """Join independent receipts and visible versions in durable serialization order."""
+    log, _ = await _observe(runtime, run_id)
+    return log
+
+
+async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict]]:
+    session = runtime.sessions[run_id]
+    service = session.service
+    log = []
+    history = []
+
+    def emit(row: dict) -> None:
+        log.append({**row, "seq": len(log) + 1})
+
+    def gap(expected: object, actual: object) -> None:
+        emit({"type": "observation.error", "expected": expected, "actual": actual})
+
+    try:
+        history = service.history()
+        records = deque(history)
+        publications = {p["seq"]: p for p in runtime.core.publications(run_id)}
+        deliveries = deque(service.writes.deliveries())
+        commits = service.writes.commits()
+    except (sqlite3.Error, KeyError, TypeError, ValueError, OSError) as exc:
+        gap("完整的独立业务存储", type(exc).__name__)
+        emit({"type": "observation.end", "publications": None, "effects": None})
+        return log, history
+    total = len(publications)
+    prepared: dict[str, int] = {}
+    applied: dict[str, str] = {}
+    last_service: dict[str, int] = {}
+    for event in await runtime.events(run_id):
+        kind = event["type"]
+        seq = event["seq"]
+        if kind == "dispatch.prepared":
+            prepared[event["attempt_id"]] = event["mono_ns"]
+        elif kind == "write.sent":
+            row = deliveries.popleft() if deliveries else {}
+            expected = {
+                k: event[k]
+                for k in ("attempt_id", "operation_id", "action_id", "dispatch_seq")
+            }
+            expected["epoch"] = event["permit_epoch"]
+            actual = {k: row.get(k) for k in expected}
+            if actual != expected:
+                gap(expected, actual)
+            elif row.get("state") == "APPLIED":
+                applied[row["attempt_id"]] = row["operation_id"]
+        elif kind == "control.accepted" and event["kind"] not in ("create", "revise"):
+            event = {**event, "type": "control.state"}
+        elif kind == "plan.installed" and seq in session.installations:
+            actual = session.installations[seq]
+            event = {
+                **event,
+                **{
+                    k: actual[k]
+                    for k in ("goal", "nodes", "metadata", "bindings", "retained_reads")
+                },
+            }
+        elif kind == "node.adopted" and event["attempt_id"] in session.values:
+            event = {**event, "value": session.values[event["attempt_id"]]}
+        elif kind == "graph.callback_repeated":
+            row = records.popleft() if records else None
+            if (
+                row is None
+                or row["type"] != "callback.delivered"
+                or row["attempt_id"] != event["attempt_id"]
+                or row.get("artifact_digest") != event["artifact_digest"]
+            ):
+                gap(event, row)
+            elif row is not None:
+                emit(
+                    {
+                        **row,
+                        "clock_id": event["clock_id"],
+                        "event_seq": seq,
+                        "duplicate": True,
+                    }
+                )
+        elif kind in ("tool.sent", "tool.verified") or (
+            kind == "result.received" and event["effect_class"] == "read"
+        ):
+            expected = "callback.delivered" if kind == "result.received" else kind
+            identity = (
+                "attempt_id",
+                "action_id",
+                "resource",
+                "version",
+                "generation",
+                "input_hash",
+                "permit_epoch",
+                "permit_plan_version",
+                "node_id",
+            )
+            if kind == "tool.sent":
+                identity += ("dispatch_seq",)
+            else:
+                identity += ("artifact_digest",)
+            required = {"type": expected, **{k: event[k] for k in identity}}
+            row = records.popleft() if records else None
+            if row is None or any(row.get(k) != v for k, v in required.items()):
+                gap(required, row)
+                if row is None or row["type"] != expected:
+                    continue
+            clock = event["clock_id"]
+            earliest = max(
+                prepared.get(event["attempt_id"], 0), last_service.get(clock, 0)
+            )
+            if (
+                type(row.get("mono_ns")) is not int
+                or not earliest <= row["mono_ns"] <= event["mono_ns"]
+            ):
+                gap(
+                    {"min_ns": earliest, "max_ns": event["mono_ns"]}, row.get("mono_ns")
+                )
+            else:
+                last_service[clock] = row["mono_ns"]
+            if kind == "result.received":
+                emit({**row, "clock_id": event["clock_id"], "event_seq": seq})
+            else:
+                event = {**event, **row}
+        elif kind == "publication":
+            row = publications.pop(seq, None)
+            if row is None:
+                gap(event, None)
+                continue
+            if any(
+                row.get(k) != event[k]
+                for k in (
+                    "head_id",
+                    "permit_epoch",
+                    "through_rev",
+                    "sha256",
+                    "artifact_id",
+                    "previous_head",
+                    "plan_version",
+                )
+            ):
+                gap(event, row)
+            event = {**event, **row}
+        emit({**event, "event_seq": seq})
+    for row in (*records, *publications.values()):
+        gap("两侧唯一匹配的记录", row)
+    for row in deliveries:
+        gap("写入须有唯一、真实的交付", row.get("attempt_id"))
+    for row in commits:
+        operation = applied.pop(row["attempt_id"], None)
+        if row["operation_id"] != operation:
+            gap("已交付并生效的操作", row["attempt_id"])
+        emit({**row, "type": "effect.applied"})
+    for attempt in applied:
+        gap("已生效交付须有实际提交号", attempt)
+    emit({"type": "observation.end", "publications": total, "effects": len(commits)})
+    return log, history
+
+
+class _Missing(Exception):
+    pass
+
+
+class _Experiment:
+    def __init__(
+        self,
+        runtime: Runtime,
+        barriers: Barriers,
+        scenario: dict,
+        replay: ReplayPlanner | None,
+    ):
+        self.rt = runtime
+        self.barriers = barriers
+        self.case = scenario
+        self.replay = replay
+        self.schedule: list[dict] = []
+        self.missing: list[dict] = []
+        self.run = ""
+        self.pending: Barrier | None = None
+        self.prefix: dict | None = None
+        self.prefix_requests = 0
+
+    async def message(self, revision: int, policy: str = "") -> None:
+        step = self.case["steps"][revision - 1]
+        if self.replay is not None:
+            self.replay.supply(step)
+        key = f"m{revision}"
+        if revision == 1:
+            receipt = await self.rt.create(
+                {
+                    "goal_text": step["text"],
+                    "client_event_id": key,
+                    "policy": policy,
+                    "fixture_id": self.rt.fixture["fixture"],
+                }
+            )
+            self.run = receipt["run_id"]
+        else:
+            command = {"kind": "revise", "client_event_id": key, "text": step["text"]}
+            if update := step.get("update"):
+                receipt = await self.rt.edit(self.run, update, command=command)
+            else:
+                receipt = await self.rt.submit(self.run, command)
+        self.schedule.append(
+            {
+                "type": "accepted",
+                "text": step["text"],
+                "update": step.get("update"),
+                **receipt,
+            }
+        )
+        if revision == 2 and (different := self.case.get("duplicate_command")):
+            same = await self.rt.submit(self.run, command)
+            if same != receipt:
+                raise _Missing("DUPLICATE_RECEIPT_CHANGED")
+            self.schedule.append(
+                {"type": "duplicate", "code": "REPLAYED", "receipt": same}
+            )
+            try:
+                await self.rt.submit(self.run, {**command, "text": different})
+            except CoordinatorError as error:
+                if error.code != "IDEMPOTENCY_CONFLICT":
+                    raise
+                self.schedule.append(
+                    {
+                        "type": "duplicate",
+                        "code": error.code,
+                        "status": error.status_code,
+                    }
+                )
+            else:
+                raise _Missing("DUPLICATE_NOT_REJECTED")
+
+    def verify_target(self, plan: dict, point: Barrier, key: str) -> None:
+        # A wrong plan cannot trigger this intervention. Never pick a different read.
+        initial = self.rt.sessions[self.run].installations[plan["seq"]]
+        read = next((n for n in initial["nodes"] if n.get("resource") == key), None)
+        if not read:
+            self.pending = point
+            raise _Missing("TRIGGER_NOT_IN_PLAN")
+        if point.name != "publication.staged" and (
+            read["node_id"] in initial["bindings"]
+            or any(
+                a["node_id"] == read["node_id"]
+                and a["generation"] == read["generation"]
+                and a["input_hash"] == read["input_hash"]
+                for a in initial["inflight"]
+            )
+        ):
+            self.pending = point
+            raise _Missing("TRIGGER_ALREADY_SATISFIED")
+
+    async def require(self, point: Barrier) -> dict:
+        self.pending = point
+        stop = asyncio.create_task(self.rt.wait(self.run))
+        arrival = asyncio.create_task(point.wait())
+        try:
+            await asyncio.wait((stop, arrival), return_when=asyncio.FIRST_COMPLETED)
+            if point.detail is None:
+                raise _Missing("EARLY_EXIT")
+            data = point.detail
+            self.schedule.append(
+                {
+                    "type": "milestone",
+                    "event": point.name,
+                    "match": point.match,
+                    "detail": data,
+                    "mono_ns": self.rt.clock(),
+                }
+            )
+            self.pending = None
+            return data
+        finally:
+            stop.cancel()
+            arrival.cancel()
+
+    def release(self, point: Barrier) -> None:
+        self.schedule.append(
+            {
+                "type": "release",
+                "event": point.name,
+                "match": point.match,
+                "mono_ns": self.rt.clock(),
+            }
+        )
+        point.release()
+
+    async def inject(
+        self, policy: str, *, reference: dict | None = None, freeze: bool = False
+    ) -> None:
+        b = self.barriers
+        if len(self.case["steps"]) == 1:
+            await self.message(1, policy)
+            return
+        rev = 2 if "warmup" in self.case else 1
+        key = self.case["resource"]
+        held = []
+
+        def late(revision: int, resource: str) -> Barrier:
+            match = {"through_rev": revision, "resource": resource}
+            point = b.hold("callback.ready", **match)
+            held.append((point, b.watch("callback.received", **match)))
+            return point
+
+        position = self.case["position"]
+        baseline = b.watch("plan.installed", through_rev=rev)
+        if repeat := self.case.get("duplicate_callback"):
+            duplicate_plan = b.watch("plan.installed", through_rev=rev + 1)
+            original = b.watch(
+                "callback.received", through_rev=rev + 1, resource=repeat
+            )
+            before_publish = b.hold("publication.staged", through_rev=rev + 1)
+        if position == "A":
+            trigger = b.hold("read.ready", through_rev=rev, resource=key)
+        elif position == "B":
+            trigger = b.watch("tool.sent", through_rev=rev, resource=key)
+            late(rev, key)
+        elif position == "C":
+            trigger = b.hold("publication.staged", through_rev=rev)
+        else:
+            raise ValueError("注入位置须为 A、B 或 C")
+        if rev == 2:
+            warmup = self.case["warmup"]
+            initial_plan = b.watch("plan.installed", through_rev=1)
+            first = b.hold("tool.verified", through_rev=1, resource=warmup["verified"])
+            active = b.watch("tool.sent", through_rev=1, resource=warmup["held"])
+            late(1, warmup["held"])
+        if self.case.get("coalesced"):
+            started = b.watch("planner.started", through_rev=rev + 1)
+            delivery = b.hold("planner.completed", through_rev=rev + 1)
+            installed = b.watch("plan.installed", through_rev=rev + 2)
+            rejected = b.watch("plan.rejected", through_rev=rev + 1)
+        await self.message(1, policy)
+        if rev == 2:
+            initial = await self.require(initial_plan)
+            self.verify_target(initial, active, warmup["held"])
+            self.verify_target(initial, first, warmup["verified"])
+            await self.require(active)
+            await self.require(first)
+            await self.message(2)
+            self.release(first)
+            if position == "C":
+                self.release(held.pop()[0])
+        self.verify_target(await self.require(baseline), trigger, key)
+        detail = await self.require(trigger)
+        if position == "C" and key not in detail["read_versions"]:
+            raise _Missing("RESOURCE_NOT_IN_DRAFT")
+        if freeze or reference is not None:
+            for callback, _ in held:
+                await self.require(callback)
+            self.prefix = await _prefix.capture(
+                self.rt,
+                self.run,
+                position=position,
+                resource=key,
+                detail=detail,
+                held=[p.match for p, _ in held],
+                reverse=self.case.get("reverse", False),
+            )
+            self.prefix_requests = len(self.rt.requests(self.run))
+            if freeze:
+                return
+            _prefix.check(reference, self.prefix)
+            self.rt.sessions[self.run].begin_measurement()
+            self.schedule.append(
+                {
+                    "type": "prefix.restored",
+                    "digest": self.prefix["digest"],
+                    "mono_ns": self.rt.clock(),
+                    "seq": (await self.rt.snapshot(self.run))["seq"],
+                }
+            )
+            if self.rt.planner is not self.replay:
+                self.replay = None
+        await self.message(rev + 1)
+        if self.case.get("coalesced"):
+            await self.require(started)
+            await self.message(rev + 2)
+            latest = await self.require(installed)
+            self.release(delivery)
+            stale = await self.require(rejected)
+            if stale["seq"] <= latest["seq"] or delivery.detail is None:
+                self.pending = delivery
+                raise _Missing("LATE_PROPOSAL_NOT_DELIVERED")
+        if position != "B":
+            self.release(trigger)
+        if self.case.get("reverse"):
+            held.reverse()
+        for point, received in held:
+            self.release(point)
+            await self.require(received)
+        if repeat:
+            self.verify_target(await self.require(duplicate_plan), original, repeat)
+            first_result = await self.require(original)
+            second = await self.rt.redeliver(self.run, first_result["attempt_id"])
+            if second["completion_id"] != first_result["completion_id"]:
+                raise _Missing("DUPLICATE_CALLBACK_CHANGED")
+            self.schedule.append(
+                {
+                    "type": "redelivery",
+                    "attempt_id": first_result["attempt_id"],
+                    "completion_id": second["completion_id"],
+                }
+            )
+            self.release(before_publish)
+
+
+async def prepare_prefix(
+    root: Path,
+    fixture: dict,
+    scenario: dict,
+    *,
+    timeout_s: float = 180,
+    model_timeout_s: float = 30,
+    read_timeout_s: float = 15,
+    max_requests: int = 12,
+    max_tools: int = 40,
+) -> dict:
+    """Execute one neutral full/async reference up to the exact pre-command boundary."""
+    if (Path(root) / "state.sqlite3").exists():
+        raise ValueError("场景须使用独立的新运行目录")
+    barriers, replay = Barriers(), ReplayPlanner()
+    async with Runtime(
+        root,
+        fixture,
+        planner=replay,
+        checkpoint=barriers,
+        model_timeout_s=model_timeout_s,
+        read_timeout_s=read_timeout_s,
+        max_requests=max_requests,
+        max_tools=max_tools,
+    ) as rt:
+        exp = _Experiment(rt, barriers, scenario, replay)
+        async with asyncio.timeout(timeout_s):
+            await exp.inject("full_async", freeze=True)
+        if exp.prefix is None:
+            raise ValueError("未达到中立前缀边界")
+        return exp.prefix
+
+
+async def run_case(
+    root: Path,
+    fixture: dict,
+    scenario: dict,
+    *,
+    policy: str = "patch_async",
+    planner: Planner | None = None,
+    timeout_s: float = 180,
+    mode: str = "end_to_end",
+    prefix: dict | None = None,
+    model_timeout_s: float = 30,
+    read_timeout_s: float = 15,
+    max_requests: int = 12,
+    max_tools: int = 40,
+) -> dict:
+    """Drive one independent session. No private expectations enter this function."""
+    if mode not in {"end_to_end", "same_state"} or (mode == "same_state") != (
+        prefix is not None
+    ):
+        raise ValueError("同状态比较须提供已冻结的中立前缀，端到端比较须独立启动")
+    if (Path(root) / "state.sqlite3").exists():
+        raise ValueError("场景须使用独立的新运行目录")
+    barriers = Barriers()
+    replay = ReplayPlanner() if planner is None or prefix is not None else None
+    deadline = time.monotonic_ns() + int(timeout_s * 1e9)
+    async with Runtime(
+        root,
+        fixture,
+        planner=planner if planner is not None else replay,
+        neutral=replay if prefix is not None else None,
+        checkpoint=barriers,
+        deadline_ns=deadline,
+        model_timeout_s=model_timeout_s,
+        read_timeout_s=read_timeout_s,
+        max_requests=max_requests,
+        max_tools=max_tools,
+    ) as rt:
+        exp = _Experiment(rt, barriers, scenario, replay)
+        try:
+            async with asyncio.timeout(timeout_s):
+                await exp.inject(policy, reference=prefix)
+                await rt.wait(exp.run)
+                await rt.drain(exp.run)
+        except (TimeoutError, _Missing) as exc:
+            point = exp.pending
+            state = await rt.snapshot(exp.run)
+            if state["status"] in ("REPLANNING", "RUNNING"):
+                rt.core.fail(
+                    state,
+                    "RUN_TIMEOUT"
+                    if isinstance(exc, TimeoutError)
+                    else "MISSING_TRIGGER",
+                )
+            exp.missing.append(
+                {
+                    "reason": str(exc) or "TIMEOUT",
+                    "event": point.name if point else None,
+                    "match": point.match if point else {},
+                }
+            )
+        finally:
+            for point in barriers.points:
+                point.release(cleanup=True)
+        run = exp.run
+        session = rt.sessions[run]
+        if exp.missing:
+            await session.settle(final=True)
+        requests = rt.requests(run)
+        log, service = await _observe(rt, run)
+        return {
+            "public_inputs": [
+                {k: r[k] for k in ("snapshot", "revisions", "budget")} for r in requests
+            ],
+            "mode": mode,
+            "prefix": exp.prefix,
+            "prefix_requests": exp.prefix_requests,
+            "state": await rt.snapshot(run),
+            "events": await rt.events(run),
+            "observations": log,
+            "artifacts": rt.artifact_root(run),
+            "service": service,
+            "barriers": [point.evidence() for point in barriers.points],
+            "schedule": exp.schedule,
+            "missing": exp.missing,
+            "requests": requests,
+        }

@@ -9,18 +9,26 @@ from .journal import CoordinatorError, Journal, digest, encode, uid
 def current(j: Journal, run: dict) -> dict:
     key = run["run_id"], run["plan_version"]
     if not key[1]:
-        return {"goal": None, "nodes": [], "metadata": {}, "goal_hash": None}
+        return {
+            "goal": None,
+            "nodes": [],
+            "retained_reads": [],
+            "metadata": {},
+            "goal_hash": None,
+        }
     plan = j.db.execute(
         "SELECT * FROM plans WHERE run_id=? AND plan_version=?", key
     ).fetchone()
     nodes = j.db.execute(
         "SELECT spec FROM nodes WHERE run_id=? AND plan_version=? ORDER BY rowid", key
     )
+    specs = [json.loads(r[0]) for r in nodes]
     return {
         "goal": json.loads(plan["goal"]),
         "goal_hash": plan["goal_hash"],
         "metadata": json.loads(plan["metadata"]),
-        "nodes": [json.loads(r[0]) for r in nodes],
+        "nodes": [n for n in specs if not n.get("background")],
+        "retained_reads": [n for n in specs if n.get("background")],
     }
 
 
@@ -87,6 +95,7 @@ def _check(nodes: list[dict], observation: dict) -> str | None:
     for n in nodes:
         if (
             not isinstance(n, dict)
+            or "background" in n
             or not isinstance(n.get("node_id"), str)
             or not n["node_id"]
             or n["node_id"] in seen
@@ -117,8 +126,49 @@ def _check(nodes: list[dict], observation: dict) -> str | None:
     return None
 
 
+def _retained(j: Journal, run: dict, nodes: list[dict]) -> list[dict]:
+    """Only previously authorized, never sent reads can receive a fresh background permit."""
+    current_ids = {n["node_id"] for n in nodes}
+    resources = {r for n in nodes for r in n["read_set"]}
+    observation = run["observation"]
+    rows = j.db.execute(
+        """SELECT n.spec FROM nodes n WHERE n.run_id=? AND n.plan_version=?
+           AND n.effect_class='read' AND NOT EXISTS (
+               SELECT 1 FROM attempts a WHERE a.run_id=n.run_id AND a.node_id=n.node_id
+               AND a.generation=n.generation
+           ) ORDER BY n.rowid""",
+        (run["run_id"], run["plan_version"]),
+    )
+    retained = []
+    for row in rows:
+        old = json.loads(row[0])
+        resource = old["resource"]
+        params = old.get("params", {})
+        if (
+            old["node_id"] not in current_ids
+            and resource not in resources
+            and old.get("tool") == "fetch"
+            and not old["deps"]
+            and not old["write_set"]
+            and old["read_set"]
+            == {resource: observation["resource_versions"].get(resource)}
+            and params.get("grant")
+            and params["grant"] == observation.get("grants", {}).get(resource)
+            and params.get("source_digest")
+            and params["source_digest"]
+            == observation.get("source_digests", {}).get(resource)
+        ):
+            retained.append({**old, "background": True})
+    return retained
+
+
 def install(
-    j: Journal, snapshot: dict, goal: dict, nodes: list[dict], metadata: dict
+    j: Journal,
+    snapshot: dict,
+    goal: dict,
+    nodes: list[dict],
+    metadata: dict,
+    retain_reads: bool = False,
 ) -> dict:
     run = j.run(snapshot["run_id"])
     audit = {
@@ -131,9 +181,16 @@ def install(
         return j.emit(run, "plan.rejected", reason="STALE_PLAN", **audit)
     if reason := _check(nodes, run["observation"]):
         return j.emit(run, "plan.rejected", reason=reason, **audit)
+    if retain_reads and run["policy"] != "filter_only":
+        return j.emit(run, "plan.rejected", reason="BACKGROUND_DENIED", **audit)
+    retained = _retained(j, run, nodes) if retain_reads else []
+    if len(retained) + len(nodes) > 128:
+        return j.emit(run, "plan.rejected", reason="INVALID_GRAPH", **audit)
+    # A retained request does not extend the lifetime of a deleted business node.
     prior = j.db.execute(
         """SELECT node_id,MAX(generation),MAX(plan_version)
-        FROM nodes WHERE run_id=? GROUP BY node_id""",
+        FROM nodes WHERE run_id=? AND json_extract(spec,'$.background') IS NOT 1
+        GROUP BY node_id""",
         (run["run_id"],),
     )
     minimum = {
@@ -170,7 +227,7 @@ def install(
                 n["effect_class"],
                 encode(n),
             )
-            for n in nodes
+            for n in [*nodes, *retained]
         ],
     )
     j.update(
@@ -183,5 +240,5 @@ def install(
     event = j.emit(run, "plan.installed", graph_hash=graph_hash, **audit)
     effects.recheck_required(j, run)
     effects.record_residuals(j, run)
-    results.rebind(j, run, nodes)
+    results.rebind(j, run, nodes, reads_only=retain_reads)
     return event

@@ -114,6 +114,8 @@ def issue(j: Journal, run: dict, node_id: str, deadline_ns: int | None) -> dict:
     }
     if n["effect_class"] == "read":
         permit.update(resource=n["resource"], version=n["read_set"][n["resource"]])
+        if n.get("background"):
+            permit["background"] = True
     if n["effect_class"] == "write":
         op = n["operation"]
         permit.update(
@@ -195,6 +197,7 @@ def evidence(envelope: dict) -> dict:
         "effect_class",
         "resource",
         "version",
+        "background",
         "operation_id",
         "before_hash",
         "after_hash",
@@ -235,6 +238,14 @@ def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
         return effects.deny_reason(j, run, permit["operation"])
     if permit["effect_class"] not in ("read", "compute"):
         return "WRONG_EFFECT"
+    if (
+        permit.get("background")
+        and j.db.execute(
+            "SELECT 1 FROM attempts WHERE run_id=? AND node_id=? AND generation=?",
+            (run["run_id"], permit["node_id"], permit["generation"]),
+        ).fetchone()
+    ):
+        return "ALREADY_SENT"
     current = inflight(j, run)
     if reason := superseded(j, run, permit, current):
         return reason

@@ -59,7 +59,8 @@ def stage(
         missing = j.db.execute(
             """SELECT 1 FROM nodes n LEFT JOIN bindings b
             USING(run_id,plan_version,node_id) WHERE n.run_id=? AND n.plan_version=?
-            AND n.effect_class='read' AND b.artifact_id IS NULL LIMIT 1""",
+            AND n.effect_class='read' AND json_extract(n.spec,'$.background') IS NOT 1
+            AND b.artifact_id IS NULL LIMIT 1""",
             (run_id, run["plan_version"]),
         ).fetchone()
         if missing:

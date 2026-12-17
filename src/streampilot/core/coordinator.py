@@ -47,6 +47,14 @@ class Coordinator:
     def events(self, run_id: str, after_seq: int = 0) -> list[dict]:
         return self._j.events(run_id, after_seq)
 
+    def run_ids(self) -> list[str]:
+        """Local startup inventory. The public client can only address known runs."""
+        with self._j.gate():
+            return [
+                row[0]
+                for row in self._j.db.execute("SELECT run_id FROM runs ORDER BY rowid")
+            ]
+
     def snapshot(self, run_id: str) -> dict:
         j = self._j
         with j.gate():
@@ -78,10 +86,11 @@ class Coordinator:
         nodes: list[dict],
         *,
         metadata: dict | None = None,
+        retain_reads: bool = False,
     ) -> dict:
         j = self._j
         with j.gate(), j.transaction():
-            return plans.install(j, snapshot, goal, nodes, metadata or {})
+            return plans.install(j, snapshot, goal, nodes, metadata or {}, retain_reads)
 
     def issue(
         self, run_id: str, node_id: str, *, deadline_ns: int | None = None
@@ -203,6 +212,16 @@ class Coordinator:
         """Append sanitized metrics. No authority or business event is injectable."""
         allowed = {
             "request_id",
+            "call_id",
+            "attempt_id",
+            "completion_id",
+            "artifact_digest",
+            "first_token_ns",
+            "started_ns",
+            "completed_ns",
+            "delivered_ns",
+            "structured_ns",
+            "delivery_wait_ns",
             "base_version",
             "through_rev",
             "request_epoch",
