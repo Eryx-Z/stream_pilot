@@ -856,6 +856,10 @@ async def run_case(
             await session.settle(final=True)
         requests = rt.requests(run)
         log, service = await _observe(rt, run)
+        # A revoked worker may settle after the terminal business event.
+        # Close the observation window only after joining and auditing it.
+        events = await rt.events(run)
+        log[-1].update(clock_id=events[-1]["clock_id"], mono_ns=rt.clock())
         return {
             "limits": asdict(session.budget.limits),
             "public_inputs": [
@@ -869,7 +873,7 @@ async def run_case(
             if session.neutral
             else exp.prefix_requests,
             "state": await rt.snapshot(run),
-            "events": await rt.events(run),
+            "events": events,
             "observations": log,
             "artifacts": rt.artifact_root(run),
             "service": service,

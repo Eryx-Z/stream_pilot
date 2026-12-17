@@ -1663,3 +1663,113 @@ async def test_last_release_withdrawn_cannot_pass_as_cleanup(tmp_path):
     gate["cleanup"] = True
     with pytest.raises(ValueError):
         _timing.check(r)
+
+
+@pytest.mark.parametrize("key", [WORKED, "add-01.A"])
+@pytest.mark.parametrize("phase", ["preseal", "read", "replay"])
+async def test_consumed_watch_and_last_hold_have_upper_bounds(
+    tmp_path, monkeypatch, key, phase
+):
+    import time
+
+    def shift(data):
+        if key == WORKED:
+            watch = next(
+                b
+                for b in data["barriers"]
+                if b["event"] == "callback.received" and b["match"]["through_rev"] == 2
+            )
+            step = next(
+                s
+                for s in data["schedule"]
+                if s.get("event") == watch["event"] and s["match"] == watch["match"]
+            )
+            assert not watch["hold"] and step["type"] == "milestone"
+            watch["passed_ns"] = step["mono_ns"] + 1
+        else:
+            (gate,) = (b for b in data["barriers"] if b["hold"])
+            assert data["schedule"][-1]["type"] == "release"
+            gate["released_ns"] = gate["passed_ns"] = time.monotonic_ns() + 1
+
+    m = one(key)
+    (entry,) = m["runs"]
+    original = trial.run
+
+    async def shifted(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        shift(result)
+        return result
+
+    if phase == "preseal":
+        monkeypatch.setattr(trial, "run", shifted)
+        with pytest.raises(ValueError):
+            await experiments.evaluate(tmp_path, m)
+        assert not list(tmp_path.rglob("seal.json"))
+        return
+    await experiments.evaluate(tmp_path, m)
+    if phase == "replay":
+        monkeypatch.setattr(trial, "run", shifted)
+        with pytest.raises(ValueError, match="重放"):
+            await experiments.replay(tmp_path, entry)
+        return
+    file = archive.run_path(tmp_path, entry) / "run.json"
+    data = json.loads(file.read_text())
+    shift(data)
+    file.write_text(json.dumps(data))
+    marker = next(tmp_path.rglob("seal.json"))
+    seal = json.loads(marker.read_text())
+    seal["files"][file.name] = archive._files.checksum(file)
+    marker.write_text(json.dumps(seal))
+    with pytest.raises(ValueError):
+        archive.read_run(tmp_path, m, entry)
+
+
+async def test_denied_worker_can_pass_after_terminal_event_before_observation_end(
+    tmp_path,
+):
+    from streampilot.evaluation import _timing
+
+    r = await trial.run(tmp_path, "add-01.A")
+    end = r["observations"][-1]
+    terminal = r["events"][-1]
+    assert end["type"] == "observation.end"
+    assert end["clock_id"] == terminal["clock_id"]
+    assert end["mono_ns"] >= terminal["mono_ns"]
+    (gate,) = (b for b in r["barriers"] if b["hold"])
+    assert any(
+        e["type"] == "dispatch.denied" and e["action_id"] == gate["source"]["action_id"]
+        for e in r["events"]
+    )
+    gate["passed_ns"] = end["mono_ns"]
+    _timing.check(r)
+    gate["passed_ns"] += 1
+    with pytest.raises(ValueError):
+        _timing.check(r)
+
+
+async def test_cleanup_of_unreached_point_must_finish_before_observer(tmp_path):
+    from streampilot.evaluation import _timing
+
+    r = await trial.run(tmp_path, WORKED, max_requests=1)
+    _timing.check(r)
+    missing = next(g for g in r["barriers"] if g["hold"] and not g["arrived_ns"])
+    assert missing["cleanup"]
+    missing["released_ns"] = r["observations"][-1]["mono_ns"] + 1
+    with pytest.raises(ValueError):
+        _timing.check(r)
+
+
+async def test_direct_denial_watch_passes_before_it_releases_execution(tmp_path):
+    from streampilot.evaluation import _timing
+
+    r = await trial.run(tmp_path, "report-switch-01.C")
+    _timing.check(r)
+    (watch,) = (b for b in r["barriers"] if b["event"] == "publication.denied")
+    release = next(
+        s
+        for s in r["schedule"]
+        if s["type"] == "release" and s["event"] == "plan.installed"
+    )
+    watch["passed_ns"] = release["mono_ns"] + 1
+    with pytest.raises(ValueError):
+        _timing.check(r)

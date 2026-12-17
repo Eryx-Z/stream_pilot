@@ -12,19 +12,27 @@ def _ordered(*times: int) -> None:
         raise ValueError("同一时钟内的记录缺少时刻或次序不符")
 
 
-def _observations(run: dict) -> None:
+def _observations(run: dict) -> int:
     events = run["events"]
     clock = events[0]["clock_id"]
     if not isinstance(clock, str) or not clock:
         raise ValueError("缺少实验时钟")
+    closing = run["observations"][-1]
+    if (
+        closing["type"] != "observation.end"
+        or closing.get("clock_id") != clock
+        or "event_seq" in closing
+    ):
+        raise ValueError("缺少同一时钟的独立观察终点")
+    until = closing.get("mono_ns")
     for e in events:
         if e["clock_id"] != clock:
             raise ValueError("一次独立实验中出现不同的时钟")
         if e["type"] == "control.accepted":
-            _ordered(e["t_in"], e["t_accept"], e["t_accept_upper"])
+            _ordered(e["t_in"], e["t_accept"], e["t_accept_upper"], until)
             if e["mono_ns"] != e["t_accept"]:
                 raise ValueError("受理时间与控制事件不符")
-    _ordered(*(e["mono_ns"] for e in events))
+    _ordered(*(e["mono_ns"] for e in events), until)
 
     def stamps(row: dict) -> dict:
         return {
@@ -36,6 +44,13 @@ def _observations(run: dict) -> None:
 
     receipts = iter(run["service"])
     for row in run["observations"]:
+        if row["type"] == "observation.end":
+            if row is not closing or stamps(row) != {
+                "clock_id": clock,
+                "mono_ns": until,
+            }:
+                raise ValueError("观察终点重复或含额外时刻")
+            continue
         if "event_seq" not in row:
             if stamps(row):
                 raise ValueError("观察记录时间缺少事件来源")
@@ -55,9 +70,10 @@ def _observations(run: dict) -> None:
             raise ValueError("观察时间与对应事件或独立回执不符")
     if next(receipts, None) is not None:
         raise ValueError("服务回执缺少匹配的观察记录")
+    return until
 
 
-def _model(run: dict) -> None:
+def _model(run: dict, until: int) -> None:
     calls = {}
     for event in run["events"]:
         if "call_id" in event:
@@ -106,12 +122,13 @@ def _model(run: dict) -> None:
             if request.get("error_code") != "DELIVERY_CANCELLED":
                 raise ValueError("未交付的调用缺少取消原因")
             _ordered(request["delivery_wait_ns"])
+            times.append(request["completed_ns"] + request["delivery_wait_ns"])
         if "validated_ns" in request or "graph.compiled" in call:
             compiled = call["graph.compiled"]
             if request["structured_ns"] != compiled["structured_ns"]:
                 raise ValueError("结构化提案时刻不符")
             times.extend((request["validated_ns"], compiled["mono_ns"]))
-        _ordered(*times)
+        _ordered(*times, until)
 
 
 # Checkpoints before a journal ACK identify their source by immutable IDs.
@@ -207,7 +224,7 @@ def _passage(run: dict, gate: dict, permits: dict) -> None:
                 break
 
 
-def _barriers(run: dict) -> None:
+def _barriers(run: dict, until: int) -> None:
     def key(row: dict) -> tuple:
         return row["event"], tuple(sorted(row["match"].items()))
 
@@ -222,6 +239,9 @@ def _barriers(run: dict) -> None:
             raise ValueError("同一屏障身份重复")
         index[key(gate)] = gate
         _passage(run, gate, permits)
+        for phase in ("released_ns", "passed_ns", "cancelled_ns"):
+            if gate[phase] is not None:
+                _ordered(gate[phase], until)
 
     # The schedule is serialized by a single experiment driver, independently
     # of worker arrival order. Only consumed watches have a milestone.
@@ -278,8 +298,11 @@ def _barriers(run: dict) -> None:
                     step["detail"], events[gate["source"]["seq"] - 1]
                 ):
                     raise ValueError("里程碑事件与日志原件不符")
-                _ordered(gate["arrived_ns"], at)
+                # A watch is already open, so it returns without yielding.
+                # A held worker may still be blocked when the driver observes it.
+                _ordered(gate["arrived_ns" if gate["hold"] else "passed_ns"], at)
                 last = at
+    _ordered(last, until)
     for k, gate in held.items():
         if gate["cleanup"]:
             if not run["missing"]:
@@ -338,8 +361,13 @@ def _draft_gate(run: dict) -> None:
         and s["event"] == "plan.installed"
         and s["match"] == gate["match"]
     )
+    # The driver waits for this watch directly, without a milestone entry.
     _ordered(
-        denied["mono_ns"], watch["arrived_ns"], release["mono_ns"], gate["released_ns"]
+        denied["mono_ns"],
+        watch["arrived_ns"],
+        watch["passed_ns"],
+        release["mono_ns"],
+        gate["released_ns"],
     )
     if plans:
         _ordered(plans[0]["mono_ns"], gate["arrived_ns"])
@@ -350,7 +378,7 @@ def _draft_gate(run: dict) -> None:
 
 
 def check(run: dict) -> None:
-    _observations(run)
-    _model(run)
-    _barriers(run)
+    until = _observations(run)
+    _model(run, until)
+    _barriers(run, until)
     _draft_gate(run)
