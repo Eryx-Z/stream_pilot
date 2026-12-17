@@ -55,7 +55,12 @@ class Session:
         self.times = service.times()
         self.neutral = neutral is not None
         self.planning = Planning(
-            core, neutral if neutral is not None else planner, clock, checkpoint, budget
+            core,
+            neutral if neutral is not None else planner,
+            clock,
+            checkpoint,
+            budget,
+            deadline_ns,
         )
         self.queue: dict[str, dict] = {}
         self.waves: set[Wave] = set()

@@ -4,6 +4,8 @@ import asyncio
 import json
 from pathlib import Path
 
+import pytest
+
 from streampilot.evaluation.driver import observe, report_switch
 from streampilot.evaluation.oracle import evaluate
 from streampilot.providers.replay import ReplayPlanner
@@ -560,3 +562,268 @@ async def test_cancelled_inference_does_not_leave_run_hanging(tmp_path):
         assert state["status"] == "WAITING_USER"
         assert rt.requests(run)[0]["error_code"] == "MODEL_CANCELLED"
         assert not state["bindings"] and not state["inflight"]
+
+
+@pytest.mark.parametrize("stop", [False, True])
+async def test_control_preempts_queued_provider_before_accounting(tmp_path, stop):
+    from streampilot.evaluation.driver import Barriers
+
+    calls = []
+
+    class Planner(ReplayPlanner):
+        async def propose(self, snapshot, revisions, budget):
+            calls.append(snapshot["accepted_rev"])
+            return await super().propose(snapshot, revisions, budget)
+
+    b = Barriers()
+    started = b.watch("planner.started", through_rev=1)
+    async with Runtime(
+        tmp_path, FIXTURE, planner=Planner(SCRIPT), max_requests=1, checkpoint=b
+    ) as rt:
+        run = (await rt.create(START))["run_id"]
+        await asyncio.sleep(0)
+        assert not calls
+        command = (
+            {"kind": "stop"} if stop else {"kind": "revise", "text": SCRIPT[1]["text"]}
+        )
+        await rt.submit(run, {**command, "client_event_id": "next"})
+        state = await asyncio.wait_for(rt.wait(run), 2)
+        await asyncio.wait_for(rt.drain(run), 2)
+        trace = await rt.events(run)
+        assert started.detail is None
+        assert state["status"] == ("STOPPED" if stop else "SUCCEEDED")
+        assert calls == ([] if stop else [2])
+        assert calls == [r["through_rev"] for r in rt.requests(run)]
+        for kind in ("model.started", "model.completed"):
+            assert calls == [e["through_rev"] for e in trace if e["type"] == kind]
+
+
+@pytest.mark.parametrize("mode", ["invalid", "valid", "clarify", "error", "delivery"])
+async def test_total_deadline_blocks_repairs_and_installation(tmp_path, mode):
+    deadline = 180_000_000_000
+    now = 0
+    calls = []
+
+    class Planner(ReplayPlanner):
+        async def propose(self, snapshot, revisions, budget):
+            nonlocal now
+            calls.append(budget)
+            if mode != "delivery":
+                now = deadline
+            if mode == "invalid":
+                return "{"
+            if mode == "clarify":
+                return await ReplayPlanner().propose(snapshot, revisions, budget)
+            if mode == "error":
+                raise OSError()
+            return await super().propose(snapshot, revisions, budget)
+
+    async def checkpoint(event, fields):
+        nonlocal now
+        if mode == "delivery" and event == "planner.completed":
+            now = deadline
+
+    async with Runtime(
+        tmp_path,
+        FIXTURE,
+        planner=Planner(SCRIPT),
+        clock=lambda: now,
+        deadline_ns=deadline,
+        checkpoint=checkpoint,
+    ) as rt:
+        run = (await rt.create(START))["run_id"]
+        state = await asyncio.wait_for(rt.wait(run), 2)
+        assert state["status"] == "FAILED" and state["freeze_reason"] == "RUN_TIMEOUT"
+        assert len(calls) == len(rt.requests(run)) == 1
+        assert not any(
+            e["type"] in {"plan.installed", "tool.sent", "publication"}
+            for e in await rt.events(run)
+        )
+
+
+async def test_run_limit_interrupts_inference_without_changing_prompt_budget(tmp_path):
+    import time
+
+    calls = []
+
+    class Stuck:
+        async def propose(self, snapshot, revisions, budget):
+            calls.append(budget)
+            await asyncio.Event().wait()
+
+    async with Runtime(
+        tmp_path,
+        FIXTURE,
+        planner=Stuck(),
+        deadline_ns=time.monotonic_ns() + 150_000_000,
+    ) as rt:
+        run = (await rt.create(START))["run_id"]
+        state = await asyncio.wait_for(rt.wait(run), 1)
+        assert state["status"] == "FAILED" and state["freeze_reason"] == "RUN_TIMEOUT"
+        assert calls[0]["timeout_s"] == 30
+        assert rt.requests(run)[0]["error_code"] == "MODEL_CANCELLED"
+
+
+@pytest.mark.parametrize("revision, changed", [(1, True), (2, True), (2, False)])
+async def test_delivered_replay_prefix_is_bound_to_accepted_text_on_reopen(
+    tmp_path, revision, changed
+):
+    from copy import deepcopy
+
+    from streampilot.evaluation.driver import Barriers
+
+    b = Barriers()
+    hold = b.hold("planner.completed", through_rev=revision)
+    installed = b.hold("plan.installed", through_rev=1)
+    original = ReplayPlanner()
+    async with Runtime(tmp_path, FIXTURE, planner=original, checkpoint=b) as rt:
+        original.supply(SCRIPT[0])
+        run = (await rt.create(START))["run_id"]
+        if revision == 2:
+            await asyncio.wait_for(installed.wait(), 2)
+            original.supply(SCRIPT[1])
+            await rt.submit(
+                run,
+                {
+                    "kind": "revise",
+                    "text": SCRIPT[1]["text"],
+                    "client_event_id": "update",
+                },
+            )
+        await asyncio.wait_for(hold.wait(), 2)
+    new = ReplayPlanner()
+    for i, step in enumerate(deepcopy(SCRIPT[:revision]), 1):
+        if i == revision and changed:
+            old = "NVDA" if revision == 1 else "AMD"
+            step["goal"]["entities"]["INTC"] = step["goal"]["entities"].pop(old)
+            step["changes"][0]["entity"] = "INTC"
+        new.supply(step)
+    async with Runtime(tmp_path, FIXTURE, planner=new) as rt:
+        state = await asyncio.wait_for(rt.wait(run), 2)
+        if changed:
+            assert (
+                state["status"] == "WAITING_USER"
+                and state["freeze_reason"] == "PROFILE_MISMATCH"
+            )
+            assert not any(e["type"] == "tool.sent" for e in await rt.events(run))
+            assert not rt.requests(run)
+            assert original.profile_id != new.profile_id
+        else:
+            assert state["status"] == "SUCCEEDED" and state["accepted_rev"] == 2
+            assert original.profile_id == new.profile_id
+
+
+@pytest.mark.parametrize("with_text", [False, True])
+@pytest.mark.parametrize("revoke", [False, True])
+async def test_environment_update_and_publish_have_a_single_order(
+    tmp_path, monkeypatch, revoke, with_text
+):
+    import threading
+
+    from streampilot.core import CoordinatorError
+
+    loop = asyncio.get_running_loop()
+    publishing = asyncio.Event()
+    saved, published = threading.Event(), threading.Event()
+    async with Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(SCRIPT)) as rt:
+        original = rt.core.publish
+
+        def publish(*args, **kwargs):
+            loop.call_soon_threadsafe(publishing.set)
+            assert saved.wait(2)
+            result = original(*args, **kwargs)
+            published.set()
+            return result
+
+        monkeypatch.setattr(rt.core, "publish", publish)
+        run = (await rt.create(START))["run_id"]
+        await asyncio.wait_for(publishing.wait(), 2)
+        service = rt.sessions[run].service
+        edit = service.edit
+
+        def save(update):
+            edit(update)
+            saved.set()
+            published.wait(0.1)
+
+        monkeypatch.setattr(service, "edit", save)
+        notes = {"NVDA/2025": "发布前的最新备注"}
+        update = {"user_notes": notes, "notes_etag": "new"}
+        if revoke:
+            grants = service.observe()["grants"]
+            del grants["NVDA-25"]
+            update = {"grants": grants}
+        command = (
+            {"kind": "revise", "text": SCRIPT[1]["text"], "client_event_id": "edit"}
+            if with_text
+            else None
+        )
+        await rt.edit(run, update, command=command)
+        state = await asyncio.wait_for(rt.wait(run), 2)
+        await asyncio.wait_for(rt.drain(run), 2)
+        assert any(e["type"] == "publication.denied" for e in await rt.events(run))
+        if revoke:
+            assert state["dispatch_frozen"] and not rt.core.publications(run)
+            assert "NVDA-25" not in state["observation"]["grants"]
+            return
+        assert state["status"] == "SUCCEEDED"
+        revisions = TRUTH["revisions"][: state["accepted_rev"]]
+        expected = {"revisions": [{**v, "user_notes": notes} for v in revisions]}
+        score = evaluate(
+            FIXTURE, expected, await observe(rt, run), rt.artifact_root(run)
+        )
+        assert score["strict_success"], score["violations"]
+        with pytest.raises(CoordinatorError, match="终结"):
+            await rt.edit(run, {"user_notes": {}, "notes_etag": "too-late"})
+        assert service.observe()["user_notes"] == notes
+
+
+async def test_repair_transport_uses_remaining_time_under_adjustable_clock(tmp_path):
+    deadline = 180_000_000_000
+    now = 0
+    calls = []
+
+    class BadThenStuck:
+        async def propose(self, snapshot, revisions, budget):
+            nonlocal now
+            calls.append(budget)
+            if len(calls) == 1:
+                now = deadline - 50_000_000
+                return "{"
+            await asyncio.Event().wait()
+
+    async with Runtime(
+        tmp_path,
+        FIXTURE,
+        planner=BadThenStuck(),
+        clock=lambda: now,
+        deadline_ns=deadline,
+    ) as rt:
+        run = (await rt.create(START))["run_id"]
+        state = await asyncio.wait_for(rt.wait(run), 0.6)
+        assert state["status"] == "FAILED" and state["freeze_reason"] == "RUN_TIMEOUT"
+        assert [item["timeout_s"] for item in calls] == [30, 30]
+        assert len(rt.requests(run)) == 2
+
+
+async def test_missing_delivered_replay_binding_cannot_recover(tmp_path):
+    import sqlite3
+
+    from streampilot.evaluation.driver import Barriers
+
+    b = Barriers()
+    hold = b.hold("planner.completed")
+    async with Runtime(
+        tmp_path, FIXTURE, planner=ReplayPlanner(SCRIPT), checkpoint=b
+    ) as rt:
+        run = (await rt.create(START))["run_id"]
+        await asyncio.wait_for(hold.wait(), 2)
+    with sqlite3.connect(tmp_path / "services" / run / "reads.sqlite3") as db:
+        db.execute("DELETE FROM replay_bindings")
+    async with Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(SCRIPT)) as rt:
+        state = await asyncio.wait_for(rt.wait(run), 2)
+        assert (
+            state["status"] == "WAITING_USER"
+            and state["freeze_reason"] == "PROFILE_MISMATCH"
+        )
+        assert not rt.requests(run)

@@ -8,6 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from streampilot.core import CoordinatorError
+from streampilot.core.journal import digest
 from streampilot.execution.semantic import Planner
 from streampilot.providers.replay import ReplayPlanner
 from streampilot.runtime import Runtime
@@ -158,31 +159,58 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
         publications = {p["seq"]: p for p in runtime.core.publications(run_id)}
         deliveries = deque(service.writes.deliveries())
         commits = service.writes.commits()
+        confirmed = {
+            op["attempt_id"]: op
+            for op in (await runtime.snapshot(run_id))["operations"]
+            if op["confirmed_commit"]
+        }
     except (sqlite3.Error, KeyError, TypeError, ValueError, OSError) as exc:
         gap("完整的独立业务存储", type(exc).__name__)
         emit({"type": "observation.end", "publications": None, "effects": None})
         return log, history
     total = len(publications)
     prepared: dict[str, int] = {}
-    applied: dict[str, str] = {}
+    issued: dict[str, dict] = {}
+    applied: dict[str, dict] = {}
+    sent: dict[str, dict] = {}
+    callbacks: dict[str, dict] = {}
     last_service: dict[str, int] = {}
     for event in await runtime.events(run_id):
         kind = event["type"]
         seq = event["seq"]
-        if kind == "dispatch.prepared":
+        if kind == "action.ready" and event["permit"]["effect_class"] == "write":
+            issued[event["action_id"]] = event["permit"]
+        elif kind == "dispatch.prepared":
             prepared[event["attempt_id"]] = event["mono_ns"]
         elif kind == "write.sent":
             row = deliveries.popleft() if deliveries else {}
+            permit = issued.get(event["action_id"], {})
+            attempt = event["attempt_id"]
             expected = {
-                k: event[k]
-                for k in ("attempt_id", "operation_id", "action_id", "dispatch_seq")
+                **permit,
+                "attempt_id": attempt,
+                "dispatch_seq": event["dispatch_seq"],
             }
-            expected["epoch"] = event["permit_epoch"]
-            actual = {k: row.get(k) for k in expected}
-            if actual != expected:
-                gap(expected, actual)
+            actual = {k: v for k, v in row.items() if k != "state"}
+            if not permit or actual != expected:
+                gap(digest(expected), digest(actual))
             elif row.get("state") == "APPLIED":
-                applied[row["attempt_id"]] = row["operation_id"]
+                required = {
+                    "operation_id": event["operation_id"],
+                    "target": permit["operation"]["target"],
+                    "before_hash": event["before_hash"],
+                    "after_hash": event["after_hash"],
+                    "before_etag": event["expected_etag"],
+                }
+                if attempt in confirmed:
+                    confirmation = confirmed[attempt]
+                    required["server_commit_id"] = confirmation["confirmed_commit"]
+                    receipt = confirmation.get("receipt") or {}
+                    if receipt.get("server_commit_id") == required["server_commit_id"]:
+                        required["etag"] = receipt.get("etag")
+                applied[attempt] = required
+            elif attempt in confirmed:
+                gap("已对账确认的写入须有生效记录", attempt)
         elif kind == "control.accepted" and event["kind"] not in ("create", "revise"):
             event = {**event, "type": "control.state"}
         elif kind == "plan.installed" and seq in session.installations:
@@ -196,53 +224,68 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
             }
         elif kind == "node.adopted" and event["attempt_id"] in session.values:
             event = {**event, "value": session.values[event["attempt_id"]]}
-        elif kind == "graph.callback_repeated":
+        elif kind in ("tool.sent", "tool.verified", "graph.callback_repeated") or (
+            kind == "result.received" and event["effect_class"] == "read"
+        ):
+            attempt = event["attempt_id"]
+            callback = kind in ("result.received", "graph.callback_repeated")
+            repeated = kind == "graph.callback_repeated"
+            expected = "callback.delivered" if callback else kind
+            if kind == "tool.sent":
+                sent[attempt] = {
+                    k: event[k]
+                    for k in (
+                        "attempt_id",
+                        "action_id",
+                        "resource",
+                        "version",
+                        "generation",
+                        "input_hash",
+                        "permit_epoch",
+                        "permit_plan_version",
+                        "node_id",
+                        "dispatch_seq",
+                        "background",
+                    )
+                    if k in event
+                }
+            required = {"type": expected, **sent.get(attempt, {})}
+            if kind != "tool.sent":
+                required["artifact_digest"] = event["artifact_digest"]
+            if repeated:
+                original = callbacks.get(attempt, {})
+                if any(
+                    original.get(k) != event[k]
+                    for k in ("artifact_digest", "completion_id")
+                ):
+                    gap("先前已交付的相同结果", attempt)
+            elif kind != "tool.sent":
+                # A coordinator event and a receipt must both refer to the
+                # actual original handoff, even across later plan changes.
+                if any(
+                    event.get(k) != v
+                    for k, v in required.items()
+                    if k not in {"type", "dispatch_seq"}
+                ):
+                    gap(required, event)
+                if callback:
+                    callbacks[attempt] = event
             row = records.popleft() if records else None
             if (
                 row is None
-                or row["type"] != "callback.delivered"
-                or row["attempt_id"] != event["attempt_id"]
-                or row.get("artifact_digest") != event["artifact_digest"]
-            ):
-                gap(event, row)
-            elif row is not None:
-                emit(
-                    {
-                        **row,
-                        "clock_id": event["clock_id"],
-                        "event_seq": seq,
-                        "duplicate": True,
-                    }
+                or row.keys() - {"mono_ns"} != required.keys()
+                or any(
+                    type(row[k]) is not type(v) or row[k] != v
+                    for k, v in required.items()
                 )
-        elif kind in ("tool.sent", "tool.verified") or (
-            kind == "result.received" and event["effect_class"] == "read"
-        ):
-            expected = "callback.delivered" if kind == "result.received" else kind
-            identity = (
-                "attempt_id",
-                "action_id",
-                "resource",
-                "version",
-                "generation",
-                "input_hash",
-                "permit_epoch",
-                "permit_plan_version",
-                "node_id",
-            )
-            if kind == "tool.sent":
-                identity += ("dispatch_seq",)
-            else:
-                identity += ("artifact_digest",)
-            required = {"type": expected, **{k: event[k] for k in identity}}
-            row = records.popleft() if records else None
-            if row is None or any(row.get(k) != v for k, v in required.items()):
+            ):
                 gap(required, row)
                 if row is None or row["type"] != expected:
                     continue
             clock = event["clock_id"]
-            earliest = max(
-                prepared.get(event["attempt_id"], 0), last_service.get(clock, 0)
-            )
+            earliest = max(prepared.get(attempt, 0), last_service.get(clock, 0))
+            if repeated and original.get("clock_id") == clock:
+                earliest = max(earliest, original["mono_ns"])
             if (
                 type(row.get("mono_ns")) is not int
                 or not earliest <= row["mono_ns"] <= event["mono_ns"]
@@ -252,8 +295,15 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
                 )
             else:
                 last_service[clock] = row["mono_ns"]
-            if kind == "result.received":
-                emit({**row, "clock_id": event["clock_id"], "event_seq": seq})
+            if callback:
+                emit(
+                    {
+                        **row,
+                        "clock_id": clock,
+                        "event_seq": seq,
+                        **({"duplicate": True} if repeated else {}),
+                    }
+                )
             else:
                 event = {**event, **row}
         elif kind == "publication":
@@ -281,9 +331,13 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
     for row in deliveries:
         gap("写入须有唯一、真实的交付", row.get("attempt_id"))
     for row in commits:
-        operation = applied.pop(row["attempt_id"], None)
-        if row["operation_id"] != operation:
-            gap("已交付并生效的操作", row["attempt_id"])
+        expected = applied.pop(row["attempt_id"], None)
+        if (
+            not expected
+            or not row["server_commit_id"]
+            or any(row.get(k) != v for k, v in expected.items())
+        ):
+            gap(expected or "已交付并生效的操作", row)
         emit({**row, "type": "effect.applied"})
     for attempt in applied:
         gap("已生效交付须有实际提交号", attempt)
@@ -551,6 +605,8 @@ async def prepare_prefix(
     max_tools: int = 40,
 ) -> dict:
     """Execute one neutral full/async reference up to the exact pre-command boundary."""
+    if len(scenario["steps"]) < 2:
+        raise ValueError("同状态比较必须有实际修改的注入点")
     if (Path(root) / "state.sqlite3").exists():
         raise ValueError("场景须使用独立的新运行目录")
     barriers, replay = Barriers(), ReplayPlanner()
@@ -588,6 +644,8 @@ async def run_case(
     max_tools: int = 40,
 ) -> dict:
     """Drive one independent session. No private expectations enter this function."""
+    if mode == "same_state" and len(scenario["steps"]) < 2:
+        raise ValueError("同状态比较必须有实际修改的注入点")
     if mode not in {"end_to_end", "same_state"} or (mode == "same_state") != (
         prefix is not None
     ):

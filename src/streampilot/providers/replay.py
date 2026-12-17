@@ -14,7 +14,16 @@ class ReplayPlanner:
         self._steps: list[dict] = []
         for step in steps:
             self.supply(step)
-        self.profile_id = digest(self._steps)
+
+    @property
+    def profile_id(self) -> str:
+        return digest(self._steps)
+
+    def revision_digest(self, revision: int) -> str:
+        """Identify just this delivered proposal, never any future steps."""
+        return digest(
+            self._steps[revision - 1] if 0 < revision <= len(self._steps) else None
+        )
 
     def supply(self, step: dict) -> None:
         """Called only by the fixed-response driver as the corresponding text is delivered."""

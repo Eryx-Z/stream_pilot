@@ -37,6 +37,9 @@ class SourceService:
             CREATE TABLE IF NOT EXISTS control_times (
                 seq INTEGER PRIMARY KEY, upper_ns INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS replay_bindings (
+                revision INTEGER PRIMARY KEY, step_digest TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS environment (
                 profile TEXT NOT NULL, version INTEGER PRIMARY KEY,
                 document TEXT NOT NULL
@@ -61,6 +64,16 @@ class SourceService:
             return False
         self._save(self.fixture)
         return True
+
+    def bind_replay(self, revision: int, step_digest: str) -> None:
+        self._db.execute(
+            "INSERT INTO replay_bindings VALUES(?,?)", (revision, step_digest)
+        )
+
+    def replay_bindings(self) -> dict[int, str]:
+        return dict(
+            self._db.execute("SELECT revision,step_digest FROM replay_bindings")
+        )
 
     def times(self) -> dict[int, int]:
         return dict(self._db.execute("SELECT seq,upper_ns FROM control_times"))

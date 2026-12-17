@@ -1,6 +1,7 @@
 """Async public control surface for the single-writer report coordinator."""
 
 import asyncio
+import sqlite3
 import time
 from collections.abc import Callable
 from copy import deepcopy
@@ -45,7 +46,11 @@ class Runtime:
         self.profile = digest(
             {
                 "adapter": f"{type(self.planner).__module__}.{type(self.planner).__qualname__}",
-                "profile_id": getattr(self.planner, "profile_id", None),
+                # Replay steps are delivered incrementally, so bind each accepted
+                # revision separately rather than hashing a partial future script.
+                "profile_id": None
+                if isinstance(self.planner, ReplayPlanner)
+                else getattr(self.planner, "profile_id", None),
                 "provider": getattr(self.planner, "provider", None),
                 "model": getattr(self.planner, "model", None),
                 "limits": asdict(self.limits),
@@ -71,6 +76,16 @@ class Runtime:
         service = SourceService(self.root / "services" / run, self.fixture, self.clock)
         compatible = service.attach(self.profile, recovery=recovery)
         events = self.core.events(run)
+        if recovery and compatible and isinstance(self.planner, ReplayPlanner):
+            expected = {
+                e["accepted_rev"]: self.planner.revision_digest(e["accepted_rev"])
+                for e in events
+                if e["type"] == "control.accepted" and e["kind"] in ("create", "revise")
+            }
+            try:
+                compatible = service.replay_bindings() == expected
+            except (sqlite3.Error, OSError):
+                compatible = False
         actual = sum(r["type"] == "tool.sent" for r in service.history()) + len(
             service.writes.deliveries()
         )
@@ -112,6 +127,24 @@ class Runtime:
         await asyncio.gather(*(session.close() for session in self.sessions.values()))
         self.core.close()
 
+    def _accepted(
+        self, session: Session, receipt: dict, upper: int, *, revision: bool
+    ) -> None:
+        if (
+            revision
+            and session.compatible
+            and isinstance(self.planner, ReplayPlanner)
+            and receipt["accepted_seq"] > session.last_accepted
+        ):
+            # A crash after acceptance but before the binding leaves a missing
+            # revision. Recovery cannot safely substitute another replay then.
+            rev = receipt["accepted_rev"]
+            try:
+                session.service.bind_replay(rev, self.planner.revision_digest(rev))
+            except (sqlite3.Error, OSError):
+                session.compatible = False
+        session.accepted(receipt, upper)
+
     async def create(self, request: dict) -> dict:
         self._startup()
         if (
@@ -129,11 +162,14 @@ class Runtime:
         run = receipt["run_id"]
         if run not in self.sessions:
             session = self._attach(run, recovery=False)
-            session.accepted(receipt, upper)
+            self._accepted(session, receipt, upper, revision=True)
         return receipt
 
     async def submit(self, run_id: str, command: dict) -> dict:
         self._startup()
+        return self._submit(run_id, command)
+
+    def _submit(self, run_id: str, command: dict) -> dict:
         session = self.sessions.get(run_id)
         fresh = isinstance(command, dict) and command.get("kind") in (
             "revise",
@@ -143,7 +179,12 @@ class Runtime:
         observed = session.service.observe() if session and fresh else None
         receipt = self.core.submit(run_id, command, observation=observed)
         upper = self.clock()
-        self.sessions[run_id].accepted(receipt, upper)
+        self._accepted(
+            self.sessions[run_id],
+            receipt,
+            upper,
+            revision=command.get("kind") == "revise",
+        )
         return receipt
 
     async def edit(
@@ -151,6 +192,10 @@ class Runtime:
     ) -> dict:
         """Trusted simulator only. An edit can coincide with an amendment, with no yield."""
         self._startup()
+        with self.core.environment_change():
+            return self._edit(run_id, update, command)
+
+    def _edit(self, run_id: str, update: dict, command: dict | None) -> dict:
         state = self.core.snapshot(run_id)
         if state["status"] in TERMINAL:
             raise CoordinatorError(409, "TERMINAL", "任务已终结", state)
@@ -163,11 +208,11 @@ class Runtime:
             command is not None
             and command.get("client_event_id") in session.command_ids
         ):
-            return await self.submit(run_id, command)
+            return self._submit(run_id, command)
         session.service.edit(update)
         if command is not None:
             try:
-                receipt = await self.submit(run_id, command)
+                receipt = self._submit(run_id, command)
                 if receipt["accepted_seq"] > state["seq"]:
                     return receipt
             except CoordinatorError as exc:

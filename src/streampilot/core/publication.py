@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
 
 from streampilot.execution import store
@@ -139,7 +140,13 @@ def _check(
     return None
 
 
-def publish(j: Journal, permit: dict, draft: dict, final: bool) -> dict:
+def publish(
+    j: Journal,
+    permit: dict,
+    draft: dict,
+    final: bool,
+    environment: AbstractContextManager,
+) -> dict:
     permit, draft = json.loads(encode((permit, draft)))
     run_id = permit["run_id"]
     with j.gate():
@@ -149,7 +156,8 @@ def publish(j: Journal, permit: dict, draft: dict, final: bool) -> dict:
         valid_file = True
     except (ValueError, OSError):
         valid_file = False
-    with j.gate(), j.transaction():
+    # Never hold the environment lock while accessing the content or checking its digest.
+    with environment, j.gate(), j.transaction():
         run = j.run(run_id)
         if reason := _check(j, run, permit, draft, valid_file):
             return j.emit(

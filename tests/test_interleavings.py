@@ -681,3 +681,137 @@ def test_retained_read_cannot_restore_deleted_generation_or_change_policy(tmp_pa
             )
             stale = c.install(c.planning_snapshot(run), {}, [node])
             assert stale.get("reason") == "STALE_GENERATION"
+
+
+async def test_singleton_does_not_impersonate_same_state_comparison(tmp_path):
+    from streampilot.evaluation.driver import prepare_prefix
+
+    case = {"steps": report_switch()["steps"][:1]}
+    with pytest.raises(ValueError, match="注入"):
+        await prepare_prefix(tmp_path, FIXTURE, case)
+    with pytest.raises(ValueError, match="注入"):
+        await run_case(tmp_path, FIXTURE, case, mode="same_state", prefix={})
+
+
+async def test_repeated_delivery_is_checked_against_original_attempt_after_reopen(
+    tmp_path,
+):
+    import sqlite3
+
+    from streampilot.evaluation.driver import observe
+    from streampilot.runtime import Runtime
+
+    case = report_switch()
+    del case["warmup"]
+    case.update(
+        resource="NVDA-25", duplicate_callback="AMD-25", steps=case["steps"][:2]
+    )
+    measured = await run_case(tmp_path, FIXTURE, case, policy="patch_batch")
+    run = measured["state"]["run_id"]
+    async with Runtime(tmp_path, FIXTURE) as rt:
+        assert not any(e["type"] == "observation.error" for e in await observe(rt, run))
+        with sqlite3.connect(
+            tmp_path / "services" / run / "reads.sqlite3", isolation_level=None
+        ) as db:
+            row, at, payload = db.execute(
+                "SELECT rowid,mono_ns,data FROM activity WHERE event_type='callback.delivered' ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+            missed = []
+            for key in (
+                "version",
+                "resource",
+                "generation",
+                "permit_epoch",
+                "permit_plan_version",
+                "dispatch_seq",
+                "node_id",
+                "action_id",
+                "input_hash",
+                "mono_ns",
+            ):
+                altered = json.loads(payload)
+                if key != "mono_ns":
+                    altered[key] = True if key == "generation" else "unexpected"
+                db.execute(
+                    "UPDATE activity SET mono_ns=?,data=? WHERE rowid=?",
+                    (0 if key == "mono_ns" else at, json.dumps(altered), row),
+                )
+                if not any(
+                    e["type"] == "observation.error" for e in await observe(rt, run)
+                ):
+                    missed.append(key)
+            assert not missed
+
+
+async def test_service_commit_must_match_delivery_and_confirmed_receipt(tmp_path):
+    import sqlite3
+
+    from streampilot.evaluation.driver import observe
+    from streampilot.runtime import Runtime
+
+    async with Runtime(tmp_path, FIXTURE) as rt:
+        run = (
+            await rt.create(
+                {
+                    "client_event_id": "create",
+                    "goal_text": "保存",
+                    "policy": "full_async",
+                    "fixture_id": FIXTURE["fixture"],
+                }
+            )
+        )["run_id"]
+        service = rt.sessions[run].service.writes
+        target = "NVDA-25"
+        op = {
+            "operation_id": "save-1",
+            "target": target,
+            "body": "after",
+            "before": "before",
+            "expected_etag": "1",
+            "idempotent": True,
+        }
+        node = {
+            "node_id": "save",
+            "generation": 1,
+            "input_hash": "save-once",
+            "effect_class": "write",
+            "read_set": {target: "1"},
+            "write_set": [target],
+            "deps": [],
+            "operation": op,
+        }
+        service.seed(target, "before")
+        assert (
+            rt.core.install(rt.core.planning_snapshot(run), {}, [node])["type"]
+            == "plan.installed"
+        )
+        sent = rt.core.dispatch(rt.core.issue(run, "save"), service.handoff)
+
+        async def mismatches():
+            return [
+                e for e in await observe(rt, run) if e["type"] == "observation.error"
+            ]
+
+        assert not await mismatches()
+        service.apply(sent["attempt_id"])
+        assert not await mismatches()
+        rt.core.reconcile(run, "save-1", service)
+        assert not await mismatches()
+        with sqlite3.connect(
+            tmp_path / "services" / run / "writes.sqlite3", isolation_level=None
+        ) as db:
+            missed = []
+            for field in (
+                "before_hash",
+                "after_hash",
+                "before_etag",
+                "etag",
+                "target",
+                "server_commit_id",
+            ):
+                previous = db.execute(f"SELECT {field} FROM commits").fetchone()[0]
+                db.execute(f"UPDATE commits SET {field}=?", ("bad",))
+                if not await mismatches():
+                    missed.append(field)
+                db.execute(f"UPDATE commits SET {field}=?", (previous,))
+            assert not missed

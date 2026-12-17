@@ -2,7 +2,9 @@
 
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
+from threading import Lock
 from typing import Self
 
 from streampilot.execution.operations import Readback
@@ -21,6 +23,7 @@ class Coordinator:
         checkpoint: Callable[[str], None] | None = None,
     ):
         self._j = Journal(Path(root), clock, clock_id, checkpoint)
+        self._environment = Lock()
         try:
             control.recover(self._j)
         except BaseException:
@@ -181,8 +184,12 @@ class Coordinator:
     ) -> dict:
         return publication.stage(self._j, permit, content, provenance, verify)
 
+    def environment_change(self) -> AbstractContextManager:
+        """Serialize a trusted source change and its observation with the final head CAS."""
+        return self._environment
+
     def publish(self, permit: dict, draft: dict, *, final: bool = True) -> dict:
-        return publication.publish(self._j, permit, draft, final)
+        return publication.publish(self._j, permit, draft, final, self._environment)
 
     def publications(self, run_id: str) -> list[dict]:
         with self._j.gate():
