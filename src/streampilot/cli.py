@@ -1,0 +1,254 @@
+"""Offline commands for the preregistered local synthetic suite."""
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+from uuid import uuid4
+
+from .core.journal import encode
+from .evaluation import _files, archive, cases, experiments, manifest, playback
+
+
+def provider(name: str) -> experiments.Provider | None:
+    """Resolve only public configuration. Factories run after all preflight checks."""
+    if name != "fixture-replay":
+        raise ValueError("未登记的提供器，固定回放请用 fixture-replay")
+    return None
+
+
+class _Clarify:
+    provider = "fixture-replay"
+    model = "fixture-clarify"
+
+    async def propose(
+        self, snapshot: dict, revisions: list[dict], budget: dict
+    ) -> dict:
+        return {
+            "schema_version": 1,
+            "through_rev": snapshot["accepted_rev"],
+            "base_plan_version": snapshot["plan_version"],
+            "strategy": "clarify",
+            "question": "请确认要纳入明细的公司和财年？",
+        }
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        if "--manifest" in message:
+            hint = "批量运行须用 --manifest 指定冻结清单"
+        else:
+            hint = "参数缺失或无效，请用 --help 查看用法"
+        self.exit(2, hint + "\n")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = _Parser(prog="python -m streampilot", description="本地合成财报实验")
+    commands = parser.add_subparsers(dest="command", required=True)
+    demo = commands.add_parser("demo", help="演示改口、晚到结果处置和实际工作簿")
+    demo.add_argument("--case", default="report-switch-01.B")
+    demo.add_argument("--policy", choices=cases.POLICIES, default="patch_async")
+    demo.add_argument(
+        "--reverse", action="store_true", help="交换贯穿 B 的两份晚到回调"
+    )
+    demo.add_argument("--clarify", action="store_true", help="演示需要澄清时暂停求助")
+    demo.add_argument("--out", type=Path)
+    make = commands.add_parser("manifest", help="冻结数据、比较顺序和运行配置")
+    make.add_argument("--suite", choices=["local"], default="local")
+    make.add_argument("--split", choices=["dev", "holdout"], default="dev")
+    make.add_argument(
+        "--policies", choices=cases.POLICIES, nargs="+", default=cases.POLICIES[:2]
+    )
+    make.add_argument(
+        "--mode", choices=["end_to_end", "same_state"], default="end_to_end"
+    )
+    make.add_argument("--seed", type=int, default=20261218)
+    make.add_argument("--repeats", type=int, default=1)
+    make.add_argument("--cases", nargs="+", help="只做指定场景的诊断，不计入完整分组")
+    make.add_argument("--out", type=Path, required=True)
+    run = commands.add_parser("evaluate", help="按清单运行或续跑，保留失败样本")
+    run.add_argument("--manifest", type=Path, required=True)
+    run.add_argument("--out", type=Path, required=True)
+    for command in (demo, make, run):
+        command.add_argument("--provider", default="fixture-replay")
+    for command in (demo, make):
+        command.add_argument("--timeout-s", type=float, default=180)
+        command.add_argument("--model-timeout-s", type=float, default=30)
+        command.add_argument("--read-timeout-s", type=float, default=15)
+        command.add_argument("--max-requests", type=int, default=12)
+        command.add_argument("--max-tools", type=int, default=40)
+    replay = commands.add_parser("replay", help="离线重建并比较原运行")
+    replay.add_argument("--run-dir", required=True, type=Path)
+    replay.add_argument("--case", required=True)
+    replay.add_argument("--policy", required=True, choices=cases.POLICIES)
+    replay.add_argument("--repeat", type=int, default=1)
+    return parser
+
+
+def _show(run: dict) -> None:
+    messages = {
+        s["accepted_seq"]: s["text"] for s in run["schedule"] if s["type"] == "accepted"
+    }
+    for event in run["observations"]:
+        kind = event["type"]
+        label = f"#{event['seq']} "
+        if kind == "control.accepted":
+            print(
+                label
+                + f"U{event['accepted_rev']} 已登记并冻结旧动作　{messages[event['event_seq']]}"
+            )
+        elif kind == "plan.installed":
+            print(
+                label
+                + f"计划版本 {event['plan_version']} 生效　目标 {encode(event['goal'])}"
+            )
+        elif kind == "tool.sent":
+            print(label + f"读取已发送　{event['resource']} 版本 {event['version']}")
+        elif kind in ("result.quarantined", "result.adopted", "node.adopted"):
+            status = "隔离" if kind == "result.quarantined" else "采用"
+            print(
+                label + f"计划版本 {event['plan_version']}　{status} "
+                f"{event.get('resource', event['node_id'])}　{event['reason']}"
+            )
+        elif kind == "artifact.reused":
+            print(label + f"重验复用　{event['node_id']}")
+        elif kind in (
+            "plan.rejected",
+            "publication.denied",
+            "dispatch.denied",
+            "run.failed",
+        ):
+            print(label + f"{kind}　{event['reason']}")
+        elif kind == "conflict.opened":
+            print(label + f"暂停并等待用户　{event['reason']}　{event['proposed']}")
+    print(
+        f"终态 {run['state']['status']}　严格验收 {'通过' if run['score']['strict_success'] else '失败'}"
+    )
+    for event in run["observations"]:
+        if event["type"] != "publication":
+            continue
+        path = run["artifacts"] / event["path"]
+        print(f"可见版本 {event['head_id']}　来源 {encode(event['provenance'])}")
+        for name, rows in playback.workbook(path).items():
+            print(name)
+            for row in rows:
+                print(
+                    "  ".join(
+                        str(cell[0]) if cell[0] is not None else "—" for cell in row
+                    )
+                )
+        print("工作簿位置")
+        print(path)
+    if not run["state"].get("head_id"):
+        print("尚未发布工作簿")
+    if issue := run["score"]["first_issue"]:
+        print(f"首个偏差 {issue['code']}　{issue['category']}")
+
+
+def _config(args: argparse.Namespace, p: experiments.Provider | None) -> dict:
+    return {
+        "profile": p.profile if p else None,
+        **{
+            k: getattr(args, k)
+            for k in (
+                "timeout_s",
+                "max_requests",
+                "max_tools",
+                "model_timeout_s",
+                "read_timeout_s",
+            )
+        },
+    }
+
+
+async def _demo(args: argparse.Namespace) -> None:
+    p = provider(args.provider)
+    if args.clarify:
+        if p:
+            raise ValueError("澄清演示仅适用于固定回放")
+        p = experiments.Provider(
+            {**manifest.fixture_profile(), "model": _Clarify.model}, _Clarify
+        )
+    row = cases.describe(args.case)
+    m = manifest.build(
+        case_ids=[args.case],
+        split=row["split"],
+        policies=[args.policy],
+        reverse=args.reverse,
+        **_config(args, p),
+    )
+    root = args.out or Path("runs") / f"demo-{uuid4().hex[:12]}"
+    if root.exists() and any(root.iterdir()):
+        raise ValueError("演示目录非空，请指定新的 --out")
+    print(f"演示归档 {root.resolve()}")
+    await experiments.evaluate(root, m, provider=p)
+    _show(archive.read_run(root, m, m["runs"][0]))
+
+
+async def _run(args: argparse.Namespace) -> None:
+    match args.command:
+        case "demo":
+            await _demo(args)
+        case "manifest":
+            m = manifest.build(
+                suite=args.suite,
+                split=args.split,
+                policies=args.policies,
+                mode=args.mode,
+                seed=args.seed,
+                repeats=args.repeats,
+                case_ids=args.cases,
+                **_config(args, provider(args.provider)),
+            )
+            _files.put(args.out, m)
+            print(f"冻结 {len(m['cases'])} 个场景，计划 {len(m['runs'])} 次运行")
+            print(f"清单 {m['manifest_id']}　{args.out}")
+        case "evaluate":
+            m = manifest.load(args.manifest)
+
+            def status(entry: dict, score: dict) -> None:
+                result = "通过" if score["strict_success"] else "失败"
+                print(
+                    f"{entry['case_id']} {entry['policy']} 第 {entry['repeat']} 次　严格验收{result}",
+                    flush=True,
+                )
+                if issue := score["first_issue"]:
+                    print(
+                        f"首个偏差 {issue['code']}　{issue['category']}　"
+                        f"事件 {issue['event_seq']}　预期 {issue['expected']}　实际 {issue['actual']}"
+                    )
+                    print(f"在实验根目录执行 {score['replay_command']}", flush=True)
+
+            total = await experiments.evaluate(
+                args.out, m, provider=provider(args.provider), progress=status
+            )
+            print(
+                f"已完成 {total['completed']}/{total['planned']}　跳过 {total['skipped']}　"
+                f"触发 {total['triggered']}　终态成功 {total['final_success']}　严格成功 {total['strict_success']}"
+            )
+        case "replay":
+            entry = {"case_id": args.case, "policy": args.policy, "repeat": args.repeat}
+            result = await experiments.replay(args.run_dir, entry)
+            if result["identity_changes"]:
+                print(
+                    "离线复验使用相同代码，安装来源或环境有差异　"
+                    + ", ".join(result["identity_changes"])
+                )
+            print(
+                f"离线重放一致　原运行严格验收{'通过' if result['strict_success'] else '失败'}"
+            )
+            print(f"事件摘要 {result['digests']['events']}")
+            print(f"工作簿摘要 {encode(result['digests']['workbooks'])}")
+            if issue := result["first_issue"]:
+                print(f"首个偏差 {issue['code']}　{issue['category']}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        asyncio.run(_run(args))
+    except (ValueError, OSError) as error:
+        print(f"无法完成操作　{error}", file=sys.stderr)
+        return 2
+    return 0

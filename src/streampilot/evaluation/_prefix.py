@@ -18,6 +18,7 @@ _IDS = {
     "completion_id": "completion",
     "head_id": "head",
     "previous_head": "head",
+    "conflict_id": "conflict",
 }
 
 

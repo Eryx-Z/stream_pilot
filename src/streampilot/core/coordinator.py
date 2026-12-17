@@ -10,7 +10,7 @@ from typing import Self
 from streampilot.execution.operations import Readback
 
 from . import actions, conflicts, control, effects, plans, publication, results
-from .journal import CoordinatorError, Journal
+from .journal import CoordinatorError, Journal, digest
 
 
 class Coordinator:
@@ -156,12 +156,26 @@ class Coordinator:
         j = self._j
         with j.gate(), j.transaction():
             run = j.run(snapshot["run_id"])
-            if not plans.matches(j, run, snapshot):
+            request_id = snapshot.get("request_id")
+            if not isinstance(request_id, str) or not plans.matches(j, run, snapshot):
+                # Attribute stale clarifications only to a genuine frozen request.
+                # A malformed snapshot cannot supply its own revision evidence.
+                known = (
+                    isinstance(request_id, str)
+                    and j.db.execute(
+                        """SELECT 1 FROM requests
+                    WHERE run_id=? AND request_id=? AND snapshot_hash=?""",
+                        (run["run_id"], request_id, digest(snapshot)),
+                    ).fetchone()
+                )
                 return j.emit(
                     run,
                     "plan.rejected",
                     reason="STALE_PLAN",
-                    request_id=snapshot["request_id"],
+                    request_id=request_id if known else None,
+                    base_version=snapshot["plan_version"] if known else None,
+                    through_rev=snapshot["accepted_rev"] if known else None,
+                    request_epoch=snapshot["epoch"] if known else None,
                 )
             return conflicts.block(
                 j,

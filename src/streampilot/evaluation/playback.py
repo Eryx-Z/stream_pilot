@@ -1,0 +1,377 @@
+"""Offline response release and semantic comparison of independently executed runs."""
+
+import asyncio
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+from streampilot.core.journal import digest
+from streampilot.execution.semantic import InvalidOutput, ProviderError, Telemetry
+from streampilot.execution.store import relative_path
+from streampilot.providers.replay import RecordedPlanner
+
+from . import driver
+from ._prefix import _Names
+
+
+class _Timeline(driver.Barriers):
+    """Count actual callbacks, including work delivered while the model was running."""
+
+    def __init__(self):
+        super().__init__()
+        self.callbacks = 0
+        self.changed = asyncio.Event()
+
+    async def __call__(self, event: str, fields: dict) -> None:
+        if event == "callback.received":
+            self.callbacks += 1
+            self.changed.set()
+        await super().__call__(event, fields)
+
+    async def after(self, count: int) -> None:
+        while self.callbacks < count:
+            self.changed.clear()
+            await self.changed.wait()
+
+
+class Playback(RecordedPlanner):
+    """Never construct live transports or sleep for simulated provider durations."""
+
+    def __init__(self, previous: dict):
+        start = previous["prefix_requests"]
+        self.records = previous["requests"][start:]
+        super().__init__(self.records)
+        self.timeline = _Timeline()
+        callbacks = 0
+        self.release = {}
+        for event in previous["events"]:
+            if event["type"] == "result.received" and event["effect_class"] == "read":
+                callbacks += 1
+            elif event["type"] in {
+                "model.first_token",
+                "model.completed",
+                "model.cancelled",
+            }:
+                self.release[event["call_id"], event["type"]] = callbacks
+        starts = [e for e in previous["events"] if e["type"] == "model.started"][start:]
+        if starts:
+            self.model, self.provider = starts[0]["model"], starts[0]["provider"]
+
+    async def propose_with_telemetry(
+        self,
+        snapshot: dict,
+        revisions: list[dict],
+        budget: dict,
+        *,
+        telemetry: Telemetry,
+    ) -> dict | InvalidOutput:
+        if not self.remaining:
+            raise ProviderError("REPLAY_MISMATCH")
+        row = self.records[-self.remaining]
+        call = row["call_id"]
+        if (call, "model.first_token") in self.release:
+            await self.timeline.after(self.release[call, "model.first_token"])
+            telemetry.first_token()
+        await self.timeline.after(self.release[call, "model.completed"])
+        # Telemetry accepts only the public measurement fields. These new timing
+        # samples are never written over, or billed as, the original interaction.
+        telemetry.usage(**row)
+        try:
+            return await super().propose(snapshot, revisions, budget)
+        except ProviderError as exc:
+            if (
+                exc.code == "MODEL_CANCELLED"
+                and (call, "model.cancelled") in self.release
+            ):
+                # Let the real common deadline cancel the pending delivery.
+                await asyncio.Future()
+            raise
+
+
+def workbook(path: Path) -> dict:
+    """Read actual stored types and formats. ZIP flags and timestamps are irrelevant."""
+    book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+    try:
+        return {
+            sheet.title: [
+                [[cell.value, cell.data_type, cell.number_format] for cell in row]
+                for row in sheet.iter_rows()
+            ]
+            for sheet in book
+        }
+    finally:
+        book.close()
+
+
+def _late_timeout(rows: list[dict], denial: dict) -> bool:
+    """Both timers expired. Only the current model's timeout can change state."""
+    if len(rows) < 3:
+        return False
+    cancelled, completed, failed = rows[-3:]
+    return (
+        denial["reason"] == "STALE_CONTEXT"
+        and denial["failure"] == "RUN_TIMEOUT"
+        and cancelled["type"] == "model.cancelled"
+        and cancelled["error_code"] == "MODEL_CANCELLED"
+        and completed["type"] == "model.completed"
+        and cancelled["call_id"] == completed["call_id"]
+        and failed["type"] == "run.failed"
+        and failed["reason"] == "RUN_TIMEOUT"
+        and failed["request_id"] == completed["request_id"] == cancelled["request_id"]
+        and denial["epoch"] == failed["epoch"] == completed["epoch"] + 1
+        and cancelled["epoch"] == completed["epoch"]
+    )
+
+
+def _retired(rows: list[dict], row: dict) -> bool:
+    """A callback from a retired identity, after adoption of a newer generation."""
+    if not rows or rows[-1]["type"] != "result.received":
+        return False
+    receipt = rows[-1]
+    # The observer inserts the service callback immediately *before* receipt.
+    # Preserve their order and never move a group with missing or mixed evidence.
+    if "event_seq" in row and (
+        len(rows) < 2
+        or rows[-2]["type"] != "callback.delivered"
+        or rows[-2]["event_seq"] != receipt["event_seq"]
+        or any(
+            rows[-2][k] != receipt[k]
+            for k in ("attempt_id", "action_id", "generation", "artifact_digest")
+        )
+    ):
+        return False
+    return (
+        row["reason"] == "STALE_INPUT"
+        and all(
+            receipt[k] == row[k]
+            for k in ("attempt_id", "action_id", "completion_id", "received_seq")
+        )
+        and row["adopted_into"] is None
+        and row["permit_epoch"] < row["epoch"]
+        and any(
+            old["type"] == "result.adopted"
+            and old["node_id"] == row["node_id"]
+            and old["generation"] > row["generation"]
+            and old["adopted_into"] == row["plan_version"]
+            and old["attempt_id"] != row["attempt_id"]
+            for old in rows
+        )
+    )
+
+
+def _ordered(rows: list[dict]) -> list[dict]:
+    """A rejected, already revoked draft has no effect on independent new work.
+
+    Its worker can finish on either side of plan installation. Anchor only that
+    rejection at the revoking control, preserving all intervening effect boundaries.
+    """
+    ordered = []
+    revoked = {}
+    cuts = {}
+    for pos, row in enumerate(rows):
+        kind = row["type"]
+        if kind == "failure.denied" and _late_timeout(ordered, row):
+            ordered.insert(len(ordered) - 3, {**row, "epoch": ordered[-3]["epoch"]})
+            continue
+        if kind == "publication.staged":
+            revoked[row["artifact_id"]] = row
+        if kind in {
+            "control.accepted",
+            "publication",
+            "write.sent",
+            "effect.applied",
+            "action.ready",
+            "dispatch.prepared",
+            "tool.sent",
+            "callback.delivered",
+            "result.received",
+            "result.adopted",
+            "node.adopted",
+        }:
+            cuts = {}
+            if kind == "control.accepted":
+                cuts = {
+                    k: (len(ordered) + 1, row)
+                    for k, old in revoked.items()
+                    if old["permit_epoch"] < row["epoch"]
+                }
+        if (
+            kind == "publication.denied"
+            and row["reason"] == "STALE_EPOCH"
+            and row["artifact_id"] in cuts
+        ):
+            old = revoked[row["artifact_id"]]
+            if (
+                row["permit_epoch"] == old["permit_epoch"]
+                and row["action_id"] == old["action_id"]
+                and all(
+                    row[k] == rows[pos - 1].get(k) for k in ("epoch", "plan_version")
+                )
+            ):
+                index, control = cuts.pop(row["artifact_id"])
+                ordered.insert(
+                    index,
+                    {
+                        **row,
+                        "epoch": control["epoch"],
+                        "plan_version": control["plan_version"],
+                    },
+                )
+                continue
+        # A superseded reply is validated on another thread. Validation
+        # and rejection can commute with pure computations only.
+        if (
+            kind == "plan.rejected"
+            and row["reason"] == "STALE_PLAN"
+            and type(row.get("request_epoch")) is int
+            and row["request_epoch"] < row["epoch"]
+            and ordered
+            and ordered[-1]["type"]
+            in {"graph.compiled", "planner.invalid", "planner.clarify"}
+            and all(
+                ordered[-1][k] == row[k]
+                for k in ("request_id", "request_epoch", "through_rev", "epoch")
+            )
+        ):
+            pair = [ordered.pop(), row]
+        elif kind == "graph.callback_repeated" and any(
+            old["type"] == "result.adopted"
+            and all(
+                old.get(k) == row.get(k)
+                for k in ("attempt_id", "completion_id", "artifact_digest")
+            )
+            for old in ordered
+        ):
+            # Once the same completion has been adopted, a verified duplicate
+            # is inert. Keep it strictly between the same surrounding callbacks.
+            pair = [row]
+            if (
+                ordered[-1].get("duplicate")
+                and ordered[-1]["type"] == "callback.delivered"
+            ):
+                pair.insert(0, ordered.pop())
+        elif kind == "result.quarantined" and _retired(ordered, row):
+            start = len(ordered) - (2 if "event_seq" in row else 1)
+            pair = ordered[start:] + [row]
+            del ordered[start:]
+        else:
+            ordered.append(row)
+            continue
+        index = len(ordered)
+        while index:
+            event = ordered[index - 1]
+            private_permit = (
+                kind == "result.quarantined"
+                and event["type"] == "action.ready"
+                and event["permit"]["effect_class"] == "publish"
+            )
+            if (
+                not private_permit
+                and event.get("permit", event).get("effect_class") != "compute"
+            ):
+                break
+            index -= 1
+        ordered[index:index] = pair
+    return ordered
+
+
+_TIMES = {
+    "ts_utc",
+    "mono_ns",
+    "clock_id",
+    "t_accept",
+    "t_accept_upper",
+    "t_in",
+    "elapsed_ms",
+    "queue_ms",
+    "deadline_ns",
+    "delivery_wait_ns",
+}
+_PHASES = {
+    "started_ns",
+    "first_token_ns",
+    "structured_ns",
+    "validated_ns",
+    "completed_ns",
+    "delivered_ns",
+    "arrived_ns",
+    "released_ns",
+}
+_SEQ = {"seq", "event_seq", "received_seq", "dispatch_seq", "accepted_seq"}
+
+
+class _Canonical:
+    def __init__(self, run: dict):
+        self.events = _ordered(run["events"])
+        self.order = {e["seq"]: i for i, e in enumerate(self.events, 1)}
+        self.books = {}
+        self.invalid = {r["error_code"] for r in run["requests"] if r.get("errors")}
+        for e in self.events:
+            if e["type"] == "publication.staged":
+                raw = e["sha256"]
+                self.books[raw] = digest(
+                    workbook(Path(run["artifacts"]) / relative_path(raw))
+                )
+        self.names = _Names()
+
+    def clean(self, data, field: str = ""):
+        if isinstance(data, list):
+            return [self.clean(v) for v in data]
+        if isinstance(data, dict):
+            obj = {k: self.clean(v, k) for k, v in data.items() if k not in _TIMES}
+            if data.get("reason") in self.invalid and "proposed" in data:
+                # A replay-only validation surrogate has the exact public error
+                # and path, not the original validator's translated UI message.
+                obj["proposed"] = data["reason"]
+            return obj
+        if field in _PHASES:
+            return data is not None
+        if field in _SEQ and type(data) is int:
+            return self.order.get(data, data)
+        if field == "path" and isinstance(data, str):
+            for raw, content in self.books.items():
+                data = data.replace(raw, content)
+        if isinstance(data, str):
+            return self.books.get(data, data)
+        return data
+
+    def hash(self, value: object) -> str:
+        return digest(self.names.normalize(self.clean(value)))
+
+
+def digests(run: dict) -> dict:
+    """Identity covers real event order, attempts, receipts, bindings and outcomes."""
+    norm = _Canonical(run)
+    observations = _ordered(run["observations"])
+    score = run["score"]
+    state = dict(run["state"])
+    if "seq" in state:
+        # This is the size of the observation window, not an event reference.
+        state["event_count"] = state.pop("seq")
+    return {
+        "events": norm.hash(norm.events),
+        "observations": norm.hash(
+            [{k: v for k, v in row.items() if k != "seq"} for row in observations]
+        ),
+        "service": norm.hash(run["service"]),
+        "requests": norm.hash([run["requests"], run["public_inputs"]]),
+        "schedule": norm.hash([run["schedule"], run["barriers"], run["missing"]]),
+        "state": norm.hash(state),
+        "workbooks": [
+            {
+                "type": e["type"],
+                "plan_version": e["plan_version"],
+                "sha256": norm.books[e["sha256"]],
+            }
+            for e in norm.events
+            if e["type"] in ("publication.staged", "publication")
+        ],
+        "verdict": digest(
+            [
+                score["triggered"],
+                score["final_success"],
+                score["strict_success"],
+                [(v["code"], v["category"]) for v in score["violations"]],
+            ]
+        ),
+    }

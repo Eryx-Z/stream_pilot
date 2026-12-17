@@ -55,6 +55,7 @@ async def run(
     mode: str = "end_to_end",
     planner: Planner | None = None,
     prefix: dict | None = None,
+    barriers: driver.Barriers | None = None,
     reverse: bool = False,
     timeout_s: float = 180,
     **limits: float,
@@ -81,6 +82,7 @@ async def run(
         mode=mode,
         planner=planner,
         prefix=prefix,
+        barriers=barriers,
         timeout_s=timeout_s,
         **limits,
     )

@@ -660,6 +660,12 @@ class _Experiment:
             )
             if self.rt.planner is not self.replay:
                 self.replay = None
+        if position == "C":
+            # A revoked draft is checked by a worker thread. Let the new
+            # control and installation proceed, but start no new execution
+            # before the actual old publication denial. Apply to every arm.
+            execute = b.hold("plan.installed", through_rev=len(self.case["steps"]))
+            denial = b.watch("publication.denied", action_id=detail["action_id"])
         await self.message(rev + 1)
         if self.case.get("coalesced"):
             await self.require(started)
@@ -675,6 +681,11 @@ class _Experiment:
                 raise _Missing("LATE_PROPOSAL_NOT_DELIVERED")
         if position != "B":
             self.release(trigger)
+        if position == "C":
+            # A planner can already be waiting for the user. Its terminal
+            # signal does not imply that the old file worker has drained.
+            await denial.wait()
+            self.release(execute)
         if self.case.get("reverse"):
             held.reverse()
         for point, received in held:
@@ -745,6 +756,7 @@ async def run_case(
     read_timeout_s: float = 15,
     max_requests: int = 12,
     max_tools: int = 40,
+    barriers: Barriers | None = None,
 ) -> dict:
     """Drive one independent session. No private expectations enter this function."""
     if mode == "same_state" and len(scenario["steps"]) < 2:
@@ -755,7 +767,7 @@ async def run_case(
         raise ValueError("同状态比较须提供已冻结的中立前缀，端到端比较须独立启动")
     if (Path(root) / "state.sqlite3").exists():
         raise ValueError("场景须使用独立的新运行目录")
-    barriers = Barriers()
+    barriers = barriers or Barriers()
     replay = ReplayPlanner() if planner is None or prefix is not None else None
     deadline = time.monotonic_ns() + int(timeout_s * 1e9)
     async with Runtime(
@@ -771,11 +783,14 @@ async def run_case(
         max_tools=max_tools,
     ) as rt:
         exp = _Experiment(rt, barriers, scenario, replay)
+        injected = drained = False
         try:
             async with asyncio.timeout(timeout_s):
                 await exp.inject(policy, reference=prefix)
+                injected = True
                 await rt.wait(exp.run)
                 await rt.drain(exp.run)
+                drained = True
         except (TimeoutError, _Missing) as exc:
             point = exp.pending
             state = await rt.snapshot(exp.run)
@@ -786,8 +801,13 @@ async def run_case(
                     if isinstance(exc, TimeoutError)
                     else "MISSING_TRIGGER",
                 )
+            # The runtime deadline and the outer driver timer can fire on
+            # adjacent turns. A durable task timeout explains either wakeup.
+            timed_out = isinstance(exc, TimeoutError) or (
+                str(exc) == "EARLY_EXIT" and state["freeze_reason"] == "RUN_TIMEOUT"
+            )
             missing = {
-                "reason": str(exc) or "TIMEOUT",
+                "reason": "TIMEOUT" if timed_out else str(exc),
                 "event": point.name if point else None,
                 "match": point.match if point else {},
             }
@@ -798,13 +818,16 @@ async def run_case(
                     status=state["status"],
                     freeze_reason=state["freeze_reason"],
                 )
-            exp.missing.append(missing)
+            # A timeout after the final intervention is a real run failure
+            # with no missing milestone, whichever timer observed it first.
+            if not injected:
+                exp.missing.append(missing)
         finally:
             for point in barriers.points:
                 point.release(cleanup=True)
         run = exp.run
         session = rt.sessions[run]
-        if exp.missing:
+        if not drained:
             await session.settle(final=True)
         requests = rt.requests(run)
         log, service = await _observe(rt, run)
@@ -815,7 +838,11 @@ async def run_case(
             ],
             "mode": mode,
             "prefix": exp.prefix,
-            "prefix_requests": exp.prefix_requests,
+            # A timed-out reconstruction has no measured calls, even if the
+            # neutral replay made requests before reaching the prefix barrier.
+            "prefix_requests": len(requests)
+            if session.neutral
+            else exp.prefix_requests,
             "state": await rt.snapshot(run),
             "events": await rt.events(run),
             "observations": log,

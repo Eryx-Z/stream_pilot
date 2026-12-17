@@ -1,0 +1,111 @@
+"""Keep the first failed assertion and the earlier operational cause, if observed."""
+
+import shlex
+
+from . import trial
+
+
+def replay_command(entry: dict) -> str:
+    return shlex.join(
+        [
+            "python",
+            "-m",
+            "streampilot",
+            "replay",
+            "--run-dir",
+            ".",
+            "--case",
+            entry["case_id"],
+            "--policy",
+            entry["policy"],
+            "--repeat",
+            str(entry["repeat"]),
+        ]
+    )
+
+
+def _issue(score: dict, run: dict) -> dict | None:
+    first = score["first_failure"]
+    if not first:
+        return None
+    if error := run.get("preparation_error"):
+        return {
+            "category": error["category"],
+            "event_seq": None,
+            "type": "prefix.failed",
+            "code": error["code"],
+            "expected": "完成中立前缀",
+            "actual": error["code"],
+        }
+    events = run["events"]
+    # Earlier invalid proposals may have been repaired. Only count the last
+    # validation failure if it actually led to a blocked request.
+    blocked = {
+        (e["reason"], e["resource_version"])
+        for e in events
+        if e["type"] == "conflict.opened" and e["resource"] == "goal"
+    }
+    last = {
+        e["request_id"]: e["call_id"] for e in events if e["type"] == "model.started"
+    }
+    seq = first["seq"]
+    obs = run["observations"][seq - 1] if seq else {}
+    limit = obs.get("event_seq", len(events) + 1)
+    for event in events:
+        if event["seq"] > limit:
+            break
+        kind = event["type"]
+        code = event.get("error_code") or event.get("reason")
+        if kind in {"planner.invalid", "planner.clarify"}:
+            if (
+                last.get(event["request_id"]) != event["call_id"]
+                or (code, str(event["through_rev"])) not in blocked
+            ):
+                continue
+            if kind == "planner.invalid":
+                category, expected = "plan", "提供可验证的提案"
+            else:
+                category, expected = "intent", "已知条件足以确定目标"
+        elif kind in {"model.failed", "run.failed"}:
+            expected = (
+                "模型返回完整提案" if kind == "model.failed" else "在任务预算内完成运行"
+            )
+            if code in {
+                "MODEL_TIMEOUT",
+                "READ_TIMEOUT",
+                "RUN_TIMEOUT",
+                "REQUEST_BUDGET",
+                "TOOL_BUDGET",
+                "BUDGET_EXHAUSTED",
+                "PRICE_UNKNOWN",
+            }:
+                category = "budget"
+            elif kind == "model.failed":
+                category = "infrastructure"
+            elif code == "MISSING_TRIGGER":
+                category = "unknown"
+                expected = "到达预定业务里程碑"
+            else:
+                category = "unknown"
+        else:
+            continue
+        return {
+            "category": category,
+            "event_seq": event["seq"],
+            "type": kind,
+            "code": code,
+            "expected": expected,
+            "actual": event["validation_errors"] if kind == "planner.invalid" else code,
+        }
+    return {**first, "event_seq": obs.get("event_seq"), "type": obs.get("type")}
+
+
+def score(run: dict, command: str) -> dict:
+    result = trial.rescore(run["case_id"], run, reverse=run["reverse"])
+    return {
+        **result,
+        "first_issue": _issue(result, run),
+        "replay_command": command,
+        "excluded": False,
+        "exclusion_reason": None,
+    }
