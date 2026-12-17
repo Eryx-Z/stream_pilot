@@ -29,7 +29,7 @@
     {"type": "tool.verified", "resource": "NVDA-24", "at_rev": 1},
     {"type": "tool.sent", "resource": "NVDA-25", "at_rev": 1},
     {"type": "tool.sent", "resource": "AMD-25", "at_rev": 2},
-    {"type": "result.quarantined", "resource": "AMD-25", "at_rev": 3},
-    {"type": "result.adopted", "resource": "NVDA-25", "at_rev": 3}
+    {"type": "result.quarantined", "resource": "AMD-25", "at_rev": 3, "sent_rev": 2, "first_result_rev": 3},
+    {"type": "result.adopted", "resource": "NVDA-25", "at_rev": 3, "sent_rev": 1, "first_result_rev": 3}
   ]
 }

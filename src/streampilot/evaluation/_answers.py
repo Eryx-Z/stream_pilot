@@ -12,6 +12,7 @@ class Answer:
     reasons: dict[str, str]
     members: list[str]
     forbidden: set[str]
+    available: dict[str, str]
 
     @property
     def versions(self) -> dict[str, str]:
@@ -24,6 +25,25 @@ class Answer:
 
 def _version(report: dict) -> dict[str, str]:
     return {report["id"]: report["version"]}
+
+
+def validate_reports(fixture: dict, revisions: list[dict]) -> None:
+    """One immutable source identity must describe the same record in every snapshot."""
+    seen = {}
+    for snapshot in [fixture, *revisions]:
+        reports = snapshot.get("reports", [])
+        ids, periods = set(), set()
+        for report in reports:
+            source, version = report["id"], report["version"]
+            period = report["company"], report["fy"]
+            if not all(isinstance(v, str) and v.strip() for v in (source, version)):
+                raise ValueError("来源 ID 和版本必须是非空字符串")
+            if source in ids or period in periods:
+                raise ValueError(f"单个快照中来源或公司财年重复 {source}")
+            if seen.setdefault((source, version), report) != report:
+                raise ValueError(f"相同版本的来源内容不一致 {source}@{version}")
+            ids.add(source)
+            periods.add(period)
 
 
 def derive(fixture: dict, revision: dict) -> Answer:
@@ -94,4 +114,5 @@ def derive(fixture: dict, revision: dict) -> Answer:
         reasons,
         members,
         set(revision.get("forbidden_active_sources", [])),
+        {r["id"]: r["version"] for r in reports.values()},
     )

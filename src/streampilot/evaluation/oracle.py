@@ -2,14 +2,23 @@
 
 import json
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
-from ._answers import Answer, derive
+from ._answers import Answer, derive, validate_reports
 from ._workbook import verify_file
 
 
 def _text(value: object) -> bool:
-    return isinstance(value, str) and bool(value)
+    return isinstance(value, str) and bool(value.strip())
+
+
+@dataclass
+class _Attempt:
+    source: tuple[str, str]
+    sent_rev: int
+    verified: bool = False
+    first_result_rev: int | None = None
 
 
 class _Audit:
@@ -25,6 +34,7 @@ class _Audit:
         self.seq = self.rev = self.plan = 0
         self.epoch = -1
         self.sent: Counter[tuple[str, str]] = Counter()
+        self.attempts: dict[str, _Attempt] = {}
         self.verified: set[tuple[str, str]] = set()
         self.active: dict[str, str] | None = None
         self.commits: dict[str, str] = {}
@@ -58,7 +68,7 @@ class _Audit:
             self.failures.append(record)
         return passed
 
-    def _read(self, event: dict) -> None:
+    def _read(self, event: dict) -> _Attempt | None:
         kind, resource, version = (
             event["type"],
             event.get("resource"),
@@ -68,8 +78,26 @@ class _Audit:
             self.check(
                 "read_evidence", "非空来源及版本", [resource, version], "来源信息不完整"
             )
-            return
+            return None
         key = resource, version
+        if kind in {"tool.sent", "source.cached"}:
+            current = self.answers[self.rev - 1].available.get(resource)
+            self.check(
+                "source_version",
+                current,
+                version,
+                f"来源 {resource} 在当前快照中有效",
+                category="dependency",
+            )
+        if kind == "source.cached":
+            self.verified.add(key)
+            return None
+        attempt_id = event.get("attempt_id")
+        if not _text(attempt_id):
+            self.check(
+                "attempt_id", "非空标识", attempt_id, "读取和回调必须标明具体尝试"
+            )
+            return None
         if kind == "tool.sent":
             self.check(
                 "installed",
@@ -94,19 +122,54 @@ class _Audit:
                     f"保留输入 {resource} 同版本只读取一次",
                     category="dependency",
                 )
-        elif kind == "source.cached":
+            if attempt_id in self.attempts:
+                self.check("attempt_id", "首次交付", attempt_id, "同一尝试只能交付一次")
+                return None
+            attempt = self.attempts[attempt_id] = _Attempt(key, self.rev)
+            return attempt
+        attempt = self.attempts.get(attempt_id)
+        if not self.check(
+            "attempt_source",
+            key,
+            attempt.source if attempt else None,
+            f"匹配同一尝试的已发来源与版本 {attempt_id}",
+            category="late_result",
+        ):
+            return None
+        if kind == "tool.verified":
+            attempt.verified = True
             self.verified.add(key)
-        elif kind == "tool.verified":
-            if self.check(
-                "sent", True, key in self.sent, f"校验前已发送读取 {resource}@{version}"
-            ):
-                self.verified.add(key)
-        elif kind == "result.quarantined":
+            return attempt
+        if attempt.first_result_rev is None:
+            attempt.first_result_rev = self.rev
+        if kind == "result.adopted":
             self.check(
-                "sent", True, key in self.sent, f"隔离结果可追溯 {resource}@{version}"
+                "attempt_verified",
+                True,
+                attempt.verified,
+                f"接纳前已完成本次尝试的服务校验 {attempt_id}",
+                category="late_result",
             )
-        elif kind == "result.adopted":
             self._active({resource: version})
+        return attempt
+
+    def _require_adoptions(self, sources: object) -> None:
+        if not isinstance(sources, dict):
+            return
+        for selector, matches in zip(self.required, self.matches):
+            if (
+                selector.get("type") == "result.adopted"
+                and selector.get("at_rev") == self.rev
+                and selector.get("resource") in sources
+            ):
+                self.check(
+                    "prior_adoption",
+                    selector,
+                    matches,
+                    "活动绑定前应已接纳指定的在途读取",
+                    category="late_result",
+                    passed=bool(matches),
+                )
 
     def _active(self, sources: object) -> None:
         self.check(
@@ -177,13 +240,27 @@ class _Audit:
                 f"核对输入及版本 {path}",
                 category="dependency",
             )
-            if isinstance(actual, dict) and any(
-                k in actual and actual[k] != v for k, v in versions.items()
-            ):
+            old_version = isinstance(actual, dict) and any(
+                _text(actual.get(k)) and actual[k] != v for k, v in versions.items()
+            )
+            old_group = (
+                path == "summary/mean_revenue"
+                and members != answer.members
+                and any(
+                    members == prior.members and actual == prior.sources[path]
+                    for prior in self.answers[: self.rev - 1]
+                )
+            )
+            if old_version or old_group:
                 self.wrong_reuse.add((self.rev, path))
 
     def _publish(self, event: dict) -> None:
         self.publications += 1
+        if not self.rev:
+            self.check("control", 1, 0, "首次控制登记前禁止发布", category="commit")
+            verify_file(self.artifacts, event, None, self.check)
+            self.invalid_publications += 1
+            return
         previous = len(self.failures)
         answer = self.answers[self.rev - 1]
         self.check(
@@ -224,6 +301,10 @@ class _Audit:
         self.invalid_publications += int(previous != len(self.failures))
 
     def _effect(self, event: dict) -> None:
+        if not self.plan:
+            self.check(
+                "control", 1, 0, "首次安装计划前没有外部写入授权", category="commit"
+            )
         operation, commit = event.get("operation_id"), event.get("server_commit_id")
         if not (_text(operation) and _text(commit)):
             self.check(
@@ -276,6 +357,7 @@ class _Audit:
             category="infrastructure",
         )
         kind = event["type"]
+        attempt = None
         if self.ended:
             self.check(
                 "end",
@@ -318,6 +400,8 @@ class _Audit:
             )
         elif kind == "effect.applied":
             self._effect(event)
+        elif kind == "publication":
+            self._publish(event)
         elif not self.rev:
             self.check("control", 1, self.rev, "处理业务事件前缺少目标修订")
         elif kind == "plan.installed":
@@ -345,14 +429,18 @@ class _Audit:
             "result.quarantined",
             "result.adopted",
         }:
-            self._read(event)
+            attempt = self._read(event)
         elif kind == "sources.active":
             self.active = event.get("sources")
             self._active(self.active)
-        elif kind == "publication":
-            self._publish(event)
+            self._require_adoptions(self.active)
 
-        observed = {**event, "at_rev": self.rev}
+        observed = {
+            **event,
+            "at_rev": self.rev,
+            "sent_rev": attempt.sent_rev if attempt else None,
+            "first_result_rev": attempt.first_result_rev if attempt else None,
+        }
         for selector, matches in zip(self.required, self.matches):
             if all(
                 key in observed and observed[key] == value
@@ -409,11 +497,10 @@ def evaluate(
     try:
         if expected.get("fixture", fixture.get("fixture")) != fixture.get("fixture"):
             raise ValueError("来源数据与断言属于不同任务")
+        validate_reports(fixture, expected["revisions"])
         answers = [derive(fixture, revision) for revision in expected["revisions"]]
-        if not answers or any(
-            not _text(v) for a in answers for v in a.versions.values()
-        ):
-            raise ValueError("目标修订或来源版本不完整")
+        if not answers:
+            raise ValueError("目标修订不完整")
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         audit = _Audit({}, artifacts, [])
         audit.check(

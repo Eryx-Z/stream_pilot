@@ -83,7 +83,13 @@ def make_history(
         history.append({"seq": len(history) + 1, "type": kind, **fields})
 
     def read(kind: str, resource: str, **fields) -> None:
-        emit(kind, resource=resource, version=versions[resource], **fields)
+        emit(
+            kind,
+            resource=resource,
+            version=versions[resource],
+            attempt_id=f"fetch-{resource}-1",
+            **fields,
+        )
 
     emit("control.accepted", accepted_rev=1, epoch=1)
     emit("plan.installed", through_rev=1)

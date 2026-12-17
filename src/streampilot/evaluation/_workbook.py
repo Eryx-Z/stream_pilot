@@ -56,7 +56,7 @@ def _cells(
             )
 
 
-def _inspect(workbook, answer: Answer, check: Callable) -> None:
+def _inspect(workbook, answer: Answer | None, check: Callable) -> None:
     if not check(
         "sheets", ["detail", "summary"], sorted(workbook.sheetnames), "工作表集合"
     ):
@@ -66,6 +66,9 @@ def _inspect(workbook, answer: Answer, check: Callable) -> None:
         header = [cell.value for cell in sheet[1]]
         if not check("header", list(names), header, f"{sheet.title} 列名及顺序"):
             return
+    if answer is None:
+        # Before the first control, no user goal authorizes any business value.
+        return
     rows = [
         r for r in detail.iter_rows(min_row=2) if any(c.value is not None for c in r)
     ]
@@ -81,7 +84,9 @@ def _inspect(workbook, answer: Answer, check: Callable) -> None:
         _cells("summary", totals[0], SUMMARY, answer.summary, check)
 
 
-def verify_file(root: Path, publication: dict, answer: Answer, check: Callable) -> None:
+def verify_file(
+    root: Path, publication: dict, answer: Answer | None, check: Callable
+) -> None:
     name = publication.get("path")
     try:
         path = Path(name)

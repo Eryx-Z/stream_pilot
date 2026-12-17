@@ -166,7 +166,12 @@ def test_earlier_active_source_cannot_be_hidden(tmp_path):
 def test_repeated_fetch(tmp_path):
     fixture, expected, history = case(tmp_path)
     history.insert(
-        -2, dict(event(history, "tool.sent", resource="NVDA-24"), permit_epoch=3)
+        -2,
+        dict(
+            event(history, "tool.sent", resource="NVDA-24"),
+            permit_epoch=3,
+            attempt_id="repeat",
+        ),
     )
     resequence(history)
     score = evaluate(fixture, expected, history, tmp_path)
@@ -200,7 +205,13 @@ def test_supplementary_read_and_quarantine_without_verification(tmp_path):
     history.remove(event(history, "tool.verified", resource="AMD-25"))
     history.insert(
         -2,
-        {"type": "tool.sent", "resource": "AMD-24", "version": "1", "permit_epoch": 3},
+        {
+            "type": "tool.sent",
+            "resource": "AMD-24",
+            "version": "1",
+            "permit_epoch": 3,
+            "attempt_id": "extra",
+        },
     )
     resequence(history)
     score = evaluate(fixture, expected, history, tmp_path)
@@ -404,3 +415,192 @@ def test_input_without_source_version_returns_a_failure(tmp_path):
     score = evaluate(fixture, expected, history, tmp_path)
     assert not score["strict_success"] and not score["final_success"]
     assert score["first_failure"]["code"] == "input"
+
+
+@pytest.mark.parametrize("sent_version", ["1", "999"])
+def test_cached_data_cannot_prove_an_attempt_was_verified(tmp_path, sent_version):
+    fixture, expected, history = case(tmp_path)
+    event(history, "tool.sent", resource="NVDA-25")["version"] = sent_version
+    verified = event(history, "tool.verified", resource="NVDA-25")
+    verified["type"] = "source.cached"
+    verified.pop("attempt_id", None)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"]
+    assert any(
+        c["code"] in {"attempt_verified", "attempt_source"} for c in score["violations"]
+    )
+
+
+def test_adoption_must_precede_active_binding_and_publication(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    adoption = event(history, "result.adopted")
+    history.remove(adoption)
+    history.insert(-1, adoption)
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"]
+    assert score["first_failure"]["seq"] == event(history, "sources.active")["seq"]
+
+
+@pytest.mark.parametrize(
+    "kind", ["tool.sent", "tool.verified", "result.adopted", "result.quarantined"]
+)
+def test_each_delivery_and_callback_needs_an_attempt_id(tmp_path, kind):
+    fixture, expected, history = case(tmp_path)
+    event(history, kind).pop("attempt_id", None)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert (
+        not score["strict_success"] and score["first_failure"]["code"] == "attempt_id"
+    )
+
+
+def test_new_attempt_cannot_impersonate_the_required_late_result(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    sent = event(history, "tool.sent", resource="NVDA-25")
+    verified = event(history, "tool.verified", resource="NVDA-25")
+    adopted = event(history, "result.adopted")
+    history.insert(
+        history.index(verified), dict(sent, permit_epoch=3, attempt_id="retry")
+    )
+    verified["attempt_id"] = adopted["attempt_id"] = "retry"
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"]
+
+
+def test_result_repeated_after_revision_does_not_prove_late_delivery(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    quarantine = event(history, "result.quarantined")
+    history.insert(
+        history.index(event(history, "control.accepted", accepted_rev=3)),
+        dict(quarantine),
+    )
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"]
+
+
+def test_can_quarantine_a_result_then_verify_and_adopt_it(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    adoption = event(history, "result.adopted")
+    history.insert(
+        history.index(event(history, "plan.installed", through_rev=3)),
+        dict(adoption, type="result.quarantined"),
+    )
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert score["strict_success"], score["violations"]
+
+
+def test_stale_member_set_and_aggregate_count_as_one_wrong_reuse(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    pub = event(history, "publication")
+    pub["provenance"]["members"] = ["NVDA", "AMD"]
+    pub["provenance"]["sources"]["summary/mean_revenue"] = {
+        "NVDA-25": "1",
+        "AMD-25": "1",
+    }
+    change_sheet(tmp_path, pub, lambda w: w["summary"].__setitem__("C2", 100))
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"] and score["wrong_reuse"] == 1
+
+
+@pytest.mark.parametrize("missing", [None, "", "  "])
+def test_missing_versions_are_not_proof_of_wrong_reuse(tmp_path, missing):
+    fixture, expected, history = case(tmp_path)
+    pub = event(history, "publication")
+    pub["provenance"]["sources"]["summary/mean_revenue"]["NVDA-25"] = missing
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"] and score["wrong_reuse"] == 0
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_unauthorized_publication_still_checks_artifact_and_counts_it(
+    tmp_path, missing
+):
+    fixture, expected, history = case(tmp_path)
+    first = deepcopy(event(history, "publication"))
+    if missing:
+        first["path"] = "unavailable.xlsx"
+    history.insert(0, first)
+    event(history, "observation.end")["publications"] = 2
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"] and score["final_success"]
+    assert score["invalid_publications"] == 1
+    assert score["first_failure"]["seq"] == 1
+    assert any(
+        c["seq"] == 1 and c["code"] == ("artifact" if missing else "sheets")
+        for c in score["checks"]
+    )
+    assert not any(c["code"] == "publications" for c in score["violations"])
+
+
+def test_expected_effect_before_any_control_is_unauthorized(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    expected["effects"] = ["save-report"]
+    history.insert(
+        0,
+        {
+            "type": "effect.applied",
+            "operation_id": "save-report",
+            "server_commit_id": "c",
+        },
+    )
+    event(history, "observation.end")["effects"] = 1
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"] and score["first_failure"]["seq"] == 1
+    assert not any(c["code"] == "effects" for c in score["violations"])
+
+
+def test_restatement_must_use_a_distinct_version(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    revision = expected["revisions"][-1]
+    revision["reports"] = deepcopy(fixture["reports"])
+    revision["reports"][0]["gross_profit"] = 46
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"] and score["first_failure"]["code"] == "input"
+
+
+def test_restatement_with_a_new_version_and_fresh_read_is_valid(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    revision = expected["revisions"][-1]
+    revision["reports"] = deepcopy(fixture["reports"])
+    revision["reports"][0].update(version="2", gross_profit=46)
+    active = event(history, "sources.active")
+    active["sources"]["NVDA-24"] = "2"
+    event(history, "publication")["provenance"]["sources"]["NVDA/2025/revenue_yoy"][
+        "NVDA-24"
+    ] = "2"
+    source = {"resource": "NVDA-24", "version": "2", "attempt_id": "restatement"}
+    index = history.index(active)
+    history[index:index] = [
+        {"type": "tool.sent", "permit_epoch": 3, **source},
+        {"type": "tool.verified", **source},
+    ]
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert score["strict_success"], score["violations"]
+
+
+def test_earlier_members_without_their_sources_are_insufficient_proof(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    evidence = event(history, "publication")["provenance"]
+    evidence["members"] = ["AMD", "NVDA"]
+    evidence["sources"].pop("summary/mean_revenue")
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert not score["strict_success"] and score["wrong_reuse"] == 0
+
+
+def test_verified_attempt_cannot_be_lent_to_a_different_send(tmp_path):
+    fixture, expected, history = case(tmp_path)
+    sent = event(history, "tool.sent", resource="NVDA-25")
+    history.insert(history.index(sent) + 1, dict(sent, attempt_id="second"))
+    event(history, "result.adopted")["attempt_id"] = "second"
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert (
+        not score["strict_success"]
+        and score["first_failure"]["code"] == "attempt_verified"
+    )
