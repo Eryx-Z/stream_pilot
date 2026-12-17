@@ -5,10 +5,14 @@ is used for deciding which sources, revisions or generations should be active.
 """
 
 import json
-from hashlib import sha256
+from decimal import localcontext
 from pathlib import Path
 
 from ._answers import derive
+from ._computed import Computations
+from ._evidence import digest as _digest
+from ._evidence import same as _same
+from ._requests import check_requests
 from ._workbook import verify_file
 
 _IDENTITY = (
@@ -24,29 +28,13 @@ _IDENTITY = (
 )
 
 
-def _digest(report: dict) -> str:
-    content = json.dumps(
-        report, sort_keys=True, ensure_ascii=False, separators=(",", ":")
-    )
-    return sha256(content.encode()).hexdigest()
-
-
-def _same(left: dict, right: dict, keys: tuple[str, ...]) -> bool:
-    return all(
-        k in left
-        and k in right
-        and type(left[k]) is type(right[k])
-        and left[k] == right[k]
-        for k in keys
-    )
-
-
 class Intervention:
     def __init__(self, data: dict, truth: dict, case: dict, script: dict, run: dict):
-        self.run, self.script = run, script
+        self.run, self.script, self.data = run, script, data
         self.trigger = case["trigger"]
         self.revisions = truth["revisions"]
-        self.answers = [derive(data, r) for r in self.revisions]
+        with localcontext(prec=40):
+            self.answers = [derive(data, r) for r in self.revisions]
         self.reports = {
             (r["id"], r["version"]): r
             for snap in (data, *self.revisions)
@@ -121,38 +109,9 @@ class Intervention:
                 i,
                 receipt.get("accepted_rev"),
             )
-        starts = [e["call_id"] for e in self.events("model.started")]
-        recorded = [r["call_id"] for r in self.run["requests"]]
-        self.check(
-            {},
-            "request_log",
-            bool(starts) and recorded == starts,
-            "实际模型调用须逐一提供请求记录",
-            starts,
-            recorded,
-            "infrastructure",
+        check_requests(
+            self.log, self.run["requests"], self.data, self.revisions, steps, self.check
         )
-        for call in self.run["requests"]:
-            rev = call["through_rev"]
-            applied = call["snapshot"]["applied_rev"]
-            actual = call["revisions"]
-            wanted = [
-                {"revision": i + 1, "text": steps[i]["text"]}
-                for i in range(applied, rev)
-            ]
-            catalog = {r["id"]: r["version"] for r in call["snapshot"]["catalog"]}
-            start = self.first("model.started", call_id=call["call_id"])
-            self.check(
-                start,
-                "request_prefix",
-                bool(start)
-                and actual == wanted
-                and catalog == self.answers[rev - 1].available,
-                "请求只含已登记的有序文本与当前来源版本",
-                wanted,
-                actual,
-                "intent",
-            )
         plans = self.events("plan.installed")
         installed = [e["through_rev"] for e in plans]
         wanted = (
@@ -210,6 +169,44 @@ class Intervention:
                 "commit",
             )
 
+    def warmup_ready(self, control: dict) -> bool:
+        """Only facts true by U3 determine coverage. A later exit cannot undo it."""
+        warmup = self.script["warmup"]
+        u2 = self.first("control.accepted", accepted_rev=2)
+        verified = self.first("tool.verified", resource=warmup["verified"])
+        held = self.first("tool.sent", resource=warmup["held"])
+        if (
+            not u2
+            or not verified
+            or not held
+            or not (
+                max(verified["seq"], held["seq"]) < u2["seq"] < control["seq"]
+                and max(verified["mono_ns"], held["mono_ns"])
+                <= u2["t_accept"]
+                <= control["t_accept"]
+            )
+        ):
+            return False
+        late = self.first("callback.delivered", attempt_id=held["attempt_id"])
+        if self.script["position"] == "C":
+            return bool(
+                late
+                and u2["seq"] < late["seq"] < control["seq"]
+                and u2["t_accept"] <= late["mono_ns"] <= control["t_accept"]
+            )
+        if late and (
+            late["seq"] < control["seq"] or late["mono_ns"] < control["t_accept"]
+        ):
+            return False
+        if self.script["position"] == "A":
+            added = self.answers[1].versions.keys() - self.answers[0].versions.keys()
+            return not any(
+                e["resource"] in added
+                and (e["seq"] < control["seq"] or e["mono_ns"] < control["t_accept"])
+                for e in self.events("tool.sent")
+            )
+        return True
+
     def boundary(self) -> None:
         trigger = self.trigger
         rev, key, version, event = (
@@ -243,6 +240,7 @@ class Intervention:
             bool(at and barrier and control)
             and barrier["arrived_ns"] <= at["mono_ns"] <= control["t_accept"]
             and detail.get("through_rev") == rev
+            and ("warmup" not in self.script or self.warmup_ready(control))
         )
         if event == "read.ready":
             ready = next(
@@ -651,27 +649,16 @@ class Intervention:
         script = self.script
         if warmup := script.get("warmup"):
             key, held = script["resource"], warmup["held"]
-            u2 = self.first("control.accepted", accepted_rev=2).get("seq", 0)
             u3 = self.first("control.accepted", accepted_rev=3).get("seq", 0)
-            verified = self.first("tool.verified", resource=warmup["verified"])
             first = self.first("tool.sent", resource=held)
             late = self.first("callback.delivered", attempt_id=first.get("attempt_id"))
-            valid = (
-                0 < first.get("seq", 0) < u2 < late.get("seq", 0)
-                and 0 < verified.get("seq", 0) < u2 < u3
-            )
-            if script["position"] == "A":
-                valid = valid and not any(
-                    e["resource"].startswith("AMD-") and e["seq"] < u3
-                    for e in self.events("tool.sent")
-                )
             self.check(
                 {},
                 "warmup",
-                valid,
-                "先校验首份报告，第二份仍在途时方可登记追加",
-                "U1 < 校验与实际发出 < U2 < 第二份交付",
-                [verified.get("seq"), first.get("seq"), u2, late.get("seq")],
+                bool(late),
+                "预热期间扣留的原始回调必须最终交付",
+                held,
+                late.get("resource"),
             )
             if script["position"] == "B":
                 wanted = [held, key] if script["reverse"] else [key, held]
@@ -779,10 +766,15 @@ class Intervention:
             )
 
     def supplement(self, score: dict) -> dict:
+        computations = Computations(
+            self.data, self.reports, self.answers, self.revisions, self.check
+        )
+        score["compute_reuse"] = computations.reuse
         try:
             self.controls()
             self.boundary()
             self.reads()
+            computations.inspect(self.log)
             self.faults()
             self.check(
                 {},
