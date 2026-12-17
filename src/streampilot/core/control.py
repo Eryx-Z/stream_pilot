@@ -1,0 +1,375 @@
+"""Control ingress, command receipts and crash recovery."""
+
+import json
+import os
+import re
+import sqlite3
+from contextlib import suppress
+
+from . import conflicts, effects
+from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
+
+_FIELDS = {
+    "revise": {"text"},
+    "pause": set(),
+    "takeover": set(),
+    "stop": set(),
+    "resume": set(),
+    "resolve": {"conflict_id", "resource_version", "decision"},
+}
+
+
+def _validate(command: dict, run_id: str | None) -> str:
+    if not isinstance(command, dict):
+        raise CoordinatorError(422, "INVALID_INPUT", "控制事件必须是对象")
+    if run_id is None:
+        kind = "create"
+        fields = {"client_event_id", "goal_text", "policy", "fixture_id"}
+    else:
+        kind = command.get("kind")
+        if not isinstance(kind, str) or kind not in _FIELDS:
+            raise CoordinatorError(422, "INVALID_INPUT", "未知命令", {"run_id": run_id})
+        fields = {"client_event_id", "kind"} | _FIELDS[kind]
+    seq = command.get("observed_seq", 0)
+    if (
+        set(command) - ({"observed_seq"} if run_id is not None else set()) != fields
+        or type(seq) is not int
+        or seq < 0
+        or any(
+            not isinstance(command[k], str) or not command[k].strip() for k in fields
+        )
+    ):
+        raise CoordinatorError(
+            422, "INVALID_INPUT", "控制事件字段有误", {"run_id": run_id}
+        )
+    return kind
+
+
+def observation(value: dict | None) -> dict:
+    if value is None:
+        return {
+            "notes_etag": "0",
+            "user_notes": {},
+            "resource_versions": {},
+            "focus": None,
+        }
+    if not isinstance(value, dict) or not isinstance(
+        value.get("resource_versions", {}), dict
+    ):
+        raise CoordinatorError(422, "INVALID_OBSERVATION", "资源快照无效")
+    result = {**observation(None), **value}
+    if (
+        not isinstance(result["notes_etag"], str)
+        or not result["notes_etag"]
+        or not isinstance(result["user_notes"], dict)
+        or any(
+            not isinstance(v, str) or not v
+            for v in result["resource_versions"].values()
+        )
+    ):
+        raise CoordinatorError(422, "INVALID_OBSERVATION", "资源版本或备注无效")
+    return result
+
+
+def _transition(
+    j: Journal, run: dict, kind: str, command: dict, observed: dict | None
+) -> str:
+    status = run["status"]
+    if status in TERMINAL:
+        raise CoordinatorError(
+            409, "TERMINAL", "任务已终结，请从已发布版本新建任务", run
+        )
+    if kind == "stop":
+        return "STOPPED"
+    if kind in ("pause", "takeover"):
+        return "PAUSED"
+    if kind == "resume":
+        if status not in ("PAUSED", "WAITING_USER"):
+            raise CoordinatorError(
+                409, "STATE_CHANGED", "只能恢复暂停或等待中的任务", run
+            )
+        if conflicts.pending(j, run) or effects.pending(j, run):
+            raise CoordinatorError(409, "UNRESOLVED", "尚有冲突未裁决", run)
+        if (
+            not isinstance(observed, dict)
+            or not {"notes_etag", "user_notes", "focus", "resource_versions"}
+            <= observed.keys()
+        ):
+            raise CoordinatorError(
+                409,
+                "OBSERVATION_REQUIRED",
+                "恢复前必须重新观察焦点、备注及资源版本",
+                run,
+            )
+        j.update(run, observation=observation(observed))
+        return "REPLANNING"
+    if kind == "resolve":
+        conflicts.resolve(j, run, command, observed)
+        return status
+    if observed is not None:
+        j.update(run, observation=observation(observed))
+    return status if status in ("PAUSED", "WAITING_USER") else "REPLANNING"
+
+
+def _accept(
+    j: Journal,
+    run_id: str | None,
+    command: dict,
+    kind: str,
+    payload_hash: str,
+    observed: dict | None,
+    t_in: int,
+) -> dict:
+    key = command["client_event_id"]
+    if run_id is None:
+        prior = j.db.execute(
+            "SELECT * FROM commands WHERE kind='create' AND client_event_id=?", (key,)
+        ).fetchone()
+    else:
+        prior = j.db.execute(
+            "SELECT * FROM commands WHERE run_id=? AND client_event_id=?", (run_id, key)
+        ).fetchone()
+    if prior:
+        if prior["payload_hash"] != payload_hash:
+            raise CoordinatorError(
+                409,
+                "IDEMPOTENCY_CONFLICT",
+                "命令 ID 已用于不同内容",
+                j.run(prior["run_id"]),
+            )
+        return json.loads(prior["receipt"])
+    if run_id is None:
+        run_id = uid()
+        j.db.execute(
+            """INSERT INTO runs
+            (run_id,status,epoch,accepted_rev,observation,policy,fixture_id)
+            VALUES(?,'REPLANNING',0,0,?,?,?)""",
+            (
+                run_id,
+                encode(observation(observed)),
+                command["policy"],
+                command["fixture_id"],
+            ),
+        )
+    run = j.run(run_id)
+    if run_id in j.faults and j.faults[run_id] != payload_hash and kind != "stop":
+        raise CoordinatorError(
+            503, "CONTROL_FAILED", "控制记录失败，请重试原事件或停止", run
+        )
+    status = _transition(j, run, kind, command, observed)
+    revision = run["accepted_rev"] + 1 if kind in ("create", "revise") else None
+    j.update(
+        run,
+        epoch=run["epoch"] + 1,
+        accepted_rev=revision or run["accepted_rev"],
+        freeze_reason=kind,
+        status=status,
+    )
+    accepted = j.clock()
+    event = j.emit(
+        run,
+        "control.accepted",
+        client_event_id=key,
+        kind=kind,
+        accepted_rev=run["accepted_rev"],
+        applied_rev=run["applied_rev"],
+        status=status,
+        freeze_reason=kind,
+        t_in=t_in,
+        t_accept=accepted,
+        queue_ms=(accepted - t_in) / 1e6,
+    )
+    receipt = {
+        k: run[k]
+        for k in (
+            "run_id",
+            "status",
+            "epoch",
+            "accepted_rev",
+            "applied_rev",
+            "plan_version",
+        )
+    }
+    receipt.update(dispatch_frozen=True, client_event_id=key, accepted_seq=event["seq"])
+    j.db.execute(
+        "INSERT INTO commands VALUES(?,?,?,?,?,?,?,?)",
+        (
+            run_id,
+            key,
+            kind,
+            payload_hash,
+            event["seq"],
+            revision,
+            encode(command),
+            encode(receipt),
+        ),
+    )
+    if revision:
+        j.db.execute(
+            "INSERT INTO revisions VALUES(?,?,?,?)",
+            (
+                run_id,
+                revision,
+                key,
+                command["goal_text" if kind == "create" else "text"],
+            ),
+        )
+    if status == "STOPPED":
+        effects.record_residuals(j, run)
+    j.checkpoint("control.before_commit")
+    # Timestamp as close to COMMIT as possible. A second clock sample on
+    # return from submit bounds fsync latency without changing the receipt.
+    final_sample = j.clock()
+    if run["seq"] > event["seq"]:
+        j.db.execute(
+            "UPDATE events SET mono_ns=? WHERE run_id=? AND seq>?",
+            (final_sample, run_id, event["seq"]),
+        )
+    event.update(t_accept=final_sample, queue_ms=(final_sample - t_in) / 1e6)
+    j.db.execute(
+        """UPDATE events SET mono_ns=?,
+        payload=json_set(payload,'$.t_accept',?,'$.queue_ms',?) WHERE run_id=? AND seq=?""",
+        (final_sample, final_sample, event["queue_ms"], run_id, event["seq"]),
+    )
+    return receipt
+
+
+def _fault_marker(
+    j: Journal, run_id: str, fingerprint: str, *, clear: bool = False
+) -> None:
+    # A failed transaction cannot reliably persist its own interlock in SQLite.
+    path = j.root / f".frozen-{run_id}-{fingerprint}"
+    if clear:
+        path.unlink(missing_ok=True)
+    else:
+        path.touch()
+    fd = os.open(j.root, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def accept(
+    j: Journal, run_id: str | None, command: dict, observed: dict | None
+) -> dict:
+    t_in = j.clock()
+    kind = _validate(command, run_id)
+    command = dict(command)
+    payload_hash = digest(command)
+    with j.gate(control=True):
+        try:
+            with j.transaction():
+                receipt = _accept(
+                    j, run_id, command, kind, payload_hash, observed, t_in
+                )
+        except (sqlite3.Error, OSError) as exc:
+            context = {"run_id": run_id}
+            if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
+                j.faults.setdefault(run_id, payload_hash)
+                with suppress(OSError):
+                    _fault_marker(j, run_id, j.faults[run_id])
+                with suppress(sqlite3.Error, CoordinatorError):
+                    context = j.run(run_id)
+            raise CoordinatorError(
+                503, "CONTROL_FAILED", "控制记录失败，请重试原事件", context
+            ) from exc
+        if run_id in j.faults and (j.faults[run_id] == payload_hash or kind == "stop"):
+            with suppress(OSError):
+                _fault_marker(j, run_id, j.faults[run_id], clear=True)
+            del j.faults[run_id]
+        return receipt
+
+
+def recover(j: Journal) -> None:
+    j.faults = {
+        p.name.split("-")[1]: p.name.split("-")[2] for p in j.root.glob(".frozen-*-*")
+    }
+    rows = j.db.execute("SELECT run_id,status FROM runs").fetchall()
+    for row in rows:
+        if row["status"] in TERMINAL:
+            continue
+        with j.transaction():
+            run = j.run(row["run_id"])
+            mode = "REPLANNING" if run["status"] == "RUNNING" else run["status"]
+            j.update(run, epoch=run["epoch"] + 1, status=mode, freeze_reason="RECOVERY")
+            j.db.execute(
+                """UPDATE operations SET state='UNKNOWN' WHERE run_id=? AND state='POSSIBLE'""",
+                (run["run_id"],),
+            )
+            j.db.execute(
+                """UPDATE attempts SET status='LOST' WHERE run_id=?
+                AND effect_class!='write' AND status IN ('POSSIBLE','SENT','CANCELLING')""",
+                (run["run_id"],),
+            )
+            j.emit(run, "run.recovered", status=mode, previous_status=row["status"])
+
+
+def _current(j: Journal, run: dict, base: dict) -> bool:
+    if (
+        base.get("epoch") != run["epoch"]
+        or base.get("plan_version") != run["plan_version"]
+    ):
+        return False
+    if "action_id" in base:
+        issued = j.db.execute(
+            "SELECT envelope FROM permits WHERE action_id=?", (base["action_id"],)
+        ).fetchone()
+        return bool(
+            issued
+            and issued[0] == encode(base)
+            and base["previous_head"] == run["head_id"]
+        )
+    return all(
+        base.get(k) == run[k]
+        for k in ("status", "accepted_rev", "applied_rev", "head_id")
+    )
+
+
+def fail(j: Journal, base: dict, reason: str) -> dict:
+    run = j.run(base["run_id"])
+    if (
+        run["status"] not in ("REPLANNING", "RUNNING")
+        or not _current(j, run, base)
+        or run["run_id"] in j.faults
+    ):
+        return j.emit(run, "failure.denied", reason="STALE_CONTEXT", failure=reason)
+    if not isinstance(reason, str) or not reason.strip():
+        raise CoordinatorError(422, "INVALID_INPUT", "失败原因不能为空", run)
+    j.update(run, status="FAILED", epoch=run["epoch"] + 1, freeze_reason=reason)
+    event = j.emit(
+        run,
+        "run.failed",
+        reason=reason,
+        pending_writes=effects.pending(j, run),
+        conflicts=conflicts.pending(j, run),
+        action_id=base.get("action_id"),
+        request_id=base.get("request_id"),
+    )
+    effects.record_residuals(j, run)
+    return event
+
+
+def observe(j: Journal, base: dict, value: dict) -> dict:
+    run = j.run(base["run_id"])
+    if run["status"] in TERMINAL or not _current(j, run, base):
+        return j.emit(run, "observation.denied", reason="STALE_OBSERVATION")
+    updated = observation(value)
+    changed = updated != run["observation"]
+    if changed:
+        mode = "REPLANNING" if run["status"] == "RUNNING" else run["status"]
+        j.update(
+            run,
+            epoch=run["epoch"] + 1,
+            status=mode,
+            freeze_reason="RESOURCE_CHANGED",
+            observation=updated,
+        )
+    return j.emit(
+        run,
+        "resource.observed",
+        changed=changed,
+        focus=updated["focus"],
+        resource_versions=updated["resource_versions"],
+        notes_etag=updated["notes_etag"],
+    )
