@@ -6,6 +6,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 
 from . import actions, conflicts, effects
 from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
@@ -252,16 +253,31 @@ def _fault_marker(
         os.close(fd)
 
 
+@dataclass
+class _ControlWrite:
+    # Set only after the authority check has conclusively rejected an observation.
+    denied_at_seq: int | None = None
+
+
 @contextmanager
 def _control_transaction(
     j: Journal, run_id: str | None, kind: str, fingerprint: str
-) -> Iterator[None]:
+) -> Iterator[_ControlWrite]:
     """Latch a failed control before releasing the gate. Clear only after commit."""
+    write = _ControlWrite()
     with j.gate(control=True):
         try:
             with j.transaction():
-                yield
+                yield write
         except (sqlite3.Error, OSError) as exc:
+            if write.denied_at_seq is not None:
+                # Only an audit record was rolled back. Never replay rejected input.
+                raise CoordinatorError(
+                    503,
+                    "AUDIT_FAILED",
+                    "已拒绝过期观察，但拒绝日志写入失败",
+                    {"run_id": run_id, "seq": write.denied_at_seq},
+                ) from exc
             context = {"run_id": run_id}
             if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
                 j.faults.setdefault(run_id, fingerprint)
@@ -376,7 +392,7 @@ def observe(j: Journal, base: dict, value: dict) -> dict:
     updated = observation(value)
     fingerprint = "observe." + digest(updated)
     run_id = base["run_id"]
-    with _control_transaction(j, run_id, "observe", fingerprint):
+    with _control_transaction(j, run_id, "observe", fingerprint) as write:
         run = j.run(run_id)
         failure = j.faults.get(run_id)
         current = run["status"] not in TERMINAL and _current(j, run, base)
@@ -396,6 +412,7 @@ def observe(j: Journal, base: dict, value: dict) -> dict:
                     503, "CONTROL_FAILED", "请重新读取运行和完整资源快照或停止", run
                 )
         elif not current:
+            write.denied_at_seq = run["seq"]
             return j.emit(run, "observation.denied", reason="STALE_OBSERVATION")
         return _observe(j, run, updated, reconfirm=bool(failure))
 

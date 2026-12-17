@@ -83,6 +83,10 @@ with TemporaryDirectory() as folder, Coordinator(Path(folder)) as c:
 
 ### 收到 503 后重试
 
+先查看错误码。`AUDIT_FAILED` 表示内核已判定观察过期，但拒绝日志写入失败。
+该观察不会生效，也不要求重新提交它。可以查询当前快照并继续处理最新数据。
+若无法完成授权检查，或有效观察未能持久化，仍按 `CONTROL_FAILED` 冻结。
+
 命令失败时用原事件 ID 和相同正文再提交。独立资源观察失败时，先调用
 `state = c.snapshot(run_id)` 确认 `freeze_reason == "CONTROL_FAILED"`，
 再从环境重新读取完整的备注、备注版本、资源版本和焦点。用

@@ -822,3 +822,77 @@ def test_failed_observation_freezes_until_reconfirmed_or_stopped(tmp_path, reope
         assert not c.publications(run)
     finally:
         c.close()
+
+
+@pytest.mark.parametrize("failure_point", ["insert", "commit"])
+@pytest.mark.parametrize("reopen", [False, True])
+def test_rejected_observation_audit_failure_cannot_latch_stale_data(
+    tmp_path, reopen, failure_point
+):
+    import sqlite3
+
+    from test_coordinator import observation
+
+    fresh = observation()
+    c = Coordinator(tmp_path)
+    try:
+        run = begin(c, node(), observation=fresh)
+        stale = c.issue(run, "a")
+        first = c.dispatch(stale, lambda _: None)
+        c.cancelled(run, first["attempt_id"], timed_out=True)
+        retry = c.dispatch(c.issue(run, "a"), lambda _: None)
+        c.verified(run, retry["attempt_id"], 42)
+        c.complete(run, retry["attempt_id"], 42)
+        before = c.snapshot(run)
+        with sqlite3.connect(tmp_path / "state.sqlite3") as fault:
+            if failure_point == "insert":
+                statement = "SELECT RAISE(ABORT,'audit insert failed')"
+            else:
+                # An invalid deferred FK fails on COMMIT after the audit INSERT succeeded.
+                fault.execute("""CREATE TABLE audit_fault (
+                    missing TEXT REFERENCES runs(run_id) DEFERRABLE INITIALLY DEFERRED)""")
+                statement = "INSERT INTO audit_fault VALUES('missing')"
+            fault.execute(f"""CREATE TRIGGER reject_denial AFTER INSERT ON events
+                WHEN NEW.type='observation.denied' BEGIN {statement}; END""")
+            with pytest.raises(CoordinatorError) as error:
+                c.observe(stale, observation("old", "obsolete", "old focus"))
+            fault.execute("DROP TRIGGER reject_denial")
+        assert error.value.status_code == 503 and error.value.code == "AUDIT_FAILED"
+        assert c.snapshot(run) == before
+        assert error.value.as_dict()["current_seq"] == before["seq"]
+        if reopen:
+            c.close()
+            c = Coordinator(tmp_path)
+            assert c.planning_snapshot(run)["observation"] == fresh
+        event = c.observe(c.snapshot(run), fresh)
+        assert event["type"] == "resource.observed" and not event["changed"]
+        assert c.snapshot(run)["observation"] == fresh
+        assert c.snapshot(run)["verified_bindings"] == before["verified_bindings"]
+    finally:
+        c.close()
+
+
+def test_unreadable_permit_still_latches_an_unclassified_observation(tmp_path):
+    import sqlite3
+
+    from test_coordinator import observation
+
+    with Coordinator(tmp_path) as c:
+        run = begin(c, node(), observation=observation())
+        current = c.issue(run, "a")
+        changed = observation("b", "新备注", "新窗口")
+        with sqlite3.connect(tmp_path / "state.sqlite3") as fault:
+            # Make the authority lookup itself fail before the denial branch.
+            fault.execute("ALTER TABLE permits RENAME TO unavailable")
+            try:
+                with pytest.raises(CoordinatorError) as error:
+                    c.observe(current, changed)
+            finally:
+                fault.execute("ALTER TABLE unavailable RENAME TO permits")
+        assert error.value.code == "CONTROL_FAILED"
+        assert c.snapshot(run)["dispatch_frozen"]
+        assert c.observe(c.snapshot(run), changed)["reconfirmed"]
+        assert (
+            c.dispatch(current, lambda _: pytest.fail("obsolete"))["reason"]
+            == "STALE_EPOCH"
+        )
