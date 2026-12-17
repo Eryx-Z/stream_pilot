@@ -195,7 +195,9 @@ async def test_stopped_while_provider_stalls_and_replies_late(tmp_path):
         assert (await rt.snapshot(run))["status"] == "STOPPED"
 
 
-async def test_timeout_after_validation_cannot_reactivate_or_publish(tmp_path):
+async def test_timeout_after_validation_cannot_reactivate_or_publish(
+    tmp_path, advance_loop
+):
     from streampilot.evaluation.driver import Barriers
 
     b = Barriers()
@@ -205,22 +207,21 @@ async def test_timeout_after_validation_cannot_reactivate_or_publish(tmp_path):
     class Stuck(ReplayPlanner):
         async def propose(self, snapshot, revisions, budget):
             if snapshot["accepted_rev"] == 2:
+                advance_loop(31)
                 try:
                     await release.wait()
                 except asyncio.CancelledError:
                     await release.wait()
             return await super().propose(snapshot, revisions, budget)
 
-    async with Runtime(
-        tmp_path, FIXTURE, planner=Stuck(SCRIPT), checkpoint=b, model_timeout_s=0.05
-    ) as rt:
+    async with Runtime(tmp_path, FIXTURE, planner=Stuck(SCRIPT), checkpoint=b) as rt:
         run = (await rt.create(START))["run_id"]
-        await asyncio.wait_for(staged.wait(), 2)
+        await asyncio.wait_for(staged.wait(), 60)
         await rt.submit(
             run, {"kind": "revise", "client_event_id": "u2", "text": SCRIPT[1]["text"]}
         )
         staged.release()
-        state = await asyncio.wait_for(rt.wait(run), 1)
+        state = await asyncio.wait_for(rt.wait(run), 90)
         assert (
             state["status"] == "WAITING_USER"
             and state["freeze_reason"] == "MODEL_TIMEOUT"
@@ -641,27 +642,38 @@ async def test_total_deadline_blocks_repairs_and_installation(tmp_path, mode):
         )
 
 
-async def test_run_limit_interrupts_inference_without_changing_prompt_budget(tmp_path):
+async def test_run_limit_interrupts_inference_without_changing_prompt_budget(
+    tmp_path, advance_loop
+):
     import time
 
     calls = []
+    cancelled = asyncio.Event()
 
     class Stuck:
         async def propose(self, snapshot, revisions, budget):
             calls.append(budget)
-            await asyncio.Event().wait()
+            advance_loop(21)
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
 
     async with Runtime(
         tmp_path,
         FIXTURE,
         planner=Stuck(),
-        deadline_ns=time.monotonic_ns() + 150_000_000,
+        deadline_ns=time.monotonic_ns() + 20_000_000_000,
     ) as rt:
         run = (await rt.create(START))["run_id"]
-        state = await asyncio.wait_for(rt.wait(run), 1)
+        state = await asyncio.wait_for(rt.wait(run), 90)
+        await asyncio.wait_for(cancelled.wait(), 60)
         assert state["status"] == "FAILED" and state["freeze_reason"] == "RUN_TIMEOUT"
         assert calls[0]["timeout_s"] == 30
-        assert rt.requests(run)[0]["error_code"] == "MODEL_CANCELLED"
+        (call,) = rt.requests(run)
+        assert call["error_code"] == "MODEL_CANCELLED"
+        assert call["invoked_ns"] >= call["started_ns"] and call["returned_ns"] is None
+        assert "cost_usd" not in call
 
 
 @pytest.mark.parametrize("revision, changed", [(1, True), (2, True), (2, False)])
@@ -778,29 +790,36 @@ async def test_environment_update_and_publish_have_a_single_order(
         assert service.observe()["user_notes"] == notes
 
 
-async def test_repair_transport_uses_remaining_time_under_adjustable_clock(tmp_path):
+async def test_repair_transport_uses_remaining_time_under_adjustable_clock(
+    tmp_path, advance_loop
+):
     deadline = 180_000_000_000
     now = 0
     calls = []
 
     class BadThenStuck:
         async def propose(self, snapshot, revisions, budget):
-            nonlocal now
             calls.append(budget)
             if len(calls) == 1:
-                now = deadline - 50_000_000
                 return "{"
+            advance_loop(21)
             await asyncio.Event().wait()
+
+    async def hold_first_reply(event, fields):
+        nonlocal now
+        if event == "planner.completed" and not fields["retry_index"]:
+            now = deadline - 20_000_000_000
 
     async with Runtime(
         tmp_path,
         FIXTURE,
         planner=BadThenStuck(),
+        checkpoint=hold_first_reply,
         clock=lambda: now,
         deadline_ns=deadline,
     ) as rt:
         run = (await rt.create(START))["run_id"]
-        state = await asyncio.wait_for(rt.wait(run), 0.6)
+        state = await asyncio.wait_for(rt.wait(run), 90)
         assert state["status"] == "FAILED" and state["freeze_reason"] == "RUN_TIMEOUT"
         assert [item["timeout_s"] for item in calls] == [30, 30]
         assert len(rt.requests(run)) == 2

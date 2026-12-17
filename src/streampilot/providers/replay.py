@@ -4,7 +4,12 @@ from collections.abc import Iterable
 from copy import deepcopy
 
 from streampilot.core.journal import digest
-from streampilot.execution.semantic import InvalidOutput, ProviderError
+from streampilot.execution.semantic import (
+    InvalidOutput,
+    OfflineDeadlines,
+    ProviderError,
+    RecordedDeadline,
+)
 
 
 class ReplayPlanner:
@@ -65,7 +70,7 @@ class ReplayPlanner:
         return {"proposals": proposals}
 
 
-class RecordedPlanner:
+class RecordedPlanner(OfflineDeadlines):
     """Offline-only reconstruction from validated replies or public failure codes."""
 
     model = provider = "recorded-replay"
@@ -79,15 +84,39 @@ class RecordedPlanner:
     def remaining(self) -> int:
         return len(self._records) - self._next
 
-    async def propose(
-        self, snapshot: dict, revisions: list[dict], budget: dict
-    ) -> dict | InvalidOutput:
+    def _match(self, snapshot: dict, revisions: list[dict], budget: dict) -> dict:
         if not self.remaining:
             raise ProviderError("REPLAY_MISMATCH")
         record = self._records[self._next]
         inputs = {"snapshot": snapshot, "revisions": revisions, "budget": budget}
         if digest({k: record.get(k) for k in inputs}) != digest(inputs):
             raise ProviderError("REPLAY_MISMATCH")
+        return record
+
+    def recorded_deadline(
+        self, snapshot: dict, revisions: list[dict], budget: dict
+    ) -> RecordedDeadline | None:
+        if not self.remaining:
+            return None
+        record = self._records[self._next]
+        if not (reason := record.get("deadline_error")):
+            return None
+        self._match(snapshot, revisions, budget)
+        if reason not in {"RUN_TIMEOUT", "MODEL_TIMEOUT"}:
+            raise ProviderError("REPLAY_MISMATCH")
+        if record["invoked_ns"] is None:
+            # No provider received this input. Verify and consume the logical
+            # attempt here, without calling even the simulated transport.
+            self._next += 1
+            return RecordedDeadline(reason, "entry")
+        return RecordedDeadline(
+            reason, "pending" if record["returned_ns"] is None else "return"
+        )
+
+    async def propose(
+        self, snapshot: dict, revisions: list[dict], budget: dict
+    ) -> dict | InvalidOutput:
+        record = self._match(snapshot, revisions, budget)
         self._next += 1
         if record.get("error_code") == "DELIVERY_CANCELLED":
             return InvalidOutput("DELIVERY_CANCELLED", "$", "structured_ns" in record)

@@ -2,11 +2,12 @@
 
 import asyncio
 import re
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Protocol
+from typing import Literal, Protocol
 
 from streampilot.core import Coordinator
 from streampilot.core.journal import digest, uid
@@ -29,6 +30,24 @@ class InvalidOutput:
     code: str
     path: str
     structured: bool = False
+
+
+@dataclass(frozen=True)
+class RecordedDeadline:
+    """A non-executable offline timeout, after matching the recorded input."""
+
+    code: str
+    phase: Literal["entry", "pending", "return"]
+    driver_first: bool = False
+
+
+class OfflineDeadlines(ABC):
+    """Only an offline recording can replay a timeout before provider entry."""
+
+    @abstractmethod
+    def recorded_deadline(
+        self, snapshot: dict, revisions: list[dict], budget: dict
+    ) -> RecordedDeadline | None: ...
 
 
 class Planner(Protocol):
@@ -81,14 +100,21 @@ class Telemetry:
         self.clock = clock
         self.fields: dict = {}
         self.on_token: Callable[[int], None] | None = None
+        self._closed = False
+
+    def close(self) -> None:
+        self.on_token = None
+        self._closed = True
 
     def first_token(self) -> None:
-        if "first_token_ns" not in self.fields:
+        if not self._closed and "first_token_ns" not in self.fields:
             self.fields["first_token_ns"] = at = self.clock()
             if self.on_token:
                 self.on_token(at)
 
     def usage(self, **fields) -> None:
+        if self._closed:
+            return
         for name in (
             "model",
             "provider",
@@ -173,6 +199,9 @@ class Planning:
         self.budget, self.deadline = budget, deadline_ns
         self.requests: list[dict] = []
         self.transports: set[asyncio.Task] = set()
+        self._run_timers: list[asyncio.Timeout] = []
+        self.driver_timer: asyncio.Timeout | None = None
+        self.cancelling_request: str | None = None
 
     def _detach(self, task: asyncio.Task) -> None:
         # A transport can continue past cancellation. Its result has no path to install.
@@ -190,11 +219,49 @@ class Planning:
     def _expired(self) -> bool:
         return self._remaining() == 0
 
+    def _expire_run(self, request_id: str, *, driver_first: bool = False) -> None:
+        # A recorded absolute cutoff must interrupt the driver and older
+        # deliveries just as the original clock did, without a wall-time delay.
+        if not driver_first or self.driver_timer is None:
+            self.cancelling_request = request_id
+            for timer in self._run_timers:
+                if not timer.expired():
+                    timer.reschedule(0)
+        if self.driver_timer is not None and not self.driver_timer.expired():
+            self.driver_timer.reschedule(0)
+
+    def _check_time(self, fields: dict, now: int, replay: str | None = None) -> None:
+        # Both checks use the *same* absolute cutoffs. A synchronous provider or
+        # SQLite commit can occupy the loop until after either timer was due.
+        if (
+            self.deadline is not None and now >= self.deadline
+        ) or replay == "RUN_TIMEOUT":
+            code = "RUN_TIMEOUT"
+        elif (
+            now - fields["started_ns"] >= int(self.timeout * 1e9)
+            or replay == "MODEL_TIMEOUT"
+        ):
+            code = "MODEL_TIMEOUT"
+        else:
+            return
+        fields["deadline_error"] = code
+        if code == "RUN_TIMEOUT":
+            self._expire_run(fields["request_id"])
+        raise ProviderError(code) from None
+
     async def _invoke(
-        self, fields: dict, info: dict, telemetry: Telemetry, run: str
+        self,
+        fields: dict,
+        info: dict,
+        telemetry: Telemetry,
+        run: str,
+        start: int,
+        timer: asyncio.Timeout,
     ) -> object:
         args = deepcopy((fields["snapshot"], fields["revisions"], fields["budget"]))
         streaming = getattr(self.planner, "propose_with_telemetry", None)
+        method = streaming if streaming is not None else self.planner.propose
+        kwargs = {"telemetry": telemetry} if streaming is not None else {}
         state = self.core.snapshot(run)
         if (
             state["epoch"] != fields["request_epoch"]
@@ -202,17 +269,47 @@ class Planning:
             or state["freeze_reason"] == "CONTROL_FAILED"
         ):
             raise ProviderError("REQUEST_DENIED")
-        start = self.clock()
-        if self.deadline is not None and start >= self.deadline:
+        if self._expired():
             raise ProviderError("RUN_TIMEOUT")
-        # No yield between the last authority check, charge and actual provider entry.
+        # Reserve a durable logical slot exactly once. The transmission may
+        # still be denied after commit. No yield before the provider handoff.
         self.core.record(run, "model.started", **info)
-        fields["started_ns"] = start
+        fields.update(started_ns=start, invoked_ns=None, returned_ns=None)
         self.requests.append(fields)
         self.budget.requests += 1
-        if streaming is not None:
-            return await streaming(*args, telemetry=telemetry)
-        return await self.planner.propose(*args)
+        replay = (
+            self.planner.recorded_deadline(*args)
+            if isinstance(self.planner, OfflineDeadlines)
+            else None
+        )
+        entered = self.clock()
+        self._check_time(
+            fields, entered, replay.code if replay and replay.phase == "entry" else None
+        )
+        fields["invoked_ns"] = entered
+        try:
+            return await method(*args, **kwargs)
+        except ProviderError as exc:
+            if (
+                replay
+                and replay.code == "RUN_TIMEOUT"
+                and replay.phase == "pending"
+                and exc.code == "MODEL_CANCELLED"
+            ):
+                fields["deadline_error"] = replay.code
+                self._expire_run(info["request_id"], driver_first=replay.driver_first)
+                await asyncio.Future()
+            raise
+        finally:
+            # Capture success and failure before logging, scheduling or parsing.
+            # A detached task must never amend a settled cancellation receipt.
+            returned = self.clock()
+            telemetry.close()
+            if "completed_ns" not in fields and not timer.expired():
+                if replay is None or replay.phase == "return":
+                    fields["returned_ns"] = returned
+                timer.reschedule(None)
+                self._check_time(fields, returned, replay.code if replay else None)
 
     async def _transport(self, entry: dict, info: dict, run: str) -> object:
         clock = self.clock
@@ -225,22 +322,29 @@ class Planning:
         def cancelled() -> None:
             if "started_ns" in entry:
                 entry["error_code"] = "MODEL_CANCELLED"
+                if self._expired() or (run_limited and timer.expired()):
+                    entry["deadline_error"] = "RUN_TIMEOUT"
                 self.core.record(
                     run, "model.cancelled", **info, error_code="MODEL_CANCELLED"
                 )
 
         telemetry.on_token = on_token
-        remaining = self._remaining()
-        run_limited = remaining is not None and remaining <= self.timeout
-        timer = asyncio.timeout(remaining if run_limited else self.timeout)
-        task = asyncio.create_task(self._invoke(entry, info, telemetry, run))
+        start = clock()
+        end = start + int(self.timeout * 1e9)
+        run_limited = self.deadline is not None and self.deadline <= end
+        if run_limited:
+            end = self.deadline
+        timer = asyncio.timeout(max(0, end - start) / 1e9)
+        task = asyncio.create_task(
+            self._invoke(entry, info, telemetry, run, start, timer)
+        )
         self.transports.add(task)
         task.add_done_callback(self._detach)
         try:
             # Timeouts bound the inference, never a driver hold on completed delivery.
             async with timer:
                 await asyncio.sleep(0)
-                if "started_ns" in entry:
+                if entry.get("invoked_ns") is not None:
                     await self.checkpoint("planner.started", {**info, "run_id": run})
                 return await asyncio.shield(task)
         except TimeoutError:
@@ -248,8 +352,14 @@ class Planning:
             if run_limited and timer.expired():
                 cancelled()
                 raise
+            if timer.expired():
+                entry["deadline_error"] = "MODEL_TIMEOUT"
             raise ProviderError("MODEL_TIMEOUT") from None
         except asyncio.CancelledError:
+            if task.done() and entry.get("deadline_error") == "RUN_TIMEOUT":
+                # A resumed provider can return past the deadline one event
+                # loop turn before shield forwards its already settled result.
+                raise ProviderError("RUN_TIMEOUT") from None
             if task.cancelled() and not asyncio.current_task().cancelling():
                 raise ProviderError("MODEL_CANCELLED") from None
             task.cancel()
@@ -260,26 +370,39 @@ class Planning:
         except Exception as exc:
             raise ProviderError("PROVIDER_ERROR") from exc
         finally:
-            telemetry.on_token = None
+            telemetry.close()
             if "started_ns" in entry:
                 end = clock()
                 metrics = {
                     **telemetry.fields,
                     "started_ns": entry["started_ns"],
+                    "invoked_ns": entry["invoked_ns"],
+                    "returned_ns": entry["returned_ns"],
+                    "deadline_ns": self.deadline,
                     "completed_ns": end,
                     "elapsed_ms": (end - entry["started_ns"]) / 1e6,
                 }
+                if "deadline_error" in entry:
+                    metrics["deadline_error"] = entry["deadline_error"]
                 entry.update(metrics)
                 self.core.record(run, "model.completed", **{**info, **metrics})
 
     async def run(self, request: dict, headers: dict, policy: str) -> dict:
         # Only the transport has a per-call timeout. The absolute run limit also
         # bounds held delivery, repairs and validation, without changing the prompt.
+        timer = asyncio.timeout(self._remaining())
+        # Wake planners before their supervising driver. Otherwise the driver
+        # can tear down an older delivery before its own timeout is observed.
+        self._run_timers.insert(0, timer)
         try:
-            async with asyncio.timeout(self._remaining()):
+            async with timer:
                 return await self._plan(request, headers, policy)
         except TimeoutError:
             return self.core.fail(request, "RUN_TIMEOUT")
+        finally:
+            self._run_timers.remove(timer)
+            if self.cancelling_request == request["request_id"]:
+                self.cancelling_request = None
 
     async def _plan(self, request: dict, headers: dict, policy: str) -> dict:
         c, run = self.core, request["run_id"]

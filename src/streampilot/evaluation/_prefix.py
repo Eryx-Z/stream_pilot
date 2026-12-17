@@ -51,6 +51,8 @@ def _stable(event: dict) -> dict:
         "elapsed_ms",
         "first_token_ns",
         "started_ns",
+        "invoked_ns",
+        "returned_ns",
         "completed_ns",
         "delivered_ns",
         "structured_ns",

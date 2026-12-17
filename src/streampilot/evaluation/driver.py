@@ -21,6 +21,7 @@ class Barrier:
     def __init__(self, name: str, match: dict, *, hold: bool):
         self.name, self.match = name, match
         self.arrived = asyncio.Event()
+        self.consumed = asyncio.Event()
         self.opened = asyncio.Event()
         self.detail: dict | None = None
         self.hold = hold
@@ -473,6 +474,7 @@ class _Experiment:
         self.missing: list[dict] = []
         self.run = ""
         self.pending: Barrier | None = None
+        self.timer: asyncio.Timeout | None = None
         self.prefix: dict | None = None
         self.prefix_requests = 0
 
@@ -491,6 +493,8 @@ class _Experiment:
                 }
             )
             self.run = receipt["run_id"]
+            if self.timer is not None:
+                self.rt.sessions[self.run].planning.driver_timer = self.timer
         else:
             command = {"kind": "revise", "client_event_id": key, "text": step["text"]}
             try:
@@ -582,6 +586,7 @@ class _Experiment:
                 }
             )
             self.pending = None
+            point.consumed.set()
             return data
         finally:
             stop.cancel()
@@ -810,7 +815,7 @@ async def run_case(
         exp = _Experiment(rt, barriers, scenario, replay)
         injected = drained = False
         try:
-            async with asyncio.timeout(timeout_s):
+            async with asyncio.timeout(timeout_s) as exp.timer:
                 await exp.inject(policy, reference=prefix)
                 injected = True
                 await rt.wait(exp.run)
@@ -818,7 +823,15 @@ async def run_case(
                 drained = True
         except (TimeoutError, _Missing) as exc:
             point = exp.pending
-            state = await rt.snapshot(exp.run)
+            # A recorded cancellation can precede the run failure. Interrupt
+            # this driver now, but let that planner settle its own deadline.
+            if (
+                isinstance(exc, TimeoutError)
+                and rt.sessions[exp.run].planning.cancelling_request
+            ):
+                state = await rt.wait(exp.run)
+            else:
+                state = await rt.snapshot(exp.run)
             if state["status"] in ("REPLANNING", "RUNNING"):
                 rt.core.fail(
                     state,
@@ -848,6 +861,8 @@ async def run_case(
             if not injected:
                 exp.missing.append(missing)
         finally:
+            if exp.run:
+                rt.sessions[exp.run].planning.driver_timer = None
             for point in barriers.points:
                 point.release(cleanup=True)
         run = exp.run

@@ -1,12 +1,18 @@
 """Offline response release and semantic comparison of independently executed runs."""
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 
 from openpyxl import load_workbook
 
 from streampilot.core.journal import digest
-from streampilot.execution.semantic import InvalidOutput, ProviderError, Telemetry
+from streampilot.execution.semantic import (
+    InvalidOutput,
+    ProviderError,
+    RecordedDeadline,
+    Telemetry,
+)
 from streampilot.execution.store import relative_path
 from streampilot.providers.replay import RecordedPlanner
 
@@ -33,6 +39,18 @@ class _Timeline(driver.Barriers):
             self.changed.clear()
             await self.changed.wait()
 
+    async def observed(self, step: dict) -> None:
+        # A callback may have arrived without the driver ever consuming its
+        # watch. A recorded normal release must also happen in the new run.
+        for point in self.points:
+            if point.name == step["event"] and point.match == step["match"]:
+                if step["type"] == "milestone":
+                    await point.consumed.wait()
+                else:
+                    await point.opened.wait()
+                return
+        raise ProviderError("REPLAY_MISMATCH")
+
 
 class Playback(RecordedPlanner):
     """Never construct live transports or sleep for simulated provider durations."""
@@ -44,6 +62,9 @@ class Playback(RecordedPlanner):
         self.timeline = _Timeline()
         callbacks = 0
         self.release = {}
+        self.progress: dict[str, dict] = {}
+        self.driver_first: set[str] = set()
+        expired = False
         for event in previous["events"]:
             if event["type"] == "result.received" and event["effect_class"] == "read":
                 callbacks += 1
@@ -53,9 +74,35 @@ class Playback(RecordedPlanner):
                 "model.cancelled",
             }:
                 self.release[event["call_id"], event["type"]] = callbacks
+                if event["type"] == "model.cancelled" and expired:
+                    self.driver_first.add(event["call_id"])
+                if event.get("deadline_error") == "RUN_TIMEOUT":
+                    # Recreate only actual, verified progress during this call.
+                    for step in previous["schedule"]:
+                        if (
+                            step["type"] in {"release", "milestone"}
+                            and event["started_ns"]
+                            <= step["mono_ns"]
+                            <= event["mono_ns"]
+                        ):
+                            self.progress[event["call_id"]] = step
+            elif event["type"] == "run.failed" and event["reason"] == "RUN_TIMEOUT":
+                expired = event.get("request_id") is None
         starts = [e for e in previous["events"] if e["type"] == "model.started"][start:]
         if starts:
             self.model, self.provider = starts[0]["model"], starts[0]["provider"]
+
+    def recorded_deadline(
+        self, snapshot: dict, revisions: list[dict], budget: dict
+    ) -> RecordedDeadline | None:
+        record = super().recorded_deadline(snapshot, revisions, budget)
+        if (
+            record
+            and record.phase == "pending"
+            and self.records[-self.remaining]["call_id"] in self.driver_first
+        ):
+            return replace(record, driver_first=True)
+        return record
 
     async def propose_with_telemetry(
         self,
@@ -73,19 +120,12 @@ class Playback(RecordedPlanner):
             await self.timeline.after(self.release[call, "model.first_token"])
             telemetry.first_token()
         await self.timeline.after(self.release[call, "model.completed"])
+        if step := self.progress.get(call):
+            await self.timeline.observed(step)
         # Telemetry accepts only the public measurement fields. These new timing
         # samples are never written over, or billed as, the original interaction.
         telemetry.usage(**row)
-        try:
-            return await super().propose(snapshot, revisions, budget)
-        except ProviderError as exc:
-            if (
-                exc.code == "MODEL_CANCELLED"
-                and (call, "model.cancelled") in self.release
-            ):
-                # Let the real common deadline cancel the pending delivery.
-                await asyncio.Future()
-            raise
+        return await super().propose(snapshot, revisions, budget)
 
 
 def workbook(path: Path) -> dict:
@@ -289,6 +329,8 @@ _TIMES = {
 }
 _PHASES = {
     "started_ns",
+    "invoked_ns",
+    "returned_ns",
     "first_token_ns",
     "structured_ns",
     "validated_ns",

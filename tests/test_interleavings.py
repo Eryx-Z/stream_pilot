@@ -413,23 +413,32 @@ async def test_duplicate_completed_callback_and_duplicate_command_are_real(
     assert score["strict_success"], score["violations"]
 
 
-async def test_total_deadline_and_unreached_milestone_are_recorded(tmp_path):
+async def test_total_deadline_and_unreached_milestone_are_recorded(
+    tmp_path, advance_loop
+):
     import asyncio
 
     class Stuck:
         async def propose(self, snapshot, revisions, budget):
+            advance_loop(21)
             await asyncio.Event().wait()
 
-    out = await run_case(
-        tmp_path / "deadline", FIXTURE, report_switch(), planner=Stuck(), timeout_s=0.1
-    )
+    async with asyncio.timeout(90):
+        out = await run_case(
+            tmp_path / "deadline",
+            FIXTURE,
+            report_switch(),
+            planner=Stuck(),
+            timeout_s=20,
+        )
+    assert out["requests"][0]["error_code"] == "MODEL_CANCELLED"
     assert out["missing"] and out["state"]["status"] == "FAILED"
     assert (
         out["state"]["freeze_reason"] == "RUN_TIMEOUT" and not out["state"]["head_id"]
     )
     bad = report_switch()
     bad["resource"] = "NOT-REGISTERED"
-    out = await run_case(tmp_path / "missing", FIXTURE, bad, timeout_s=0.3)
+    out = await run_case(tmp_path / "missing", FIXTURE, bad)
     assert out["missing"] and len(out["requests"]) == 2
     assert out["missing"][0]["reason"] == "TRIGGER_NOT_IN_PLAN"
     assert not any(
@@ -505,18 +514,28 @@ async def test_checked_neutral_prefix_precedes_live_call(tmp_path, position):
     assert not model.inputs
 
 
-async def test_driver_finalizes_transport_before_observing_failure(tmp_path):
+async def test_driver_finalizes_transport_before_observing_failure(
+    tmp_path, advance_loop
+):
     import asyncio
 
     from streampilot.core import Coordinator
 
+    cancelled = asyncio.Event()
+
     class Jammed:
         async def propose(self, snapshot, revisions, budget):
-            await asyncio.Event().wait()
+            advance_loop(21)
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
 
-    out = await run_case(
-        tmp_path, FIXTURE, report_switch(), planner=Jammed(), timeout_s=0.05
-    )
+    async with asyncio.timeout(90):
+        out = await run_case(
+            tmp_path, FIXTURE, report_switch(), planner=Jammed(), timeout_s=20
+        )
+    assert cancelled.is_set()
     with Coordinator(tmp_path) as c:
         durable = c.events(out["state"]["run_id"])
     assert [e["type"] for e in durable] == [e["type"] for e in out["events"]]

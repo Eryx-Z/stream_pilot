@@ -3,6 +3,7 @@
 from itertools import pairwise
 
 from . import cases
+from ._evidence import same
 
 
 def _ordered(*times: int) -> None:
@@ -73,6 +74,85 @@ def _observations(run: dict) -> int:
     return until
 
 
+def _deadline(run: dict) -> None:
+    deadlines = [row["deadline_ns"] for row in run["requests"]]
+    deadlines.extend(
+        e["permit"]["deadline_ns"]
+        for stream in ("events", "observations")
+        for e in run[stream]
+        if e["type"] == "action.ready"
+    )
+    if deadlines:
+        first = run["events"][0]["t_in"]
+        _ordered(first, *deadlines, first + int(run["timeout_s"] * 1e9))
+        if len(set(deadlines)) != 1:
+            raise ValueError("模型请求与动作许可须共用同一任务截止时间")
+
+
+def _transport(run: dict, request: dict, call: dict) -> None:
+    end = call["model.completed"]
+    required = (
+        "started_ns",
+        "invoked_ns",
+        "returned_ns",
+        "completed_ns",
+        "deadline_ns",
+        "elapsed_ms",
+    )
+    usage = {
+        "queue_ms",
+        "token_usage",
+        "cost_usd",
+        "cost",
+        "cached_tokens",
+        "price_version",
+    }
+    optional = usage | {"deadline_error", "first_token_ns"}
+    if (
+        not same(request, end, required)
+        or not same(request, end, tuple(optional & (request.keys() | end.keys())))
+        or request["elapsed_ms"] != (end["completed_ns"] - end["started_ns"]) / 1e6
+    ):
+        raise ValueError("模型调用时刻或计量与完成事件不符")
+
+    entered, returned = request["invoked_ns"], request["returned_ns"]
+    model_end = request["started_ns"] + int(run["limits"]["model_timeout_s"] * 1e9)
+    deadline = request["deadline_ns"]
+    reason = request.get("deadline_error")
+    failure = request.get("error_code")
+    if entered is None:
+        if (
+            returned is not None
+            or (usage | {"first_token_ns"}) & request.keys()
+            or reason not in {"MODEL_TIMEOUT", "RUN_TIMEOUT"}
+        ):
+            raise ValueError("未进入提供器却出现答复、计量或缺少超时原因")
+    elif entered >= min(model_end, deadline):
+        raise ValueError("超过时限后仍进入提供器")
+    if returned is not None:
+        if returned >= deadline and reason != "RUN_TIMEOUT":
+            raise ValueError("超出任务时限的答复缺少失败记录")
+        if returned >= model_end and reason not in {"MODEL_TIMEOUT", "RUN_TIMEOUT"}:
+            raise ValueError("超出推理时限的答复缺少失败记录")
+    if failure == "MODEL_CANCELLED" and reason == "RUN_TIMEOUT":
+        if returned is not None or call["model.cancelled"]["error_code"] != failure:
+            raise ValueError("等待答复超时的请求缺少取消证明")
+    elif reason is not None and (
+        reason not in {"MODEL_TIMEOUT", "RUN_TIMEOUT"}
+        or failure not in {reason, "RUN_TIMEOUT"}
+        or call["model.failed"]["error_code"] != failure
+    ):
+        raise ValueError("超时原因与模型失败事件不符")
+    if (returned is None or reason is not None) and (
+        failure not in {"RUN_TIMEOUT", "MODEL_TIMEOUT", "MODEL_CANCELLED"}
+        or {"proposal", "structured_ns", "delivered_ns", "validated_ns", "errors"}
+        & request.keys()
+        or {"planner.received", "graph.compiled", "planner.invalid", "planner.clarify"}
+        & call.keys()
+    ):
+        raise ValueError("未返回或已超时的答复不能交付、校验或安装")
+
+
 def _model(run: dict, until: int) -> None:
     calls = {}
     for event in run["events"]:
@@ -90,11 +170,10 @@ def _model(run: dict, until: int) -> None:
         end = call["model.completed"]
         if any(e["request_id"] != request["request_id"] for e in call.values()):
             raise ValueError("模型阶段的请求标识不一致")
-        if any(
-            request[k] != end[k] for k in ("started_ns", "completed_ns", "elapsed_ms")
-        ):
-            raise ValueError("模型起止时刻与完成事件不符")
+        _transport(run, request, call)
         times = [request["started_ns"], start["mono_ns"]]
+        if request["invoked_ns"] is not None:
+            times.append(request["invoked_ns"])
         if "first_token_ns" in request or "model.first_token" in call:
             token = call["model.first_token"]
             if (
@@ -104,6 +183,8 @@ def _model(run: dict, until: int) -> None:
             ):
                 raise ValueError("首字时刻与调用记录不符")
             times.extend((request["first_token_ns"], token["mono_ns"]))
+        if request["returned_ns"] is not None:
+            times.append(request["returned_ns"])
         times.extend((request["completed_ns"], end["mono_ns"]))
         if "structured_ns" in request:
             times.append(request["structured_ns"])
@@ -205,7 +286,7 @@ def _passage(run: dict, gate: dict, permits: dict) -> None:
     elif name in ("planner.started", "planner.completed"):
         request = next(r for r in run["requests"] if r["call_id"] == source["call_id"])
         if name == "planner.started":
-            _ordered(passed, request["completed_ns"])
+            _ordered(request["invoked_ns"], arrived, passed, request["completed_ns"])
         else:
             if "structured_ns" in request:
                 _ordered(request["structured_ns"], arrived)
@@ -379,6 +460,7 @@ def _draft_gate(run: dict) -> None:
 
 def check(run: dict) -> None:
     until = _observations(run)
+    _deadline(run)
     _model(run, until)
     _barriers(run, until)
     _draft_gate(run)
