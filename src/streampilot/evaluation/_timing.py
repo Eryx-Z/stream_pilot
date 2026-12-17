@@ -114,6 +114,188 @@ def _model(run: dict) -> None:
         _ordered(*times)
 
 
+# Checkpoints before a journal ACK identify their source by immutable IDs.
+# After an ACK the recorded sequence is part of the source as well.
+_ORIGINS = {
+    "read.ready": ({"action.ready"}, {"action_id"}),
+    "tool.sent": ({"tool.sent"}, {"action_id", "attempt_id"}),
+    "tool.verified": ({"tool.verified"}, {"seq", "action_id", "attempt_id"}),
+    "callback.ready": ({"tool.verified"}, {"seq", "action_id", "attempt_id"}),
+    "callback.received": (
+        {"result.adopted", "result.quarantined"},
+        {"seq", "action_id", "attempt_id", "completion_id"},
+    ),
+    "planner.started": ({"model.started"}, {"request_id", "call_id"}),
+    "planner.completed": ({"model.completed"}, {"request_id", "call_id"}),
+    "plan.installed": ({"plan.installed"}, {"seq", "request_id"}),
+    "plan.rejected": ({"plan.rejected"}, {"seq", "request_id"}),
+    "publication.staged": ({"publication.staged"}, {"action_id", "artifact_id"}),
+    "publication.denied": ({"publication.denied"}, {"seq", "action_id", "artifact_id"}),
+}
+
+
+def _matches(row: dict, fields: dict) -> bool:
+    return all(row.get(k) == v for k, v in fields.items())
+
+
+def _passage(run: dict, gate: dict, permits: dict) -> None:
+    name = gate["event"]
+    arrived, passed, cancelled = (
+        gate[k] for k in ("arrived_ns", "passed_ns", "cancelled_ns")
+    )
+    source = gate["source"]
+    if not gate["hold"] and (gate["released_ns"] is not None or gate["cleanup"]):
+        raise ValueError("仅观察的屏障不能要求放行")
+    if arrived is None:
+        if source is not None or passed is not None or cancelled is not None:
+            raise ValueError("未到达的屏障不能产生通过或取消记录")
+        return
+    kinds, keys = _ORIGINS[name]
+    if not source or source.keys() != keys:
+        raise ValueError("屏障缺少原操作身份")
+    events = run["events"]
+    origins = [e for e in events if e["type"] in kinds and _matches(e, source)]
+    permit = permits.get(source.get("action_id"), {})
+    if len(origins) != 1 or not _matches({**permit, **origins[0]}, gate["match"]):
+        raise ValueError("屏障与实际事件或原始许可不符")
+    origin = origins[0]
+    _ordered(origin["mono_ns"], arrived)
+    if cancelled is not None:
+        if not gate["hold"] or passed is not None:
+            raise ValueError("取消等待与实际通过记录冲突")
+        _ordered(arrived, cancelled)
+    else:
+        _ordered(arrived, passed)
+        if gate["hold"]:
+            # The driver may release before this particular worker arrives.
+            _ordered(gate["released_ns"], passed)
+
+    # Compare only the same operation, never a later replacement for that key.
+    if name in ("tool.sent", "tool.verified", "callback.ready"):
+        kind = "tool.verified" if name == "tool.sent" else "callback.delivered"
+        for row in run["service"]:
+            if row["attempt_id"] == source["attempt_id"] and row["type"] == kind:
+                _ordered(passed, row["mono_ns"])
+    elif name in ("read.ready", "publication.staged"):
+        for e in events:
+            if e.get("action_id") != source["action_id"]:
+                continue
+            if e["type"] in ("dispatch.prepared", "publication", "publication.denied"):
+                _ordered(passed, e["mono_ns"])
+            elif e["type"] == "dispatch.denied":
+                # A synchronous revocation may precede release of the old worker.
+                _ordered(arrived, e["mono_ns"])
+    elif name in ("planner.started", "planner.completed"):
+        request = next(r for r in run["requests"] if r["call_id"] == source["call_id"])
+        if name == "planner.started":
+            _ordered(passed, request["completed_ns"])
+        else:
+            if "structured_ns" in request:
+                _ordered(request["structured_ns"], arrived)
+            if "delivered_ns" in request:
+                _ordered(passed, request["delivered_ns"])
+            if request.get("error_code") == "DELIVERY_CANCELLED":
+                _ordered(
+                    cancelled, request["completed_ns"] + request["delivery_wait_ns"]
+                )
+            elif cancelled is not None:
+                raise ValueError("交付取消缺少原调用的等待记录")
+    elif name == "plan.installed":
+        for e in events:
+            if e["type"] == "action.ready" and e["epoch"] == origin["epoch"]:
+                _ordered(passed, e["mono_ns"])
+                break
+
+
+def _barriers(run: dict) -> None:
+    def key(row: dict) -> tuple:
+        return row["event"], tuple(sorted(row["match"].items()))
+
+    events = run["events"]
+    permits = {
+        e["action_id"]: e["permit"] for e in events if e["type"] == "action.ready"
+    }
+    held, watched = {}, {}
+    for gate in run["barriers"]:
+        index = held if gate["hold"] else watched
+        if key(gate) in index:
+            raise ValueError("同一屏障身份重复")
+        index[key(gate)] = gate
+        _passage(run, gate, permits)
+
+    # The schedule is serialized by a single experiment driver, independently
+    # of worker arrival order. Only consumed watches have a milestone.
+    seen = set()
+    last = 0
+    for step in run["schedule"]:
+        kind = step["type"]
+        if kind == "accepted":
+            control = events[step["accepted_seq"] - 1]
+            if (
+                control["type"] != "control.accepted"
+                or control["accepted_rev"] != step["accepted_rev"]
+            ):
+                raise ValueError("日程缺少匹配的控制回执")
+            _ordered(last, control["t_in"], control["t_accept_upper"])
+            last = control["t_accept_upper"]
+        elif kind == "redelivery":
+            repeated = [
+                e
+                for e in events
+                if e["type"] == "graph.callback_repeated"
+                and e["attempt_id"] == step["attempt_id"]
+                and e["completion_id"] == step["completion_id"]
+            ]
+            if len(repeated) != 1:
+                raise ValueError("日程重复交付与实际回调不符")
+            _ordered(last, repeated[0]["mono_ns"])
+            last = repeated[0]["mono_ns"]
+        elif kind == "prefix.restored":
+            _ordered(last, step["mono_ns"])
+            last = step["mono_ns"]
+        elif kind in ("release", "milestone"):
+            k = key(step)
+            if (kind, k) in seen:
+                raise ValueError("屏障里程碑或放行日程重复")
+            seen.add((kind, k))
+            at = step["mono_ns"]
+            _ordered(last, at)
+            if kind == "release":
+                gate = held.get(k)
+                if not gate or gate["cleanup"]:
+                    raise ValueError("日程放行与被扣住的屏障不符")
+                _ordered(at, gate["released_ns"])
+                last = gate["released_ns"]
+            else:
+                gate = watched.get(k) or held.get(k)
+                if (
+                    not gate
+                    or not gate["source"]
+                    or not _matches(step["detail"], {**gate["match"], **gate["source"]})
+                ):
+                    raise ValueError("日程里程碑与屏障实际来源不符")
+                if "seq" in gate["source"] and not _matches(
+                    step["detail"], events[gate["source"]["seq"] - 1]
+                ):
+                    raise ValueError("里程碑事件与日志原件不符")
+                _ordered(gate["arrived_ns"], at)
+                last = at
+    for k, gate in held.items():
+        if gate["cleanup"]:
+            if not run["missing"]:
+                raise ValueError("完整干预日程不能以清理代替正常放行")
+            _ordered(last, gate["released_ns"])
+        elif ("release", k) not in seen:
+            raise ValueError("屏障缺少对应的正常放行日程")
+        if gate["event"] == "callback.ready":
+            received = watched["callback.received", k[1]]["source"]
+            if received is not None and (
+                not gate["source"]
+                or gate["source"]["attempt_id"] != received["attempt_id"]
+            ):
+                raise ValueError("回调交付缺少同一尝试的等待记录")
+
+
 def _draft_gate(run: dict) -> None:
     """C gates only execution. Planning and old denial can finish in either order."""
     if not run["case_id"].endswith(".C"):
@@ -170,4 +352,5 @@ def _draft_gate(run: dict) -> None:
 def check(run: dict) -> None:
     _observations(run)
     _model(run)
+    _barriers(run)
     _draft_gate(run)

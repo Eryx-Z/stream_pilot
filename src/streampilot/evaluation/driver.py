@@ -26,6 +26,8 @@ class Barrier:
         self.hold = hold
         self.arrived_ns: int | None = None
         self.released_ns: int | None = None
+        self.passed_ns: int | None = None
+        self.cancelled_ns: int | None = None
         self.cleanup = False
         if not hold:
             self.opened.set()
@@ -41,12 +43,30 @@ class Barrier:
             self.opened.set()
 
     def evidence(self) -> dict:
+        source = None
+        if self.detail is not None:
+            source = {
+                key: self.detail[key]
+                for key in (
+                    "seq",
+                    "action_id",
+                    "attempt_id",
+                    "completion_id",
+                    "request_id",
+                    "call_id",
+                    "artifact_id",
+                )
+                if key in self.detail
+            }
         return {
             "event": self.name,
             "match": self.match,
             "hold": self.hold,
             "arrived_ns": self.arrived_ns,
             "released_ns": self.released_ns,
+            "passed_ns": self.passed_ns,
+            "cancelled_ns": self.cancelled_ns,
+            "source": source,
             "cleanup": self.cleanup,
         }
 
@@ -80,7 +100,12 @@ class Barriers:
                 point.arrived.set()
                 arrived.append(point)
         for point in arrived:
-            await point.opened.wait()
+            try:
+                await point.opened.wait()
+            except asyncio.CancelledError:
+                point.cancelled_ns = time.monotonic_ns()
+                raise
+            point.passed_ns = time.monotonic_ns()
 
 
 def report_switch(position: str = "B", *, reverse: bool = False) -> dict:

@@ -296,6 +296,8 @@ _PHASES = {
     "delivered_ns",
     "arrived_ns",
     "released_ns",
+    "passed_ns",
+    "cancelled_ns",
 }
 _SEQ = {"seq", "event_seq", "received_seq", "dispatch_seq", "accepted_seq"}
 

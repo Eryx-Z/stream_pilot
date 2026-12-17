@@ -1453,3 +1453,213 @@ asyncio.run(experiments.evaluate(Path("run"), m))
         await experiments.evaluate(root, m)
         assert archive.read_run(root, m, entry)["attempt"] == 1
         assert pending.read_bytes() == raw
+
+
+@pytest.mark.parametrize("field", ["provider", "model", "revision", "prompt_hash"])
+def test_public_identifier_cannot_embed_transport_headers(field):
+    profile = {
+        "provider": "internal-test",
+        "model": "org/model-3.5",
+        "revision": "v1.0.Q4_K_M-388521",
+        "prompt_hash": "e" * 64,
+    }
+    assert one(profile=profile)["profile"] == profile
+    for value in (
+        "X-API-Key:inert-canary",
+        "Authorization:inert-canary",
+        "Cookie:inert-canary",
+    ):
+        with pytest.raises(ValueError) as exc:
+            one(profile={**profile, field: value})
+        assert "inert-canary" not in str(exc.value)
+
+
+def test_transport_delimiters_and_non_model_paths_are_not_labels():
+    profile = {
+        "provider": "test",
+        "model": "org/model",
+        "revision": "version-2",
+        "prompt_hash": "a" * 64,
+    }
+    for name, text in (
+        ("provider", "foo/bar"),
+        ("model", "/absolute/path"),
+        ("model", "org//bad"),
+        ("model", "../model"),
+        ("revision", "release/secret"),
+        ("revision", "version:2"),
+    ):
+        with pytest.raises(ValueError):
+            one(profile={**profile, name: text})
+
+
+@pytest.mark.parametrize(
+    "key,event,rev",
+    [
+        ("report-switch-01.A", "read.ready", 2),
+        (WORKED, "tool.verified", 1),
+        (WORKED, "callback.ready", 1),
+        (WORKED, "callback.ready", 2),
+        ("race-01.B", "planner.completed", 2),
+        ("race-03.C", "publication.staged", 2),
+    ],
+)
+async def test_hold_schedule_must_match_real_causal_window(tmp_path, key, event, rev):
+    from copy import deepcopy
+
+    from streampilot.evaluation import _timing
+
+    run = await trial.run(tmp_path, key)
+    _timing.check(run)
+    for mutation in (
+        "negative",
+        "late_arrival",
+        "late_release",
+        "delayed_schedule",
+        "pre_control",
+        "duplicate_release",
+        "identity",
+    ):
+        r = deepcopy(run)
+        (gate,) = (
+            g
+            for g in r["barriers"]
+            if g["event"] == event and g["hold"] and g["match"]["through_rev"] == rev
+        )
+        (release,) = (
+            s
+            for s in r["schedule"]
+            if s["type"] == "release"
+            and s["event"] == event
+            and s["match"] == gate["match"]
+        )
+        accepted = [
+            s
+            for s in r["schedule"][: r["schedule"].index(release)]
+            if s["type"] == "accepted"
+        ][-1]
+        control = r["events"][accepted["accepted_seq"] - 1]
+        end = r["events"][-1]["mono_ns"]
+        match mutation:
+            case "negative":
+                gate["arrived_ns"] = -1
+            case "late_arrival":
+                gate["arrived_ns"] = end + 1
+            case "late_release":
+                gate["released_ns"] = end + 1
+            case "delayed_schedule":
+                release["mono_ns"] = gate["released_ns"] + 1
+            case "pre_control":
+                release["mono_ns"] = gate["released_ns"] = control["t_in"] - 1
+            case "duplicate_release":
+                r["schedule"].append(release.copy())
+            case "identity":
+                gate["match"]["through_rev"] = 42
+        with pytest.raises(ValueError):
+            _timing.check(r)
+
+
+@pytest.mark.parametrize(
+    "key,event",
+    [
+        ("report-switch-01.A", "read.ready"),
+        (WORKED, "callback.ready"),
+        ("race-01.B", "planner.completed"),
+    ],
+)
+async def test_replay_detects_fabricated_gate_phase(tmp_path, monkeypatch, key, event):
+    m = one(key)
+    await experiments.evaluate(tmp_path, m)
+    real = trial.run
+
+    async def changed(*args, **kwargs):
+        r = await real(*args, **kwargs)
+        held = next(g for g in r["barriers"] if g["hold"] and g["event"] == event)
+        held["released_ns"] = r["events"][-1]["mono_ns"] + 1
+        return r
+
+    monkeypatch.setattr(trial, "run", changed)
+    with pytest.raises(ValueError, match="重放"):
+        await experiments.replay(tmp_path, m["runs"][0])
+
+
+async def test_checkpoint_passage_records_prerelease_unattained_and_cancelled():
+    from streampilot.evaluation.driver import Barriers
+
+    b = Barriers()
+    ready = b.hold("callback.ready", resource="x")
+    ready.release()
+    await b(
+        "callback.ready", {"resource": "x", "action_id": "a", "attempt_id": "original"}
+    )
+    e = ready.evidence()
+    assert e["released_ns"] <= e["arrived_ns"] <= e["passed_ns"]
+    assert e["source"]["attempt_id"] == "original"
+    unused = b.watch("tool.sent", resource="other").evidence()
+    assert unused["arrived_ns"] is unused["passed_ns"] is unused["source"] is None
+    delivery = b.hold("planner.completed", through_rev=2)
+    task = asyncio.create_task(
+        b("planner.completed", {"through_rev": 2, "call_id": "early"})
+    )
+    await delivery.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    delivery.release(cleanup=True)
+    e = delivery.evidence()
+    assert e["passed_ns"] is None and e["cleanup"]
+    assert e["arrived_ns"] <= e["cancelled_ns"] <= e["released_ns"]
+
+
+async def test_cancelled_delivery_cannot_outlast_its_own_wait(tmp_path):
+    from streampilot.evaluation import _timing
+
+    key = "drop-03.B"
+    r = await trial.run(tmp_path, key, planner=Fake(key, 3, "timeout", False))
+    _timing.check(r)
+    (gate,) = (b for b in r["barriers"] if b["event"] == "planner.completed")
+    req = r["requests"][1]
+    assert gate["source"]["call_id"] == req["call_id"]
+    assert gate["cleanup"] and req["error_code"] == "DELIVERY_CANCELLED"
+    end = req["completed_ns"] + req["delivery_wait_ns"]
+    assert gate["arrived_ns"] <= gate["cancelled_ns"] <= end
+    gate["cancelled_ns"] = end + 1
+    with pytest.raises(ValueError):
+        _timing.check(r)
+
+
+@pytest.mark.parametrize("damage", ["milestone", "erased"])
+async def test_callback_evidence_follows_actual_delivery(tmp_path, damage):
+    from streampilot.evaluation import _timing
+
+    r = await trial.run(tmp_path, WORKED)
+    _timing.check(r)
+    (gate,) = (
+        b
+        for b in r["barriers"]
+        if b["event"] == "callback.ready" and b["match"]["through_rev"] == 2
+    )
+    if damage == "milestone":
+        marker = next(
+            s
+            for s in r["schedule"]
+            if s.get("event") == "callback.received" and s["match"] == gate["match"]
+        )
+        marker["detail"]["mono_ns"] += 1
+    else:
+        gate.update(arrived_ns=None, passed_ns=None, source=None)
+    with pytest.raises(ValueError):
+        _timing.check(r)
+
+
+async def test_last_release_withdrawn_cannot_pass_as_cleanup(tmp_path):
+    from streampilot.evaluation import _timing
+
+    r = await trial.run(tmp_path, "add-01.A")
+    _timing.check(r)
+    assert not r["missing"]
+    assert r["schedule"].pop()["type"] == "release"
+    (gate,) = (b for b in r["barriers"] if b["hold"])
+    gate["cleanup"] = True
+    with pytest.raises(ValueError):
+        _timing.check(r)

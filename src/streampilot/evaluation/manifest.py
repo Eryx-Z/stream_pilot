@@ -155,16 +155,21 @@ def _public(profile: dict) -> None:
     required = {"provider", "model", "revision", "prompt_hash"}
     if not isinstance(profile, dict) or not required <= profile.keys():
         raise ValueError("提供器公开配置缺少模型、版本或提示摘要")
-    for key in required:
+    for key in ("provider", "model", "revision"):
         value = profile[key]
         if (
             not isinstance(value, str)
-            or not re.fullmatch(r"[A-Za-z0-9._/+:-]{1,160}", value)
-            or "://" in value
+            or len(value) > 160
+            or any(
+                not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", part)
+                for part in (value.split("/") if key == "model" else [value])
+            )
             or re.search(r"(?i)\bsk-", value)
         ):
             raise ValueError("公开模型标识无效或含传输信息")
-    if not re.fullmatch(r"[a-f0-9]{64}", profile["prompt_hash"]):
+    if not isinstance(profile["prompt_hash"], str) or not re.fullmatch(
+        r"[a-f0-9]{64}", profile["prompt_hash"]
+    ):
         raise ValueError("公开提示摘要须为 SHA-256")
     if profile["provider"] == "fixture-replay":
         expected = fixture_profile()
