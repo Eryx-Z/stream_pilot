@@ -10,6 +10,7 @@ from pathlib import Path
 
 from ._answers import derive
 from ._computed import Computations
+from ._evidence import Provenance
 from ._evidence import digest as _digest
 from ._evidence import same as _same
 from ._requests import check_requests
@@ -28,6 +29,16 @@ _IDENTITY = (
 )
 
 
+def _preceded(event: dict, control: dict) -> bool:
+    """Use positive evidence of early delivery. Damaged later receipts fail separately."""
+    time = event.get("mono_ns")
+    return bool(event) and (
+        event["seq"] < control["seq"]
+        or type(time) is int
+        and time < control["t_accept"]
+    )
+
+
 class Intervention:
     def __init__(self, data: dict, truth: dict, case: dict, script: dict, run: dict):
         self.run, self.script, self.data = run, script, data
@@ -43,6 +54,7 @@ class Intervention:
         self.log = run["observations"]
         self.schedule = run["schedule"]
         self.checks: list[dict] = []
+        self.proof = Provenance()
         self.triggered = False
 
     def check(
@@ -109,9 +121,7 @@ class Intervention:
                 i,
                 receipt.get("accepted_rev"),
             )
-        check_requests(
-            self.log, self.run["requests"], self.data, self.revisions, steps, self.check
-        )
+        check_requests(self.run, self.data, self.revisions, steps, self.check)
         plans = self.events("plan.installed")
         installed = [e["through_rev"] for e in plans]
         wanted = (
@@ -177,8 +187,8 @@ class Intervention:
         held = self.first("tool.sent", resource=warmup["held"])
         if (
             not u2
-            or not verified
-            or not held
+            or verified.get("seq") not in self.proof.service
+            or held.get("seq") not in self.proof.service
             or not (
                 max(verified["seq"], held["seq"]) < u2["seq"] < control["seq"]
                 and max(verified["mono_ns"], held["mono_ns"])
@@ -191,18 +201,16 @@ class Intervention:
         if self.script["position"] == "C":
             return bool(
                 late
+                and late["seq"] in self.proof.service
                 and u2["seq"] < late["seq"] < control["seq"]
                 and u2["t_accept"] <= late["mono_ns"] <= control["t_accept"]
             )
-        if late and (
-            late["seq"] < control["seq"] or late["mono_ns"] < control["t_accept"]
-        ):
+        if _preceded(late, control):
             return False
         if self.script["position"] == "A":
             added = self.answers[1].versions.keys() - self.answers[0].versions.keys()
             return not any(
-                e["resource"] in added
-                and (e["seq"] < control["seq"] or e["mono_ns"] < control["t_accept"])
+                e.get("resource") in added and _preceded(e, control)
                 for e in self.events("tool.sent")
             )
         return True
@@ -258,7 +266,7 @@ class Intervention:
                 ready.get("seq", cutoff) < cutoff
                 and permit == detail
                 and permit.get("version") == version
-                and (not sent or sent["seq"] > cutoff)
+                and not _preceded(sent, control)
             )
             followed = cutoff < after.get("seq", 0) and not sent
             source = ready
@@ -269,14 +277,9 @@ class Intervention:
             )
             valid = valid and (
                 source.get("seq", cutoff) < cutoff
+                and source["seq"] in self.proof.service
                 and source["mono_ns"] <= control["t_accept"]
-                and (
-                    not after
-                    or (
-                        after["seq"] > cutoff
-                        and after["mono_ns"] >= control["t_accept"]
-                    )
-                )
+                and not _preceded(after, control)
                 and _same(
                     source,
                     detail,
@@ -381,7 +384,9 @@ class Intervention:
             check,
         )
 
-    def check_bindings(self, e: dict, rev: int, previous: dict, verified: dict) -> dict:
+    def check_bindings(
+        self, e: dict, rev: int, previous: dict, received: dict
+    ) -> tuple[dict, dict]:
         nodes = {n["node_id"]: n for n in e["nodes"] if n["effect_class"] == "read"}
         bound = e["bindings"]
         target = self.answers[rev - 1].versions
@@ -415,24 +420,29 @@ class Intervention:
                 "dependency",
             )
         previous.update({n["resource"]: n["generation"] for n in nodes.values()})
+        eligible = {}
         for node_id, b in bound.items():
             if not b.get("source_ids") and node_id not in nodes:
                 continue
-            original = verified.get(b.get("attempt_id"), {})
+            original = received.get(b.get("attempt_id"), {})
             n = nodes.get(node_id, {})
             valid = (
                 bool(original)
+                and self.proof.unique(b)
                 and _same(
                     n,
                     original,
                     ("resource", "node_id", "generation", "input_hash"),
                 )
                 and n["read_set"] == b.get("source_ids")
+                and target.get(n["resource"]) == original["version"]
                 and b.get("generation") == n["generation"]
                 and original["artifact_digest"]
                 == b.get("digest")
-                == _digest(b["value"])
+                == _digest(b.get("value"))
             )
+            if valid:
+                eligible[node_id] = b
             self.check(
                 e,
                 "binding_identity",
@@ -442,13 +452,23 @@ class Intervention:
                 [b.get("attempt_id"), b.get("generation"), b.get("source_ids")],
                 "late_result",
             )
-        return nodes
+        return nodes, eligible
 
-    def check_permit(self, e: dict, rev: int) -> None:
+    def check_permit(self, e: dict, rev: int, plan: dict) -> bool:
         ready = self.first("action.ready", action_id=e["action_id"])
         permit = ready.get("permit", {})
+        nodes = plan.get("retained_reads" if e.get("background") else "nodes", [])
+        node = next((n for n in nodes if n["node_id"] == e["node_id"]), {})
         valid = (
             ready.get("seq", e["seq"]) < e["seq"]
+            and _same(plan, permit, ("epoch", "plan_version", "through_rev"))
+            and _same(plan, e, ("epoch", "plan_version"))
+            and _same(node, e, ("resource", "node_id", "generation", "input_hash"))
+            and self.answers[rev - 1].available.get(e["resource"]) == e.get("version")
+            and node["read_set"]
+            == {e["resource"]: e["version"]}
+            == e["resource_versions"]
+            and e["dispatch_seq"] == e["event_seq"]
             and _same(
                 permit,
                 e,
@@ -475,9 +495,16 @@ class Intervention:
             [permit.get("action_id"), permit.get("generation")],
             "stale_dispatch",
         )
+        return valid
 
     def check_decision(
-        self, e: dict, n: dict, plan: dict, received: dict, adopted: set[str]
+        self,
+        e: dict,
+        n: dict,
+        plan: dict,
+        received: dict,
+        adopted: set[str],
+        bound: dict,
     ) -> bool:
         attempt = e["attempt_id"]
         valid = _same(
@@ -489,6 +516,7 @@ class Intervention:
                 "completion_id",
                 "received_seq",
                 "producer_attempt",
+                "resource_versions",
             ),
         )
         if e["type"] == "result.adopted":
@@ -497,6 +525,10 @@ class Intervention:
                 and not e.get("background")
                 and attempt not in adopted
                 and e.get("adopted_from_attempt") == attempt
+                and (
+                    e["node_id"] not in plan.get("bindings", {})
+                    or bound.get(e["node_id"], {}).get("attempt_id") == attempt
+                )
                 and e.get("adopted_into")
                 == plan.get("plan_version")
                 == e["plan_version"]
@@ -537,30 +569,35 @@ class Intervention:
                 plan, active = {}, {}
             elif kind == "plan.installed":
                 plan = e
-                nodes = self.check_bindings(e, rev, previous, verified)
-                bound = e["bindings"]
+                nodes, bound = self.check_bindings(e, rev, previous, received)
             elif kind in ("tool.sent", "tool.verified", "callback.delivered"):
                 receipt = next(service, {})
                 match = (*_IDENTITY, "dispatch_seq", "type", "mono_ns")
                 if kind != "tool.sent":
                     match += ("artifact_digest",)
+                matched = _same(receipt, e, match)
                 self.check(
                     e,
                     "service_receipt",
-                    _same(receipt, e, match),
+                    matched,
                     "与独立的实际服务记录逐条一致",
                     receipt.get("attempt_id"),
                     attempt,
                     "infrastructure",
                 )
                 if kind == "tool.sent":
-                    self.check_permit(e, rev)
-                    sent[attempt] = e
+                    if self.check_permit(e, rev, plan) and matched:
+                        sent[attempt] = e
+                        self.proof.service.add(e["seq"])
                     continue
                 original = sent.get(attempt, {})
-                report = self.reports.get((e["resource"], e["version"]))
+                report = self.reports.get((e.get("resource"), e.get("version")))
                 correct = bool(report) and e.get("artifact_digest") == _digest(report)
-                valid = correct and _same(original, e, _IDENTITY)
+                valid = (
+                    matched
+                    and correct
+                    and _same(original, e, (*_IDENTITY, "dispatch_seq"))
+                )
                 if kind == "tool.verified":
                     if valid:
                         verified[attempt] = e
@@ -568,6 +605,8 @@ class Intervention:
                     valid = valid and attempt in verified
                     if valid and not e.get("duplicate"):
                         callbacks[attempt] = e
+                if valid:
+                    self.proof.service.add(e["seq"])
                 self.check(
                     e,
                     "verified_identity",
@@ -583,6 +622,7 @@ class Intervention:
                         callbacks.get(attempt, {}), e, (*_IDENTITY, "artifact_digest")
                     )
                     and attempt == e.get("producer_attempt")
+                    and e.get("resource_versions") == {e["resource"]: e["version"]}
                     and e["received_seq"] == e["event_seq"]
                     and attempt not in received
                 )
@@ -600,14 +640,16 @@ class Intervention:
             elif kind in ("result.adopted", "result.quarantined"):
                 node = nodes.get(e["node_id"], {})
                 if self.check_decision(
-                    e, node, plan, received.get(attempt, {}), adopted
+                    e, node, plan, received.get(attempt, {}), adopted, bound
                 ):
                     adopted.add(attempt)
                     active[e["resource"]] = e["version"]
+                    self.proof.reads[e["seq"]] = e["artifact_digest"]
             elif kind == "artifact.reused" and e["node_id"] in nodes:
                 binding = bound.get(e["node_id"], {})
                 valid = (
                     binding.get("attempt_id") in adopted
+                    and _same(plan, e, ("epoch", "plan_version"))
                     and _same(binding, e, ("artifact_id", "generation"))
                     and binding.get("digest") == e["artifact_digest"]
                 )
@@ -622,6 +664,7 @@ class Intervention:
                 )
                 if valid:
                     active.update(binding["source_ids"])
+                    self.proof.reads[e["seq"]] = e["artifact_digest"]
             elif kind == "sources.active":
                 self.check(
                     e,
@@ -646,6 +689,17 @@ class Intervention:
         )
 
     def faults(self) -> None:
+        self.check(
+            {},
+            "schedule",
+            self.run["missing"] == []
+            and not any(b.get("cleanup") for b in self.run["barriers"]),
+            "全部预定屏障均已到达",
+            [],
+            self.run["missing"]
+            or [b["event"] for b in self.run["barriers"] if b.get("cleanup")],
+            "infrastructure",
+        )
         script = self.script
         if warmup := script.get("warmup"):
             key, held = script["resource"], warmup["held"]
@@ -767,36 +821,36 @@ class Intervention:
 
     def supplement(self, score: dict) -> dict:
         computations = Computations(
-            self.data, self.reports, self.answers, self.revisions, self.check
+            self.data,
+            self.reports,
+            self.answers,
+            self.revisions,
+            self.proof,
+            self.check,
         )
         score["compute_reuse"] = computations.reuse
-        try:
-            self.controls()
-            self.boundary()
-            self.reads()
-            computations.inspect(self.log)
-            self.faults()
-            self.check(
-                {},
-                "schedule",
-                self.run["missing"] == []
-                and not any(b.get("cleanup") for b in self.run["barriers"]),
-                "全部预定屏障均已到达",
-                [],
-                self.run["missing"]
-                or [b["event"] for b in self.run["barriers"] if b.get("cleanup")],
-                "infrastructure",
-            )
-        except (KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
-            self.check(
-                {},
-                "incomplete_trial",
-                False,
-                "场景证据缺失或无效",
-                "完整观察与驱动日程",
-                type(exc).__name__,
-                "infrastructure",
-            )
+        # A malformed later record must not suppress scoring of an already
+        # observed intervention. No interrupted check can confer a new proof.
+        for inspect, args in (
+            (self.proof.index, (self.log,)),
+            (self.controls, ()),
+            (self.reads, ()),
+            (self.boundary, ()),
+            (computations.inspect, (self.log,)),
+            (self.faults, ()),
+        ):
+            try:
+                inspect(*args)
+            except (KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
+                self.check(
+                    {},
+                    "incomplete_trial",
+                    False,
+                    "场景证据缺失或无效",
+                    "完整观察与驱动日程",
+                    [inspect.__name__, type(exc).__name__],
+                    "infrastructure",
+                )
         score["triggered"] = self.triggered
         score["checks"].extend(json.loads(json.dumps(self.checks, default=str)))
         score["checks"].sort(key=lambda c: c["seq"])

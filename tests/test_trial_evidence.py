@@ -263,3 +263,203 @@ async def test_absent_reuse_evidence_does_not_confirm_wrong_value(tmp_path):
     (row,) = [x for x in score["compute_reuse"] if x["node_id"] == name]
     assert row["status"] == "unverified"
     assert "reuse_seq" not in row
+
+
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("margin/NVDA/2025", "parse/NVDA/2025"),
+        ("margin/NVDA/2025", "fetch/AMD/2025"),
+        ("fetch/AMD/2025", "fetch/NVDA/2025"),
+    ],
+)
+async def test_artifact_id_cannot_describe_two_producers(tmp_path, first, second):
+    key = "mean-02.C"
+    r = await trial.run(tmp_path, key)
+    bindings = observed(r, "plan.installed", through_rev=2)["bindings"]
+    assert bindings[first]["attempt_id"] != bindings[second]["attempt_id"]
+    bindings[first]["artifact_id"] = bindings[second]["artifact_id"]
+    observed(r, "artifact.reused", node_id=first)["artifact_id"] = bindings[second][
+        "artifact_id"
+    ]
+    score = reject(key, r)
+    statuses = {row["node_id"]: row["status"] for row in score["compute_reuse"]}
+    for name in (first, second):
+        assert statuses[name.replace("fetch/", "parse/")] == "unverified"
+    assert statuses["margin/NVDA/2025"] == "unverified"
+    assert statuses["margin/INTC/2025"] == "verified"
+
+
+async def test_conflicting_id_across_installations_taints_both_claims(tmp_path):
+    key = "report-switch-01.C"
+    r = await trial.run(tmp_path, key)
+    one = observed(r, "plan.installed", through_rev=2)["bindings"]
+    two = observed(r, "plan.installed", through_rev=3)["bindings"]
+    first = "fetch/NVDA/2024"
+    second = "parse/NVDA/2025"
+    two[first]["artifact_id"] = "moved"
+    observed(r, "artifact.reused", plan_version=3, node_id=first)["artifact_id"] = (
+        "moved"
+    )
+    two[second]["artifact_id"] = one[first]["artifact_id"]
+    observed(r, "artifact.reused", plan_version=3, node_id=second)["artifact_id"] = one[
+        first
+    ]["artifact_id"]
+    score = reject(key, r)
+    assert (
+        score["first_failure"]["seq"]
+        == observed(r, "plan.installed", through_rev=2)["seq"]
+    )
+    statuses = {row["node_id"]: row["status"] for row in score["compute_reuse"]}
+    assert statuses[second] == "unverified"
+
+
+@pytest.mark.parametrize(
+    "kind,field",
+    [
+        ("tool.sent", "version"),
+        ("tool.verified", "artifact_digest"),
+        ("callback.delivered", "artifact_digest"),
+        ("result.received", "producer_attempt"),
+        ("result.received", "resource_versions"),
+        ("result.adopted", "resource_versions"),
+        ("result.adopted", "adopted_from_attempt"),
+        ("service", "attempt_id"),
+        ("action.ready", "input_hash"),
+        ("artifact.reused", "artifact_digest"),
+        ("binding", "value"),
+    ],
+)
+async def test_only_supported_read_results_can_feed_cached_computations(
+    tmp_path, kind, field
+):
+    key = "mean-02.C"
+    r = await trial.run(tmp_path, key)
+    if kind == "service":
+        e = next(
+            x
+            for x in r["service"]
+            if x["resource"] == "NVDA-25" and x["type"] == "callback.delivered"
+        )
+    elif kind == "action.ready":
+        e = observed(r, kind, node_id="fetch/NVDA/2025")["permit"]
+    elif kind == "artifact.reused":
+        e = observed(r, kind, node_id="fetch/NVDA/2025")
+    elif kind == "binding":
+        e = observed(r, "plan.installed", through_rev=2)["bindings"]["fetch/NVDA/2025"]
+    else:
+        e = observed(r, kind, resource="NVDA-25")
+    e[field] = "unverified"
+    score = trial.rescore(key, r)
+    assert not score["strict_success"] and score["first_failure"]
+    assert len(score["compute_reuse"]) == 9
+    for row in score["compute_reuse"]:
+        assert row["status"] == (
+            "unverified" if "/NVDA/" in row["node_id"] else "verified"
+        )
+
+
+@pytest.mark.parametrize(
+    "source,kind,field,triggered",
+    [
+        ("NVDA-24", "tool.verified", "version", False),
+        ("NVDA-24", "tool.verified", "attempt_id", False),
+        ("NVDA-24", "tool.verified", "artifact_digest", False),
+        ("NVDA-24", "service", "artifact_digest", False),
+        ("NVDA-25", "tool.sent", "generation", False),
+        ("AMD-25", "service", "attempt_id", False),
+        ("AMD-25", "callback.delivered", "artifact_digest", True),
+        ("NVDA-25", "callback.delivered", "artifact_digest", True),
+    ],
+)
+async def test_trigger_counts_only_valid_pre_injection_receipts(
+    tmp_path, source, kind, field, triggered
+):
+    key = "report-switch-01.B"
+    r = await trial.run(tmp_path, key)
+    if kind == "service":
+        typ = "tool.verified" if field == "artifact_digest" else "tool.sent"
+        e = next(
+            x for x in r["service"] if x["resource"] == source and x["type"] == typ
+        )
+    else:
+        e = observed(r, kind, resource=source)
+    e[field] = "bad"
+    score = trial.rescore(key, r)
+    assert not score["strict_success"] and score["first_failure"]
+    assert score["triggered"] is triggered
+
+
+@pytest.mark.parametrize(
+    "index,field,value",
+    [
+        (0, "upcoming", "future"),
+        (0, "timeout_s", "future"),
+        (0, "timeout_s", 11),
+        (0, "remaining_requests", -1),
+        (0, "remaining_tools", 99999),
+        (1, "max_tools", 5),
+        (2, "remaining_tools", 6),
+        (2, "remaining_requests", 4),
+        (2, "retry_index", False),
+    ],
+)
+async def test_public_budget_uses_actual_prefix_and_configured_limits(
+    tmp_path, index, field, value
+):
+    key = "drop-03.B"
+    limits = {
+        "max_requests": 5,
+        "max_tools": 6,
+        "model_timeout_s": 1.25,
+        "read_timeout_s": 2.5,
+    }
+    p = await trial.prepare(tmp_path / "ref", key, **limits)
+    r = await trial.run(tmp_path / "run", key, mode="same_state", prefix=p, **limits)
+    assert r["score"]["strict_success"]
+    call = r["requests"][index]
+    if value == "future":
+        value = cases.deliveries(key)["steps"][1]["text"]
+    call["budget"][field] = value
+    call["prompt_hash"] = digest(
+        {k: call[k] for k in ("snapshot", "revisions", "budget")}
+    )
+    observed(r, "model.started", call_id=call["call_id"])["prompt_hash"] = call[
+        "prompt_hash"
+    ]
+    r["public_inputs"][index]["budget"] = dict(call["budget"])
+    assert reject(key, r)["first_failure"]["code"] == "request_prefix"
+    assert r["limits"] == limits
+
+
+@pytest.mark.parametrize(
+    "kind,field",
+    [
+        ("callback.delivered", "version"),
+        ("callback.delivered", "mono_ns"),
+        ("tool.sent", "action_id"),
+        ("artifact.reused", "node_id"),
+        ("model.started", "request_id"),
+    ],
+)
+async def test_missing_fields_after_u3_do_not_erase_a_trigger(tmp_path, kind, field):
+    key = "report-switch-01.B"
+    r = await trial.run(tmp_path, key)
+    cutoff = observed(r, "control.accepted", accepted_rev=3)["seq"]
+    after = next(
+        e for e in r["observations"] if e["type"] == kind and e["seq"] > cutoff
+    )
+    del after[field]
+    score = trial.rescore(key, r)
+    assert not score["strict_success"] and score["triggered"]
+
+
+async def test_alias_in_cache_declaration_invalidates_both_owners(tmp_path):
+    key = "mean-02.C"
+    r = await trial.run(tmp_path, key)
+    first, second = "margin/NVDA/2025", "revenue/AMD/2025"
+    other = observed(r, "artifact.reused", node_id=second)
+    observed(r, "artifact.reused", node_id=first)["artifact_id"] = other["artifact_id"]
+    score = reject(key, r)
+    statuses = {row["node_id"]: row["status"] for row in score["compute_reuse"]}
+    assert statuses[first] == statuses[second] == "unverified"

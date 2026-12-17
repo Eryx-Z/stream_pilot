@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from typing import NamedTuple
 
 from ._answers import Answer
-from ._evidence import digest, same
+from ._evidence import Provenance, digest, same
 
 
 class Target(NamedTuple):
@@ -104,14 +104,17 @@ class Computations:
         reports: dict,
         answers: list[Answer],
         revisions: list[dict],
+        proof: Provenance,
         check: Callable,
     ):
         self.check = check
+        self.proof = proof
         self.fixture = fixture
         self.tables = [_targets(fixture, a, reports) for a in answers]
         self.revisions = revisions
         self.reuse: list[dict] = []
         self.producers: dict[str, dict] = {}
+        self.inputs: dict[str, dict] = {}
         self.plan: dict = {}
         self.bound: dict[str, dict] = {}
         self.active: dict[str, str] = {}
@@ -185,7 +188,7 @@ class Computations:
                 and same(original, node, ("generation", "input_hash"))
                 and original["resource_versions"] == target.sources
                 and binding.get("source_ids") == {}
-                and bool(binding.get("artifact_id"))
+                and self.proof.unique(binding)
             )
             # A wrong business value can be established without trusting the
             # reported producer. A missing producer alone does not establish it.
@@ -228,6 +231,8 @@ class Computations:
             and same(event, hit, ("artifact_id", "generation", "plan_version"))
             and event["epoch"] == self.plan["epoch"]
             and binding.get("digest") == event["artifact_digest"]
+            and self.inputs[binding["attempt_id"]]
+            == {k: self.active.get(k) for k in self.targets[name].deps}
         )
         if hit:
             hit["reuse_seq"] = event["seq"]
@@ -298,6 +303,7 @@ class Computations:
         )
         if valid:
             self.producers[attempt] = event
+            self.inputs[attempt] = permit["inputs"]
             self.active[name] = event["artifact_digest"]
 
     def inspect(self, events: list[dict]) -> None:
@@ -308,13 +314,11 @@ class Computations:
             attempt = event.get("attempt_id")
             if kind == "plan.installed":
                 self.install(event)
-            elif kind == "artifact.reused":
-                if node in self.reads:
-                    self.active[node] = event["artifact_digest"]
-                else:
-                    self.reuse_event(event)
-            elif kind == "result.adopted":
-                self.active[node] = event["artifact_digest"]
+            elif kind == "artifact.reused" and node not in self.reads:
+                self.reuse_event(event)
+            elif kind in ("artifact.reused", "result.adopted"):
+                if event["seq"] in self.proof.reads:
+                    self.active[node] = self.proof.reads[event["seq"]]
             elif kind == "action.ready" and event["permit"]["effect_class"] in (
                 "compute",
                 "publish",

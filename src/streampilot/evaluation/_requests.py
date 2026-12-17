@@ -13,15 +13,18 @@ _NAMES = {
 
 
 def check_requests(
-    events: list[dict],
-    records: list[dict],
+    run: dict,
     fixture: dict,
     revisions: list[dict],
     steps: list[dict],
     check: Callable,
 ) -> None:
+    events, records = run["observations"], run["requests"]
+    limits = run["limits"]
     calls = iter(records)
+    public = iter(run["public_inputs"])
     accepted = applied = version = epoch = 0
+    sent = retry = 0
     goal = request_id = None
     starts = []
     for event in events:
@@ -37,7 +40,19 @@ def check_requests(
                 )
             case "plan.requested":
                 request_id = event["request_id"]
+                retry = 0
+            case "tool.sent" | "write.sent":
+                sent += 1
             case "model.started":
+                budget = {
+                    "max_requests": limits["max_requests"],
+                    "max_tools": limits["max_tools"],
+                    "remaining_requests": limits["max_requests"] - len(starts),
+                    "remaining_tools": limits["max_tools"] - sent,
+                    "timeout_s": limits["model_timeout_s"],
+                    "retry_index": retry,
+                }
+                retry += 1
                 starts.append(event["call_id"])
                 record = next(calls, {})
                 snapshot = record.get("snapshot", {})
@@ -75,7 +90,7 @@ def check_requests(
                     "request_id": request_id,
                     "call_id": event["call_id"],
                     "strategy": event["strategy"],
-                    "retry_index": event["retry_index"],
+                    "retry_index": budget["retry_index"],
                     "validation_errors": event["validation_errors"],
                     "fallback": event["fallback"],
                 }
@@ -84,25 +99,30 @@ def check_requests(
                     for key in required.keys() | snapshot.keys()
                     if not same(snapshot, required, (key,))
                 )
+                if digest(record.get("budget")) != digest(budget):
+                    changed.append("budget")
+                supplied = {
+                    k: record.get(k) for k in ("snapshot", "budget", "revisions")
+                }
+                public_input = next(public, {})
                 valid = (
                     request_id is not None
                     and applied < accepted
                     and event["epoch"] == epoch
                     and event["plan_version"] == version
                     and all(same(row, call, tuple(call)) for row in (event, record))
-                    and same(record.get("budget", {}), call, ("retry_index",))
+                    and budget["remaining_requests"] > 0
+                    and budget["remaining_tools"] >= 0
+                    and not changed
                     and digest(snapshot) == digest(required)
                     and digest(record.get("revisions")) == digest(wanted)
-                    and digest(
-                        {k: record.get(k) for k in ("snapshot", "budget", "revisions")}
-                    )
-                    == event["prompt_hash"]
+                    and digest(supplied) == digest(public_input) == event["prompt_hash"]
                 )
                 check(
                     event,
                     "request_prefix",
                     valid,
-                    "按实际控制和安装次序核对请求基准、有效目录及全部待应用指令",
+                    "按实际控制、安装及派发次序核对基准、目录、指令与可用预算",
                     [version, applied, accepted, wanted],
                     [
                         snapshot.get("plan_version"),
@@ -117,7 +137,9 @@ def check_requests(
     check(
         {},
         "request_log",
-        bool(starts) and len(starts) == len(set(starts)) and starts == recorded,
+        bool(starts)
+        and len(starts) == len(set(starts)) == len(run["public_inputs"])
+        and starts == recorded,
         "实际模型调用须逐一提供请求记录",
         starts,
         recorded,

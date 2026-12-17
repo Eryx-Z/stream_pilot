@@ -5,6 +5,7 @@ import sqlite3
 import time
 from collections import deque
 from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 
 from streampilot.core import CoordinatorError
@@ -783,6 +784,7 @@ async def run_case(
         requests = rt.requests(run)
         log, service = await _observe(rt, run)
         return {
+            "limits": asdict(session.budget.limits),
             "public_inputs": [
                 {k: r[k] for k in ("snapshot", "revisions", "budget")} for r in requests
             ],

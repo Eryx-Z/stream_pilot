@@ -88,10 +88,17 @@
 每次 `model.started` 都从此前的控制受理和计划安装恢复已登记、已应用修订与当前目标。
 重试沿用相同规则。逐条核对两修订号之间的消息，并按完整目录逐行核对 ID、公司、财年与版本。
 连发请求中，已登记但尚未安装的 U2 必须和 U3 一起提供。请求自报的修订范围不能覆盖事件证据。
+公开预算只含 `max_requests`、`max_tools`、`remaining_requests`、`remaining_tools`、
+`retry_index` 和 `timeout_s`。从实际运行配置和此前的请求、工具发送、同一请求的调用次数
+恢复这六项，包括中立前缀。额外字段、错误类型、错误剩余额度或调用记录与公开输入不符均拒绝。
 
 评测器用原始报告和私有断言复算每个修订的解析、明细、均值与渲染结果。在计算派发前检查
 当前绑定的输入摘要，在采用时追溯许可、启动、接收和生产尝试，核对成员、来源版本、数值与原因。
-即使没有复用，错误采用也使 `strict_success` 失败。最终工作簿正确时仍保留 `final_success`。
+同次运行内，安装绑定和复用声明中的一个产物 ID 只能对应一个节点、生产尝试、代际与内容摘要。
+身份冲突涉及的双方均失去可信凭证。只有来源、许可、实际服务回执、回调和采用都受支持的读取
+才能作为计算输入。每次复用还须重验当前依赖与原始生产输入一致，缺证据只沿相关依赖传递。
+触发覆盖只用注入前所需的服务凭证，后续交付证据受损会使严格验收失败。
+即使没有复用，错误采用也使 `strict_success` 失败。最终工作簿及其发布凭证正确时仍保留 `final_success`。
 
 `trial.rescore` 的 `compute_reuse` 按安装顺序列出实际安装的计算绑定。每行包含
 `through_rev`、`plan_version`、安装 `seq`、`node_id`、`attempt_id`、`artifact_id`、
@@ -201,6 +208,8 @@ with TemporaryDirectory() as folder:
   `reverse=True` 只适用于贯穿 B 的额外复验。同状态每个配对只调用一次 `prepare`。
 - 返回值保留[驱动完整证据](./async-runtime.md)，另含 case_id、policy、seed、repeat、reverse、
   timeout_s 和 score。`score.triggered` 只说明是否在指定业务位置确实受理改口。
+  `limits` 记录运行时实际采用的 max_requests、max_tools、model_timeout_s 和 read_timeout_s。
+  归档须连同 requests、public_inputs、observations、service 等证据一起保存，用于独立复评。
   其后若模型失败、旧答复未能正常交付或新版本没有发布，严格验收仍会失败。
   `trial.rescore(key, r)` 再读实际工作簿和证据，不依赖原评分。交换顺序的样例也须传相同 reverse。
   C 位置须保留旧草稿对象。私有对象不得作为可见发布。
