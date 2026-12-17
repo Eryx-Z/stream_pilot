@@ -827,3 +827,42 @@ async def test_missing_delivered_replay_binding_cannot_recover(tmp_path):
             and state["freeze_reason"] == "PROFILE_MISMATCH"
         )
         assert not rt.requests(run)
+
+
+@pytest.mark.parametrize("change", ["profile", "step", "none"])
+async def test_replay_subclass_checks_configuration_as_well_as_delivered_steps(
+    tmp_path, change
+):
+    from copy import deepcopy
+
+    from streampilot.evaluation.driver import Barriers
+
+    class RoutingPlanner(ReplayPlanner):
+        def __init__(self, tag, steps):
+            super().__init__(steps)
+            self.tag = tag
+
+        @property
+        def profile_id(self):
+            return self.tag
+
+    b = Barriers()
+    hold = b.hold("planner.completed")
+    async with Runtime(
+        tmp_path, FIXTURE, planner=RoutingPlanner("route-A", SCRIPT), checkpoint=b
+    ) as rt:
+        run = (await rt.create(START))["run_id"]
+        await asyncio.wait_for(hold.wait(), 2)
+    steps = deepcopy(SCRIPT)
+    if change == "step":
+        steps[0]["changes"][0]["entity"] = "INTC"
+    planner = RoutingPlanner("route-B" if change == "profile" else "route-A", steps)
+    async with Runtime(tmp_path, FIXTURE, planner=planner) as rt:
+        state = await asyncio.wait_for(rt.wait(run), 2)
+        if change == "none":
+            assert state["status"] == "SUCCEEDED"
+        else:
+            assert state["status"] == "WAITING_USER"
+            assert state["freeze_reason"] == "PROFILE_MISMATCH"
+            assert not rt.requests(run)
+            assert not any(e["type"] == "tool.sent" for e in await rt.events(run))

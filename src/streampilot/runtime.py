@@ -43,13 +43,17 @@ class Runtime:
         self.limits = Limits(max_requests, max_tools, model_timeout_s, read_timeout_s)
         self.fixture = deepcopy(fixture)
         self.planner = planner if planner is not None else ReplayPlanner()
+        # Only the default script digest is replaced by per-revision bindings.
+        # An adapter's own profile must also match on recovery.
+        dynamic_script = (
+            isinstance(self.planner, ReplayPlanner)
+            and type(self.planner).profile_id is ReplayPlanner.profile_id
+        )
         self.profile = digest(
             {
                 "adapter": f"{type(self.planner).__module__}.{type(self.planner).__qualname__}",
-                # Replay steps are delivered incrementally, so bind each accepted
-                # revision separately rather than hashing a partial future script.
                 "profile_id": None
-                if isinstance(self.planner, ReplayPlanner)
+                if dynamic_script
                 else getattr(self.planner, "profile_id", None),
                 "provider": getattr(self.planner, "provider", None),
                 "model": getattr(self.planner, "model", None),

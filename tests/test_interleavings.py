@@ -743,6 +743,46 @@ async def test_repeated_delivery_is_checked_against_original_attempt_after_reope
             assert not missed
 
 
+async def _pending_write(rt):
+    run = (
+        await rt.create(
+            {
+                "client_event_id": "create",
+                "goal_text": "保存",
+                "policy": "full_async",
+                "fixture_id": FIXTURE["fixture"],
+            }
+        )
+    )["run_id"]
+    service = rt.sessions[run].service.writes
+    target = "NVDA-25"
+    op = {
+        "operation_id": "save-1",
+        "target": target,
+        "body": "after",
+        "before": "before",
+        "expected_etag": "1",
+        "idempotent": True,
+    }
+    node = {
+        "node_id": "save",
+        "generation": 1,
+        "input_hash": "save-once",
+        "effect_class": "write",
+        "read_set": {target: "1"},
+        "write_set": [target],
+        "deps": [],
+        "operation": op,
+    }
+    service.seed(target, "before")
+    assert (
+        rt.core.install(rt.core.planning_snapshot(run), {}, [node])["type"]
+        == "plan.installed"
+    )
+    sent = rt.core.dispatch(rt.core.issue(run, "save"), service.handoff)
+    return run, service, sent
+
+
 async def test_service_commit_must_match_delivery_and_confirmed_receipt(tmp_path):
     import sqlite3
 
@@ -750,42 +790,7 @@ async def test_service_commit_must_match_delivery_and_confirmed_receipt(tmp_path
     from streampilot.runtime import Runtime
 
     async with Runtime(tmp_path, FIXTURE) as rt:
-        run = (
-            await rt.create(
-                {
-                    "client_event_id": "create",
-                    "goal_text": "保存",
-                    "policy": "full_async",
-                    "fixture_id": FIXTURE["fixture"],
-                }
-            )
-        )["run_id"]
-        service = rt.sessions[run].service.writes
-        target = "NVDA-25"
-        op = {
-            "operation_id": "save-1",
-            "target": target,
-            "body": "after",
-            "before": "before",
-            "expected_etag": "1",
-            "idempotent": True,
-        }
-        node = {
-            "node_id": "save",
-            "generation": 1,
-            "input_hash": "save-once",
-            "effect_class": "write",
-            "read_set": {target: "1"},
-            "write_set": [target],
-            "deps": [],
-            "operation": op,
-        }
-        service.seed(target, "before")
-        assert (
-            rt.core.install(rt.core.planning_snapshot(run), {}, [node])["type"]
-            == "plan.installed"
-        )
-        sent = rt.core.dispatch(rt.core.issue(run, "save"), service.handoff)
+        run, service, sent = await _pending_write(rt)
 
         async def mismatches():
             return [
@@ -815,3 +820,45 @@ async def test_service_commit_must_match_delivery_and_confirmed_receipt(tmp_path
                     missed.append(field)
                 db.execute(f"UPDATE commits SET {field}=?", (previous,))
             assert not missed
+
+
+@pytest.mark.parametrize("stage", ["pending", "applied", "confirmed"])
+async def test_write_event_must_match_both_permit_and_delivery(
+    tmp_path, monkeypatch, stage
+):
+    from streampilot.evaluation.driver import observe
+    from streampilot.runtime import Runtime
+
+    async with Runtime(tmp_path, FIXTURE) as rt:
+        run, service, sent = await _pending_write(rt)
+        if stage != "pending":
+            service.apply(sent["attempt_id"])
+        if stage == "confirmed":
+            rt.core.reconcile(run, "save-1", service)
+        original = rt.events
+
+        async def altered(*args, **kwargs):
+            history = await original(*args, **kwargs)
+            event = next(e for e in history if e["type"] == "write.sent")
+            event[field] = replacement
+            return history
+
+        assert not any(e["type"] == "observation.error" for e in await observe(rt, run))
+        monkeypatch.setattr(rt, "events", altered)
+        missed = []
+        for field, replacement in {
+            "operation_id": "not-the-save",
+            "target": "another-resource",
+            "permit_epoch": True,
+            "permit_plan_version": 99,
+            "before_hash": "a" * 64,
+            "after_hash": "b" * 64,
+            "expected_etag": "99",
+            "node_id": "another-node",
+            "generation": 88,
+        }.items():
+            if not any(
+                e["type"] == "observation.error" for e in await observe(rt, run)
+            ):
+                missed.append(field)
+        assert not missed

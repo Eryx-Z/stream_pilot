@@ -141,6 +141,33 @@ async def observe(runtime: Runtime, run_id: str) -> list[dict]:
     return log
 
 
+def _write_identity(permit: dict, event: dict) -> dict:
+    """Fields that the send event must independently confirm, even before apply."""
+    expected = {
+        k: permit[k]
+        for k in (
+            "node_id",
+            "generation",
+            "action_id",
+            "input_hash",
+            "resource_versions",
+            "effect_class",
+            "operation_id",
+            "before_hash",
+            "after_hash",
+            "expected_etag",
+        )
+    }
+    expected.update(
+        permit_epoch=permit["epoch"],
+        permit_plan_version=permit["plan_version"],
+        dispatch_seq=event["seq"],
+    )
+    if "target" in event:
+        expected["target"] = permit["operation"]["target"]
+    return expected
+
+
 async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict]]:
     session = runtime.sessions[run_id]
     service = session.service
@@ -184,23 +211,31 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
             prepared[event["attempt_id"]] = event["mono_ns"]
         elif kind == "write.sent":
             row = deliveries.popleft() if deliveries else {}
-            permit = issued.get(event["action_id"], {})
-            attempt = event["attempt_id"]
-            expected = {
-                **permit,
-                "attempt_id": attempt,
-                "dispatch_seq": event["dispatch_seq"],
-            }
+            permit = issued.get(event.get("action_id"))
+            attempt = event.get("attempt_id")
+            if not permit:
+                gap("已签发的写入许可", event.get("action_id"))
+                emit({**event, "event_seq": seq})
+                continue
+            identity = _write_identity(permit, event)
+            declared = {k: event.get(k) for k in identity}
+            if any(
+                type(declared[k]) is not type(v) or declared[k] != v
+                for k, v in identity.items()
+            ):
+                gap(identity, declared)
+            expected = {**permit, "attempt_id": attempt, "dispatch_seq": seq}
             actual = {k: v for k, v in row.items() if k != "state"}
-            if not permit or actual != expected:
-                gap(digest(expected), digest(actual))
+            expected_hash, actual_hash = digest(expected), digest(actual)
+            if expected_hash != actual_hash:
+                gap(expected_hash, actual_hash)
             elif row.get("state") == "APPLIED":
                 required = {
-                    "operation_id": event["operation_id"],
+                    "operation_id": permit["operation_id"],
                     "target": permit["operation"]["target"],
-                    "before_hash": event["before_hash"],
-                    "after_hash": event["after_hash"],
-                    "before_etag": event["expected_etag"],
+                    "before_hash": permit["before_hash"],
+                    "after_hash": permit["after_hash"],
+                    "before_etag": permit["expected_etag"],
                 }
                 if attempt in confirmed:
                     confirmation = confirmed[attempt]
