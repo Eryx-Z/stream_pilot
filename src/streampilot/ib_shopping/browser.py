@@ -3,7 +3,7 @@
 import os
 import re
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from time import monotonic
 from urllib.parse import urljoin, urlsplit
 
@@ -55,10 +55,22 @@ class Shopping:
         search = page.locator("#search:visible").first
         if search.count():
             add("SEARCH", search, "search")
-        for link in ("My Account", "My Orders", "View All"):
+        for link in ("My Account", "My Orders"):
             target = page.get_by_role("link", name=link, exact=True).first
             if target.count():
                 add(link, target)
+        # Sidebar widgets load independently and reuse the "View All" label.
+        # Only the visible order-history link is an account navigation control.
+        orders = page.locator('a[href*="sales/order/history"]:visible')
+        links = page.get_by_role("link", name="View All", exact=True).and_(orders)
+        # Keep the validated node if an unrelated widget is removed later.
+        for link in links.element_handles():
+            url = link.evaluate("a => a.href")
+            if allowed(self.origin, url, "GET", False) and (
+                urlsplit(url).path.rstrip("/") == "/sales/order/history"
+            ):
+                add("View All", link)
+                break
         # Only visible navigation entries. Hover exposes one submenu at a time.
         nav = page.locator(".navigation li > a:visible")
         entries = nav.evaluate_all(
@@ -185,7 +197,8 @@ class Shopping:
         self.page.wait_for_function("""() => {
             const $ = window.jQuery;
             if (!document.querySelector('.page-wrapper')) return true;
-            return $ && (!$('.navigation ul').length || $('.navigation ul').first().data('mageMenu'))
+            return $ && !$('.loading-mask:visible').length
+              && (!$('.navigation ul').length || $('.navigation ul').first().data('mageMenu'))
               && (!$('select.sorter-options').length ||
                   $('.toolbar-products').first().data('mageProductListToolbarForm'))
         }""")
@@ -202,6 +215,10 @@ def guard(route, origin: str, login: bool, log: dict) -> None:
                 return
         finally:
             response.dispose()
+    _block(route, log)
+
+
+def _block(route, log: dict) -> None:
     log["blocked"] += 1
     route.abort()
 
@@ -231,15 +248,44 @@ def session(origin: str, start: str, log: dict, *, account: dict) -> Iterator[Sh
                 if key in os.environ
             },
         )
-        try:
+        with ExitStack() as cleanup:
+            cleanup.callback(browser.close)
             log.update(version=browser.version, blocked=0)
             context = browser.new_context(
                 viewport={"width": 1280, "height": 720}, service_workers="block"
             )
-            login = True
-            context.route("**/*", lambda route: guard(route, origin, login, log))
+            cleanup.callback(context.close)
+            # Page handlers take precedence. Block popups by default.
+            context.route("**/*", lambda route: _block(route, log))
             context.route_web_socket("**/*", lambda ws: ws.close())
             page = context.new_page()
+            cleanup.callback(page.close)
+            login = True
+            closing = False
+            active = 0
+
+            def handle(route):
+                nonlocal active
+                active += 1
+                try:
+                    if closing:
+                        _block(route, log)
+                    else:
+                        guard(route, origin, login, log)
+                finally:
+                    active -= 1
+
+            def drain():
+                nonlocal closing
+                closing = True
+                # Unrouting can release a second pending route as soon as the
+                # first finishes. Keep interception installed and pump events
+                # until every fetch, fulfill and dispose callback has returned.
+                while active:
+                    page.wait_for_timeout(10)
+
+            page.route("**/*", handle)
+            cleanup.callback(drain)
             page.set_default_timeout(20000)
             page.goto(origin + "/customer/account/login/")
             page.wait_for_function("""() => !!window.jQuery &&
@@ -259,5 +305,3 @@ def session(origin: str, start: str, log: dict, *, account: dict) -> Iterator[Sh
             ui.ready()
             log["login_and_start_seconds"] = round(monotonic() - started, 3)
             yield ui
-        finally:
-            browser.close()

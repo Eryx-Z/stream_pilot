@@ -170,3 +170,33 @@ def test_guard_aborts_offsite_redirect_before_any_follow():
     log = {"blocked": 0}
     guard(route, origin, False, log)
     assert blocked and not followed and log["blocked"] == 1
+
+
+@pytest.mark.parametrize("failure", ["fetch", "fulfill", "dispose"])
+def test_guard_propagates_real_request_failures(failure):
+    from types import SimpleNamespace
+
+    from streampilot.ib_shopping.browser import guard
+
+    origin = "http://172.18.0.2"
+    seen = []
+
+    def check(phase):
+        seen.append(phase)
+        if phase == failure:
+            raise RuntimeError(phase)
+
+    def fetch(**kwargs):
+        check("fetch")
+        return SimpleNamespace(headers={}, dispose=lambda: check("dispose"))
+
+    route = SimpleNamespace(
+        request=SimpleNamespace(url=origin + "/", method="GET"),
+        fetch=fetch,
+        fulfill=lambda **kw: check("fulfill"),
+    )
+    with pytest.raises(RuntimeError, match=failure):
+        guard(route, origin, False, {"blocked": 0})
+    assert seen == (
+        ["fetch"] if failure == "fetch" else ["fetch", "fulfill", "dispose"]
+    )

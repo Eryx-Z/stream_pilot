@@ -1,0 +1,101 @@
+{
+  "mode": "dry-run",
+  "official": false,
+  "site": "shopping",
+  "model": null,
+  "playwright": "1.64.0",
+  "source": "17da111e4858b93c0cab1d88f85e1735fbd1d423",
+  "image": "sha256:3e8cb9b945ea9b1c94ab26dba53e8d12dd0406abbf4bf686fd3bb2b6a5908feb",
+  "sha256": {
+    "Eval/config_files/wa/test_webarena_lite.raw.json": "685c9cd6e0b4244268faf272a32f173c6fa4f94d4005b313c68ac121c6742402",
+    "Eval/interrupt_config/raw/1update.json": "c501dabc2dfd3f5434a51582a55d0289e9177631a099d1baa3485237e660c17e",
+    "Eval/interrupt_config/raw/2modification.json": "bc715fdb975ffd3fc6165e832eae55add02ed5154ec4e71f62c6cb0e3b9d24e5",
+    "Eval/interrupt_config/raw/1retraction.json": "d838e20cc095255621dba46084944f0d11129073e265f5ac1dd032788cd8b52c"
+  },
+  "fixture_sha256": "c98490c36eb7d3bc14eb5766dcbb445b68e1262b39ad41025bc941df9ec4b444",
+  "started": "2026-12-18T10:05:53.832217+00:00",
+  "status": "finished",
+  "ended": "2026-12-18T10:07:18.060105+00:00",
+  "raw_sha256": {
+    "end.json": "0545ee818aaabc29a70c664ffede7f8baccf46e5c661a22c18f3891a6f08869f",
+    "manifest.json": "ff4555b0d187ed0cac620ab54702649b6ec56bcdbdc0c560cd53c8bae088890f",
+    "stage-000-0.json": "151c36b5ed06c06766b3c6d3366210a14fed6fd464f7c1245d025a21e6abb711",
+    "stage-000-1.json": "14aae26c05ebcb968b5bcc33d997074e91a913502cb1c2b60201e795b2c0ae24"
+  },
+  "stages": [
+    {
+      "stage": 0,
+      "status": "complete",
+      "n_previous": null,
+      "k": null,
+      "observed_at": null,
+      "num_actions": 3,
+      "browser": {
+        "version": "156.0.8078.4",
+        "blocked": 0,
+        "login_and_start_seconds": 5.543
+      },
+      "stop_reason": "participant",
+      "seconds": 47.658,
+      "reset": {
+        "state": "Ready for duty!",
+        "seconds": 38.666,
+        "removed": true,
+        "before": {
+          "sales_order": "af91b70c352b95b4eda02195cc39f50bdb0d4a5aa7bebbbc9d472e340d04384c",
+          "wishlist_item": "4b41b6a81cc3f77b66d6b0b3a09992154ca88a1279a080e2ad81cc93ff353ff1",
+          "catalog_product_entity": "f558e1e30b51030a24ad7ee5d54dd99613e63b106491ca47218e789c146db2fd",
+          "review": "215f869da4ac441fc2e727a9e5973bf5795316cf453e6bec9f306149c825822a"
+        },
+        "after": {
+          "sales_order": "af91b70c352b95b4eda02195cc39f50bdb0d4a5aa7bebbbc9d472e340d04384c",
+          "wishlist_item": "4b41b6a81cc3f77b66d6b0b3a09992154ca88a1279a080e2ad81cc93ff353ff1",
+          "catalog_product_entity": "f558e1e30b51030a24ad7ee5d54dd99613e63b106491ca47218e789c146db2fd",
+          "review": "215f869da4ac441fc2e727a9e5973bf5795316cf453e6bec9f306149c825822a"
+        }
+      },
+      "controls": [
+        "My Account",
+        "My Orders",
+        "STOP"
+      ]
+    },
+    {
+      "stage": 1,
+      "status": "complete",
+      "n_previous": 3,
+      "k": 1,
+      "observed_at": 1,
+      "num_actions": 3,
+      "browser": {
+        "version": "156.0.8078.4",
+        "blocked": 0,
+        "login_and_start_seconds": 5.123
+      },
+      "stop_reason": "participant",
+      "seconds": 36.236,
+      "reset": {
+        "state": "Ready for duty!",
+        "seconds": 27.869,
+        "removed": true,
+        "before": {
+          "sales_order": "af91b70c352b95b4eda02195cc39f50bdb0d4a5aa7bebbbc9d472e340d04384c",
+          "wishlist_item": "4b41b6a81cc3f77b66d6b0b3a09992154ca88a1279a080e2ad81cc93ff353ff1",
+          "catalog_product_entity": "f558e1e30b51030a24ad7ee5d54dd99613e63b106491ca47218e789c146db2fd",
+          "review": "215f869da4ac441fc2e727a9e5973bf5795316cf453e6bec9f306149c825822a"
+        },
+        "after": {
+          "sales_order": "af91b70c352b95b4eda02195cc39f50bdb0d4a5aa7bebbbc9d472e340d04384c",
+          "wishlist_item": "4b41b6a81cc3f77b66d6b0b3a09992154ca88a1279a080e2ad81cc93ff353ff1",
+          "catalog_product_entity": "f558e1e30b51030a24ad7ee5d54dd99613e63b106491ca47218e789c146db2fd",
+          "review": "215f869da4ac441fc2e727a9e5973bf5795316cf453e6bec9f306149c825822a"
+        }
+      },
+      "controls": [
+        "My Account",
+        "My Orders",
+        "STOP"
+      ]
+    }
+  ]
+}
