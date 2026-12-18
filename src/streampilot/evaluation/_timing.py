@@ -438,6 +438,13 @@ def _transport(run: dict, request: dict, call: dict, original: dict | None) -> N
     usage = {
         "queue_ms",
         "token_usage",
+        "wire_hash",
+        "wire_sends",
+        "wire_body_sha256",
+        "reservation_id",
+        "reserved_usd",
+        "model_id",
+        "revision",
         "cost_usd",
         "cost",
         "cached_tokens",

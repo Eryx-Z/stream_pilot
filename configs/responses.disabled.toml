@@ -1,0 +1,11 @@
+# 默认禁止发送。所有金额均使用十进制字符串，价格单位为美元 / 百万令牌。
+# 仅在执行当天核对标准区域、标准服务的计费条款后，另建私有配置并填写全部字段。
+max_paid_usd = "0"
+suite_max_paid_usd = "0"
+requests_per_minute = 60
+
+# [rates]
+# version = "YYYY-MM-DD"
+# input_usd = ""
+# cached_usd = ""
+# output_usd = ""

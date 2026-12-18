@@ -31,6 +31,10 @@ _IDENTIFIERS = (
     "model",
     "provider",
     "model_id",
+    "wire_hash",
+    "wire_body_sha256",
+    "reservation_id",
+    "reserved_usd",
     "revision",
     "error_code",
     "deadline_error",
@@ -133,15 +137,14 @@ def calls(run: dict, profile: dict) -> list[dict]:
         prefix = index < run["prefix_requests"]
         invoked = r["invoked_ns"] is not None
         offline = prefix or profile["provider"] == "fixture-replay"
-        free = offline or not invoked
+        sends = r.get("wire_sends") if "transport" in profile else None
+        free = offline or not invoked or sends == 0
         price, error = ("0", None) if free else _cost(r)
-        # Entry does not establish a physical send. A future transport can
-        # supply its own independently verified wire receipt here.
         items.append(
             {
                 **{k: r.get(k) for k in (*_IDENTIFIERS, *_TIMES)},
                 "prefix": prefix,
-                "wire_sends": 0 if free else None,
+                "wire_sends": 0 if free else sends,
                 "cost_usd": price,
                 "cost_error": error,
                 **(

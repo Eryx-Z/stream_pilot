@@ -1,8 +1,10 @@
-"""Offline commands for the preregistered local synthetic suite."""
+"""Local synthetic suite, with opt-in live planning and offline replay."""
 
 import argparse
 import asyncio
+import os
 import sys
+import tomllib
 from pathlib import Path
 from uuid import uuid4
 
@@ -10,11 +12,82 @@ from .core.journal import encode
 from .evaluation import _files, archive, cases, experiments, manifest, playback, report
 
 
-def provider(name: str) -> experiments.Provider | None:
+def _pricing(path: Path | None) -> dict:
+    from .providers.live import Rates
+
+    if path is None:
+        return {}
+    try:
+        config = tomllib.loads(path.read_text(encoding="utf-8"))
+        if config.keys() - {
+            "max_paid_usd",
+            "suite_max_paid_usd",
+            "requests_per_minute",
+            "rates",
+        }:
+            raise ValueError
+        if "rates" in config:
+            config["rates"] = Rates(**config["rates"])
+        return config
+    except (OSError, ValueError, TypeError):
+        raise ValueError(
+            "价格文件无效，只接受两级上限、每分钟请求上限和冻结单价，禁止放置密钥"
+        ) from None
+
+
+def provider(
+    name: str,
+    *,
+    base_url: str | None = None,
+    max_output_tokens: int = 1024,
+    ledger: Path | None = None,
+    responses_config: Path | None = None,
+    allow_paid: bool = False,
+) -> experiments.Provider | None:
     """Resolve only public configuration. Factories run after all preflight checks."""
+    if (
+        type(allow_paid) is not bool
+        or allow_paid
+        and (name != "responses" or base_url is not None)
+    ):
+        raise ValueError("只有登记的远程 Responses 服务可以明确开启付费")
+    if name == "responses":
+        from .providers.live import responses_provider
+
+        def load_key() -> str:
+            return os.environ.get("STREAMPILOT_OPENAI_API_KEY", "")
+
+        return responses_provider(
+            base_url=base_url,
+            max_output_tokens=max_output_tokens,
+            ledger=ledger,
+            key_loader=load_key if allow_paid else None,
+            **_pricing(responses_config),
+        )
+    if ledger is not None or responses_config is not None:
+        raise ValueError("本机模型和固定回放不会使用付费配置")
+    if name in ("qwen-9b", "qwen-2b"):
+        from .providers.live import local_provider
+
+        return local_provider(
+            small=name == "qwen-2b",
+            base_url=base_url,
+            max_output_tokens=max_output_tokens,
+        )
     if name != "fixture-replay":
         raise ValueError("未登记的提供器，固定回放请用 fixture-replay")
     return None
+
+
+def _provider(args: argparse.Namespace) -> experiments.Provider | None:
+    return provider(
+        args.provider,
+        base_url=args.base_url,
+        max_output_tokens=args.max_output_tokens,
+        ledger=args.ledger,
+        responses_config=args.responses_config,
+        allow_paid=args.allow_paid,
+    )
 
 
 class _Clarify:
@@ -70,8 +143,37 @@ def _parser() -> argparse.ArgumentParser:
     run = commands.add_parser("evaluate", help="按清单运行或续跑，保留失败样本")
     run.add_argument("--manifest", type=Path, required=True)
     run.add_argument("--out", type=Path, required=True)
+    run.add_argument(
+        "--preserve-interrupted",
+        action="store_true",
+        help="保留已启动但未封存的回合，只运行尚未启动的回合",
+    )
     for command in (demo, make, run):
-        command.add_argument("--provider", default="fixture-replay")
+        command.add_argument(
+            "--provider",
+            default="fixture-replay",
+            help="fixture-replay、qwen-9b、qwen-2b 或 responses",
+        )
+        command.add_argument("--base-url", help="诊断用本机回环地址，须以 /v1 结尾")
+        command.add_argument(
+            "--max-output-tokens",
+            type=int,
+            default=1024,
+            help="模型单次输出上限，默认 1024",
+        )
+        command.add_argument(
+            "--responses-config",
+            type=Path,
+            help="Responses 单价和两级上限 TOML，默认零费用",
+        )
+        command.add_argument(
+            "--ledger", type=Path, help="Responses 套件共享费用账本路径"
+        )
+        command.add_argument(
+            "--allow-paid",
+            action="store_true",
+            help="显式允许已配置预算的远程请求，默认禁用",
+        )
     for command in (demo, make):
         command.add_argument("--timeout-s", type=float, default=180)
         command.add_argument("--model-timeout-s", type=float, default=30)
@@ -108,6 +210,35 @@ def _show(run: dict) -> None:
             )
         elif kind == "tool.sent":
             print(label + f"读取已发送　{event['resource']} 版本 {event['version']}")
+        elif kind == "model.completed" and "wire_sends" in event:
+            count = event.get("token_usage", {}).get("total_tokens", "未知")
+            cost = event.get("cost_usd", "未知")
+            phase = (
+                "全量回退"
+                if event["fallback"]
+                else "修复"
+                if event["retry_index"]
+                else "规划"
+            )
+            print(
+                label
+                + f"{phase}　{event['model']}　发送 {event['wire_sends']}　令牌 {count}　美元 {cost}"
+            )
+        elif kind == "model.failed":
+            reason = {
+                "BUDGET_EXHAUSTED": "费用上限或令牌上限不足",
+                "PRICE_UNKNOWN": "缺少冻结单价",
+                "REQUEST_DENIED": "请求未授权，请检查端点和授权配置",
+                "MODEL_UNAVAILABLE": "模型服务不可用，请检查监听端口",
+                "MODEL_MISMATCH": "服务返回了不同的模型",
+                "MODEL_REFUSAL": "模型拒绝应答",
+                "RATE_LIMIT": "请求过于频繁",
+                "USAGE_MISSING": "用量回执缺失或不一致",
+                "INCOMPLETE_RESPONSE": "响应未完成",
+                "OUTPUT_LIMIT": "模型达到输出令牌上限",
+                "MODEL_TIMEOUT": "模型请求超时",
+            }.get(event["error_code"], "模型传输失败")
+            print(label + f"{reason}　{event['error_code']}")
         elif kind in ("result.quarantined", "result.adopted", "node.adopted"):
             status = "隔离" if kind == "result.quarantined" else "采用"
             print(
@@ -166,7 +297,7 @@ def _config(args: argparse.Namespace, p: experiments.Provider | None) -> dict:
 
 
 async def _demo(args: argparse.Namespace) -> None:
-    p = provider(args.provider)
+    p = _provider(args)
     if args.clarify:
         if p:
             raise ValueError("澄清演示仅适用于固定回放")
@@ -202,7 +333,7 @@ async def _run(args: argparse.Namespace) -> None:
                 seed=args.seed,
                 repeats=args.repeats,
                 case_ids=args.cases,
-                **_config(args, provider(args.provider)),
+                **_config(args, _provider(args)),
             )
             _files.put(args.out, m)
             print(f"冻结 {len(m['cases'])} 个场景，计划 {len(m['runs'])} 次运行")
@@ -224,8 +355,14 @@ async def _run(args: argparse.Namespace) -> None:
                     print(f"在实验根目录执行 {score['replay_command']}", flush=True)
 
             total = await experiments.evaluate(
-                args.out, m, provider=provider(args.provider), progress=status
+                args.out,
+                m,
+                provider=_provider(args),
+                progress=status,
+                preserve_interrupted=args.preserve_interrupted,
             )
+            if args.preserve_interrupted:
+                print(f"保留中断回合 {total['interrupted']}，未重试，未计入已完成")
             print(
                 f"已完成 {total['completed']}/{total['planned']}　跳过 {total['skipped']}　"
                 f"触发 {total['triggered']}　终态成功 {total['final_success']}　严格成功 {total['strict_success']}"

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from streampilot.core.journal import digest
 from streampilot.execution.limits import Limits
+from streampilot.providers import profiles
 
 from . import _files, cases
 
@@ -153,7 +154,7 @@ def fixture_profile() -> dict:
 
 
 def _public(profile: dict) -> None:
-    """Only the local fixture and the explicit public test adapter contract."""
+    """Keep unregistered test adapters separate from closed wire profiles."""
     required = {"provider", "model", "revision", "prompt_hash"}
     if not isinstance(profile, dict) or not required <= profile.keys():
         raise ValueError("提供器公开配置缺少模型、版本或提示摘要")
@@ -190,7 +191,7 @@ def _public(profile: dict) -> None:
         if digest(profile) != digest(expected):
             raise ValueError("固定回放仅接受登记的公开配置")
     elif profile.keys() != required:
-        raise ValueError("提供器公开配置只能包含标识与摘要")
+        profiles.validate(profile)
 
 
 def _assignment(

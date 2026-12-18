@@ -9,6 +9,8 @@ from pathlib import Path
 from statistics import median
 from zipfile import BadZipFile
 
+from streampilot.providers import profiles
+
 from . import _charges, _report_storage, _statistics, archive, diagnosis, manifest
 from ._measurements import Trace
 from ._mechanisms import mechanisms
@@ -29,7 +31,7 @@ _ERRORS = (
 
 def is_live_profile(profile: dict) -> bool:
     """Only validated, explicitly registered measured transports can qualify."""
-    return False
+    return profiles.measured(profile)
 
 
 @contextmanager
@@ -323,7 +325,11 @@ def analyze(root: Path) -> dict:
             if m["mode"] == "same_state" and key not in prepared:
                 prepared[key] = _preparation(root, m, entry)
             rows.append(_entry(root, m, entry))
-    live = is_live_profile(m["profile"])
+    live = is_live_profile(m["profile"]) and any(
+        call["wire_sends"] == 1 and call["total_tokens"] is not None
+        for row in rows
+        for call in row["calls"]
+    )
     summary = {
         policy: _group(
             [r for r in rows if r["policy"] == policy], int(m["timeout_s"] * 1e9)

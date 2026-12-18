@@ -82,6 +82,9 @@ class ProviderError(Exception):
                 "RATE_LIMIT",
                 "REQUEST_DENIED",
                 "MODEL_MISMATCH",
+                "MODEL_REFUSAL",
+                "INCOMPLETE_RESPONSE",
+                "OUTPUT_LIMIT",
                 "PRICE_UNKNOWN",
                 "USAGE_MISSING",
                 "MODEL_UNAVAILABLE",
@@ -107,13 +110,23 @@ class Telemetry:
 
     def __init__(self, clock: Callable[[], int]):
         self.clock = clock
+        self.billing_scope: str | None = None
+        self.queued_ns: int | None = None
+        self.check_send: Callable[[], None] | None = None
         self.fields: dict = {}
         self.on_token: Callable[[int], None] | None = None
         self._closed = False
 
     def close(self) -> None:
         self.on_token = None
+        self.check_send = None
         self._closed = True
+
+    def authorize_send(self) -> None:
+        if self._closed:
+            raise ProviderError("REQUEST_DENIED")
+        if self.check_send:
+            self.check_send()
 
     def first_token(self) -> None:
         if not self._closed and "first_token_ns" not in self.fields:
@@ -124,6 +137,16 @@ class Telemetry:
     def usage(self, **fields) -> None:
         if self._closed:
             return
+        sent = fields.get("wire_sends")
+        if type(sent) is int and sent in (0, 1):
+            self.fields["wire_sends"] = sent
+        for key in ("wire_hash", "wire_body_sha256"):
+            wire = fields.get(key)
+            if isinstance(wire, str) and re.fullmatch("[0-9a-f]{64}", wire):
+                self.fields[key] = wire
+        reservation = fields.get("reservation_id")
+        if isinstance(reservation, str) and re.fullmatch("[0-9a-f]{32}", reservation):
+            self.fields["reservation_id"] = reservation
         for name in (
             "model",
             "provider",
@@ -149,7 +172,7 @@ class Telemetry:
                 for k, v in fields["token_usage"].items()
                 if k in allowed and type(v) is int and v >= 0
             }
-        for name in ("cost_usd", "cost", "cached_tokens", "queue_ms"):
+        for name in ("cost_usd", "cost", "cached_tokens", "queue_ms", "reserved_usd"):
             value = fields.get(name)
             if value is None:
                 continue
@@ -302,6 +325,19 @@ class Planning:
             fields, entered, replay.code if replay and replay.phase == "entry" else None
         )
         fields["invoked_ns"] = entered
+
+        def check_send() -> None:
+            state = self.core.snapshot(run)
+            if (
+                state["epoch"] != fields["request_epoch"]
+                or state["status"] != "REPLANNING"
+                or state["freeze_reason"] == "CONTROL_FAILED"
+            ):
+                raise ProviderError("REQUEST_DENIED")
+            self._check_time(fields, self.clock())
+
+        telemetry.check_send = check_send
+        telemetry.billing_scope = digest(run)
         try:
             return await method(*args, **kwargs)
         except ProviderError as exc:

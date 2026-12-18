@@ -21,6 +21,15 @@ python -m streampilot report --run-dir runs/dev --out reports/dev
 JSON 的缺测值为 `null`，表格显示 N/A。时间均以纳秒保存，正文按毫秒显示。
 美元金额为十进制字符串，Markdown 最多显示八位有效数字。CSV 与 JSON 保留计算精度。
 固定回放只提供同机机制观测。未登记的合成适配器即使返回计量值也不能证明在线收益。
+自定义本机端点与模拟 Responses 归为诊断。模拟费用只用于核对费用上限。
+`wire_sends` 统计请求正文交给 HTTP 客户端的次数，无法证明对端已接收。
+非流式 Responses 的首字时刻缺测。详见[模型回执](./models.md)。
+
+以首个可证明的偏差归因。明确的生成长度上限（流式 `finish_reason=length`
+或 Responses 的 `incomplete_details.reason=max_output_tokens`）记录为
+`OUTPUT_LIMIT`，归入预算。明确拒答 `MODEL_REFUSAL` 归入意图。
+两类均留在合格分母。缺少结束标志、端点或模型不符、原因不明的中断归入基础设施，
+仍保留在计划总数和含基础设施的成功率分母中。
 
 ## 找到失败原件
 

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from streampilot.core.journal import digest, encode
+from streampilot.providers import receipts
 
 from . import _files, _published_storage, _timing, cases, diagnosis, playback
 
@@ -128,6 +129,11 @@ def _history(root: Path, m: dict, entry: dict) -> list[Path]:
     return attempts
 
 
+def started(root: Path, m: dict, entry: dict) -> bool:
+    """An unlinked temporary start record does not authorize a run."""
+    return bool(_history(root, m, entry))
+
+
 def begin(root: Path, m: dict, entry: dict) -> Path:
     attempts = _history(root, m, entry)
     number = len(attempts) + 1
@@ -209,6 +215,7 @@ def _identity(m: dict, entry: dict, result: dict) -> None:
     if digest(config) != digest({k: result.get(k) for k in config}):
         raise ValueError("运行的模式、预算、种子或分配与清单不符")
     state = result["state"]
+    receipts.check(m["profile"], result)
     if state["status"] == "NOT_STARTED":
         prefix_error = result.get("preparation_error")
         expected = diagnosis.absence(prefix_error)

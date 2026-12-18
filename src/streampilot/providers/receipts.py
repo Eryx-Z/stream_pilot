@@ -1,0 +1,127 @@
+"""Check measured wire data independently of success and without opening a transport."""
+
+import math
+import re
+from hashlib import sha256
+
+from streampilot.core.journal import digest, encode
+
+from . import profiles, prompts, validation
+from .billing import CONTEXT, Rates, usd
+
+
+def _counts(counts: dict) -> bool:
+    return (
+        isinstance(counts, dict)
+        and not counts.keys()
+        - {
+            "input_tokens",
+            "output_tokens",
+            "total_tokens",
+            "cached_tokens",
+            "reasoning_tokens",
+        }
+        and all(type(n) is int and 0 <= n < 2**63 for n in counts.values())
+        and counts["input_tokens"] + counts["output_tokens"] == counts["total_tokens"]
+        and counts.get("cached_tokens", 0) <= counts["input_tokens"]
+        and counts.get("reasoning_tokens", 0) <= counts["output_tokens"]
+    )
+
+
+def _valid(profile: dict, r: dict) -> bool:
+    if r["model"] != profile["model"] or r["provider"] != profile["provider"]:
+        return False
+    inputs = {k: r[k] for k in ("snapshot", "revisions", "budget")}
+    if digest(inputs) != r["prompt_hash"] or r["snapshot"]["strategy"] != r["strategy"]:
+        return False
+    if r["invoked_ns"] is None:
+        return not r.keys() & {
+            "model_id",
+            "wire_hash",
+            "wire_sends",
+            "revision",
+            "cost_usd",
+            "token_usage",
+        }
+    sent = r["wire_sends"]
+    if (
+        type(sent) is not int
+        or sent not in (0, 1)
+        or r["model_id"] != profile["model"]
+        or r["revision"] != profile["revision"]
+        or r["price_version"] != profile["price_version"]
+        or r.keys() & {"cost", "cached_tokens"}
+    ):
+        return False
+    chat = profile["provider"] == profiles.LOCAL
+    reserved = r.keys() & {"reservation_id", "reserved_usd"}
+    if (reserved or sent and not chat) and (
+        chat
+        or not re.fullmatch("[0-9a-f]{32}", r["reservation_id"])
+        or not profile["ledger_hash"]
+        or not profile["rates"]
+        or r["reserved_usd"] != profile["max_request_usd"]
+    ):
+        return False
+    if not sent:
+        return r["cost_usd"] == "0" and not r.keys() & {
+            "queue_ms",
+            "token_usage",
+            "wire_hash",
+            "wire_body_sha256",
+            "first_token_ns",
+            "proposal",
+            "delivered_ns",
+        }
+    body = prompts.body(profile, **inputs)
+    if (
+        type(r["queue_ms"]) not in (int, float)
+        or not math.isfinite(r["queue_ms"])
+        or r["queue_ms"] < 0
+        or r["wire_hash"] != digest(body)
+        or r["wire_body_sha256"] != sha256(prompts.serialize(body)).hexdigest()
+    ):
+        return False
+    if "proposal" in r and digest(r["proposal"]) != digest(
+        validation.proposal(encode(r["proposal"]), r["snapshot"])
+    ):
+        return False
+    if chat and r.get("cost_usd") != "0":
+        return False
+    if not chat and "first_token_ns" in r:
+        return False
+    blocked = "delivered_ns" not in r and "proposal" not in r
+    if "token_usage" not in r:
+        return blocked and (chat or "cost_usd" not in r)
+    counts = r["token_usage"]
+    if not _counts(counts):
+        return False
+    if not blocked and (not counts["input_tokens"] or not counts["output_tokens"]):
+        return False
+    if not chat:
+        if "cost_usd" not in r:
+            return blocked
+        if r["cost_usd"] != usd(Rates(**profile["rates"]).charge(counts)):
+            return False
+    if counts["output_tokens"] > profile["max_output_tokens"] or counts[
+        "total_tokens"
+    ] > (8192 if chat else CONTEXT):
+        return blocked
+    return not chat or blocked or "first_token_ns" in r
+
+
+def check(profile: dict, data: dict) -> None:
+    if "transport" not in profile:
+        return
+    try:
+        n = data["prefix_requests"]
+        if data["mode"] == "end_to_end" and n:
+            raise ValueError
+        if data.get("prefix") and n != len(data["prefix"]["state"]["requests"]):
+            raise ValueError
+        requests = data["requests"][n:]
+        ids = [r["reservation_id"] for r in requests if "reservation_id" in r]
+        if len(set(ids)) != len(ids) or not all(_valid(profile, r) for r in requests):
+            raise ValueError
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+        raise ValueError("模型传输、公开请求或用量凭据与清单不符") from None

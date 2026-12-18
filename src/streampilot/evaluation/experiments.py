@@ -116,6 +116,10 @@ async def _execute(
         return _not_started(m, entry, folder)
     if provider and (
         planner is None
+        or (
+            "transport" in provider.profile
+            and getattr(planner, "profile_id", None) != digest(m["profile"])
+        )
         or any(
             getattr(planner, key, None) != provider.profile[key]
             for key in ("provider", "model")
@@ -139,7 +143,10 @@ async def evaluate(
     *,
     provider: Provider | None = None,
     progress: Callable[[dict, dict], None] | None = None,
+    preserve_interrupted: bool = False,
 ) -> dict:
+    if type(preserve_interrupted) is not bool:
+        raise ValueError("保留中断回合选项须为布尔值")
     manifest.validate(m)
     profile = provider.profile if provider else manifest.fixture_profile()
     if digest(profile) != digest(m["profile"]):
@@ -152,6 +159,8 @@ async def evaluate(
         "strict_success": 0,
         "final_success": 0,
     }
+    if preserve_interrupted:
+        summary["interrupted"] = 0
 
     def account(entry: dict, score: dict) -> None:
         summary["completed"] += 1
@@ -167,6 +176,8 @@ async def evaluate(
             if archive.restore(root, m, entry):
                 account(entry, archive.read_run(root, m, entry)["score"])
                 summary["skipped"] += 1
+            elif preserve_interrupted and archive.started(root, m, entry):
+                summary["interrupted"] += 1
             else:
                 pending.append(entry)
         for entry in pending:

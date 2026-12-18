@@ -104,9 +104,12 @@ def _issue(score: dict, run: dict) -> dict | None:
                 "REQUEST_BUDGET",
                 "TOOL_BUDGET",
                 "BUDGET_EXHAUSTED",
+                "OUTPUT_LIMIT",
                 "PRICE_UNKNOWN",
             }:
                 category = "budget"
+            elif kind == "model.failed" and code == "MODEL_REFUSAL":
+                category = "intent"
             elif kind == "model.failed":
                 category = "infrastructure"
             elif code == "MISSING_TRIGGER":

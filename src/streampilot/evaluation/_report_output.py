@@ -186,6 +186,12 @@ def markdown(data: dict) -> str:
             "",
             "这些时刻来自同机机制观测。固定响应与模拟适配器不能证明真实模型的质量、推理时延或节省。",
         ]
+    if profile.get("transport") == "responses-json":
+        lines.append("Responses 非流式返回，首字时刻为 N/A。完整答复和校验分别计时。")
+        if profile["provider"] == "mock-responses":
+            lines.append("费用表中的模拟金额只用于核对预算，不表示实际支出。")
+    if profile.get("transport") == "chat-completions-sse":
+        lines.append("本机配置声明需另行核验设备、模型权重和服务器构建。")
     results = []
     timing = []
     access = []
@@ -288,6 +294,7 @@ def markdown(data: dict) -> str:
                 u["prefix_attempts"],
                 u["measured_attempts"],
                 u["invocations"],
+                u["wire_sends"] if u["wire_sends"] is not None else "N/A",
                 u["repairs"],
                 _rate(u["fallbacks"], u["proposals"]),
                 u["total_tokens"] if u["total_tokens"] is not None else "N/A",
@@ -389,12 +396,13 @@ def markdown(data: dict) -> str:
     ]
     lines += _table(
         "模型调用与费用（美元）",
-        "策略 | 登记 | 前缀 | 待测 | 进入 | 修复 | 回退率 | Token | 缺价尝试 | 缺证运行 | 已知小计 | 总额 | 每严格成功",
+        "策略 | 登记 | 前缀 | 待测 | 进入 | 发送 | 修复 | 回退率 | Token | 缺价尝试 | 缺证运行 | 已知小计 | 总额 | 每严格成功",
         costs,
     )
     lines += [
         "",
         "登记包含中立前缀。待测调用按真实尝试计一次，进入适配器不能证明已经发出网络请求。费用包含已观测的失败、重试、回退与路由调用。",
+        "发送计入交给 HTTP 客户端的请求正文次数，不能据此推断对方是否收到。",
         "金额展示最多 8 位有效数字。缺少计量或存在历史中断时只给出已知小计。",
         "Token 计量冲突与金额超出离线处理范围时，受影响字段按缺测处理。逐次原因见 report.json 的 token_errors 和 cost_error。",
         "停止时延、外部基准分数、双模型漏升级率在本清单不适用。",
