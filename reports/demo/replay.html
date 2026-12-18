@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>运行回放 · StreamPilot</title>
+  <style>:root {
+  --paper: #f7f9fc;
+  --ink: #152840;
+  --muted: #51647a;
+  --blue: #2256c9;
+  --teal: #007968;
+  --rust: #a53325;
+  --rule: #d6dfea;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --title: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font: 15px/1.55 "Inter Variable", system-ui, var(--title);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, h3, p, ol, dl, dd { margin: 0 }
+body, dialog { overflow-wrap: anywhere }
+h1, h2, h3 { font: 700 1.14rem/1.5 var(--title) }
+button, input, select, a { font: inherit; cursor: pointer; touch-action: manipulation }
+button, select, a {
+  background: white;
+  border: 1px solid #a0b0c5;
+  border-radius: 6px;
+  color: inherit;
+  font-weight: 550;
+  min-height: 40px;
+  padding: 6px 13px;
+}
+button, a { display: inline-flex; justify-content: center; align-items: center; gap: 6px }
+a { text-decoration: none }
+select { max-width: 100% }
+button:hover, select:hover, a:hover { color: var(--blue); border-color: var(--blue); background: #edf3ff }
+button[aria-disabled=true] { color: #5d6f85; border-color: var(--rule); background: var(--paper); cursor: default }
+:focus-visible { outline: 3px solid #224cae; outline-offset: 3px }
+.link { background: transparent; border: 0; padding-inline: 4px; color: var(--blue) }
+.link:hover { text-decoration: underline; text-underline-offset: 4px }
+button svg, a svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.9 }
+code, .number { font: 500 .92rem/1.5 var(--mono); font-variant-numeric: tabular-nums }
+.sr, .skip:not(:focus) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+.skip:focus { position: fixed; left: 8px; z-index: 5; top: 8px }
+.wrap { width: min(1360px, 94%); margin-inline: auto }
+header { border-bottom: 1px solid var(--rule); background: white }
+.tools, h1, .picker, .transport, .intro, .trace-head, #steps, .line, footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tools { min-height: 68px; padding-block: 12px; flex-wrap: wrap; gap: 18px }
+h1 { font-size: 1.1rem; font-weight: 550; gap: 9px; flex-shrink: 0 }
+h1 strong {
+  font: 750 1.43rem/1.25 "Inter Variable", system-ui, sans-serif;
+  letter-spacing: -.045em;
+  border-right: 1px solid var(--rule);
+  padding-right: 15px;
+  margin-right: 6px;
+}
+.picker { margin-left: 20px; color: var(--muted); font-size: .94rem; min-width: 0 }
+#case { min-width: 0; color: var(--ink); min-height: 40px; font-size: 1rem }
+.tag { font-weight: 650; color: var(--blue) }
+.tag::before { content: ""; display: inline-block; width: 9px; height: 9px; background: currentColor; border-radius: 50%; margin: 0 8px 1px 0 }
+.good { color: var(--teal) }
+.bad { color: var(--rust) }
+#log { margin-left: auto }
+.intro { justify-content: space-between; gap: 20px; margin: 24px 0 20px }
+#current { font-size: clamp(1.23rem, 1.55vw, 1.6rem); letter-spacing: .006em }
+#rev { display: inline-block; font: 700 1.22rem var(--mono); color: var(--blue); margin-right: 12px }
+#scope { color: var(--muted); margin-top: 7px; font-size: .95rem }
+#scope b { color: var(--blue); margin-right: 14px }
+.transport { flex: none; gap: 7px }
+.transport button { min-width: 80px; min-height: 44px }
+#play { background: var(--blue); border-color: var(--blue); color: white; width: 96px }
+#play:hover { background: #163e99 }
+#play::before { content: ""; border: 7px solid transparent; border-left: 10px solid; border-right: 0 }
+#play.playing::before { width: 4px; height: 13px; border-width: 0 4px; border-style: solid; border-color: currentColor }
+section, dialog { border-radius: 10px; border: 1px solid var(--rule); background: white; min-width: 0 }
+section { box-shadow: 0 2px 4px #15284006 }
+.trace {
+  --side: clamp(110px, 10vw, 145px);
+  --end: clamp(146px, 13vw, 175px);
+  --pad: 21px;
+  padding-block: 12px 0;
+}
+.trace-head { flex-wrap: wrap; padding: 0 var(--pad) 10px; gap: 10px 22px }
+#steps { flex-wrap: wrap; gap: 5px; font-size: .91rem }
+#steps button { padding: 4px 12px; min-height: 34px; background: var(--paper); border-color: var(--rule) }
+#steps button:hover, #steps button[aria-current] { color: var(--blue); background: #eaf1ff; border-color: var(--blue) }
+.scale { margin-left: auto; color: var(--muted); font-size: .88rem }
+.grid { display: grid; grid-template-columns: var(--side) minmax(0,1fr) var(--end); align-items: center; padding: 0 var(--pad); gap: 0 }
+.grid > :last-child { justify-self: end }
+.axis, .scrub { color: var(--muted); font-weight: 550; font-size: .88rem }
+.axis { background: var(--paper); border-block: 1px solid var(--rule); min-height: 32px }
+.plot { position: relative; align-self: stretch }
+#marks span { position: absolute; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; color: var(--blue); font: bold .85rem var(--mono) }
+.lane { width: 100%; min-height: 37px; border-radius: 0; border: 0; border-bottom: 1px solid #e6ecf3; text-align: left; font-weight: 550 }
+.lane:focus-visible { outline-offset: -3px }
+.name { font: 650 .98rem var(--mono); display: flex; gap: 6px; align-items: center }
+.name small { color: var(--muted); font-weight: 450 }
+.verdict { display: flex; align-items: center; gap: 6px; font-size: .92rem }
+.verdict small { font: .84rem var(--mono); color: var(--muted); min-width: 4ch; text-align: right }
+.verdict b { font: 800 1.08rem system-ui }
+.lane .plot { background: repeating-linear-gradient(90deg, #e8edf5 0 1px, transparent 1px 5%) }
+.guide, .cursor { position: absolute; inset-block: 0; border-left: 1px dashed #7994c9 }
+.guide.revision { border-left: 2px solid var(--blue); box-shadow: 3px 0 #2256c91a }
+.cursor { left: var(--cursor); border-left: 2px solid var(--ink) }
+.span, .dot { position: absolute; top: 50%; transform: translateY(-50%) }
+.span { height: 10px; background: currentColor; border-radius: 2px }
+.live { color: var(--blue) }
+.past { color: var(--muted) }
+.span.past { height: 5px }
+.span.bad { background: repeating-linear-gradient(-55deg, currentColor 0 3px, #fff0 3px 6px); border: 1px solid }
+.span.recheck { height: 0; border-bottom: 2px dashed; background: none }
+.dot {
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  background: white;
+  border-radius: 50%;
+  border: 2px solid;
+}
+.dot.end { background: currentColor; border: 2px solid white; width: 16px; height: 16px }
+.dot.bad.end { border-radius: 3px; transform: translate(-50%,-50%) rotate(45deg) }
+.dot.end.reuse { background: white; border: 3px solid; border-radius: 2px; transform: translate(-50%,-50%) rotate(45deg); width: 12px; height: 12px }
+#empty, #pending { text-align: center; color: var(--muted); padding: 60px 12px; background: var(--paper) }
+#empty { padding-block: 90px }
+.scrub { min-height: 35px }
+#seek { width: 100%; height: 30px; margin: 0; accent-color: var(--blue) }
+#count { font: 600 .94rem var(--mono); color: var(--ink) }
+.line, footer { justify-content: space-between; flex-wrap: wrap }
+#where { padding: 1px var(--pad); background: #f0f5fe; font-size: .91rem; border-radius: 0 0 10px 10px; border-top: 1px solid var(--rule) }
+#event code { color: var(--blue); margin-right: 12px }
+.columns { display: grid; grid-template-columns: minmax(330px, 35fr) minmax(0,65fr); gap: 16px; margin-top: 16px }
+.columns section { padding: 10px 20px 13px }
+.columns .line { min-height: 42px; gap: 9px }
+#phase, #head, footer { color: var(--muted); font-size: .88rem }
+.fact { border-top: 1px solid var(--rule); padding-block: 9px }
+.fact:last-child { padding-bottom: 0 }
+.fact h3 { font: 650 1.01rem/1.5 "Inter Variable", var(--title); margin-bottom: 3px }
+.fact h3 code { font-size: .82rem; margin-left: 8px }
+.fact p, .hint { color: var(--muted); font-size: .95rem }
+.facts-nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px }
+.facts-nav button { font-size: .91rem; padding: 4px 9px; min-height: 36px }
+.diff { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 16px; margin: 7px 0 }
+.diff dt { color: var(--muted) }
+.diff dd { font-weight: 600; white-space: pre-wrap }
+#download { color: var(--blue); border-color: #a7bfeb; margin-left: auto; min-height: 37px; font-size: .94rem }
+#head { font-family: var(--mono) }
+#versions { font-size: .9rem; min-height: 36px; padding: 5px }
+.scroll { overflow: auto; max-height: min(46vh, 480px); margin-top: 7px; container-type: inline-size }
+table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: .94rem; white-space: nowrap }
+thead { position: sticky; top: 0; z-index: 2 }
+td, th { border-bottom: 1px solid var(--rule); padding: 6px 10px }
+th { background: #edf2f8; font-weight: 600; color: #364b65 }
+tbody th { background: white; position: sticky; left: 0; z-index: 1; color: var(--ink); font: 600 .94rem var(--mono) }
+tbody td { font-family: var(--mono) }
+.amount { text-align: right; font-variant-numeric: tabular-nums }
+.note { white-space: pre-wrap; font-family: var(--title); min-width: 9em; color: var(--teal); font-weight: 600 }
+#summary { font-size: .96rem }
+#summary b { color: var(--teal); font: 700 1.12rem var(--mono); margin-left: 12px }
+#evidence { font-size: .91rem; color: var(--muted) }
+#evidence b { font-family: var(--mono); color: var(--teal) }
+footer { padding-block: 10px 9px; gap: 6px }
+dialog { width: min(770px,94%); max-height: 86dvh; padding: 0; color: var(--ink); box-shadow: 0 20px 75px #10254033 }
+dialog::backdrop { background: #14284271 }
+dialog .line { padding: 12px 22px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 3; background: white }
+#detail { padding: 18px 22px }
+#detail h3 { margin-top: 12px; font-size: 1rem }
+#detail ol { list-style-position: inside; margin-top: 12px; padding: 0 }
+#detail li { display: grid; grid-template-columns: minmax(0,1fr); border-bottom: 1px solid var(--rule) }
+#detail li button { text-align: left; justify-content: start; font-size: .92rem; border: 0; gap: 14px; border-radius: 0; padding-block: 9px }
+#detail li button[aria-current] { color: var(--blue); background: #eaf1ff }
+#detail li code { min-width: 5ch }
+#detail .diff { margin-block: 12px }
+#detail .scroll { max-height: 42vh }
+@container (width < 680px) {
+  td, th { padding-inline: 7px }
+}
+@media (max-width: 1050px) {
+  .columns { grid-template-columns: minmax(0,1fr) }
+  .intro { align-items: flex-start; flex-direction: column; gap: 12px; margin: 16px 0 }
+  .scale { display: none }
+  .tools { gap: 8px }
+  .picker { margin-left: 0 }
+  .trace { --side: 105px; --end: 142px; --pad: 15px }
+}
+@media (max-width: 740px) {
+  .wrap { width: calc(100% - 28px) }
+  .tools { gap: 6px; padding-block: 8px }
+  h1 { gap: 6px; font-size: .98rem }
+  h1 strong { font-size: 1.18rem; padding-right: 9px; margin-right: 3px }
+  h1 svg { width: 24px; height: 24px }
+  .tag { margin-left: auto; font-size: .87rem }
+  .tag::before { margin-right: 5px; width: 7px; height: 7px }
+  .picker { order: 2; flex: 1; flex-basis: 50%; gap: 6px }
+  .picker label { flex: none; font-size: .86rem }
+  #case { font-size: .9rem; padding-inline: 5px }
+  #log { order: 3; font-size: .89rem; gap: 4px }
+  #log svg { display: none }
+  #current { font-size: 1.12rem }
+  #scope { font-size: .89rem }
+  .transport { display: grid; width: 100%; grid-template-columns: repeat(3,1fr) }
+  #play { width: 100% }
+  .trace { --side: 82px; --end: 84px; --pad: 12px }
+  .trace-head { gap: 6px 15px }
+  #steps { gap: 4px }
+  #steps button { min-height: 38px; padding: 5px 11px }
+  .name { font-size: .85rem }
+  .name small, .verdict small { display: none }
+  .verdict { font-size: .82rem; gap: 3px }
+  .verdict b { font-size: .93rem }
+  .lane { min-height: 43px }
+  .lane .plot { background-size: 200% }
+  .dot.end { width: 11px; height: 11px; border-width: 1px }
+  .dot { width: 7px; height: 7px }
+  .span { height: 7px }
+  #marks span { font-size: .75rem }
+  .scrub { min-height: 42px }
+  #count { font-size: .79rem }
+  #where { gap: 5px; font-size: .86rem }
+  #event { flex: 1 }
+  #event code { margin-right: 5px; font-size: .83rem }
+  .columns { gap: 12px; margin-top: 12px }
+  .columns section { padding: 9px 13px 13px }
+  #download { padding: 4px 7px }
+  #head { font-size: .78rem }
+  .fact h3 { font-size: .98rem }
+  #detail, dialog .line { padding: 12px }
+  .diff { gap: 5px 10px; font-size: .92rem }
+  #table { max-height: 55vh }
+  .totals { padding-top: 9px }
+}
+@media (max-width: 380px) {
+  .trace { --side: 72px; --end: 74px; --pad: 9px }
+  .verdict b { display: none }
+  #count { font-size: .73rem }
+  .picker label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  #steps button { padding-inline: 8px }
+}
+@media (forced-colors: active) {
+  .span { border: 2px solid }
+  .cursor, .guide { border-color: CanvasText }
+}
+
+.key { color: var(--muted); font-size: .88rem }
+#marks .pub { color: var(--teal); transform: translate(-75%, -50%) }
+.span.source { height: 0; border-bottom: 2px dotted var(--teal); background: transparent; opacity: .7 }
+.pin, .hold { position: absolute; top: 50%; width: 7px; height: 14px; transform: translate(-50%,-50%); background: var(--teal) }
+.hold { border: 2px solid white; background: var(--rust); width: 8px; height: 12px }
+.facts-nav { align-items: center }
+@media (max-width: 1050px) { .key { display: none } }
+@media (max-width: 740px) {
+  #marks .pub { transform: translate(-90%, -50%) }
+  #marks span:first-of-type:not(.pub), #marks .pub + span { transform: translate(-90%,-50%) }
+  .pin, .hold { width: 4px; height: 11px; border-width: 1px }
+}
+@media (min-width: 1051px) and (max-height: 820px) {
+  .tools { min-height: 50px; padding-block: 6px }
+  .intro { margin-block: 12px; gap: 8px }
+  #scope { margin-top: 3px }
+  .trace { padding-top: 6px }
+  .trace-head { padding-bottom: 6px }
+  .axis { min-height: 27px }
+  .lane { min-height: 29px }
+  .scrub { min-height: 30px }
+  .columns { margin-top: 10px }
+  .columns section { padding: 6px 14px 8px }
+  .columns .line { min-height: 34px }
+  .fact { padding-top: 6px }
+  .fact h3 { margin-bottom: 1px }
+  .link, #download { min-height: 32px; padding-block: 4px }
+  .scroll { margin-top: 5px }
+  td, th { padding-block: 4px }
+  footer { padding-block: 6px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap tools">
+    <a class="skip" href="#current">跳到当前指令</a>
+    <h1>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="#2256C9" d="M1 10 31 1 21 31 14 18l9-9-12 7z"/>
+        <path fill="#007968" d="M11 20 1 30h7l7-7z"/>
+      </svg>
+      <strong lang="en">StreamPilot</strong>运行回放
+    </h1>
+    <div class="picker"><label for="case">案例</label><select id="case"></select></div>
+    <span class="tag" id="state"></span>
+    <button class="link" id="log">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h14M8 12h14M8 19h14M2 5h2m-2 7h2m-2 7h2"/></svg>
+      完整事件记录
+    </button>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>此离线回放需要在本地浏览器中启用 JavaScript。</noscript>
+  <div class="intro">
+    <div>
+      <h2 id="current" tabindex="-1"><span id="rev"></span><span id="quote"></span></h2>
+      <p id="scope"></p>
+    </div>
+    <div class="transport" role="group" aria-label="关键步骤">
+      <button id="prev">上一步</button>
+      <button id="play"></button>
+      <button id="next">下一步</button>
+    </div>
+  </div>
+
+  <section class="trace">
+    <div class="trace-head">
+      <h2>读取轨迹</h2>
+      <div id="steps" role="group" aria-label="跳至关键事件"></div>
+      <span class="key">实线表示读取，虚线连接发布依据</span>
+      <span class="scale">按观察序号排列，间距不代表耗时</span>
+    </div>
+    <div class="grid axis">
+      <span>读取来源</span>
+      <div class="plot" id="marks" aria-hidden="true"></div>
+      <span>当前处置</span>
+    </div>
+    <div id="lanes"></div>
+    <div id="empty">此时还没有发出读取请求。</div>
+    <div class="grid scrub">
+      <label for="seek">观察序号</label>
+      <input id="seek" type="range" min="1" step="1" aria-describedby="where">
+      <span id="count"></span>
+    </div>
+    <div class="line" id="where">
+      <span id="event"></span>
+      <button class="link" id="inspect">事件详情 <span aria-hidden="true">↗</span></button>
+    </div>
+  </section>
+
+  <div class="columns">
+    <section class="decisions">
+      <div class="line"><h2 id="decision"></h2><span id="phase"></span></div>
+      <div id="facts"></div>
+    </section>
+    <section class="sheet">
+      <div class="line">
+        <h2 id="sheet-title">工作簿</h2>
+        <select id="versions" aria-label="工作簿发布版本" hidden></select>
+        <span id="head"></span>
+        <a id="download" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg>
+          下载 XLSX
+        </a>
+      </div>
+      <p id="pending"></p>
+      <div id="published" hidden>
+        <div id="table" class="scroll" tabindex="0" role="region" aria-labelledby="sheet-title"></div>
+        <div class="line totals">
+          <div id="summary"></div>
+          <button class="link" id="sources">计算来源与版本 <span aria-hidden="true">↗</span></button>
+        </div>
+        <p id="evidence"></p>
+      </div>
+    </section>
+  </div>
+  <p class="sr" role="status" id="announce"></p>
+</main>
+<footer class="wrap">
+  <span id="run"></span>
+  <span id="audit"></span>
+</footer>
+<dialog aria-labelledby="title" id="drawer">
+  <div class="line">
+    <h2 id="title"></h2>
+    <button id="close" autofocus>关闭</button>
+  </div>
+  <div id="detail"></div>
+</dialog>
+<script type="application/json" id="records">[{"case_id":"report-switch-01.B","run_id":"3c7d6cd6840b48159d766f04df860630","policy":"patch_async","repeat":1,"status":"SUCCEEDED","strict":true,"issue":null,"events":[{"seq":1,"event_seq":1,"type":"control.accepted","plan_version":0,"epoch":1,"accepted_rev":1,"status":"REPLANNING","text":"整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。"},{"seq":2,"event_seq":2,"type":"plan.requested","plan_version":0,"epoch":1,"through_rev":1},{"seq":3,"event_seq":3,"type":"model.started","plan_version":0,"epoch":1,"through_rev":1},{"seq":4,"event_seq":4,"type":"model.completed","plan_version":0,"epoch":1,"through_rev":1},{"seq":5,"event_seq":5,"type":"planner.received","plan_version":0,"epoch":1,"through_rev":1},{"seq":6,"event_seq":6,"type":"graph.compiled","plan_version":0,"epoch":1,"through_rev":1},{"seq":7,"event_seq":7,"type":"plan.installed","plan_version":1,"epoch":1,"through_rev":1,"scope":{"NVDA":{"years":[2024,2025],"metrics":["revenue","gross_margin"]}},"reads":{"NVDA-24":"1","NVDA-25":"1"}},{"seq":8,"event_seq":8,"type":"sources.active","plan_version":1,"epoch":1},{"seq":9,"event_seq":9,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024"},{"seq":10,"event_seq":10,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025"},{"seq":11,"event_seq":11,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"56ed4920a2e143b98d916e375ec2ae27","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":12,"event_seq":12,"type":"tool.sent","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"56ed4920a2e143b98d916e375ec2ae27","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":13,"event_seq":13,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"2e088af5cfa74f9991fca76a11c393c4","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":14,"event_seq":14,"type":"tool.sent","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"2e088af5cfa74f9991fca76a11c393c4","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":15,"event_seq":15,"type":"tool.verified","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"56ed4920a2e143b98d916e375ec2ae27","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":16,"event_seq":16,"type":"tool.verified","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"2e088af5cfa74f9991fca76a11c393c4","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":17,"event_seq":17,"type":"control.accepted","plan_version":1,"epoch":2,"accepted_rev":2,"status":"REPLANNING","text":"加上 AMD，要求一样。"},{"seq":18,"event_seq":18,"type":"plan.requested","plan_version":1,"epoch":2,"through_rev":2},{"seq":19,"event_seq":19,"type":"callback.delivered","node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"56ed4920a2e143b98d916e375ec2ae27","permit_plan_version":1,"resource":"NVDA-24","version":"1"},{"seq":20,"event_seq":19,"type":"result.received","plan_version":1,"epoch":2,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"56ed4920a2e143b98d916e375ec2ae27","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":21,"event_seq":20,"type":"result.quarantined","plan_version":1,"epoch":2,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"56ed4920a2e143b98d916e375ec2ae27","permit_plan_version":1,"reason":"STATE_CHANGED","resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":22,"event_seq":21,"type":"model.started","plan_version":1,"epoch":2,"through_rev":2},{"seq":23,"event_seq":22,"type":"model.completed","plan_version":1,"epoch":2,"through_rev":2},{"seq":24,"event_seq":23,"type":"planner.received","plan_version":1,"epoch":2,"through_rev":2},{"seq":25,"event_seq":24,"type":"graph.compiled","plan_version":1,"epoch":2,"through_rev":2},{"seq":26,"event_seq":25,"type":"plan.installed","plan_version":2,"epoch":2,"through_rev":2,"scope":{"AMD":{"years":[2024,2025],"metrics":["revenue","gross_margin"]},"NVDA":{"years":[2024,2025],"metrics":["revenue","gross_margin"]}},"reads":{"AMD-24":"1","AMD-25":"1","NVDA-24":"1","NVDA-25":"1"}},{"seq":27,"event_seq":26,"type":"result.adopted","plan_version":2,"epoch":2,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"56ed4920a2e143b98d916e375ec2ae27","permit_plan_version":1,"reason":"MATCH","resource":"NVDA-24","version":"1","adopted_into":2,"effect_class":"read"},{"seq":28,"event_seq":27,"type":"sources.active","plan_version":2,"epoch":2},{"seq":29,"event_seq":28,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024"},{"seq":30,"event_seq":29,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025"},{"seq":31,"event_seq":30,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"994cb73b0fc94f81b087851c8d8ef79d","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":32,"event_seq":31,"type":"tool.sent","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"994cb73b0fc94f81b087851c8d8ef79d","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":33,"event_seq":32,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"edd603ec5404466ea0bf57ccf1a6256b","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":34,"event_seq":33,"type":"tool.sent","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"edd603ec5404466ea0bf57ccf1a6256b","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":35,"event_seq":34,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024"},{"seq":36,"event_seq":35,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"a7d8b51033a2488d868e504db9d9525d","permit_plan_version":2,"effect_class":"compute"},{"seq":37,"event_seq":36,"type":"node.started","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"a7d8b51033a2488d868e504db9d9525d","permit_plan_version":2,"effect_class":"compute"},{"seq":38,"event_seq":37,"type":"result.received","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"a7d8b51033a2488d868e504db9d9525d","permit_plan_version":2,"effect_class":"compute"},{"seq":39,"event_seq":38,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"a7d8b51033a2488d868e504db9d9525d","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":40,"event_seq":39,"type":"tool.verified","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"994cb73b0fc94f81b087851c8d8ef79d","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":41,"event_seq":40,"type":"callback.delivered","node_id":"fetch/AMD/2024","generation":1,"attempt_id":"994cb73b0fc94f81b087851c8d8ef79d","permit_plan_version":2,"resource":"AMD-24","version":"1"},{"seq":42,"event_seq":40,"type":"result.received","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"994cb73b0fc94f81b087851c8d8ef79d","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":43,"event_seq":41,"type":"result.adopted","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"994cb73b0fc94f81b087851c8d8ef79d","permit_plan_version":2,"reason":"MATCH","resource":"AMD-24","version":"1","adopted_into":2,"effect_class":"read"},{"seq":44,"event_seq":42,"type":"sources.active","plan_version":2,"epoch":2},{"seq":45,"event_seq":43,"type":"tool.verified","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"edd603ec5404466ea0bf57ccf1a6256b","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":46,"event_seq":44,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024"},{"seq":47,"event_seq":45,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"6f1154c3c04342798ca75ed5b40ae492","permit_plan_version":2,"effect_class":"compute"},{"seq":48,"event_seq":46,"type":"node.started","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"6f1154c3c04342798ca75ed5b40ae492","permit_plan_version":2,"effect_class":"compute"},{"seq":49,"event_seq":47,"type":"result.received","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"6f1154c3c04342798ca75ed5b40ae492","permit_plan_version":2,"effect_class":"compute"},{"seq":50,"event_seq":48,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"6f1154c3c04342798ca75ed5b40ae492","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":51,"event_seq":49,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024"},{"seq":52,"event_seq":50,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"5ea475b647124876bc60ac01f61bd81d","permit_plan_version":2,"effect_class":"compute"},{"seq":53,"event_seq":51,"type":"node.started","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"5ea475b647124876bc60ac01f61bd81d","permit_plan_version":2,"effect_class":"compute"},{"seq":54,"event_seq":52,"type":"result.received","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"5ea475b647124876bc60ac01f61bd81d","permit_plan_version":2,"effect_class":"compute"},{"seq":55,"event_seq":53,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"5ea475b647124876bc60ac01f61bd81d","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":56,"event_seq":54,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024"},{"seq":57,"event_seq":55,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"efe957cc50e04219931e001d31a2401f","permit_plan_version":2,"effect_class":"compute"},{"seq":58,"event_seq":56,"type":"node.started","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"efe957cc50e04219931e001d31a2401f","permit_plan_version":2,"effect_class":"compute"},{"seq":59,"event_seq":57,"type":"result.received","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"efe957cc50e04219931e001d31a2401f","permit_plan_version":2,"effect_class":"compute"},{"seq":60,"event_seq":58,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"efe957cc50e04219931e001d31a2401f","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":61,"event_seq":59,"type":"control.accepted","plan_version":2,"epoch":3,"accepted_rev":3,"status":"REPLANNING","text":"AMD 换成 Intel。英伟达只展示最近一年，并注明营收同比。"},{"seq":62,"event_seq":60,"type":"plan.requested","plan_version":2,"epoch":3,"through_rev":3},{"seq":63,"event_seq":61,"type":"callback.delivered","node_id":"fetch/AMD/2025","generation":1,"attempt_id":"edd603ec5404466ea0bf57ccf1a6256b","permit_plan_version":2,"resource":"AMD-25","version":"1"},{"seq":64,"event_seq":61,"type":"result.received","plan_version":2,"epoch":3,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"edd603ec5404466ea0bf57ccf1a6256b","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":65,"event_seq":62,"type":"result.quarantined","plan_version":2,"epoch":3,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"edd603ec5404466ea0bf57ccf1a6256b","permit_plan_version":2,"reason":"STATE_CHANGED","resource":"AMD-25","version":"1","effect_class":"read"},{"seq":66,"event_seq":63,"type":"model.started","plan_version":2,"epoch":3,"through_rev":3},{"seq":67,"event_seq":64,"type":"model.completed","plan_version":2,"epoch":3,"through_rev":3},{"seq":68,"event_seq":65,"type":"planner.received","plan_version":2,"epoch":3,"through_rev":3},{"seq":69,"event_seq":66,"type":"callback.delivered","node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"2e088af5cfa74f9991fca76a11c393c4","permit_plan_version":1,"resource":"NVDA-25","version":"1"},{"seq":70,"event_seq":66,"type":"result.received","plan_version":2,"epoch":3,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"2e088af5cfa74f9991fca76a11c393c4","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":71,"event_seq":67,"type":"result.quarantined","plan_version":2,"epoch":3,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"2e088af5cfa74f9991fca76a11c393c4","permit_plan_version":1,"reason":"STATE_CHANGED","resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":72,"event_seq":68,"type":"graph.compiled","plan_version":2,"epoch":3,"through_rev":3},{"seq":73,"event_seq":69,"type":"plan.installed","plan_version":3,"epoch":3,"through_rev":3,"scope":{"INTC":{"years":[2024,2025],"metrics":["revenue","gross_margin"]},"NVDA":{"years":[2025],"metrics":["revenue","gross_margin","revenue_yoy"]}},"reads":{"INTC-24":"1","INTC-25":"1","NVDA-25":"1","NVDA-24":"1"}},{"seq":74,"event_seq":70,"type":"result.adopted","plan_version":3,"epoch":3,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"2e088af5cfa74f9991fca76a11c393c4","permit_plan_version":1,"reason":"MATCH","resource":"NVDA-25","version":"1","adopted_into":3,"effect_class":"read"},{"seq":75,"event_seq":71,"type":"artifact.reused","plan_version":3,"epoch":3,"node_id":"fetch/NVDA/2024","generation":1,"producer":"56ed4920a2e143b98d916e375ec2ae27"},{"seq":76,"event_seq":72,"type":"artifact.reused","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2024","generation":1},{"seq":77,"event_seq":73,"type":"sources.active","plan_version":3,"epoch":3},{"seq":78,"event_seq":74,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024"},{"seq":79,"event_seq":75,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025"},{"seq":80,"event_seq":76,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"6c84f531c7d548e081673f4ff78479f7","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":81,"event_seq":77,"type":"tool.sent","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"6c84f531c7d548e081673f4ff78479f7","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":82,"event_seq":78,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"3c7072eda144440eb5dca8c237dd18ac","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":83,"event_seq":79,"type":"tool.sent","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"3c7072eda144440eb5dca8c237dd18ac","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":84,"event_seq":80,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025"},{"seq":85,"event_seq":81,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"da5eab2afe1f4d6bb3c1c899cd214cf5","permit_plan_version":3,"effect_class":"compute"},{"seq":86,"event_seq":82,"type":"node.started","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"da5eab2afe1f4d6bb3c1c899cd214cf5","permit_plan_version":3,"effect_class":"compute"},{"seq":87,"event_seq":83,"type":"result.received","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"da5eab2afe1f4d6bb3c1c899cd214cf5","permit_plan_version":3,"effect_class":"compute"},{"seq":88,"event_seq":84,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"da5eab2afe1f4d6bb3c1c899cd214cf5","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":89,"event_seq":85,"type":"tool.verified","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"6c84f531c7d548e081673f4ff78479f7","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":90,"event_seq":86,"type":"callback.delivered","node_id":"fetch/INTC/2024","generation":1,"attempt_id":"6c84f531c7d548e081673f4ff78479f7","permit_plan_version":3,"resource":"INTC-24","version":"1"},{"seq":91,"event_seq":86,"type":"result.received","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"6c84f531c7d548e081673f4ff78479f7","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":92,"event_seq":87,"type":"result.adopted","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"6c84f531c7d548e081673f4ff78479f7","permit_plan_version":3,"reason":"MATCH","resource":"INTC-24","version":"1","adopted_into":3,"effect_class":"read"},{"seq":93,"event_seq":88,"type":"sources.active","plan_version":3,"epoch":3},{"seq":94,"event_seq":89,"type":"tool.verified","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"3c7072eda144440eb5dca8c237dd18ac","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":95,"event_seq":90,"type":"callback.delivered","node_id":"fetch/INTC/2025","generation":1,"attempt_id":"3c7072eda144440eb5dca8c237dd18ac","permit_plan_version":3,"resource":"INTC-25","version":"1"},{"seq":96,"event_seq":90,"type":"result.received","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"3c7072eda144440eb5dca8c237dd18ac","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":97,"event_seq":91,"type":"result.adopted","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"3c7072eda144440eb5dca8c237dd18ac","permit_plan_version":3,"reason":"MATCH","resource":"INTC-25","version":"1","adopted_into":3,"effect_class":"read"},{"seq":98,"event_seq":92,"type":"sources.active","plan_version":3,"epoch":3},{"seq":99,"event_seq":93,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024"},{"seq":100,"event_seq":94,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"c2fba31e84a84c89b38468419b6ffe38","permit_plan_version":3,"effect_class":"compute"},{"seq":101,"event_seq":95,"type":"node.started","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"c2fba31e84a84c89b38468419b6ffe38","permit_plan_version":3,"effect_class":"compute"},{"seq":102,"event_seq":96,"type":"result.received","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"c2fba31e84a84c89b38468419b6ffe38","permit_plan_version":3,"effect_class":"compute"},{"seq":103,"event_seq":97,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"c2fba31e84a84c89b38468419b6ffe38","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":104,"event_seq":98,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024"},{"seq":105,"event_seq":99,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"a1b5aaa4c74245ecb380f8546a3c36ea","permit_plan_version":3,"effect_class":"compute"},{"seq":106,"event_seq":100,"type":"node.started","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"a1b5aaa4c74245ecb380f8546a3c36ea","permit_plan_version":3,"effect_class":"compute"},{"seq":107,"event_seq":101,"type":"result.received","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"a1b5aaa4c74245ecb380f8546a3c36ea","permit_plan_version":3,"effect_class":"compute"},{"seq":108,"event_seq":102,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"a1b5aaa4c74245ecb380f8546a3c36ea","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":109,"event_seq":103,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024"},{"seq":110,"event_seq":104,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"f69c23384f72477c857ad0c51f6ec0f6","permit_plan_version":3,"effect_class":"compute"},{"seq":111,"event_seq":105,"type":"node.started","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"f69c23384f72477c857ad0c51f6ec0f6","permit_plan_version":3,"effect_class":"compute"},{"seq":112,"event_seq":106,"type":"result.received","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"f69c23384f72477c857ad0c51f6ec0f6","permit_plan_version":3,"effect_class":"compute"},{"seq":113,"event_seq":107,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"f69c23384f72477c857ad0c51f6ec0f6","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":114,"event_seq":108,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025"},{"seq":115,"event_seq":109,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"92caefd1f9c24edcb53ba191c2f4df22","permit_plan_version":3,"effect_class":"compute"},{"seq":116,"event_seq":110,"type":"node.started","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"92caefd1f9c24edcb53ba191c2f4df22","permit_plan_version":3,"effect_class":"compute"},{"seq":117,"event_seq":111,"type":"result.received","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"92caefd1f9c24edcb53ba191c2f4df22","permit_plan_version":3,"effect_class":"compute"},{"seq":118,"event_seq":112,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"92caefd1f9c24edcb53ba191c2f4df22","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":119,"event_seq":113,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025"},{"seq":120,"event_seq":114,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"5339579f95234b95ac931997163d6ff3","permit_plan_version":3,"effect_class":"compute"},{"seq":121,"event_seq":115,"type":"node.started","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"5339579f95234b95ac931997163d6ff3","permit_plan_version":3,"effect_class":"compute"},{"seq":122,"event_seq":116,"type":"result.received","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"5339579f95234b95ac931997163d6ff3","permit_plan_version":3,"effect_class":"compute"},{"seq":123,"event_seq":117,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"5339579f95234b95ac931997163d6ff3","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":124,"event_seq":118,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025"},{"seq":125,"event_seq":119,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"3ecf2009213c43be984316c7fbb5ed4b","permit_plan_version":3,"effect_class":"compute"},{"seq":126,"event_seq":120,"type":"node.started","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"3ecf2009213c43be984316c7fbb5ed4b","permit_plan_version":3,"effect_class":"compute"},{"seq":127,"event_seq":121,"type":"result.received","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"3ecf2009213c43be984316c7fbb5ed4b","permit_plan_version":3,"effect_class":"compute"},{"seq":128,"event_seq":122,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"3ecf2009213c43be984316c7fbb5ed4b","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":129,"event_seq":123,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025"},{"seq":130,"event_seq":124,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"345ee6eb1b01478e984cfe4f5b048003","permit_plan_version":3,"effect_class":"compute"},{"seq":131,"event_seq":125,"type":"node.started","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"345ee6eb1b01478e984cfe4f5b048003","permit_plan_version":3,"effect_class":"compute"},{"seq":132,"event_seq":126,"type":"result.received","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"345ee6eb1b01478e984cfe4f5b048003","permit_plan_version":3,"effect_class":"compute"},{"seq":133,"event_seq":127,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"345ee6eb1b01478e984cfe4f5b048003","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":134,"event_seq":128,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025"},{"seq":135,"event_seq":129,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"6bc7722e3f284fb096045875b4b02019","permit_plan_version":3,"effect_class":"compute"},{"seq":136,"event_seq":130,"type":"node.started","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"6bc7722e3f284fb096045875b4b02019","permit_plan_version":3,"effect_class":"compute"},{"seq":137,"event_seq":131,"type":"result.received","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"6bc7722e3f284fb096045875b4b02019","permit_plan_version":3,"effect_class":"compute"},{"seq":138,"event_seq":132,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"6bc7722e3f284fb096045875b4b02019","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":139,"event_seq":133,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025"},{"seq":140,"event_seq":134,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"aa0fd2da8ba543538adb13a66f600d46","permit_plan_version":3,"effect_class":"compute"},{"seq":141,"event_seq":135,"type":"node.started","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"aa0fd2da8ba543538adb13a66f600d46","permit_plan_version":3,"effect_class":"compute"},{"seq":142,"event_seq":136,"type":"result.received","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"aa0fd2da8ba543538adb13a66f600d46","permit_plan_version":3,"effect_class":"compute"},{"seq":143,"event_seq":137,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"aa0fd2da8ba543538adb13a66f600d46","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":144,"event_seq":138,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"mean_latest"},{"seq":145,"event_seq":139,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"d3d7b866d7794ef6897f4a0c59b101e1","permit_plan_version":3,"effect_class":"compute"},{"seq":146,"event_seq":140,"type":"node.started","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"d3d7b866d7794ef6897f4a0c59b101e1","permit_plan_version":3,"effect_class":"compute"},{"seq":147,"event_seq":141,"type":"result.received","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"d3d7b866d7794ef6897f4a0c59b101e1","permit_plan_version":3,"effect_class":"compute"},{"seq":148,"event_seq":142,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"d3d7b866d7794ef6897f4a0c59b101e1","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":149,"event_seq":143,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"render"},{"seq":150,"event_seq":144,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"4071779e737b401e880ede6302b8ae39","permit_plan_version":3,"effect_class":"compute"},{"seq":151,"event_seq":145,"type":"node.started","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"4071779e737b401e880ede6302b8ae39","permit_plan_version":3,"effect_class":"compute"},{"seq":152,"event_seq":146,"type":"result.received","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"4071779e737b401e880ede6302b8ae39","permit_plan_version":3,"effect_class":"compute"},{"seq":153,"event_seq":147,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"4071779e737b401e880ede6302b8ae39","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":154,"event_seq":148,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"publish"},{"seq":155,"event_seq":149,"type":"graph.draft_verified","plan_version":3,"epoch":3,"through_rev":3},{"seq":156,"event_seq":150,"type":"publication.staged","plan_version":3,"epoch":3,"node_id":"publish","generation":3,"permit_plan_version":3,"effect_class":"publish"},{"seq":157,"event_seq":151,"type":"graph.workbook_verified","plan_version":3,"epoch":3,"through_rev":3},{"seq":158,"event_seq":152,"type":"publication","plan_version":3,"epoch":3,"node_id":"publish","generation":3,"permit_plan_version":3,"through_rev":3,"effect_class":"publish","book":{"head_id":"817739afdeb045d288634d5d9ec88bcc","previous_head":null,"sha256":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a","through_rev":3,"detail":[{"company":"INTC","fy":2025,"unit":"U","revenue":90,"gross_margin":0.4,"revenue_yoy":null,"source_id":"INTC-25","note":null},{"company":"INTC","fy":2024,"unit":"U","revenue":75,"gross_margin":0.4,"revenue_yoy":null,"source_id":"INTC-24","note":null},{"company":"NVDA","fy":2025,"unit":"U","revenue":120,"gross_margin":0.5,"revenue_yoy":0.2,"source_id":"NVDA-25","note":"保留我的备注"}],"summary":{"fy":2025,"company_count":2,"mean_revenue":105,"unit":"U"},"sources":{"INTC/2024/gross_margin":{"INTC-24":"1"},"INTC/2024/revenue":{"INTC-24":"1"},"INTC/2025/gross_margin":{"INTC-25":"1"},"INTC/2025/revenue":{"INTC-25":"1"},"NVDA/2025/gross_margin":{"NVDA-25":"1"},"NVDA/2025/revenue":{"NVDA-25":"1"},"NVDA/2025/revenue_yoy":{"NVDA-24":"1","NVDA-25":"1"},"summary/mean_revenue":{"INTC-25":"1","NVDA-25":"1"}},"reasons":{},"file":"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"}},{"seq":159,"type":"observation.end"}]},{"case_id":"report-switch-01.B","run_id":"9fb82f2e3bef477aa22e4b1a945a6ef9","policy":"patch_async","repeat":1,"status":"SUCCEEDED","strict":true,"issue":null,"events":[{"seq":1,"event_seq":1,"type":"control.accepted","plan_version":0,"epoch":1,"accepted_rev":1,"status":"REPLANNING","text":"整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。"},{"seq":2,"event_seq":2,"type":"plan.requested","plan_version":0,"epoch":1,"through_rev":1},{"seq":3,"event_seq":3,"type":"model.started","plan_version":0,"epoch":1,"through_rev":1},{"seq":4,"event_seq":4,"type":"model.completed","plan_version":0,"epoch":1,"through_rev":1},{"seq":5,"event_seq":5,"type":"planner.received","plan_version":0,"epoch":1,"through_rev":1},{"seq":6,"event_seq":6,"type":"graph.compiled","plan_version":0,"epoch":1,"through_rev":1},{"seq":7,"event_seq":7,"type":"plan.installed","plan_version":1,"epoch":1,"through_rev":1,"scope":{"NVDA":{"years":[2024,2025],"metrics":["revenue","gross_margin"]}},"reads":{"NVDA-24":"1","NVDA-25":"1"}},{"seq":8,"event_seq":8,"type":"sources.active","plan_version":1,"epoch":1},{"seq":9,"event_seq":9,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024"},{"seq":10,"event_seq":10,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025"},{"seq":11,"event_seq":11,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"e5bb1dbc31f947998e56ba3ac6579ce9","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":12,"event_seq":12,"type":"tool.sent","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"e5bb1dbc31f947998e56ba3ac6579ce9","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":13,"event_seq":13,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"355e2dc8214e4c1ebca17f1a18f458ea","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":14,"event_seq":14,"type":"tool.sent","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"355e2dc8214e4c1ebca17f1a18f458ea","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":15,"event_seq":15,"type":"tool.verified","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"e5bb1dbc31f947998e56ba3ac6579ce9","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":16,"event_seq":16,"type":"tool.verified","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"355e2dc8214e4c1ebca17f1a18f458ea","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":17,"event_seq":17,"type":"control.accepted","plan_version":1,"epoch":2,"accepted_rev":2,"status":"REPLANNING","text":"加上 AMD，要求一样。"},{"seq":18,"event_seq":18,"type":"plan.requested","plan_version":1,"epoch":2,"through_rev":2},{"seq":19,"event_seq":19,"type":"callback.delivered","node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"e5bb1dbc31f947998e56ba3ac6579ce9","permit_plan_version":1,"resource":"NVDA-24","version":"1"},{"seq":20,"event_seq":19,"type":"result.received","plan_version":1,"epoch":2,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"e5bb1dbc31f947998e56ba3ac6579ce9","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":21,"event_seq":20,"type":"result.quarantined","plan_version":1,"epoch":2,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"e5bb1dbc31f947998e56ba3ac6579ce9","permit_plan_version":1,"reason":"STATE_CHANGED","resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":22,"event_seq":21,"type":"model.started","plan_version":1,"epoch":2,"through_rev":2},{"seq":23,"event_seq":22,"type":"model.completed","plan_version":1,"epoch":2,"through_rev":2},{"seq":24,"event_seq":23,"type":"planner.received","plan_version":1,"epoch":2,"through_rev":2},{"seq":25,"event_seq":24,"type":"graph.compiled","plan_version":1,"epoch":2,"through_rev":2},{"seq":26,"event_seq":25,"type":"plan.installed","plan_version":2,"epoch":2,"through_rev":2,"scope":{"AMD":{"years":[2024,2025],"metrics":["revenue","gross_margin"]},"NVDA":{"years":[2024,2025],"metrics":["revenue","gross_margin"]}},"reads":{"AMD-24":"1","AMD-25":"1","NVDA-24":"1","NVDA-25":"1"}},{"seq":27,"event_seq":26,"type":"result.adopted","plan_version":2,"epoch":2,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"e5bb1dbc31f947998e56ba3ac6579ce9","permit_plan_version":1,"reason":"MATCH","resource":"NVDA-24","version":"1","adopted_into":2,"effect_class":"read"},{"seq":28,"event_seq":27,"type":"sources.active","plan_version":2,"epoch":2},{"seq":29,"event_seq":28,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024"},{"seq":30,"event_seq":29,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025"},{"seq":31,"event_seq":30,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"bb5800c634ff47269f11a3174ffa2822","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":32,"event_seq":31,"type":"tool.sent","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"bb5800c634ff47269f11a3174ffa2822","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":33,"event_seq":32,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"a195921674db4b979b27b2bdee4d6f4c","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":34,"event_seq":33,"type":"tool.sent","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"a195921674db4b979b27b2bdee4d6f4c","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":35,"event_seq":34,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024"},{"seq":36,"event_seq":35,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"486f51c4421a43d0b448854777880d99","permit_plan_version":2,"effect_class":"compute"},{"seq":37,"event_seq":36,"type":"node.started","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"486f51c4421a43d0b448854777880d99","permit_plan_version":2,"effect_class":"compute"},{"seq":38,"event_seq":37,"type":"result.received","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"486f51c4421a43d0b448854777880d99","permit_plan_version":2,"effect_class":"compute"},{"seq":39,"event_seq":38,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"486f51c4421a43d0b448854777880d99","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":40,"event_seq":39,"type":"tool.verified","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"bb5800c634ff47269f11a3174ffa2822","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":41,"event_seq":40,"type":"callback.delivered","node_id":"fetch/AMD/2024","generation":1,"attempt_id":"bb5800c634ff47269f11a3174ffa2822","permit_plan_version":2,"resource":"AMD-24","version":"1"},{"seq":42,"event_seq":40,"type":"result.received","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"bb5800c634ff47269f11a3174ffa2822","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":43,"event_seq":41,"type":"result.adopted","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"bb5800c634ff47269f11a3174ffa2822","permit_plan_version":2,"reason":"MATCH","resource":"AMD-24","version":"1","adopted_into":2,"effect_class":"read"},{"seq":44,"event_seq":42,"type":"sources.active","plan_version":2,"epoch":2},{"seq":45,"event_seq":43,"type":"tool.verified","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"a195921674db4b979b27b2bdee4d6f4c","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":46,"event_seq":44,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024"},{"seq":47,"event_seq":45,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"dc182aa9f9f54475b5988deda902c098","permit_plan_version":2,"effect_class":"compute"},{"seq":48,"event_seq":46,"type":"node.started","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"dc182aa9f9f54475b5988deda902c098","permit_plan_version":2,"effect_class":"compute"},{"seq":49,"event_seq":47,"type":"result.received","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"dc182aa9f9f54475b5988deda902c098","permit_plan_version":2,"effect_class":"compute"},{"seq":50,"event_seq":48,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"dc182aa9f9f54475b5988deda902c098","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":51,"event_seq":49,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024"},{"seq":52,"event_seq":50,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"486b22946824465d8f537e0274f93f11","permit_plan_version":2,"effect_class":"compute"},{"seq":53,"event_seq":51,"type":"node.started","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"486b22946824465d8f537e0274f93f11","permit_plan_version":2,"effect_class":"compute"},{"seq":54,"event_seq":52,"type":"result.received","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"486b22946824465d8f537e0274f93f11","permit_plan_version":2,"effect_class":"compute"},{"seq":55,"event_seq":53,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"486b22946824465d8f537e0274f93f11","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":56,"event_seq":54,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024"},{"seq":57,"event_seq":55,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"a6240e01f7f945e98a0458074e67fea8","permit_plan_version":2,"effect_class":"compute"},{"seq":58,"event_seq":56,"type":"node.started","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"a6240e01f7f945e98a0458074e67fea8","permit_plan_version":2,"effect_class":"compute"},{"seq":59,"event_seq":57,"type":"result.received","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"a6240e01f7f945e98a0458074e67fea8","permit_plan_version":2,"effect_class":"compute"},{"seq":60,"event_seq":58,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"a6240e01f7f945e98a0458074e67fea8","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":61,"event_seq":59,"type":"control.accepted","plan_version":2,"epoch":3,"accepted_rev":3,"status":"REPLANNING","text":"AMD 换成 Intel。英伟达只展示最近一年，并注明营收同比。"},{"seq":62,"event_seq":60,"type":"plan.requested","plan_version":2,"epoch":3,"through_rev":3},{"seq":63,"event_seq":61,"type":"callback.delivered","node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"355e2dc8214e4c1ebca17f1a18f458ea","permit_plan_version":1,"resource":"NVDA-25","version":"1"},{"seq":64,"event_seq":61,"type":"result.received","plan_version":2,"epoch":3,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"355e2dc8214e4c1ebca17f1a18f458ea","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":65,"event_seq":62,"type":"result.quarantined","plan_version":2,"epoch":3,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"355e2dc8214e4c1ebca17f1a18f458ea","permit_plan_version":1,"reason":"STATE_CHANGED","resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":66,"event_seq":63,"type":"model.started","plan_version":2,"epoch":3,"through_rev":3},{"seq":67,"event_seq":64,"type":"model.completed","plan_version":2,"epoch":3,"through_rev":3},{"seq":68,"event_seq":65,"type":"planner.received","plan_version":2,"epoch":3,"through_rev":3},{"seq":69,"event_seq":66,"type":"callback.delivered","node_id":"fetch/AMD/2025","generation":1,"attempt_id":"a195921674db4b979b27b2bdee4d6f4c","permit_plan_version":2,"resource":"AMD-25","version":"1"},{"seq":70,"event_seq":66,"type":"result.received","plan_version":2,"epoch":3,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"a195921674db4b979b27b2bdee4d6f4c","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":71,"event_seq":67,"type":"result.quarantined","plan_version":2,"epoch":3,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"a195921674db4b979b27b2bdee4d6f4c","permit_plan_version":2,"reason":"STATE_CHANGED","resource":"AMD-25","version":"1","effect_class":"read"},{"seq":72,"event_seq":68,"type":"graph.compiled","plan_version":2,"epoch":3,"through_rev":3},{"seq":73,"event_seq":69,"type":"plan.installed","plan_version":3,"epoch":3,"through_rev":3,"scope":{"INTC":{"years":[2024,2025],"metrics":["revenue","gross_margin"]},"NVDA":{"years":[2025],"metrics":["revenue","gross_margin","revenue_yoy"]}},"reads":{"INTC-24":"1","INTC-25":"1","NVDA-25":"1","NVDA-24":"1"}},{"seq":74,"event_seq":70,"type":"result.adopted","plan_version":3,"epoch":3,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"355e2dc8214e4c1ebca17f1a18f458ea","permit_plan_version":1,"reason":"MATCH","resource":"NVDA-25","version":"1","adopted_into":3,"effect_class":"read"},{"seq":75,"event_seq":71,"type":"artifact.reused","plan_version":3,"epoch":3,"node_id":"fetch/NVDA/2024","generation":1,"producer":"e5bb1dbc31f947998e56ba3ac6579ce9"},{"seq":76,"event_seq":72,"type":"artifact.reused","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2024","generation":1},{"seq":77,"event_seq":73,"type":"sources.active","plan_version":3,"epoch":3},{"seq":78,"event_seq":74,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024"},{"seq":79,"event_seq":75,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025"},{"seq":80,"event_seq":76,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"bd259c60cfe34cb3964eef5b8773f17c","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":81,"event_seq":77,"type":"tool.sent","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"bd259c60cfe34cb3964eef5b8773f17c","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":82,"event_seq":78,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"a6691acccba941ceba4792b9e693dd4c","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":83,"event_seq":79,"type":"tool.sent","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"a6691acccba941ceba4792b9e693dd4c","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":84,"event_seq":80,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025"},{"seq":85,"event_seq":81,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"cfe7dee848244bdb8da62bcaa03e2ee2","permit_plan_version":3,"effect_class":"compute"},{"seq":86,"event_seq":82,"type":"node.started","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"cfe7dee848244bdb8da62bcaa03e2ee2","permit_plan_version":3,"effect_class":"compute"},{"seq":87,"event_seq":83,"type":"result.received","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"cfe7dee848244bdb8da62bcaa03e2ee2","permit_plan_version":3,"effect_class":"compute"},{"seq":88,"event_seq":84,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"cfe7dee848244bdb8da62bcaa03e2ee2","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":89,"event_seq":85,"type":"tool.verified","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"bd259c60cfe34cb3964eef5b8773f17c","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":90,"event_seq":86,"type":"callback.delivered","node_id":"fetch/INTC/2024","generation":1,"attempt_id":"bd259c60cfe34cb3964eef5b8773f17c","permit_plan_version":3,"resource":"INTC-24","version":"1"},{"seq":91,"event_seq":86,"type":"result.received","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"bd259c60cfe34cb3964eef5b8773f17c","permit_plan_version":3,"resource":"INTC-24","version":"1","effect_class":"read"},{"seq":92,"event_seq":87,"type":"result.adopted","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2024","generation":1,"attempt_id":"bd259c60cfe34cb3964eef5b8773f17c","permit_plan_version":3,"reason":"MATCH","resource":"INTC-24","version":"1","adopted_into":3,"effect_class":"read"},{"seq":93,"event_seq":88,"type":"sources.active","plan_version":3,"epoch":3},{"seq":94,"event_seq":89,"type":"tool.verified","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"a6691acccba941ceba4792b9e693dd4c","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":95,"event_seq":90,"type":"callback.delivered","node_id":"fetch/INTC/2025","generation":1,"attempt_id":"a6691acccba941ceba4792b9e693dd4c","permit_plan_version":3,"resource":"INTC-25","version":"1"},{"seq":96,"event_seq":90,"type":"result.received","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"a6691acccba941ceba4792b9e693dd4c","permit_plan_version":3,"resource":"INTC-25","version":"1","effect_class":"read"},{"seq":97,"event_seq":91,"type":"result.adopted","plan_version":3,"epoch":3,"node_id":"fetch/INTC/2025","generation":1,"attempt_id":"a6691acccba941ceba4792b9e693dd4c","permit_plan_version":3,"reason":"MATCH","resource":"INTC-25","version":"1","adopted_into":3,"effect_class":"read"},{"seq":98,"event_seq":92,"type":"sources.active","plan_version":3,"epoch":3},{"seq":99,"event_seq":93,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024"},{"seq":100,"event_seq":94,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"a2a8b0d0706f4ac18d7ff30c1db3059d","permit_plan_version":3,"effect_class":"compute"},{"seq":101,"event_seq":95,"type":"node.started","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"a2a8b0d0706f4ac18d7ff30c1db3059d","permit_plan_version":3,"effect_class":"compute"},{"seq":102,"event_seq":96,"type":"result.received","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"a2a8b0d0706f4ac18d7ff30c1db3059d","permit_plan_version":3,"effect_class":"compute"},{"seq":103,"event_seq":97,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"parse/INTC/2024","generation":1,"attempt_id":"a2a8b0d0706f4ac18d7ff30c1db3059d","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":104,"event_seq":98,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024"},{"seq":105,"event_seq":99,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"9edf3034eeb74a7d9ca2f49079ec08ce","permit_plan_version":3,"effect_class":"compute"},{"seq":106,"event_seq":100,"type":"node.started","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"9edf3034eeb74a7d9ca2f49079ec08ce","permit_plan_version":3,"effect_class":"compute"},{"seq":107,"event_seq":101,"type":"result.received","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"9edf3034eeb74a7d9ca2f49079ec08ce","permit_plan_version":3,"effect_class":"compute"},{"seq":108,"event_seq":102,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2024","generation":1,"attempt_id":"9edf3034eeb74a7d9ca2f49079ec08ce","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":109,"event_seq":103,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024"},{"seq":110,"event_seq":104,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"8eba0d17743047ce9a4eefb0e897e055","permit_plan_version":3,"effect_class":"compute"},{"seq":111,"event_seq":105,"type":"node.started","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"8eba0d17743047ce9a4eefb0e897e055","permit_plan_version":3,"effect_class":"compute"},{"seq":112,"event_seq":106,"type":"result.received","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"8eba0d17743047ce9a4eefb0e897e055","permit_plan_version":3,"effect_class":"compute"},{"seq":113,"event_seq":107,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"margin/INTC/2024","generation":1,"attempt_id":"8eba0d17743047ce9a4eefb0e897e055","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":114,"event_seq":108,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025"},{"seq":115,"event_seq":109,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"72179ab2ac534b39a88a8ed51d993814","permit_plan_version":3,"effect_class":"compute"},{"seq":116,"event_seq":110,"type":"node.started","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"72179ab2ac534b39a88a8ed51d993814","permit_plan_version":3,"effect_class":"compute"},{"seq":117,"event_seq":111,"type":"result.received","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"72179ab2ac534b39a88a8ed51d993814","permit_plan_version":3,"effect_class":"compute"},{"seq":118,"event_seq":112,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"parse/INTC/2025","generation":1,"attempt_id":"72179ab2ac534b39a88a8ed51d993814","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":119,"event_seq":113,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025"},{"seq":120,"event_seq":114,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"e159ba88a35b4ab28e3f1316a54e9857","permit_plan_version":3,"effect_class":"compute"},{"seq":121,"event_seq":115,"type":"node.started","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"e159ba88a35b4ab28e3f1316a54e9857","permit_plan_version":3,"effect_class":"compute"},{"seq":122,"event_seq":116,"type":"result.received","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"e159ba88a35b4ab28e3f1316a54e9857","permit_plan_version":3,"effect_class":"compute"},{"seq":123,"event_seq":117,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"revenue/INTC/2025","generation":1,"attempt_id":"e159ba88a35b4ab28e3f1316a54e9857","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":124,"event_seq":118,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025"},{"seq":125,"event_seq":119,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"8e5bea676b4f4d20b9294035ee840fb8","permit_plan_version":3,"effect_class":"compute"},{"seq":126,"event_seq":120,"type":"node.started","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"8e5bea676b4f4d20b9294035ee840fb8","permit_plan_version":3,"effect_class":"compute"},{"seq":127,"event_seq":121,"type":"result.received","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"8e5bea676b4f4d20b9294035ee840fb8","permit_plan_version":3,"effect_class":"compute"},{"seq":128,"event_seq":122,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"margin/INTC/2025","generation":1,"attempt_id":"8e5bea676b4f4d20b9294035ee840fb8","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":129,"event_seq":123,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025"},{"seq":130,"event_seq":124,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"f12545cc04ef4c7c9f06a6d998de179d","permit_plan_version":3,"effect_class":"compute"},{"seq":131,"event_seq":125,"type":"node.started","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"f12545cc04ef4c7c9f06a6d998de179d","permit_plan_version":3,"effect_class":"compute"},{"seq":132,"event_seq":126,"type":"result.received","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"f12545cc04ef4c7c9f06a6d998de179d","permit_plan_version":3,"effect_class":"compute"},{"seq":133,"event_seq":127,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"f12545cc04ef4c7c9f06a6d998de179d","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":134,"event_seq":128,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025"},{"seq":135,"event_seq":129,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"5d24518956304ed4970b19e6ce3d5ec3","permit_plan_version":3,"effect_class":"compute"},{"seq":136,"event_seq":130,"type":"node.started","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"5d24518956304ed4970b19e6ce3d5ec3","permit_plan_version":3,"effect_class":"compute"},{"seq":137,"event_seq":131,"type":"result.received","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"5d24518956304ed4970b19e6ce3d5ec3","permit_plan_version":3,"effect_class":"compute"},{"seq":138,"event_seq":132,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"5d24518956304ed4970b19e6ce3d5ec3","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":139,"event_seq":133,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025"},{"seq":140,"event_seq":134,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"01976c1836de4e37b90870a76faf7ff6","permit_plan_version":3,"effect_class":"compute"},{"seq":141,"event_seq":135,"type":"node.started","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"01976c1836de4e37b90870a76faf7ff6","permit_plan_version":3,"effect_class":"compute"},{"seq":142,"event_seq":136,"type":"result.received","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"01976c1836de4e37b90870a76faf7ff6","permit_plan_version":3,"effect_class":"compute"},{"seq":143,"event_seq":137,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"yoy/NVDA/2025","generation":1,"attempt_id":"01976c1836de4e37b90870a76faf7ff6","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":144,"event_seq":138,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"mean_latest"},{"seq":145,"event_seq":139,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"4d9a924e2158431e981d1a6fd5486568","permit_plan_version":3,"effect_class":"compute"},{"seq":146,"event_seq":140,"type":"node.started","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"4d9a924e2158431e981d1a6fd5486568","permit_plan_version":3,"effect_class":"compute"},{"seq":147,"event_seq":141,"type":"result.received","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"4d9a924e2158431e981d1a6fd5486568","permit_plan_version":3,"effect_class":"compute"},{"seq":148,"event_seq":142,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"mean_latest","generation":3,"attempt_id":"4d9a924e2158431e981d1a6fd5486568","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":149,"event_seq":143,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"render"},{"seq":150,"event_seq":144,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"1b0ce33ae8f448f38204c7ee4c431a2d","permit_plan_version":3,"effect_class":"compute"},{"seq":151,"event_seq":145,"type":"node.started","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"1b0ce33ae8f448f38204c7ee4c431a2d","permit_plan_version":3,"effect_class":"compute"},{"seq":152,"event_seq":146,"type":"result.received","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"1b0ce33ae8f448f38204c7ee4c431a2d","permit_plan_version":3,"effect_class":"compute"},{"seq":153,"event_seq":147,"type":"node.adopted","plan_version":3,"epoch":3,"node_id":"render","generation":3,"attempt_id":"1b0ce33ae8f448f38204c7ee4c431a2d","permit_plan_version":3,"reason":"MATCH","adopted_into":3,"effect_class":"compute"},{"seq":154,"event_seq":148,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"publish"},{"seq":155,"event_seq":149,"type":"graph.draft_verified","plan_version":3,"epoch":3,"through_rev":3},{"seq":156,"event_seq":150,"type":"publication.staged","plan_version":3,"epoch":3,"node_id":"publish","generation":3,"permit_plan_version":3,"effect_class":"publish"},{"seq":157,"event_seq":151,"type":"graph.workbook_verified","plan_version":3,"epoch":3,"through_rev":3},{"seq":158,"event_seq":152,"type":"publication","plan_version":3,"epoch":3,"node_id":"publish","generation":3,"permit_plan_version":3,"through_rev":3,"effect_class":"publish","book":{"head_id":"7d996e0813b341e28d1bee8e72383578","previous_head":null,"sha256":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a","through_rev":3,"detail":[{"company":"INTC","fy":2025,"unit":"U","revenue":90,"gross_margin":0.4,"revenue_yoy":null,"source_id":"INTC-25","note":null},{"company":"INTC","fy":2024,"unit":"U","revenue":75,"gross_margin":0.4,"revenue_yoy":null,"source_id":"INTC-24","note":null},{"company":"NVDA","fy":2025,"unit":"U","revenue":120,"gross_margin":0.5,"revenue_yoy":0.2,"source_id":"NVDA-25","note":"保留我的备注"}],"summary":{"fy":2025,"company_count":2,"mean_revenue":105,"unit":"U"},"sources":{"INTC/2024/gross_margin":{"INTC-24":"1"},"INTC/2024/revenue":{"INTC-24":"1"},"INTC/2025/gross_margin":{"INTC-25":"1"},"INTC/2025/revenue":{"INTC-25":"1"},"NVDA/2025/gross_margin":{"NVDA-25":"1"},"NVDA/2025/revenue":{"NVDA-25":"1"},"NVDA/2025/revenue_yoy":{"NVDA-24":"1","NVDA-25":"1"},"summary/mean_revenue":{"INTC-25":"1","NVDA-25":"1"}},"reasons":{},"file":"UEsDBBQAAAAIAAAAIQBGx01IlQAAAM0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbE3PTQvCMAwG4L9SdreZih6kDkQ9ip68zy51hbYpbYT67+0EP255ecgboi6JIia2mEXxLuRtMzLHDUDWI/o+y8qhiqHke64x3YGMsRoPpB8eA8OibdeAhTEMOMzit7Dp1C5GZ3XPlkJ3sjpRJsPiWDQ6sScfq9wcChDneiU+ixNLOZcrBf+LU8sVU57mym/8ZAW/B7oXUEsDBBQAAAAIAAAAIQDbGBhq3gAAAHsBAAARAAAAZG9jUHJvcHMvY29yZS54bWxtkE1LAzEQhv9KyX13srvQQ0hzUTxZKLSgeAvJ2C5uPkimbP33prGuikIOybzPPDNEmihMSLhLIWKiEfPq4iafhYkbdiKKAiCbEzqd20L4Er6G5DSVZzpC1OZNHxF6ztfgkLTVpOEqbOJiZDelNYsyntNUBdYATujQU4au7eCbJUwu/9tQk4W85HGh5nlu56FyZaMOnreP+7p8M/pM2htkSlojTEJNIak9lYvbjVMgCT/q8jb+s4B2VYYIeo+4YV/J03B3f3hgquf9uuFDw7sD56Kel6vrV7+S8Oef1QdQSwMEFAAAAAgAAAAhAJlcnCMQBgAAnCcAABMAAAB4bC90aGVtZS90aGVtZTEueG1s7Vpbc9o4FH7vr9B4Z/ZtC8Y2gba0E3Npdtu0mYTtTh+FEViNbHlkkYR/v0c2EMuWDe2STbqbPAQs6fvORUfn6Dh58+4uYuiGiJTyeGDZL9vWu7cv3uBXMiQRQTAZp6/wwAqlTF61WmkAwzh9yRMSw9yCiwhLeBTL1lzgWxovI9bqtNvdVoRpbKEYR2RgfV4saEDQVFFab18gtOUfM/gVy1SNZaMBE1dBJrmItPL5bMX82t4+Zc/pOh0ygW4wG1ggf85vp+ROWojhVMLEwGpnP1Zrx9HSSICCyX2UBbpJ9qPTFQgyDTs6nVjOdnz2xO2fjMradDRtGuDj8Xg4tsvSi3AcBOBRu57CnfRsv6RBCbSjadBk2PbarpGmqo1TT9P3fd/rm2icCo1bT9Nrd93TjonGrdB4Db7xT4fDronGq9B062kmJ/2ua6TpFmhCRuPrehIVteVA0yAAWHB21szSA5ZeKfp1lBrZHbvdQVzwWO45iRH+xsUE1mnSGZY0RnKdkAUOADfE0UxQfK9BtorgwpLSXJDWzym1UBoImsiB9UeCIcXcr/31l7vJpDN6nX06zmuUf2mrAaftu5vPk/xz6OSfp5PXTULOcLwsCfH7I1thhyduOxNyOhxnQnzP9vaRpSUyz+/5CutOPGcfVpawXc/P5J6MciO73fZYffZPR24j16nAsyLXlEYkRZ/ILbrkETi1SQ0yEz8InYaYalAcAqQJMZahhvi0xqwR4BN9t74IyN+NiPerb5o9V6FYSdqE+BBGGuKcc+Zz0Wz7B6VG0fZVvNyjl1gVAZcY3zSqNSzF1niVwPGtnDwdExLNlAsGQYaXJCYSqTl+TUgT/iul2v6c00DwlC8k+kqRj2mzI6d0Js3oMxrBRq8bdYdo0jx6/gX5nDUKHJEbHQJnG7NGIYRpu/AerySOmq3CEStCPmIZNhpytRaBtnGphGBaEsbReE7StBH8Waw1kz5gyOzNkXXO1pEOEZJeN0I+Ys6LkBG/HoY4SprtonFYBP2eXsNJweiCy2b9uH6G1TNsLI73R9QXSuQPJqc/6TI0B6OaWQm9hFZqn6qHND6oHjIKBfG5Hj7lengKN5bGvFCugnsB/9HaN8Kr+ILAOX8ufc+l77n0PaHStzcjfWfB04tb3kZuW8T7rjHa1zQuKGNXcs3Ix1SvkynYOZ/A7P1oPp7x7frZJISvmlktIxaQS4GzQSS4/IvK8CrECehkWyUJy1TTZTeKEp5CG27pU/VKldflr7kouDxb5OmvoXQ+LM/5PF/ntM0LM0O3ckvqtpS+tSY4SvSxzHBOHssMO2c8kh22d6AdNfv2XXbkI6UwU5dDuBpCvgNtup3cOjiemJG5CtNSkG/D+enFeBriOdkEuX2YV23n2NHR++fBUbCj7zyWHceI8qIh7qGGmM/DQ4d5e1+YZ5XGUDQUbWysJCxGt2C41/EsFOBkYC2gB4OvUQLyUlVgMVvGAyuQonxMjEXocOeXXF/j0ZLj26ZltW6vKXcZbSJSOcJpmBNnq8reZbHBVR3PVVvysL5qPbQVTs/+Wa3InwwRThYLEkhjlBemSqLzGVO+5ytJxFU4v0UzthKXGLzj5sdxTlO4Ena2DwIyubs5qXplMWem8t8tDAksW4hZEuJNXe3V55ucrnoidvqXd8Fg8v1wyUcP5TvnX/RdQ65+9t3j+m6TO0hMnHnFEQF0RQIjlRwGFhcy5FDukpAGEwHNlMlE8AKCZKYcgJj6C73yDLkpFc6tPjl/RSyDhk5e0iUSFIqwDAUhF3Lj7++TaneM1/osgW2EVDJk1RfKQ4nBPTNyQ9hUJfOu2iYLhdviVM27Gr4mYEvDem6dLSf/217UPbQXPUbzo5ngHrOHc5t6uMJFrP9Y1h75Mt85cNs63gNe5hMsQ6R+wX2KioARq2K+uq9P+SWcO7R78YEgm/zW26T23eAMfNSrWqVkKxE/Swd8H5IGY4xb9DRfjxRiraaxrcbaMQx5gFjzDKFmON+HRZoaM9WLrDmNCm9B1UDlP9vUDWj2DTQckQVeMZm2NqPkTgo83P7vDbDCxI7h7Yu/AVBLAwQUAAAACAAAACEAjwfhTl8DAADfCgAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbJWWy47TMBSGXyXKnkmapBdQUwk60xkkQBXlshy5qdtak8TBdlo6ayTYsmABEjsW7HkAXobLa3B8aSfNjZlNG9v/d+xziXOGW8qu+BpjYb1N4pSH9lqI7IHj8GiNE8RPaIZTWFlSliABQ7ZyeMYwWigoiR3PdXtOgkhqj4ZqbspGQ4HmYxpTZrHVPLRdtxP4465nW85oSHMRkxRPmcXzJEFs9wjHdBvaHXs/8Zys1kJNgDxDKzzD4mUGwJKIF3QKE/tF57DhgiQ45YSmFsPL0H7YeXARKIlSvCJ4ywvPFl/T7TkjiydwEvDZtS0ZhzmlV3L58UJOyb1TbO1mWUz0cQTNnuClGOM4hi3AHRQJssFTkIX2nApBE7kOjggkYGrJ6DVO9TFwjEEM58sqam3FWJVheGN8KPgoj1V83nszUXmB2MwRxxDy12Qh1qE9sK0FXqI8Fs/p9gKbgHaVwYjGXP1aWy3u9G0ryjmcx9CwcUJS/Y/e7oNdJDoNhGcIr0K4DYRvCL9CDBqIwBBBmfC8BqJriG6FaPKjZ4hehWjyo2+IfpkImvYYGGKg06zTopJ6igQaDRndWkzJZfL8g3OHdEKFRlKhakYXaGiTVL5dM8FglYBBMYpoAjW3GzoCdpFTTmTAR+3gso4ZtzN5SkQNddpOMbzBaY5rwLN2cMUo55dwaaxIWkNPbrXt5Y7WeXreDnOaswhfkkUNetGOplSUfHUg2YeMezrjXr85456y7zXYf/zsxbgu3ZryFSWv683Ic73u0NkU81sUVU2/rEuuRoKC3fvusdUzLekWJO5JcKyZHGvUa6TyoOd7Lc7ek15Us6DBfsHgUZz9/8fZVxYGd4yzpu4fx7nk7bgoumWcNSKv0oPhfil9Z0bTaY10SXQTarPQVlj3pCfVWBvSbwp28P9gB61F/ezV6cO6YAe3Kerg7kUdVIq645WrOqip6tLWkzqNd6w5D1orXHreUOFBocKr4K+fX/9++vznw8e/X979/vb+z4/vdbeOU/jmoFzQCYkFZuU+SvZhT9U9y60Y2hbokE588IrpLOoBNEjyEZ50f2MGa2gXMTODJYXbbz+4afDyzKKM4BQ6J+iSQjtG6YJHKMM2dEwZZjNyjdXroprAffG4ZnzzaZV1d+hpR/8AUEsDBBQAAAAIAAAAIQBvqsTRWgIAAJAFAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDIueG1shVRtb5swEP4ryD+gENK03QRIa6JukzopatbtY+XAEawam9lHaPrrd8YkpWmifgHf+Xnu5bHPSafNs60AMHippbIpqxCbr2Fo8wpqbi90A4p2Sm1qjmSaTWgbA7zoSbUM4yi6CmsuFMuS3rc0WYJ8PddSm8Bs1imLosl0Np9dsyDMEt2iFAqWJrBtXXOzuwWpu5RN2N7xIDYV9g6CN3wDK8DHhgilwN96SY79ZnhIWIgalBVaBQbKlH2bfF3EPaRH/BHQ2dE6sJXuvhtR3FMl1HPEAqfDWutnt/2zcC6XW0GwWzVS+HJQN/dQ4hykpBQUn+cotrAkWMrWGlHXbp8aQY7kKo1+BeXLAAkEpvqaD2gfZYjqZPg39DDq0ZU1Xu+7uevPhbRZcwsk+V9RYJWyGxYUUPJW4oPufsAg6KwPmGtp+2/QebDz562legY2Ja6F8n/+shd7xIivzjDigRF/YNycYUwHxvSYMTmX43JgXHp5fDu9GAuOPEuM7gLTw13T03gf5iADnWzuEL3WZFMgcgvlruUKDW0LiohZuUtCpAzOCvOBdPsJKdc1nfDuKdetwhP8+Sf8Grh6MrAF1cIJ+uITeqvEUdaQ9DiIEntR4uvzosQ+waxP4IZ6m8VRPEvC7ViFU6j3kPkAuRpBJtFRnMW7OB/beTzVSzg6bN6ivhMSwRwPvns4fnGzEcoGkuaMRvpiSnmMb9gbNNFuSSs/kINR0fsGZjBKrfFgvL1IbRNoI0DRqNNYp0xyVdicN8BoxBswK/FKc/6F+Vdrr3M02G932t3hwyOc/QdQSwMEFAAAAAgAAAAhADkOSVuEAwAA7xgAAA0AAAB4bC9zdHlsZXMueG1s3Vltb9owEP4rUfg6NYFAIBMgrdGQ9qpK9MO+GuKAJSfOHNNBf/18cSChcFlLEbQLqmL7cs/z3OXs2OowVxtOp0tKlbVOeJqP7KVS2UfHyedLmpD8RmQ01ZZYyIQo3ZULJ88kJVEOTgl3Oq7rOwlhqT0epqtkkqjcmotVqkZ2ezdkmduXSA/6XdsycKGI6MhufWi13BvXbenLtpzx0ClhxsNYpBWab5sBjUkSaj0QPrJDwtlMssItJgnjGzPeKUbmggtpKR0IBTEwlD+aB9plF6IssRKWCmkEGJomslkJU+ORi9nIdt1JcR0jexVse+D1uoMTYV+H9FMoYU1Jmlvh12/WNHwepHuGmDu9257foLS4QZ0wznd10rfNwHiYEaWoTCe6Y5yK0UNb2b7fZLpOFpJsNLH9fI9ccBYB6SLcU9/1wp4pRKfm+0rUiTvxJ4Ozo1ZFe0bUttcLe/1zo37uT7oTF0ctbrooZkJGVO4tRmZoPOQ0VuAv2WJZNJTIilIUSokEWhEjC5ESUzdbt7KhseeU8yksnb/iPYJ1XFvpXFjn0l1TqyqbBqbsAEEdzoDXcfunAWfsQajblY4oLfq/V0LRO0ljti7667hSgMG3K/jOE3iSZXzzibNFmlAT/rMZx0Oy9bOWQrJHzQaTG16LbT1Qqdgc+nP9ANVLMkujLQVkax3jgjuVYO9dCPYuKngr8FDyUZ3lt/oaSoupeUpu21dL7smSr6b4DPXbfROC/0iS3dO1ITltuei+i3R7FxV8puXiAkrPvVy8ZclXU3ze5eKKgk9dLmrbod67SHetPvy3vVz0Lqr0JXPPKffjtV3/3p5/N2rB+RaOyzIhvLa/nq0YVywte0sWaYrDrb/GV2TG6T6BfiqiMVlxdb8zjuyq/YNGbJUEu6fuIDHlU1X7O4Tb9qsTtiaDSNc0CsuuPlztnbLMVXg8NdUOi4cm1MsYERMYUS5UBupl/FCu/zGuAR6XMaIKB8dNA9xrgHsZv6OmsPihXIhXoC8k5CDwPN9H0xuGx2WEaA59H/4QQFQh+KBcwPbSzDcUQEPZ/KM20LfcWDZoyA0liobckHkwITkEnyBACgDlAh/0paAVBSIQLig1xMvz4D2jCtFp3mAKAtQERYpUr+9jifLhh7wvdBJ5XhAgJjAiMjwPNcGEbTChMkAIavI88yF98j1ztt85p/oXx/gvUEsDBBQAAAAIAAAAIQC3R+uKwAAAABYCAAALAAAAX3JlbHMvLnJlbHOdkktuAjEMQK8SZV9MqcQCMazYsEOIC7iJ56OZxJFjxPT2jdjAIGgRS/+eni2vDzSgdhxz26VsxjDEXNlWNa0AsmspYJ5xolgqNUtALaE0kND12BAs5vMlyC3Dbta3THP8SfQKkeu6c7RldwoU9QH4rsOaI0pDWtlxgDNL/83czwrUmp2vrOz8pzXwpszz9SCQokdFcCz0kaRMi3aUrz6e3b6k86VjYrR43+j/89CoFD35v50wpYnS10UJJm+w+QVQSwMEFAAAAAgAAAAhAKhsUIWuAQAAmQQAAA8AAAB4bC93b3JrYm9vay54bWytk21L5EAMx79Kbyj4zm6LJ9yyXRCXO4XjTk7x7TLtpDY4D2UmddVPf5nWel3kfABfTZNMfvknnax2zt9Wzt0m90bbsPSlaIm6ZZaFugUjw6HrwHKscd5IYtPfZK5psIaNq3sDlrJisTjOPGhJ6GxosQtipL2HFToPUoUWgIweUUaiFevVpOzCJ9nccgR1rBS90XONsAv/LkQzucOAFWqkh1IM3xpEYtCiwUdQpViIJLRud+Y8PjpLUl/W3mldinwMXIMnrF+4L6PMK1mFwUOy+hN7LsXxgoEN+kDDjYEvWeQd8OXR6sl9R03gN5Lgh3d9h/ZmwHAb2ayPYRTTmVhpoBQKSKKOGth3rkY9xKBZd36JHPDnakTO00NvjPQPs/zilfxilDTpUNCgBfWLSfvWE3x7r6053D43JysZGKddHN9UjyfQolJgo/T1wdjPwZf0JM2X6Vl6tMpm4P9XufBoaXuFpCG8LDHjMjX/EPOEX+GrxA8qfWMe+f48nn7QVGaTFp8wkH3wp0zkXVqz/RfD+TWvcDwGRHH0Nf/G29Jrfcq+3/ank+p5EaYtXv8FUEsDBBQAAAAIAAAAIQCrXnIutAAAAI0CAAAaAAAAeGwvX3JlbHMvd29ya2Jvb2sueG1sLnJlbHPFkk0KgzAQRq8ScgBHbemiqKtu3BYvEHT8wcSEzJTq7Su6UKGLbqSr8E3I+x5MkidqxZ0dqO0cidHogVLZMrs7AJUtGkWBdTjMN7X1RvEcfQNOlb1qEOIwvIHfM2SW7JmimBz+QrR13ZX4sOXL4MBfwPC2vqcWkaUolG+QUwmj3sYEyxEFM1mKvEqlz6tICvi3UXwwis80Ip400qaz5kP/5cx+nt/iVr/EdXhcy3WRgMPvyz5QSwMEFAAAAAgAAAAhAKXhG1gfAQAAYAQAABMAAABbQ29udGVudF9UeXBlc10ueG1sxVTLTsMwEPyVyNcqdumBA2p6oVyhB37AJJvGil/ybkv692wSWglUWqogcYkV7+zMeMfy8vUQAbPOWY+FaIjig1JYNuA0yhDBc6UOyWni37RVUZet3oJazOf3qgyewFNOPYdYLddQ652l7KnjbTTBFyKBRZE9jsBeqxA6RmtKTVxXe199U8k/FSR3DhhsTMQZA0SmzkoMpR8Vjo0ve0jJVJBtdKJn7RimOquQDhZQXuY44zLUtSmhCuXOcYvEmEBX2ACQs3IknV2RJh4yjN+7yQYGmouKDN2kEJFTS3C73jGWvjuPTASJzJVDniSZe/IJoU+8guq34jzh95DaIRNUwzJ9zF9zPvHfamTxn0beQmj/+sL3q3Ta+JMBNTwsqw9QSwECFAMUAAAACAAAACEARsdNSJUAAADNAAAAEAAAAAAAAAAAAAAAgAEAAAAAZG9jUHJvcHMvYXBwLnhtbFBLAQIUAxQAAAAIAAAAIQDbGBhq3gAAAHsBAAARAAAAAAAAAAAAAACAAcMAAABkb2NQcm9wcy9jb3JlLnhtbFBLAQIUAxQAAAAIAAAAIQCZXJwjEAYAAJwnAAATAAAAAAAAAAAAAACAAdABAAB4bC90aGVtZS90aGVtZTEueG1sUEsBAhQDFAAAAAgAAAAhAI8H4U5fAwAA3woAABgAAAAAAAAAAAAAAIABEQgAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbFBLAQIUAxQAAAAIAAAAIQBvqsTRWgIAAJAFAAAYAAAAAAAAAAAAAACAAaYLAAB4bC93b3Jrc2hlZXRzL3NoZWV0Mi54bWxQSwECFAMUAAAACAAAACEAOQ5JW4QDAADvGAAADQAAAAAAAAAAAAAAgAE2DgAAeGwvc3R5bGVzLnhtbFBLAQIUAxQAAAAIAAAAIQC3R+uKwAAAABYCAAALAAAAAAAAAAAAAACAAeURAABfcmVscy8ucmVsc1BLAQIUAxQAAAAIAAAAIQCobFCFrgEAAJkEAAAPAAAAAAAAAAAAAACAAc4SAAB4bC93b3JrYm9vay54bWxQSwECFAMUAAAACAAAACEAq15yLrQAAACNAgAAGgAAAAAAAAAAAAAAgAGpFAAAeGwvX3JlbHMvd29ya2Jvb2sueG1sLnJlbHNQSwECFAMUAAAACAAAACEApeEbWB8BAABgBAAAEwAAAAAAAAAAAAAAgAGVFQAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLBQYAAAAACgAKAIQCAADlFgAAAAA="}},{"seq":159,"type":"observation.end"}]},{"case_id":"approval-conflict","run_id":"028dab5813cd477fa9f0f8558df1076e","policy":"patch_async","repeat":1,"status":"WAITING_USER","strict":null,"issue":null,"events":[{"seq":1,"event_seq":1,"type":"control.accepted","plan_version":0,"epoch":1,"accepted_rev":1,"status":"REPLANNING","text":"整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。"},{"seq":2,"event_seq":2,"type":"plan.requested","plan_version":0,"epoch":1,"through_rev":1},{"seq":3,"event_seq":3,"type":"model.started","plan_version":0,"epoch":1,"through_rev":1},{"seq":4,"event_seq":4,"type":"model.completed","plan_version":0,"epoch":1,"through_rev":1},{"seq":5,"event_seq":5,"type":"planner.received","plan_version":0,"epoch":1,"through_rev":1},{"seq":6,"event_seq":6,"type":"graph.compiled","plan_version":0,"epoch":1,"through_rev":1},{"seq":7,"event_seq":7,"type":"plan.installed","plan_version":1,"epoch":1,"through_rev":1,"scope":{"NVDA":{"years":[2024,2025],"metrics":["revenue","gross_margin"]}},"reads":{"NVDA-24":"1","NVDA-25":"1"}},{"seq":8,"event_seq":8,"type":"sources.active","plan_version":1,"epoch":1},{"seq":9,"event_seq":9,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024"},{"seq":10,"event_seq":10,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025"},{"seq":11,"event_seq":11,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"34999188f0284b54a3f1532955582110","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":12,"event_seq":12,"type":"tool.sent","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"34999188f0284b54a3f1532955582110","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":13,"event_seq":13,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"25129bfcd61e4e288cb78ba7cb65d111","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":14,"event_seq":14,"type":"tool.sent","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"25129bfcd61e4e288cb78ba7cb65d111","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":15,"event_seq":15,"type":"tool.verified","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"34999188f0284b54a3f1532955582110","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":16,"event_seq":16,"type":"callback.delivered","node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"34999188f0284b54a3f1532955582110","permit_plan_version":1,"resource":"NVDA-24","version":"1"},{"seq":17,"event_seq":16,"type":"result.received","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"34999188f0284b54a3f1532955582110","permit_plan_version":1,"resource":"NVDA-24","version":"1","effect_class":"read"},{"seq":18,"event_seq":17,"type":"result.adopted","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2024","generation":1,"attempt_id":"34999188f0284b54a3f1532955582110","permit_plan_version":1,"reason":"MATCH","resource":"NVDA-24","version":"1","adopted_into":1,"effect_class":"read"},{"seq":19,"event_seq":18,"type":"sources.active","plan_version":1,"epoch":1},{"seq":20,"event_seq":19,"type":"tool.verified","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"25129bfcd61e4e288cb78ba7cb65d111","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":21,"event_seq":20,"type":"callback.delivered","node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"25129bfcd61e4e288cb78ba7cb65d111","permit_plan_version":1,"resource":"NVDA-25","version":"1"},{"seq":22,"event_seq":20,"type":"result.received","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"25129bfcd61e4e288cb78ba7cb65d111","permit_plan_version":1,"resource":"NVDA-25","version":"1","effect_class":"read"},{"seq":23,"event_seq":21,"type":"result.adopted","plan_version":1,"epoch":1,"node_id":"fetch/NVDA/2025","generation":1,"attempt_id":"25129bfcd61e4e288cb78ba7cb65d111","permit_plan_version":1,"reason":"MATCH","resource":"NVDA-25","version":"1","adopted_into":1,"effect_class":"read"},{"seq":24,"event_seq":22,"type":"sources.active","plan_version":1,"epoch":1},{"seq":25,"event_seq":23,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2024"},{"seq":26,"event_seq":24,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"82444197af014f09b03e3f8491ca488d","permit_plan_version":1,"effect_class":"compute"},{"seq":27,"event_seq":25,"type":"node.started","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"82444197af014f09b03e3f8491ca488d","permit_plan_version":1,"effect_class":"compute"},{"seq":28,"event_seq":26,"type":"result.received","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"82444197af014f09b03e3f8491ca488d","permit_plan_version":1,"effect_class":"compute"},{"seq":29,"event_seq":27,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2024","generation":1,"attempt_id":"82444197af014f09b03e3f8491ca488d","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":30,"event_seq":28,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2024"},{"seq":31,"event_seq":29,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2024","generation":1,"attempt_id":"010f980ec10a4cc5ad2a685b5c5e9955","permit_plan_version":1,"effect_class":"compute"},{"seq":32,"event_seq":30,"type":"node.started","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2024","generation":1,"attempt_id":"010f980ec10a4cc5ad2a685b5c5e9955","permit_plan_version":1,"effect_class":"compute"},{"seq":33,"event_seq":31,"type":"result.received","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2024","generation":1,"attempt_id":"010f980ec10a4cc5ad2a685b5c5e9955","permit_plan_version":1,"effect_class":"compute"},{"seq":34,"event_seq":32,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2024","generation":1,"attempt_id":"010f980ec10a4cc5ad2a685b5c5e9955","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":35,"event_seq":33,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2024"},{"seq":36,"event_seq":34,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2024","generation":1,"attempt_id":"e3f33d7b5b134fb8aa796f85e77e84ba","permit_plan_version":1,"effect_class":"compute"},{"seq":37,"event_seq":35,"type":"node.started","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2024","generation":1,"attempt_id":"e3f33d7b5b134fb8aa796f85e77e84ba","permit_plan_version":1,"effect_class":"compute"},{"seq":38,"event_seq":36,"type":"result.received","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2024","generation":1,"attempt_id":"e3f33d7b5b134fb8aa796f85e77e84ba","permit_plan_version":1,"effect_class":"compute"},{"seq":39,"event_seq":37,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2024","generation":1,"attempt_id":"e3f33d7b5b134fb8aa796f85e77e84ba","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":40,"event_seq":38,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2025"},{"seq":41,"event_seq":39,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"15e5b57f85bf4d9eb75a8d642adae327","permit_plan_version":1,"effect_class":"compute"},{"seq":42,"event_seq":40,"type":"node.started","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"15e5b57f85bf4d9eb75a8d642adae327","permit_plan_version":1,"effect_class":"compute"},{"seq":43,"event_seq":41,"type":"result.received","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"15e5b57f85bf4d9eb75a8d642adae327","permit_plan_version":1,"effect_class":"compute"},{"seq":44,"event_seq":42,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"parse/NVDA/2025","generation":1,"attempt_id":"15e5b57f85bf4d9eb75a8d642adae327","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":45,"event_seq":43,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2025"},{"seq":46,"event_seq":44,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"da6a2f853edd4d52940b81fe72ac6ed2","permit_plan_version":1,"effect_class":"compute"},{"seq":47,"event_seq":45,"type":"node.started","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"da6a2f853edd4d52940b81fe72ac6ed2","permit_plan_version":1,"effect_class":"compute"},{"seq":48,"event_seq":46,"type":"result.received","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"da6a2f853edd4d52940b81fe72ac6ed2","permit_plan_version":1,"effect_class":"compute"},{"seq":49,"event_seq":47,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"revenue/NVDA/2025","generation":1,"attempt_id":"da6a2f853edd4d52940b81fe72ac6ed2","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":50,"event_seq":48,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2025"},{"seq":51,"event_seq":49,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"a45680c6f622473c850abe8dff2faf53","permit_plan_version":1,"effect_class":"compute"},{"seq":52,"event_seq":50,"type":"node.started","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"a45680c6f622473c850abe8dff2faf53","permit_plan_version":1,"effect_class":"compute"},{"seq":53,"event_seq":51,"type":"result.received","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"a45680c6f622473c850abe8dff2faf53","permit_plan_version":1,"effect_class":"compute"},{"seq":54,"event_seq":52,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"margin/NVDA/2025","generation":1,"attempt_id":"a45680c6f622473c850abe8dff2faf53","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":55,"event_seq":53,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"mean_latest"},{"seq":56,"event_seq":54,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"mean_latest","generation":1,"attempt_id":"5bc8b32fe48f4c52b4a2f9eadc61be48","permit_plan_version":1,"effect_class":"compute"},{"seq":57,"event_seq":55,"type":"node.started","plan_version":1,"epoch":1,"node_id":"mean_latest","generation":1,"attempt_id":"5bc8b32fe48f4c52b4a2f9eadc61be48","permit_plan_version":1,"effect_class":"compute"},{"seq":58,"event_seq":56,"type":"result.received","plan_version":1,"epoch":1,"node_id":"mean_latest","generation":1,"attempt_id":"5bc8b32fe48f4c52b4a2f9eadc61be48","permit_plan_version":1,"effect_class":"compute"},{"seq":59,"event_seq":57,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"mean_latest","generation":1,"attempt_id":"5bc8b32fe48f4c52b4a2f9eadc61be48","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":60,"event_seq":58,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"render"},{"seq":61,"event_seq":59,"type":"dispatch.prepared","plan_version":1,"epoch":1,"node_id":"render","generation":1,"attempt_id":"5071531957384d17bf6f65c0688612c7","permit_plan_version":1,"effect_class":"compute"},{"seq":62,"event_seq":60,"type":"node.started","plan_version":1,"epoch":1,"node_id":"render","generation":1,"attempt_id":"5071531957384d17bf6f65c0688612c7","permit_plan_version":1,"effect_class":"compute"},{"seq":63,"event_seq":61,"type":"result.received","plan_version":1,"epoch":1,"node_id":"render","generation":1,"attempt_id":"5071531957384d17bf6f65c0688612c7","permit_plan_version":1,"effect_class":"compute"},{"seq":64,"event_seq":62,"type":"node.adopted","plan_version":1,"epoch":1,"node_id":"render","generation":1,"attempt_id":"5071531957384d17bf6f65c0688612c7","permit_plan_version":1,"reason":"MATCH","adopted_into":1,"effect_class":"compute"},{"seq":65,"event_seq":63,"type":"action.ready","plan_version":1,"epoch":1,"node_id":"publish"},{"seq":66,"event_seq":64,"type":"publication.staged","plan_version":1,"epoch":1,"node_id":"publish","generation":1,"permit_plan_version":1,"effect_class":"publish"},{"seq":67,"event_seq":65,"type":"publication","plan_version":1,"epoch":1,"node_id":"publish","generation":1,"permit_plan_version":1,"through_rev":1,"effect_class":"publish","book":{"head_id":"d5e2310a3009492ca23b094221c49276","previous_head":null,"sha256":"61d21a1ea87bcded37fd327589fdefa753a76eac54df9c282efbd8915df7c0de","through_rev":1,"detail":[{"company":"NVDA","fy":2025,"unit":"U","revenue":120,"gross_margin":0.5,"revenue_yoy":null,"source_id":"NVDA-25","note":"保留我的备注"},{"company":"NVDA","fy":2024,"unit":"U","revenue":100,"gross_margin":0.45,"revenue_yoy":null,"source_id":"NVDA-24","note":null}],"summary":{"fy":2025,"company_count":1,"mean_revenue":120,"unit":"U"},"sources":{"NVDA/2024/gross_margin":{"NVDA-24":"1"},"NVDA/2024/revenue":{"NVDA-24":"1"},"NVDA/2025/gross_margin":{"NVDA-25":"1"},"NVDA/2025/revenue":{"NVDA-25":"1"},"summary/mean_revenue":{"NVDA-25":"1"}},"reasons":{},"file":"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"}},{"seq":68,"event_seq":66,"type":"control.accepted","plan_version":1,"epoch":2,"accepted_rev":2,"status":"REPLANNING","text":"加上 AMD，要求一样。"},{"seq":69,"event_seq":67,"type":"plan.requested","plan_version":1,"epoch":2,"through_rev":2},{"seq":70,"event_seq":68,"type":"model.started","plan_version":1,"epoch":2,"through_rev":2},{"seq":71,"event_seq":69,"type":"model.completed","plan_version":1,"epoch":2,"through_rev":2},{"seq":72,"event_seq":70,"type":"planner.received","plan_version":1,"epoch":2,"through_rev":2},{"seq":73,"event_seq":71,"type":"graph.compiled","plan_version":1,"epoch":2,"through_rev":2},{"seq":74,"event_seq":72,"type":"plan.installed","plan_version":2,"epoch":2,"through_rev":2,"scope":{"AMD":{"years":[2024,2025],"metrics":["revenue","gross_margin"]},"NVDA":{"years":[2024,2025],"metrics":["revenue","gross_margin"]}},"reads":{"AMD-24":"1","AMD-25":"1","NVDA-24":"1","NVDA-25":"1"}},{"seq":75,"event_seq":73,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"fetch/NVDA/2024","generation":1,"producer":"34999188f0284b54a3f1532955582110"},{"seq":76,"event_seq":74,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2024","generation":1},{"seq":77,"event_seq":75,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"revenue/NVDA/2024","generation":1},{"seq":78,"event_seq":76,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"margin/NVDA/2024","generation":1},{"seq":79,"event_seq":77,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"fetch/NVDA/2025","generation":1,"producer":"25129bfcd61e4e288cb78ba7cb65d111"},{"seq":80,"event_seq":78,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"parse/NVDA/2025","generation":1},{"seq":81,"event_seq":79,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"revenue/NVDA/2025","generation":1},{"seq":82,"event_seq":80,"type":"artifact.reused","plan_version":2,"epoch":2,"node_id":"margin/NVDA/2025","generation":1},{"seq":83,"event_seq":81,"type":"sources.active","plan_version":2,"epoch":2},{"seq":84,"event_seq":82,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024"},{"seq":85,"event_seq":83,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025"},{"seq":86,"event_seq":84,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"59ea1fb5efe24cb88f03e42ea38c68dc","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":87,"event_seq":85,"type":"tool.sent","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"59ea1fb5efe24cb88f03e42ea38c68dc","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":88,"event_seq":86,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"c5e89d77ad0142ebbe2627b37836e185","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":89,"event_seq":87,"type":"tool.sent","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"c5e89d77ad0142ebbe2627b37836e185","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":90,"event_seq":88,"type":"tool.verified","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"59ea1fb5efe24cb88f03e42ea38c68dc","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":91,"event_seq":89,"type":"callback.delivered","node_id":"fetch/AMD/2024","generation":1,"attempt_id":"59ea1fb5efe24cb88f03e42ea38c68dc","permit_plan_version":2,"resource":"AMD-24","version":"1"},{"seq":92,"event_seq":89,"type":"result.received","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"59ea1fb5efe24cb88f03e42ea38c68dc","permit_plan_version":2,"resource":"AMD-24","version":"1","effect_class":"read"},{"seq":93,"event_seq":90,"type":"result.adopted","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2024","generation":1,"attempt_id":"59ea1fb5efe24cb88f03e42ea38c68dc","permit_plan_version":2,"reason":"MATCH","resource":"AMD-24","version":"1","adopted_into":2,"effect_class":"read"},{"seq":94,"event_seq":91,"type":"sources.active","plan_version":2,"epoch":2},{"seq":95,"event_seq":92,"type":"tool.verified","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"c5e89d77ad0142ebbe2627b37836e185","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":96,"event_seq":93,"type":"callback.delivered","node_id":"fetch/AMD/2025","generation":1,"attempt_id":"c5e89d77ad0142ebbe2627b37836e185","permit_plan_version":2,"resource":"AMD-25","version":"1"},{"seq":97,"event_seq":93,"type":"result.received","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"c5e89d77ad0142ebbe2627b37836e185","permit_plan_version":2,"resource":"AMD-25","version":"1","effect_class":"read"},{"seq":98,"event_seq":94,"type":"result.adopted","plan_version":2,"epoch":2,"node_id":"fetch/AMD/2025","generation":1,"attempt_id":"c5e89d77ad0142ebbe2627b37836e185","permit_plan_version":2,"reason":"MATCH","resource":"AMD-25","version":"1","adopted_into":2,"effect_class":"read"},{"seq":99,"event_seq":95,"type":"sources.active","plan_version":2,"epoch":2},{"seq":100,"event_seq":96,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024"},{"seq":101,"event_seq":97,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"19c947f3678942e8b3059ad1218a4c8f","permit_plan_version":2,"effect_class":"compute"},{"seq":102,"event_seq":98,"type":"node.started","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"19c947f3678942e8b3059ad1218a4c8f","permit_plan_version":2,"effect_class":"compute"},{"seq":103,"event_seq":99,"type":"result.received","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"19c947f3678942e8b3059ad1218a4c8f","permit_plan_version":2,"effect_class":"compute"},{"seq":104,"event_seq":100,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"parse/AMD/2024","generation":1,"attempt_id":"19c947f3678942e8b3059ad1218a4c8f","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":105,"event_seq":101,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024"},{"seq":106,"event_seq":102,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"57fecbe4ef504815a051ee36043c7bbe","permit_plan_version":2,"effect_class":"compute"},{"seq":107,"event_seq":103,"type":"node.started","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"57fecbe4ef504815a051ee36043c7bbe","permit_plan_version":2,"effect_class":"compute"},{"seq":108,"event_seq":104,"type":"result.received","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"57fecbe4ef504815a051ee36043c7bbe","permit_plan_version":2,"effect_class":"compute"},{"seq":109,"event_seq":105,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2024","generation":1,"attempt_id":"57fecbe4ef504815a051ee36043c7bbe","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":110,"event_seq":106,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024"},{"seq":111,"event_seq":107,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"36f6f26b7a524b7d8a03c5c755d959d5","permit_plan_version":2,"effect_class":"compute"},{"seq":112,"event_seq":108,"type":"node.started","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"36f6f26b7a524b7d8a03c5c755d959d5","permit_plan_version":2,"effect_class":"compute"},{"seq":113,"event_seq":109,"type":"result.received","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"36f6f26b7a524b7d8a03c5c755d959d5","permit_plan_version":2,"effect_class":"compute"},{"seq":114,"event_seq":110,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"margin/AMD/2024","generation":1,"attempt_id":"36f6f26b7a524b7d8a03c5c755d959d5","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":115,"event_seq":111,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"parse/AMD/2025"},{"seq":116,"event_seq":112,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"parse/AMD/2025","generation":1,"attempt_id":"d18817c9c66f428395eb2ae91696adc2","permit_plan_version":2,"effect_class":"compute"},{"seq":117,"event_seq":113,"type":"node.started","plan_version":2,"epoch":2,"node_id":"parse/AMD/2025","generation":1,"attempt_id":"d18817c9c66f428395eb2ae91696adc2","permit_plan_version":2,"effect_class":"compute"},{"seq":118,"event_seq":114,"type":"result.received","plan_version":2,"epoch":2,"node_id":"parse/AMD/2025","generation":1,"attempt_id":"d18817c9c66f428395eb2ae91696adc2","permit_plan_version":2,"effect_class":"compute"},{"seq":119,"event_seq":115,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"parse/AMD/2025","generation":1,"attempt_id":"d18817c9c66f428395eb2ae91696adc2","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":120,"event_seq":116,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2025"},{"seq":121,"event_seq":117,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2025","generation":1,"attempt_id":"e8cd80e2c64344d682e7444914167fb7","permit_plan_version":2,"effect_class":"compute"},{"seq":122,"event_seq":118,"type":"node.started","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2025","generation":1,"attempt_id":"e8cd80e2c64344d682e7444914167fb7","permit_plan_version":2,"effect_class":"compute"},{"seq":123,"event_seq":119,"type":"result.received","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2025","generation":1,"attempt_id":"e8cd80e2c64344d682e7444914167fb7","permit_plan_version":2,"effect_class":"compute"},{"seq":124,"event_seq":120,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"revenue/AMD/2025","generation":1,"attempt_id":"e8cd80e2c64344d682e7444914167fb7","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":125,"event_seq":121,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"margin/AMD/2025"},{"seq":126,"event_seq":122,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"margin/AMD/2025","generation":1,"attempt_id":"e1d1ef3b192d43719776b71e0eb36aa8","permit_plan_version":2,"effect_class":"compute"},{"seq":127,"event_seq":123,"type":"node.started","plan_version":2,"epoch":2,"node_id":"margin/AMD/2025","generation":1,"attempt_id":"e1d1ef3b192d43719776b71e0eb36aa8","permit_plan_version":2,"effect_class":"compute"},{"seq":128,"event_seq":124,"type":"result.received","plan_version":2,"epoch":2,"node_id":"margin/AMD/2025","generation":1,"attempt_id":"e1d1ef3b192d43719776b71e0eb36aa8","permit_plan_version":2,"effect_class":"compute"},{"seq":129,"event_seq":125,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"margin/AMD/2025","generation":1,"attempt_id":"e1d1ef3b192d43719776b71e0eb36aa8","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":130,"event_seq":126,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"mean_latest"},{"seq":131,"event_seq":127,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"mean_latest","generation":2,"attempt_id":"273cce28845946c4871667528c70e4d3","permit_plan_version":2,"effect_class":"compute"},{"seq":132,"event_seq":128,"type":"node.started","plan_version":2,"epoch":2,"node_id":"mean_latest","generation":2,"attempt_id":"273cce28845946c4871667528c70e4d3","permit_plan_version":2,"effect_class":"compute"},{"seq":133,"event_seq":129,"type":"result.received","plan_version":2,"epoch":2,"node_id":"mean_latest","generation":2,"attempt_id":"273cce28845946c4871667528c70e4d3","permit_plan_version":2,"effect_class":"compute"},{"seq":134,"event_seq":130,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"mean_latest","generation":2,"attempt_id":"273cce28845946c4871667528c70e4d3","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":135,"event_seq":131,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"render"},{"seq":136,"event_seq":132,"type":"dispatch.prepared","plan_version":2,"epoch":2,"node_id":"render","generation":2,"attempt_id":"4c41cbc6350548798cf18cd23dae08bd","permit_plan_version":2,"effect_class":"compute"},{"seq":137,"event_seq":133,"type":"node.started","plan_version":2,"epoch":2,"node_id":"render","generation":2,"attempt_id":"4c41cbc6350548798cf18cd23dae08bd","permit_plan_version":2,"effect_class":"compute"},{"seq":138,"event_seq":134,"type":"result.received","plan_version":2,"epoch":2,"node_id":"render","generation":2,"attempt_id":"4c41cbc6350548798cf18cd23dae08bd","permit_plan_version":2,"effect_class":"compute"},{"seq":139,"event_seq":135,"type":"node.adopted","plan_version":2,"epoch":2,"node_id":"render","generation":2,"attempt_id":"4c41cbc6350548798cf18cd23dae08bd","permit_plan_version":2,"reason":"MATCH","adopted_into":2,"effect_class":"compute"},{"seq":140,"event_seq":136,"type":"action.ready","plan_version":2,"epoch":2,"node_id":"publish"},{"seq":141,"event_seq":137,"type":"publication.staged","plan_version":2,"epoch":2,"node_id":"publish","generation":2,"permit_plan_version":2,"effect_class":"publish"},{"seq":142,"event_seq":138,"type":"publication","plan_version":2,"epoch":2,"node_id":"publish","generation":2,"permit_plan_version":2,"through_rev":2,"effect_class":"publish","book":{"head_id":"a888497fdebc4b9cbca67e601ec0ca62","previous_head":"d5e2310a3009492ca23b094221c49276","sha256":"6797cd381e9a91e02d93de8a27b403513ece0bf23008c74dfe2036e6e2dd789b","through_rev":2,"detail":[{"company":"AMD","fy":2025,"unit":"U","revenue":80,"gross_margin":0.5,"revenue_yoy":null,"source_id":"AMD-25","note":null},{"company":"AMD","fy":2024,"unit":"U","revenue":64,"gross_margin":0.5,"revenue_yoy":null,"source_id":"AMD-24","note":null},{"company":"NVDA","fy":2025,"unit":"U","revenue":120,"gross_margin":0.5,"revenue_yoy":null,"source_id":"NVDA-25","note":"保留我的备注"},{"company":"NVDA","fy":2024,"unit":"U","revenue":100,"gross_margin":0.45,"revenue_yoy":null,"source_id":"NVDA-24","note":null}],"summary":{"fy":2025,"company_count":2,"mean_revenue":100,"unit":"U"},"sources":{"AMD/2024/gross_margin":{"AMD-24":"1"},"AMD/2024/revenue":{"AMD-24":"1"},"AMD/2025/gross_margin":{"AMD-25":"1"},"AMD/2025/revenue":{"AMD-25":"1"},"NVDA/2024/gross_margin":{"NVDA-24":"1"},"NVDA/2024/revenue":{"NVDA-24":"1"},"NVDA/2025/gross_margin":{"NVDA-25":"1"},"NVDA/2025/revenue":{"NVDA-25":"1"},"summary/mean_revenue":{"AMD-25":"1","NVDA-25":"1"}},"reasons":{},"file":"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"}},{"seq":143,"event_seq":139,"type":"control.accepted","plan_version":2,"epoch":3,"accepted_rev":3,"status":"REPLANNING","text":"把本地审批状态从「待复核」改为「已复核」。"},{"seq":144,"event_seq":140,"type":"plan.requested","plan_version":2,"epoch":3,"through_rev":3},{"seq":145,"event_seq":141,"type":"plan.installed","plan_version":3,"epoch":3,"through_rev":3,"scope":{},"reads":{}},{"seq":146,"event_seq":142,"type":"sources.active","plan_version":3,"epoch":3},{"seq":147,"event_seq":143,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"approve"},{"seq":148,"event_seq":144,"type":"dispatch.prepared","plan_version":3,"epoch":3,"node_id":"approve","generation":1,"attempt_id":"9b3cd0e5445c434a8131dce3c8df1150","permit_plan_version":3,"operation_id":"approve","effect_class":"write"},{"seq":149,"event_seq":145,"type":"write.sent","plan_version":3,"epoch":3,"node_id":"approve","generation":1,"attempt_id":"9b3cd0e5445c434a8131dce3c8df1150","permit_plan_version":3,"operation_id":"approve","effect_class":"write"},{"seq":150,"event_seq":146,"type":"action.ready","plan_version":3,"epoch":3,"node_id":"approve"},{"seq":151,"event_seq":147,"type":"dispatch.denied","plan_version":3,"epoch":3,"node_id":"approve","reason":"RECONCILE_REQUIRED"},{"seq":152,"event_seq":148,"type":"reconcile.started","plan_version":3,"epoch":3,"attempt_id":"9b3cd0e5445c434a8131dce3c8df1150","operation_id":"approve"},{"seq":153,"event_seq":149,"type":"conflict.opened","plan_version":3,"epoch":4,"reason":"USER_EDIT","resource":"审批状态","operation_id":"approve","before":"待复核","current":"暂缓，待补充附件","proposed":"已复核"},{"seq":154,"event_seq":150,"type":"reconcile.completed","plan_version":3,"epoch":4,"attempt_id":"9b3cd0e5445c434a8131dce3c8df1150","reason":"USER_EDIT","operation_id":"approve","receipt_state":"CONFLICT","server_commit_id":"fcd8dd1e0e324a5caed5176dd2589361"},{"seq":155,"type":"effect.applied","attempt_id":"9b3cd0e5445c434a8131dce3c8df1150","operation_id":"approve","server_commit_id":"fcd8dd1e0e324a5caed5176dd2589361"},{"seq":156,"type":"observation.end"}]}]</script>
+<script>"use strict";
+const $ = id => document.getElementById(id);
+const cases = JSON.parse($("records").textContent);
+const now = () => run.events[position - 1];
+const last = (events, kind) => events.findLast(e => e.type === kind);
+const control = e => e.type === "control.accepted";
+const conflict = e => e.type === "conflict.opened";
+const published = e => e.type === "publication";
+const percent = value => (100 * (value - 1) / Math.max(1, run.events.length - 1)) + "%";
+const metrics = { revenue: "营收", gross_margin: "毛利率", revenue_yoy: "营收同比" };
+const names = {
+  "control.accepted": "已登记指令，冻结旧动作", "plan.requested": "请求新计划",
+  "model.started": "开始规划", "model.completed": "规划完成", "planner.received": "收到提案",
+  "graph.compiled": "完成依赖分析", "plan.installed": "新计划生效",
+  "sources.active": "更新有效来源", "action.ready": "签发许可",
+  "dispatch.prepared": "准备分发", "dispatch.denied": "拒绝分发",
+  "tool.sent": "发出读取", "tool.verified": "工具校验通过",
+  "callback.delivered": "回调到达", "result.received": "收到结果",
+  "result.quarantined": "隔离", "result.adopted": "接纳", "artifact.reused": "复用",
+  "node.started": "开始计算", "node.adopted": "采用计算结果",
+  "graph.draft_verified": "完成草稿校验", "publication.staged": "暂存草稿",
+  "graph.workbook_verified": "完成工作簿校验", "publication": "切换发布版本",
+  "publication.denied": "阻止发布", "write.sent": "已发送写入",
+  "reconcile.started": "查询写入回执", "reconcile.completed": "完成对账",
+  "effect.applied": "观察器核对服务端提交", "conflict.opened": "发现冲突，等待用户",
+  "observation.end": "观察结束", "run.failed": "运行失败", "plan.rejected": "拒绝计划",
+  "planner.clarify": "需要澄清", "model.failed": "规划请求失败", "attempt.timed_out": "尝试超时",
+};
+const reasons = {
+  MATCH: "输入与来源版本匹配", STATE_CHANGED: "状态变化，旧许可已冻结",
+  RECONCILE_REQUIRED: "尚未确认首次写入，不能重复发送", STALE_EPOCH: "旧许可已失效",
+  STALE_PLAN: "提案依据的版本已过期", USER_EDIT: "用户已手动修改，暂停写入",
+  ZERO_DENOMINATOR: "分母为零", MODEL_TIMEOUT: "规划请求超时", READ_TIMEOUT: "读取超时",
+};
+const terminal = {
+  SUCCEEDED: "已完成", FAILED: "运行失败", WAITING_USER: "等待用户",
+  STOPPED: "已停止", PAUSED: "已暂停",
+};
+let run, position, timer, keySteps, lanes, versions;
+
+function element(tag, text, className) {
+  const item = document.createElement(tag);
+  if (text != null) item.textContent = text;
+  if (className) item.className = className;
+  return item;
+}
+
+function jump(e, title) {
+  const button = element("button", title);
+  button.dataset.seq = e.seq;
+  button.onclick = () => {
+    if ($("drawer").open) $("drawer").close();
+    seek(e.seq);
+    if (document.activeElement === document.body) $("seek").focus();
+  };
+  return button;
+}
+
+function table(parent, caption, headers, data, styles = []) {
+  const grid = element("table");
+  grid.createCaption().className = "sr";
+  grid.caption.textContent = caption;
+  const tr = grid.createTHead().insertRow();
+  headers.forEach((label, index) => {
+    const th = element("th", label, styles[index]);
+    th.scope = "col";
+    tr.append(th);
+  });
+  const body = grid.createTBody();
+  for (const row of data) {
+    const tr = body.insertRow();
+    row.forEach((value, j) => {
+      const cell = element(j ? "td" : "th", value ?? "—", styles[j]);
+      if (!j) cell.scope = "row";
+      tr.append(cell);
+    });
+  }
+  parent.replaceChildren(grid);
+}
+
+function pairs(rows) {
+  const list = element("dl", null, "diff");
+  for (const [name, value] of rows) {
+    if (value != null) list.append(element("dt", name), element("dd", value));
+  }
+  return list;
+}
+
+function dialog(title, ...children) {
+  pause();
+  $("title").textContent = title;
+  $("detail").replaceChildren(...children);
+  $("drawer").showModal();
+  $("drawer").scrollTop = 0;
+}
+
+function label(e) {
+  return [e.resource || e.node_id || e.operation_id, names[e.type] || e.type,
+          e.reason || e.error_code, e.book?.head_id.slice(0, 8)].filter(Boolean).join("　");
+}
+
+function eventLog(events) {
+  const list = element("ol");
+  for (const e of events) {
+    const button = jump(e);
+    const n = element("code", "#" + e.seq);
+    button.append(n, element("span", label(e)));
+    if (e === now()) button.setAttribute("aria-current", "step");
+    const li = element("li");
+    li.append(button);
+    list.append(li);
+  }
+  return list;
+}
+
+function eventDetails() {
+  const e = now();
+  const before = run.events[position - 2];
+  dialog(`观察 #${position} · ${names[e.type] || e.type}`, pairs([
+    ["运行 ID", run.run_id], ["观察记录", e.type], ["运行事件", e.event_seq && "E" + e.event_seq],
+    ["上一步", before && label(before)], ["本步", label(e)], ["计划版本", e.plan_version],
+    ["许可版本", e.permit_plan_version], ["许可轮次", e.epoch],
+    ["节点", e.node_id], ["代次", e.generation], ["尝试 ID", e.attempt_id],
+    ["来源版本", e.version], ["回执状态", e.receipt_state], ["服务端提交 ID", e.server_commit_id],
+    ["上版指针", e.book?.previous_head], ["发布指针", e.book?.head_id],
+  ]));
+}
+
+function openBook(e) {
+  const b = e.book;
+  const area = element("div", null, "scroll");
+  area.tabIndex = 0;
+  area.setAttribute("role", "region");
+  area.setAttribute("aria-label", "工作簿字段与来源版本");
+  const rows = Object.entries(b.sources).map(([path, deps]) => {
+    const parts = path.split("/");
+    const metric = parts.pop();
+    const name = metric === "mean_revenue" ? "营收均值" : metrics[metric] || metric;
+    const reason = b.reasons[path];
+    return [parts.join("/"), reason ? name + " · " + (reasons[reason] || reason) : name,
+            Object.entries(deps).map(([key, v]) => `${key} v${v}`).join(" + ")];
+  });
+  table(area, "发布清单中的计算依赖", ["明细", "指标", "来源与版本"], rows);
+  dialog("计算来源与版本", pairs([
+    ["发布位置", `观察 #${e.seq} · 运行事件 E${e.event_seq} · 计划 v${e.plan_version}`],
+    ["发布指针", b.head_id], ["上版指针", b.previous_head || "首次发布"], ["SHA-256", b.sha256],
+  ]), area);
+}
+
+function goal(scope) {
+  return Object.entries(scope).map(([id, spec]) =>
+    `${id} ${spec.years.join(" / ")} · ${spec.metrics.map(m => metrics[m] || m).join("、")}`
+  ).join("　｜　");
+}
+
+function fact(title, text, tone = "", code = "") {
+  const part = element("div", null, "fact");
+  const name = element("h3", title, tone);
+  if (code) name.append(element("code", code));
+  part.append(name, element("p", text));
+  $("facts").append(part);
+}
+
+function waitForUser(row, rows) {
+  const target = row.resource === "goal";
+  $("decision").textContent = `等待用户 · #${row.seq}`;
+  const difference = pairs([
+    [target ? "原目标" : "原值", target ? goal(row.before) || "尚未生效" : row.before],
+    [target ? "待澄清" : "用户现值", target ? row.current.join(" ") : row.current],
+    [target ? "问题" : "拟写值", row.proposed ?? "未记录"],
+  ]);
+  const blocked = last(rows, "dispatch.denied");
+  const nav = element("div", null, "facts-nav");
+  if (blocked) nav.append(jump(blocked, `#${blocked.seq} 拒绝重发`));
+  if (rows.some(e => e.type === "effect.applied")) {
+    nav.append(element("span", "服务端已核对提交", "good"));
+  }
+  fact(`${target ? "目标" : row.resource} · ${row.reason}`,
+    reasons[row.reason] || "运行已暂停，需用户确认。", "bad");
+  $("facts").append(difference, nav);
+}
+
+function decisions(rows, reads, revision, plan, blocked) {
+  const current = now();
+  $("facts").replaceChildren();
+  $("decision").textContent = "当前事件";
+  $("phase").textContent = current.epoch ? "epoch " + current.epoch : "观察 #" + position;
+  if (blocked) return waitForUser(blocked, rows);
+  if (["dispatch.denied", "publication.denied", "plan.rejected", "run.failed"].includes(current.type)) {
+    return fact(label(current), reasons[current.reason] || current.reason, "bad");
+  }
+  if (run.issue && current.type === "observation.end") {
+    const {code, event_seq} = run.issue;
+    fact("首个偏差 · " + code, event_seq ? "运行事件 E" + event_seq : "无运行事件号", "bad");
+  }
+  const late = reads.filter(r => r.sent.seq < revision.seq && r.callback?.seq > revision.seq)
+    .sort((a, b) => a.callback.seq - b.callback.seq);
+  if (late.length) {
+    $("decision").textContent = "改口后的回调";
+    for (const read of late) {
+      const { sent, callback, decision, status, tone, removed } = read;
+      const seq = decision?.seq ?? callback.seq;
+      const quarantine = last(read.history, "result.quarantined");
+      let detail = `v${sent.plan_version} 发出，#${callback.seq} 返回。`;
+      if (decision?.type === "result.adopted") {
+        if (quarantine) detail += `#${quarantine.seq} 暂时隔离。`;
+        detail += `输入与来源版本仍符合 v${decision.plan_version}。`;
+      }
+      else if (removed) detail += `v${plan.plan_version} 已移除此来源。`;
+      else if (decision) detail += reasons[decision.reason] || "未进入活动依赖。";
+      else detail += "等待许可检查。";
+      fact(`#${seq}　${sent.resource} · ${status}`, detail, tone, decision?.reason);
+    }
+    return;
+  }
+  if (control(current)) {
+    return fact(`U${revision.accepted_rev} 已登记`, "已冻结旧动作，等待新计划生效。", "live");
+  }
+  const pending = reads.filter(r => !r.decision);
+  const text = pending.length ? "尚在等待 " + pending.map(r => r.sent.resource).join("、")
+    : current.book ? "已核对发布记录与工作簿摘要。" : `已有 ${reads.length} 次读取发出。`;
+  fact(label(current), reasons[current.reason] || text, "live");
+  const prior = rows.at(-2);
+  if (prior) fact(`上一步 · #${prior.seq}`, label(prior));
+}
+
+function evidenceOnly(book) {
+  const detail = new Set(book.detail.map(r => r.source_id));
+  const result = new Map();
+  for (const [path, deps] of Object.entries(book.sources)) {
+    for (const [id, version] of Object.entries(deps)) {
+      if (!detail.has(id)) result.set(id, {version, path});
+    }
+  }
+  return result;
+}
+
+function sheet(e) {
+  const known = Boolean(e);
+  $("published").hidden = $("download").hidden = !known;
+  $("pending").hidden = known;
+  $("head").textContent = "";
+  $("evidence").replaceChildren();
+  $("table").replaceChildren();
+  $("summary").replaceChildren();
+  $("download").removeAttribute("aria-label");
+  $("download").removeAttribute("href");
+  $("download").removeAttribute("download");
+  $("sources").onclick = null;
+  if (!known) {
+    $("sheet-title").textContent = "工作簿";
+    $("pending").textContent = "尚未发布。当前没有可查看或下载的工作簿。";
+    return;
+  }
+  const b = e.book;
+  const old = e !== versions.at(-1);
+  const head = b.head_id.slice(0, 8);
+  const revision = run.events.slice(0, position).findLast(control);
+  $("sheet-title").textContent = old ? "历史工作簿 · 只读" :
+    revision?.accepted_rev > b.through_rev ? "已发布工作簿 · 只读" : "已发布工作簿";
+  $("head").textContent = `v${e.plan_version} · ${head}`;
+  $("download").href = "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + b.file;
+  $("download").download = `report-${head}.xlsx`;
+  $("download").setAttribute("aria-label", `下载 XLSX · 计划 v${e.plan_version} 已发布工作簿 ${head}`);
+  const ratio = n => n == null ? null : (100 * n).toFixed(2) + "%";
+  const rows = b.detail.map(r => [
+    `${r.company} / ${r.fy}`, r.revenue, ratio(r.gross_margin), ratio(r.revenue_yoy), r.source_id, r.note
+  ]);
+  table($("table"), "工作簿 detail 明细", ["公司 / 财年", `营收 (${b.summary.unit})`, "毛利率", "营收同比", "来源", "用户备注"],
+        rows, ["", "amount", "amount", "amount", "", "note"]);
+  const s = b.summary;
+  $("summary").replaceChildren(`FY${s.fy} · ${s.company_count} 家公司营收均值`, element("b", `${s.mean_revenue} ${s.unit}`));
+  for (const [id, info] of evidenceOnly(b)) {
+    const use = info.path.endsWith("/revenue_yoy") ? "同比" : "汇总";
+    $("evidence").append(element("b", id), ` 仅作${use}计算依据，不单列明细。 `);
+  }
+  $("sources").onclick = () => openBook(e);
+}
+
+function publications(rows) {
+  versions = rows.filter(published);
+  const selector = $("versions");
+  selector.hidden = versions.length < 2;
+  selector.replaceChildren(...versions.map((e, i) => new Option(
+    `#${e.seq} · ${i === versions.length - 1 ? "当前" : "历史"}`, i
+  )));
+  selector.selectedIndex = versions.length - 1;
+  sheet(versions.at(-1));
+}
+
+function inspectRead(read) {
+  const { sent, history, status } = read;
+  dialog(`${sent.resource} · ${status}`, pairs([
+    ["来源版本", sent.version], ["发出时计划", "v" + sent.plan_version],
+    ["节点", sent.node_id], ["代次", sent.generation], ["尝试 ID", sent.attempt_id],
+  ]), eventLog(history));
+}
+
+function classify(sent, rows, plan, evidence) {
+  const history = rows.filter(e => e.attempt_id === sent.attempt_id && e.seq >= sent.seq);
+  const callback = last(history, "callback.delivered");
+  const decision = history.findLast(e => ["result.quarantined", "result.adopted", "attempt.timed_out"].includes(e.type));
+  const accepted = decision?.type === "result.adopted";
+  const removed = plan && Object.keys(plan.scope).length > 0 &&
+    plan.plan_version > sent.plan_version && plan.reads[sent.resource] !== sent.version;
+  const reuse = rows.filter(e => e.type === "artifact.reused" && e.producer === sent.attempt_id);
+  const events = history.concat(reuse).sort((a, b) => a.seq - b.seq);
+  if (accepted && removed && plan.seq > events.at(-1).seq) events.push(plan);
+  let status = callback ? "已返回" : "在途", tone = "live", mark = "○";
+  if (accepted) {
+    tone = "good"; mark = "✓";
+    status = sent.plan_version !== decision.plan_version ? "重验接纳" : "已接纳";
+    if (reuse.length) { status = "已复用"; mark = "◇"; }
+    if (evidence.get(sent.resource)?.version === sent.version) { status = "仅供计算"; mark = "◇"; }
+    else if (removed) { status = "已移除"; mark = "−"; tone = "past"; }
+  } else if (decision) {
+    status = decision.type === "attempt.timed_out" ? "超时" : "已隔离";
+    tone = "bad"; mark = "×";
+  }
+  return { sent, history: events, decision, callback, removed, reuse, status, tone, mark };
+}
+
+function at(plot, seq, style, text) {
+  const item = element("span", text, style);
+  item.style.left = percent(seq);
+  plot.append(item);
+  return item;
+}
+
+function segment(plot, from, to, cls) {
+  const bar = at(plot, from, "span " + cls);
+  bar.style.width = percent(to - from + 1);
+}
+
+function drawLane(lane, read, revisions, active) {
+  const { sent, decision, history, reuse, status, tone, mark } = read;
+  const plot = element("span", null, "plot");
+  plot.setAttribute("aria-hidden", "true");
+  revisions.forEach(e => at(plot, e.seq, e === active ? "guide revision" : "guide"));
+  const end = decision?.seq ?? position;
+  segment(plot, sent.seq, end, tone);
+  at(plot, sent.seq, "dot " + tone);
+  at(plot, end, "dot end " + tone);
+  if (reuse.length) {
+    segment(plot, end, reuse.at(-1).seq, "recheck " + tone);
+    for (const e of reuse) at(plot, e.seq, "dot end reuse " + tone);
+  }
+  if (decision?.type === "result.adopted") {
+    const latest = versions.at(-1);
+    const linked = latest && decision.seq < latest.seq &&
+      Object.values(latest.book.sources).some(s => s[sent.resource] === sent.version);
+    if (linked) {
+      const from = reuse.filter(e => e.seq < latest.seq).at(-1) ?? decision;
+      segment(plot, from.seq, latest.seq, "source");
+      at(plot, latest.seq, "pin");
+    }
+    for (const e of history) {
+      if (e.type === "result.quarantined") at(plot, e.seq, "hold");
+    }
+  }
+  if (position !== run.events.length) at(plot, position, "cursor");
+  const code = element("span", sent.resource, "name");
+  code.append(element("small", "v" + sent.version));
+  const verdict = element("span", null, "verdict " + tone);
+  const symbol = element("b", mark);
+  symbol.setAttribute("aria-hidden", "true");
+  verdict.append(symbol, status, element("small", "#" + history.at(-1).seq));
+  lane.replaceChildren(code, plot, verdict);
+  lane.onclick = () => inspectRead(read);
+  lane.setAttribute("aria-label", `${sent.resource} v${sent.version} ${status} · 查看 #${sent.seq} 发出的读取`);
+}
+
+function trace(rows, revision, plan) {
+  const revisions = rows.filter(control);
+  const evidence = versions.length ? evidenceOnly(versions.at(-1).book) : new Map();
+  const reads = [];
+  $("marks").replaceChildren();
+  const lastHead = versions.at(-1);
+  if (lastHead && lastHead.seq > revision.seq) {
+    at($("marks"), lastHead.seq, "pub", "发布 #" + lastHead.seq);
+  }
+  for (const e of revisions) at($("marks"), e.seq, "", "U" + e.accepted_rev);
+  for (const {sent, lane} of lanes) {
+    lane.hidden = sent.seq > position;
+    if (lane.hidden) continue;
+    const read = classify(sent, rows, plan, evidence);
+    drawLane(lane, read, revisions, revision);
+    reads.push(read);
+  }
+  $("empty").hidden = reads.length > 0;
+  return reads;
+}
+
+function display(seq) {
+  position = seq;
+  const rows = run.events.slice(0, position);
+  const revision = rows.findLast(control);
+  const plan = last(rows, "plan.installed");
+  const waiting = rows.findLast(e => conflict(e) || ["conflict.resolved", "conflict.cleared"].includes(e.type));
+  const blocked = waiting && conflict(waiting) ? waiting : null;
+  const current = now();
+  const done = position === run.events.length;
+  const pending = !plan || plan.through_rev !== revision?.accepted_rev;
+  const status = done ? terminal[run.status] || run.status :
+    blocked ? "等待用户" : published(current) ? "已发布" : pending ? "重规划中" : "运行中";
+  $("state").textContent = status;
+  $("state").className = "tag " + (blocked || status === "运行失败" ? "bad" : done || published(current) ? "good" : "");
+  $("rev").textContent = revision ? "U" + revision.accepted_rev : "";
+  $("quote").textContent = revision?.text ?? "等待用户指令";
+  $("scope").replaceChildren();
+  if (plan) {
+    $("scope").append(element("b", `${pending ? "冻结" : "计划"} v${plan.plan_version}`),
+       pending ? "新指令已登记，等待新计划。" : goal(plan.scope) || "本地写入 · 保留已发布的工作簿");
+  } else $("scope").textContent = "等待首份计划生效。";
+  $("seek").value = position;
+  $("count").textContent = `#${position} / ${run.events.length}`;
+  $("event").replaceChildren(element("code", current.event_seq ? "E" + current.event_seq : "独立观察"), label(current));
+  $("announce").textContent = `观察 ${position}，${status}，${label(current)}`;
+  const active = [...$("steps").children].findLast(b => Number(b.dataset.seq) <= position);
+  for (const button of $("steps").children) {
+    if (button === active) button.setAttribute("aria-current", "step");
+    else button.removeAttribute("aria-current");
+  }
+  $("prev").setAttribute("aria-disabled", String(position === 1));
+  $("next").setAttribute("aria-disabled", String(done));
+  $("play").textContent = timer ? "暂停" : done ? "重播" : "播放";
+  $("audit").textContent = run.strict == null ? "机制演示 · 不计入实验评分" :
+    !done ? "观察窗口尚未结束" : run.strict ? "严格验收通过" : "严格验收未通过";
+  publications(rows);
+  decisions(rows, trace(rows, revision, plan), revision, plan, blocked);
+}
+
+function pause() {
+  clearInterval(timer);
+  timer = null;
+  $("play").classList.remove("playing");
+  $("play").textContent = position === run.events.length ? "重播" : "播放";
+}
+
+function seek(seq) {
+  pause();
+  display(seq);
+}
+
+function nextStep() {
+  return keySteps.find(seq => seq > position) ?? run.events.length;
+}
+
+function makeSteps() {
+  const steps = [];
+  const buttons = [];
+  let heads = 0;
+  for (const e of run.events) {
+    let title;
+    if (control(e)) title = "U" + e.accepted_rev;
+    if (published(e)) title = "发布 " + ++heads;
+    if (conflict(e)) title = "等待用户";
+    if (e.type === "publication.denied") title = "拒绝发布";
+    if (e.type === "dispatch.denied" && e.reason === "RECONCILE_REQUIRED") title = "拒绝重发";
+    if (title) buttons.push(jump(e, title));
+    if (title || ["plan.installed", "result.quarantined", "write.sent", "observation.end",
+       "run.failed", "plan.rejected", "result.adopted"].includes(e.type)) steps.push(e.seq);
+  }
+  $("steps").replaceChildren(...buttons);
+  return steps;
+}
+
+function selectRun() {
+  run = cases[$("case").selectedIndex];
+  $("seek").max = run.events.length;
+  keySteps = makeSteps();
+  lanes = run.events.filter(e => e.type === "tool.sent").map(sent =>
+    ({sent, lane: element("button", null, "grid lane")}));
+  $("lanes").replaceChildren(...lanes.map(r => r.lane));
+  $("run").textContent = `本地合成数据　${run.case_id}　·　${run.policy}　·　第 ${run.repeat} 次　·　${run.run_id.slice(0, 8)}`;
+  document.title = $("case").selectedOptions[0].textContent + " · StreamPilot 运行回放";
+  seek(run.events.length);
+}
+
+function caseName(c, index) {
+  const boundary = c.events.findLast(control);
+  const sent = new Set(c.events.filter(e => e.type === "tool.sent" && e.seq < boundary?.seq).map(e => e.attempt_id));
+  const callback = c.events.find(e => e.type === "callback.delivered" && e.seq > boundary?.seq && sent.has(e.attempt_id));
+  const prefix = (index + 1).toString().padStart(2, "0") + "　";
+  if (c.case_id === "approval-conflict") return prefix + "审批冲突 · 等待用户";
+  if (callback && c.case_id.endsWith(".B")) return prefix + `B · ${callback.resource} 先返回`;
+  return prefix + `${c.case_id} · ${c.policy} · ${c.repeat}`;
+}
+
+$("prev").onclick = () => { if (position > 1) seek(keySteps.findLast(seq => seq < position) ?? 1); };
+$("next").onclick = () => { if (position < run.events.length) seek(nextStep()); };
+$("play").onclick = () => {
+  if (timer) return pause();
+  timer = setInterval(() => {
+    const next = nextStep();
+    if (next === run.events.length) pause();
+    display(next);
+  }, 2100);
+  $("play").classList.add("playing");
+  display(position === run.events.length ? 1 : position);
+};
+$("seek").oninput = event => seek(event.target.valueAsNumber);
+$("log").onclick = () => {
+  dialog("完整事件记录", element("p", "按观察序号排列。选择任一事件可跳转至当时的状态。", "hint"),
+         eventLog(run.events));
+  $("detail").querySelector("[aria-current]")?.scrollIntoView({block: "center"});
+};
+$("inspect").onclick = eventDetails;
+$("close").onclick = () => $("drawer").close();
+$("versions").onchange = () => { pause(); sheet(versions[$("versions").selectedIndex]); };
+$("case").onchange = selectRun;
+document.addEventListener("focusin", e => {
+  if (timer && e.target !== $("play")) pause();
+});
+cases.forEach((c, i) => $("case").add(new Option(caseName(c, i), i)));
+selectRun();
+</script>
+</body>
+</html>
