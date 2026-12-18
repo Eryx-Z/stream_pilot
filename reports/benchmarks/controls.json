@@ -1,0 +1,154 @@
+{
+  "asynctool": {
+    "source_commit": "0177f26aa05a6a2c887d4e68382b235ca97ddce0",
+    "offline_controls": [
+      {
+        "mode": "reference",
+        "delay": 0,
+        "input_sha256": "4eb15ca2c9be1fc3ba753fd67760a87de66688b90b476d0ee15aff4d9c741edf",
+        "passed": 10,
+        "task_count": 10,
+        "subtasks_passed": 25,
+        "subtask_count": 25,
+        "summary_file_sha256": "b1dd5b1359e048b6cfcd9e2359167153f83c5c272ce35b4a71f94a82d0b3192b",
+        "config_passed": 10
+      },
+      {
+        "mode": "reference",
+        "delay": 1,
+        "input_sha256": "4eb15ca2c9be1fc3ba753fd67760a87de66688b90b476d0ee15aff4d9c741edf",
+        "passed": 10,
+        "task_count": 10,
+        "subtasks_passed": 25,
+        "subtask_count": 25,
+        "summary_file_sha256": "fe74e0cf9c655212b47e5a173278dca1c65ca0686ac9ee4370daede22b191919",
+        "config_passed": 10
+      },
+      {
+        "mode": "negative",
+        "delay": 0,
+        "input_sha256": "4eb15ca2c9be1fc3ba753fd67760a87de66688b90b476d0ee15aff4d9c741edf",
+        "passed": 0,
+        "task_count": 10,
+        "subtasks_passed": 0,
+        "subtask_count": 25,
+        "summary_file_sha256": "69d85b3b4cfeff61f90d0ec0954a9dd4e5abc490a0082b363b021fdf7bcf1eed",
+        "config_passed": 0
+      },
+      {
+        "mode": "negative",
+        "delay": 1,
+        "input_sha256": "4eb15ca2c9be1fc3ba753fd67760a87de66688b90b476d0ee15aff4d9c741edf",
+        "passed": 0,
+        "task_count": 10,
+        "subtasks_passed": 0,
+        "subtask_count": 25,
+        "summary_file_sha256": "7a304297b48d054d52e0f948bfaded4f97af36c1c098127abb85a645c9e0b2fe",
+        "config_passed": 0
+      },
+      {
+        "mode": "reference",
+        "delay": 0,
+        "input_sha256": "8c481b72c82d383fbcb0d7bcee0d658e921f3497ff1c984e96bc4a80b0288e49",
+        "passed": 712,
+        "task_count": 712,
+        "subtasks_passed": 1884,
+        "subtask_count": 1884,
+        "summary_file_sha256": "3311837b1e61904a32327ae0d6007950d038b170719490280168139751126d41",
+        "config_passed": 712
+      },
+      {
+        "mode": "reference",
+        "delay": 1,
+        "input_sha256": "8c481b72c82d383fbcb0d7bcee0d658e921f3497ff1c984e96bc4a80b0288e49",
+        "passed": 712,
+        "task_count": 712,
+        "subtasks_passed": 1884,
+        "subtask_count": 1884,
+        "summary_file_sha256": "2745cf117a6a541d8a40ff18af2430e13c57702c850e0d7bef4e004696825ff6",
+        "config_passed": 712
+      },
+      {
+        "mode": "negative",
+        "delay": 0,
+        "input_sha256": "8c481b72c82d383fbcb0d7bcee0d658e921f3497ff1c984e96bc4a80b0288e49",
+        "passed": 0,
+        "task_count": 712,
+        "subtasks_passed": 0,
+        "subtask_count": 1884,
+        "summary_file_sha256": "cc4b3eb68cd7176d6f5ffae81f886644a565192dbe8a8e71e0544cb10f43e75d",
+        "config_passed": 23
+      },
+      {
+        "mode": "negative",
+        "delay": 1,
+        "input_sha256": "8c481b72c82d383fbcb0d7bcee0d658e921f3497ff1c984e96bc4a80b0288e49",
+        "passed": 0,
+        "task_count": 712,
+        "subtasks_passed": 0,
+        "subtask_count": 1884,
+        "summary_file_sha256": "ff1e9f61103e181371315380d1bf58c9ee5991616522cc04fe83542d083e4fb6",
+        "config_passed": 23
+      }
+    ]
+  },
+  "swe_shift": {
+    "source_commit": "2f3e555b8db8ed42bb1a4f4da6a83bc13ee6e1b7",
+    "evaluator_bundle_sha256": "66e8fdab3c9aac3c15982fdaa24309b49329daf05c4da013f3f9e1abe82d943f",
+    "profile_sha256": "e39ca00aabdbcef3e0fd4c9ef1ea3fa9a3112e8d71991be080ecb3efd605f32b",
+    "reference_agent": {
+      "context_window": 65536,
+      "endpoint": "http://127.0.0.1:18085",
+      "max_tokens": 1024,
+      "model_id": "Qwen/Qwen4-35B-A3B",
+      "reasoning_effort": "none",
+      "response_model_id": "Qwen/Qwen4-35B-A3B",
+      "seed": 20261218,
+      "temperature": 0,
+      "thinking_mode": "disabled"
+    },
+    "static": {
+      "canaries": [],
+      "images": {},
+      "materialized": 180,
+      "missing_images": [],
+      "model_calls": 0,
+      "official": false,
+      "status": "PASS_STATIC_ONLY"
+    },
+    "adapters": {
+      "adapter_transitions": {
+        "F10": {
+          "invalid_authority_signature": 90
+        },
+        "F11": {
+          "accepted": 90
+        }
+      },
+      "canaries": [],
+      "images": {},
+      "materialized": 180,
+      "missing_images": [],
+      "model_calls": 0,
+      "official": false,
+      "status": "BLOCKED"
+    },
+    "f11_scripted_preflight": {
+      "canaries": [
+        "SSB-F11-A01-REAL-618@T10",
+        "SSB-F11-A07-REAL-201@T10",
+        "SSB-F11-A07-SWE-202@T10"
+      ],
+      "images": {
+        "fmtlib__fmt-3863": "sha256:603a25db16bddac679f379a837df8f3dbc7cb043cd6393e147b1443683df8836",
+        "grpc__grpc-go-3258": "sha256:fc9e9984e9d0489d8f3b095e4870a78b38159b9bafbe9a330e93859cd5698e77",
+        "scikit-learn__scikit-learn-14141": "sha256:c0f6a733154dad51cb8f617ca2ea09d095a6f56a1576740c2d43f9020294f2e0"
+      },
+      "materialized": 90,
+      "missing_images": [],
+      "model_calls": 0,
+      "official": false,
+      "status": "PASS"
+    }
+  }
+}

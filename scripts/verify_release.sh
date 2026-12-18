@@ -31,6 +31,9 @@ audit_trace after-consumed.audit.synthetic.jsonl 4
 run_cli() {
     "$python" -I -m streampilot "$@"
 }
+for suite in asynctool swe-shift; do
+    run_cli benchmarks "$suite" --help >/dev/null
+done
 demo=(demo --case report-switch-01.B --provider fixture-replay)
 run_cli "${demo[@]}" --out forward
 run_cli "${demo[@]}" --reverse --out reverse

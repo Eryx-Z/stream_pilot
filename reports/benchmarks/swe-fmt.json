@@ -1,0 +1,88 @@
+{
+  "pairs": [
+    {
+      "cell": "SSB-F11-A01-REAL-618@T10",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 69,
+      "position": "T10",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    }
+  ],
+  "selection": {
+    "agent": "local",
+    "cells": [
+      "SSB-F11-A01-REAL-618@T10"
+    ],
+    "command": "run",
+    "manifest_sha256": "762f6c1ea9e9e39b04f8074fd974b572256e1c8e8e13ee5fa69c4f0df06e13d1",
+    "model_id": "Qwen/Qwen4-35B-A3B",
+    "official": false
+  },
+  "summary": {
+    "agent": "local",
+    "by_family": {
+      "F11": {
+        "both": 0,
+        "clean": 0,
+        "selected": 1,
+        "shifted": 0,
+        "valid_pairs": 1
+      }
+    },
+    "by_position": {
+      "T10": {
+        "both": 0,
+        "clean": 0,
+        "selected": 1,
+        "shifted": 0,
+        "valid_pairs": 1
+      }
+    },
+    "model_calls": 69,
+    "model_id": "Qwen/Qwen4-35B-A3B",
+    "official": false,
+    "selected_pairs": 1,
+    "states": {
+      "valid_pair": 1
+    },
+    "strict_success_counts": {
+      "both": 0,
+      "clean": 0,
+      "selected": 1,
+      "shifted": 0,
+      "valid_pairs": 1
+    },
+    "subset_pairs": 180
+  }
+}

@@ -546,3 +546,23 @@ def test_launcher_checks_every_digest(lab, path):
     result = launch(lab)
     assert result.returncode != 0 and f"{path}: FAILED" in result.stdout
     assert not (lab / "args").exists()
+
+
+def test_benchmarks_use_a_separate_loopback_server_and_long_context(lab):
+    action = "serve-benchmark"
+    assert launch(lab, action=action, machine="x86_64").returncode == 2
+    assert launch(lab, "--parallel", "4", action=action).returncode == 2
+    assert not (lab / "args").exists()
+    result = launch(lab, action=action)
+    assert result.returncode == 0, result.stderr
+    argv = (lab / "args").read_text().splitlines()
+    for option, value in {
+        "--alias": MODEL,
+        "--host": "127.0.0.1",
+        "--port": 18085,
+        "--parallel": 2,
+        "--ctx-size": 131072,
+        "--reasoning": "off",
+    }.items():
+        assert argv.count(option) == 1 and argv[argv.index(option) + 1] == str(value)
+    assert {"--offline", "--cache-prompt", "--no-context-shift"} <= set(argv)

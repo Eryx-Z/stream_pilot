@@ -7,9 +7,16 @@ root="${STREAMPILOT_LAB:-$HOME/.cache/streampilot-lab}"
 fail() { printf '%s\n' "$1" >&2; exit 2; }
 
 action=${1:-}
+benchmark=false
+if [[ "$action" == serve-benchmark ]]; then
+    [[ $# == 1 ]] || fail "外部基准固定使用两个长上下文槽。"
+    benchmark=true
+    action=serve-qwen4
+fi
 if [[ "$action" == serve ]]; then action=serve-qwen4; fi
 parallel=1
 if [[ "$action" == serve-qwen4 ]]; then parallel=6; fi
+if [[ "$benchmark" == true ]]; then parallel=2; fi
 if [[ $# == 3 && ( "$action" == serve-9b || "$action" == serve-small || "$action" == serve-qwen4 ) && "$2" == --parallel ]]; then
     parallel=$3
     if [[ "$action" == serve-qwen4 ]]; then
@@ -69,7 +76,7 @@ case "$action" in
         done
         [[ -x runtime/llama/llama-server ]] || fail "Qwen4 本机服务器缺失或不可执行。"
         ;;
-    *) fail "用法　llama-lab.sh prepare | verify | serve | serve-qwen4 | serve-small | serve-9b [--parallel N]" ;;
+    *) fail "用法　llama-lab.sh prepare | verify | serve | serve-benchmark | serve-qwen4 | serve-small | serve-9b [--parallel N]" ;;
 esac
 
 release=https://github.com/ggml-org/llama.cpp/releases/download/b13432
@@ -128,6 +135,14 @@ for folder in tmp cache/{home,CUDA,huggingface}; do
     [[ -d "$folder" && "$(realpath -e -- "$folder")" == "$root/$folder" ]] || fail "缓存路径越界。"
 done
 batch=(--batch-size 512 --ubatch-size 256)
+context=8192
+cache=(--no-cache-prompt --cache-ram 0 --no-cache-idle-slots --slot-prompt-similarity 0 --ctx-checkpoints 0)
+if [[ "$benchmark" == true ]]; then
+    port=18085
+    context=65536
+    cache=(--cache-prompt --cache-ram 0 --no-cache-idle-slots --slot-prompt-similarity 0.1 --ctx-checkpoints 4
+        --chat-template-kwargs '{"enable_thinking":false}')
+fi
 if ((parallel > 1)) || [[ "$action" == serve-qwen4 ]]; then
     batch=(--cont-batching --batch-size 1024 --ubatch-size 512)
 fi
@@ -136,7 +151,7 @@ exec env -i PATH="$PATH" LANG=C.UTF-8 HOME="$PWD/cache/home" TMPDIR="$PWD/tmp" T
     CUDA_VISIBLE_DEVICES=0 LD_LIBRARY_PATH="$PWD/runtime/llama:$PWD/runtime/cuda" \
     "$PWD/runtime/llama/llama-server" --model "$PWD/models/$file" \
     --alias "$name" --offline --host 127.0.0.1 --port "$port" --cors-origins localhost \
-    --no-ui --no-agent --no-slots --no-mmproj --parallel "$parallel" --ctx-size "$((8192 * parallel))" --threads 6 \
+    --no-ui --no-agent --no-slots --no-mmproj --parallel "$parallel" --ctx-size "$((context * parallel))" --threads 6 \
     "${batch[@]}" --gpu-layers all --fit off --flash-attn on \
-    --no-context-shift --no-cache-prompt --cache-ram 0 --no-cache-idle-slots --slot-prompt-similarity 0 --ctx-checkpoints 0 \
+    --no-context-shift "${cache[@]}" \
     --jinja --reasoning off --temp 0 --seed 20261218 --log-timestamps --verbosity 3

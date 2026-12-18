@@ -113,6 +113,8 @@ uv run --frozen python -m streampilot.evaluation.duplex --out runs/duplex-fixtur
 
 ## 外部接入
 
+[AsyncTool 和 SWE-Shift 的 Qwen4 试跑](benchmarks.md)使用各自的执行器和评分器。前者比较同一批任务中工具结果即时返回和延迟一轮的表现，后者从同一个保存点比较有无干预的两条分支。两项基线独立于财报策略对照。
+
 [Async-RBench](../docs/async-rbench.md) 的 200 例公开数据已校验。适配器测试 61 项、上游协议子集 29 项，以及两条合成协议轨迹已通过。通用外部任务未运行，缺少匹配的 `command-boundaries-v1` judge 包，未产生官方成功率或 DRS。
 
 [InterruptBench 购物子集](../docs/ib-shopping.md)是独立的只读改编实验，使用本机 Docker、Chromium 和合成账号。[Qwen4 逐阶段记录](ib-shopping.json)中，更新送达 7/16，完成最后阶段 5/12，匹配最终参考 4/12。修复浏览器控件筛选和请求关闭后，原先页面不一致的 5 条轨迹全部通过独立回放。回放未调用模型，保留原始得分。网页实验单独报告。

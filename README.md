@@ -52,6 +52,7 @@ bash scripts/verify_release.sh
 | 控制、停止与按版本新建运行 | [异步运行时](docs/async-runtime.md) · [版本接口](docs/version-restart.md) · [恢复与对账](docs/runtime.md) |
 | 核对模型提案、评测依据和复用 | [规划与意图校验](docs/planning.md) · [独立证据](docs/evidence.md) · [统计方法](docs/reports.md) |
 | 对照实测与开发诊断 | [历史实验复核](reports/acceptance.md) · [本地模型](docs/qwen4.md) · [生成中改口](docs/duplex-dev.md) |
+| 评测工具延迟和任务中途变化 | [AsyncTool](docs/asynctool.md) · [SWE-Shift](docs/swe-shift.md) · [Qwen4 试跑结果](reports/benchmarks.md) |
 | 查看独立外部验证 | [Async-RBench](docs/async-rbench.md) · [InterruptBench 购物子集](docs/ib-shopping.md) |
 
 本地模型别名 `local` 对应 Qwen4。固定响应可验证执行机制，不能据此估算模型速度或成功率。全部财报和写入均为模拟数据。发布物和回放可能包含用户原文及备注，仅分享确认可公开的记录。

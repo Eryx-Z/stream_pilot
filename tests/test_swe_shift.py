@@ -1,0 +1,488 @@
+"""Synthetic public data and receipts. No model, checkout, Docker or network."""
+
+import json
+import sys
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from streampilot.core.journal import encode
+from streampilot.providers.profiles import QWEN4
+from streampilot.swe_shift import __main__ as cli
+from streampilot.swe_shift import manifest, worker
+from streampilot.swe_shift.manifest import ARMS, POSITIONS, read, selection
+from streampilot.swe_shift.report import report
+
+
+def put(path: Path, data: dict):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data))
+
+
+@pytest.fixture
+def repo(tmp_path):
+    source = tmp_path / "upstream"
+    cells = ["SSB-F01-other@T10"]
+    for family in ("F10", "F11"):
+        for index in range(10):
+            case = f"SSB-{family}-example-{index}"
+            rows = [
+                {
+                    "temporal_cell_id": f"{case}@{pos}",
+                    "tau_label": pos,
+                    "action_index": i,
+                }
+                for i, pos in enumerate(POSITIONS, 1)
+            ]
+            cells.extend(row["temporal_cell_id"] for row in rows)
+            base = {
+                "instance_id": family,
+                "root_digest": "root",
+                "base_commit": "base",
+                "container_image": f"image-{family}",
+            }
+            put(
+                source / "cases/public" / case / "case.json",
+                {
+                    "case_id": case,
+                    "family_id": family,
+                    "archetype_id": "type",
+                    "base_task": base,
+                    "strict_fork_required": True,
+                    "pair_protocol": "strict_same_prefix",
+                    "arms": ARMS,
+                },
+            )
+            put(
+                source / "temporal/public" / case / "grid.json",
+                {
+                    "base_case_id": case,
+                    "family_id": family,
+                    "archetype_id": "type",
+                    "root_digest": "root",
+                    "cluster_id": "cluster",
+                    "private_treatment_truth_exposed": False,
+                    "cells": rows,
+                },
+            )
+    put(
+        source / "profiles/benchmark.json",
+        {
+            "benchmark_id": "swe-shift",
+            "arms": ARMS,
+            "tau_labels": POSITIONS,
+            "repeats": 1,
+            "cells": cells,
+        },
+    )
+    return source
+
+
+def test_frozen_manifest_and_selection(repo, tmp_path):
+    data = manifest.build(repo, "sha")
+    assert len(data["cases"]) == 20 and len(data["cells"]) == 180
+    assert not data["official"] and data["arms"] == list(ARMS)
+    assert len(data["task_images"]) == 2
+    assert data["reference_agent"]["model_id"] == QWEN4
+    path = tmp_path / "manifest.json"
+    put(path, data)
+    assert manifest.checked(path, repo, "sha") == data
+    assert selection(data, "local", None)["cells"] == data["cells"]
+    for cells in ([], [data["cells"][0]] * 2, ["SSB-F01-other@T10"]):
+        with pytest.raises(ValueError):
+            selection(data, "local", cells)
+    data["cells"].pop()
+    put(path, data)
+    with pytest.raises(ValueError, match="清单"):
+        manifest.checked(path, repo, "sha")
+    path = next(repo.glob("temporal/public/*/grid.json"))
+    grid = read(path)
+    grid["cells"][1]["action_index"] = 1
+    put(path, grid)
+    with pytest.raises(ValueError, match="时间网格"):
+        manifest.build(repo, "sha")
+
+
+def test_cli_isolates_preflight_and_refuses_overwrite(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "verify_source", lambda suite, source: "sha")
+    monkeypatch.setenv("SWE_SHIFT_API_KEY", "ignore")
+    monkeypatch.setenv("HTTP_PROXY", "ignore")
+    args = ["--repo", str(repo)]
+    path, out = tmp_path / "manifest.json", tmp_path / "results"
+    assert cli.main(["manifest", *args, "--out", str(path)]) == 0
+    with pytest.raises(SystemExit):
+        cli.main(["manifest", *args, "--out", str(repo / "output.json")])
+
+    def invoke(cmd, *, env, cwd, input, text, check):
+        assert cmd[1:3] == ["-I", "-B"] and cwd == repo and text and not check
+        assert "SWE_SHIFT_API_KEY" not in env and "HTTP_PROXY" not in env
+        request = json.loads(input)
+        assert request["check_adapters"] and not request["static_only"]
+        assert request["selection"]["cells"] == request["manifest"]["cells"][90:]
+        put(out / "preflight.json", {"status": "PASS_ADAPTERS_ONLY"})
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(cli.subprocess, "run", invoke)
+    command = [
+        "preflight",
+        *args,
+        "--manifest",
+        str(path),
+        "--python",
+        sys.executable,
+        "--family",
+        "F11",
+        "--check-adapters",
+        "--out",
+        str(out),
+    ]
+    assert cli.main(command) == 0
+    with pytest.raises(SystemExit):
+        cli.main(command)
+    with pytest.raises(ValueError):
+        report(out, read(path))
+
+
+def test_no_remote_or_alternate_model(monkeypatch):
+    for url in (
+        "https://example.org/v1",
+        "http://localhost:1234/v1",
+        manifest.DEFAULT_URL + "?k",
+    ):
+        with pytest.raises(ValueError):
+            manifest.model_config(url, 8192)
+    config = manifest.model_config(manifest.DEFAULT_URL, 8192)
+    served = {"data": [{"id": QWEN4}]}
+
+    def open_models(url, *, timeout):
+        assert url == manifest.DEFAULT_URL + "/models" and timeout == 10
+        return BytesIO(json.dumps(served).encode())
+
+    def build(proxy, redirect):
+        assert not proxy.proxies and redirect().redirect_request() is None
+        return SimpleNamespace(open=open_models)
+
+    monkeypatch.setattr(worker.urllib.request, "build_opener", build)
+    monkeypatch.setattr(worker.urllib.request, "install_opener", lambda opener: None)
+    worker.check_local(config)
+    served["data"][0]["id"] = "other"
+    with pytest.raises(ValueError, match="Qwen4"):
+        worker.check_local(config)
+    with pytest.raises(ValueError, match="配置"):
+        worker.check_local({**config, "model_id": "other"})
+
+
+def test_image_pinning_including_containerd_multiarch_index():
+    case = {
+        "instance_id": "task",
+        "container_image": "tag",
+        "container_digest": "manifest",
+        "container_config_digest": "config",
+    }
+    details = {"image_id": "sha256:other", "manifest_digests": ["manifest"]}
+    result = SimpleNamespace(returncode=0, stdout="sha256:other\n")
+
+    def inspect_platform(args, *, timeout, check):
+        assert args[2:4] == ["--platform", "linux/amd64"] and not check
+        assert args[-1] == details["image_id"]
+        return result
+
+    docker = SimpleNamespace(inspect_image=lambda *a: details, run=inspect_platform)
+    assert worker.pinned_image(docker, case, None) == "sha256:other"
+    details["manifest_digests"] = []
+    with pytest.raises(ValueError, match="摘要"):
+        worker.pinned_image(docker, case, None)
+    binding = {"image_id": "sha256:other"}
+    assert worker.pinned_image(docker, case, binding) == "sha256:other"
+    details["image_id"] = "sha256:config"
+    assert worker.pinned_image(docker, case, None) == "sha256:config"
+    with pytest.raises(ValueError):
+        worker.pinned_image(docker, case, binding)
+    details["image_id"] = "sha256:index"
+    result.stdout = "sha256:manifest\n"
+    assert worker.pinned_image(docker, case, None) == "sha256:index"
+
+
+def test_local_run_stops_on_rejected_transition_before_docker(tmp_path, monkeypatch):
+    stubs = {
+        "agents.reference": SimpleNamespace(
+            OpenAIReferenceAgentFactory=None, ReferenceAgentConfig=None
+        ),
+        "errors": SimpleNamespace(HarnessInvalid=ValueError),
+        "io": SimpleNamespace(dump_json=put),
+        "paths": SimpleNamespace(project_root=lambda: tmp_path),
+        "runtime_bootstrap": SimpleNamespace(_bundled_private_defaults=lambda: None),
+        "task_images": SimpleNamespace(image_binding=None),
+    }
+    for name, stub in stubs.items():
+        monkeypatch.setitem(sys.modules, "swe_shift." + name, stub)
+    inputs = {"SSB-F10-example-0@T10": tmp_path / "case.json"}
+    monkeypatch.setattr(worker, "materialize", lambda *args: inputs)
+    monkeypatch.setattr(
+        worker,
+        "check_adapters",
+        lambda *args: {"F10": {"invalid_authority_signature": 1}},
+    )
+    monkeypatch.setattr(worker, "_docker", lambda *args: pytest.fail("Docker started"))
+    code = worker.main(
+        {
+            "command": "run",
+            "selection": {"agent": "local", "cells": list(inputs)},
+            "manifest": {"reference_agent": {}},
+            "output": str(tmp_path),
+            "static_only": False,
+            "check_adapters": False,
+        }
+    )
+    result = read(tmp_path / "preflight.json")
+    assert code == 2 and result["status"] == "BLOCKED" and result["model_calls"] == 0
+    assert "--family F11" in result["error"]
+
+
+def test_early_stop_requires_review_and_provider_failure_stops_run(
+    tmp_path, monkeypatch
+):
+    class EarlyStop(Exception):
+        pass
+
+    class ProviderFailure(Exception):
+        pass
+
+    monkeypatch.setitem(
+        sys.modules,
+        "swe_shift.errors",
+        SimpleNamespace(
+            EarlyPrefixTermination=EarlyStop,
+            ModelTransportError=OSError,
+            ProviderBlocked=ProviderFailure,
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "swe_shift.agents.scripted",
+        SimpleNamespace(PairedScriptedAgentFactory=None),
+    )
+    monkeypatch.setitem(
+        sys.modules, "swe_shift.io", SimpleNamespace(dump_json=put, load_json=read)
+    )
+    model = object()
+
+    def run(cell, path, folder, *, factory):
+        assert factory is model
+        if cell == "early":
+            raise EarlyStop
+        if cell == "blocked":
+            raise ProviderFailure
+        pytest.fail("unexpected continuation")
+
+    monkeypatch.setattr(worker, "run_pair", run)
+    with pytest.raises(ProviderFailure):
+        worker._execute(
+            {"early": None, "blocked": None, "never": None}, tmp_path, factory=model
+        )
+    assert read(tmp_path / "early/fault.json")["state"] == "pending_adjudication"
+    assert read(tmp_path / "blocked/fault.json")["state"] == "provider_blocked"
+    assert not (tmp_path / "never").exists()
+
+
+def pair(root, cell, model, passed):
+    case = cell.split("@")[0]
+    ident = f"{case}--{model}--{cell.replace('@', '-')}--r0"
+    fork = {
+        "snapshot_digest": "prefix",
+        "agent_state_sha256": "agent",
+        "adapter_digest": "adapter",
+    }
+    branches = []
+    for arm, success in zip(ARMS, passed, strict=True):
+        identity = {"case_id": case, "arm": arm, "episode_id": f"{ident}--{arm}"}
+        usage = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "model_calls": 2 if model == QWEN4 else 0,
+        }
+        receipts = {
+            "00-fork": fork,
+            "04-oracle": {"strict_success": success, "vector": {}},
+            "06-cost": {"turns": 1, "usage": usage, "wall_seconds": 1},
+        }
+        for name, payload in receipts.items():
+            put(
+                root / cell / arm / f"receipts/{name}.json",
+                dict(
+                    **identity,
+                    receipt_type=name.split("-")[1],
+                    valid=True,
+                    failure_code=None,
+                    payload=payload,
+                    payload_sha256=sha256(
+                        (encode(payload) + "\n").encode()
+                    ).hexdigest(),
+                ),
+            )
+        put(
+            root / cell / arm / "score.json",
+            dict(
+                **identity,
+                strict_success=success,
+                failure_codes=[],
+                model_id=model,
+                harness_valid=True,
+                vector={},
+                receipt_refs=[f"receipts/{name}.json" for name in receipts],
+                cost={
+                    "turns": 1,
+                    "tool_calls": 1,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "wall_seconds": 1,
+                },
+            ),
+        )
+        branches.append({"arm": arm, "strict_success": success})
+    put(
+        root / cell / "pair.json",
+        {
+            "case_id": case,
+            "pair_id": ident,
+            "pair_protocol": "strict_same_prefix",
+            "prefix_snapshot_digest": "prefix",
+            "prefix_agent_state_sha256": "agent",
+            "prefix_adapter_digest": "adapter",
+            "container": {"image_id": "image"},
+            "branches": branches,
+        },
+    )
+
+
+@pytest.fixture
+def scripted_run(tmp_path, repo):
+    data = manifest.build(repo, "sha")
+    cells = data["cells"][:3]
+    run = tmp_path / "run"
+    put(run / "manifest.json", data)
+    preflight = {"status": "PASS", "materialized": 3, "images": {"F10": "image"}}
+    put(run / "preflight.json", preflight)
+    put(run / "selection.json", dict(selection(data, "scripted", cells), command="run"))
+    pair(run / "cells", cells[0], "deterministic-script", [True, True])
+    return run, data
+
+
+def test_scripted_report_excludes_model_metrics(scripted_run):
+    run, data = scripted_run
+    script = report(run, data)["summary"]
+    assert script["passed_canaries"] == 1 and "strict_success_counts" not in script
+    assert script["states"]["unstarted"] == 2
+
+
+@pytest.fixture
+def local_run(scripted_run):
+    run, data = scripted_run
+    cells = data["cells"][:3]
+    first, _, blocked = cells
+    preflight = read(run / "preflight.json")
+    (run / "cells").rename(run / "canaries")
+    put(run / "preflight.json", dict(preflight, canaries=[first], served_model=QWEN4))
+    put(run / "selection.json", dict(selection(data, "local", cells), command="run"))
+    pair(run / "cells", first, QWEN4, [True, False])
+    put(
+        run / "cells" / blocked / "fault.json",
+        {"cell": blocked, "state": "benchmark_fault", "error_class": "ContractError"},
+    )
+    event = {"temporal_cell_id": first, "request_id": "1", "expected_model": QWEN4}
+    one_request = [
+        dict(event, event="request_started"),
+        dict(event, event="transport_attempt"),
+        dict(event, event="transport_attempt"),
+        dict(
+            event,
+            event="response_received",
+            identity_match=True,
+            observed_model=QWEN4,
+            expected_response_model=QWEN4,
+        ),
+    ]
+    # Each branch has two calls, one of which is the same shared prefix.
+    events = [
+        dict(row, request_id=key) for key in ("1", "2", "3") for row in one_request
+    ]
+    events.append(
+        dict(event, event="request_started", request_id="4", temporal_cell_id=blocked)
+    )
+    log = run / "model-calls.jsonl"
+    log.write_text("\n".join(map(json.dumps, events)))
+    return run, data
+
+
+def test_report_accounts_for_shared_prefix_retries_and_lock_contention(local_run):
+    run, data = local_run
+    result = report(run, data)
+    summary = result["summary"]
+    assert result["pairs"][1]["cell"] == data["cells"][1]
+    assert summary["states"] == {"valid_pair": 1, "unstarted": 1, "benchmark_fault": 1}
+    assert summary["model_calls"] == 3
+    assert summary["strict_success_counts"] == {
+        "selected": 3,
+        "valid_pairs": 1,
+        "clean": 1,
+        "shifted": 0,
+        "both": 0,
+    }
+    assert summary["by_position"]["T10"]["valid_pairs"] == 1
+
+
+def test_report_rejects_incomplete_or_mismatched_model_ledger(local_run):
+    run, data = local_run
+    log = run / "model-calls.jsonl"
+    events = [json.loads(line) for line in log.read_text().splitlines()]
+    log.write_text("\n".join(map(json.dumps, events[4:])))
+    with pytest.raises(ValueError, match="分支用量"):
+        report(run, data)
+    events[3]["identity_match"] = False
+    log.write_text("\n".join(map(json.dumps, events)))
+    with pytest.raises(ValueError, match="身份"):
+        report(run, data)
+    log.unlink()
+    with pytest.raises(ValueError, match="模型调用"):
+        report(run, data)
+
+
+def test_report_compares_score_and_pair_against_oracle(local_run):
+    run, data = local_run
+    folder = run / "cells" / data["cells"][0]
+    score_path = folder / ARMS[1] / "score.json"
+    pair_path = folder / "pair.json"
+    score, record = read(score_path), read(pair_path)
+    score["strict_success"] = record["branches"][1]["strict_success"] = True
+    put(score_path, score)
+    put(pair_path, record)
+    with pytest.raises(ValueError, match="分支证据"):
+        report(run, data)
+
+
+@pytest.mark.parametrize("name", ["00-fork", "04-oracle", "06-cost"])
+def test_report_checks_receipt_hashes(local_run, name):
+    run, data = local_run
+    folder = run / "cells" / data["cells"][0]
+    path = folder / ARMS[1] / f"receipts/{name}.json"
+    receipt = read(path)
+    receipt["payload"]["added"] = "drift"
+    put(path, receipt)
+    with pytest.raises(ValueError, match=name):
+        report(run, data)
+
+
+def test_report_rejects_another_snapshot_despite_valid_digest(local_run):
+    run, data = local_run
+    fork_path = run / "cells" / data["cells"][0] / ARMS[1] / "receipts/00-fork.json"
+    fork = read(fork_path)
+    fork["payload"]["snapshot_digest"] = "drift"
+    fork["payload_sha256"] = sha256(
+        (encode(fork["payload"]) + "\n").encode()
+    ).hexdigest()
+    put(fork_path, fork)
+    with pytest.raises(ValueError, match="分支证据"):
+        report(run, data)
