@@ -8,7 +8,7 @@ from pathlib import Path
 from streampilot.execution import store
 
 from . import actions, effects, results
-from .journal import CoordinatorError, Journal, encode, uid
+from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
 
 
 def root(j: Journal, run_id: str) -> Path:
@@ -246,18 +246,73 @@ def history(j: Journal, run_id: str) -> list[dict]:
     return output
 
 
-def read(j: Journal, run_id: str, head_id: str) -> bytes:
+def restart(j: Journal, command: dict) -> tuple[dict, dict]:
+    """Resolve the exact committed plan inside the child creation transaction."""
+    run = j.run(command["source_run_id"])
+    row = j.db.execute(
+        """SELECT p.run_id,p.head_id,p.plan_version,p.through_rev,
+                  g.goal,g.goal_hash,a.digest,a.value,r.value AS rendered
+           FROM publications p JOIN plans g USING(run_id,plan_version)
+           JOIN artifacts a USING(run_id,artifact_id)
+           LEFT JOIN bindings b ON b.run_id=p.run_id AND b.plan_version=p.plan_version
+                                AND b.node_id='render'
+           LEFT JOIN artifacts r ON r.run_id=b.run_id AND r.artifact_id=b.artifact_id
+           WHERE p.run_id=? AND p.head_id=?""",
+        (run["run_id"], command["head_id"]),
+    ).fetchone()
+    if not row:
+        raise CoordinatorError(404, "NOT_FOUND", "该运行没有此发布版本", run)
+    if run["status"] not in TERMINAL or run["fixture_id"] != command["fixture_id"]:
+        raise CoordinatorError(
+            409, "INVALID_SOURCE", "需指定同一来源目录的终态运行", run
+        )
+    proof = json.loads(row["value"])
+    if (
+        digest(json.loads(row["goal"])) != row["goal_hash"]
+        or proof["goal_hash"] != row["goal_hash"]
+        or proof["sha256"] != row["digest"]
+    ):
+        raise CoordinatorError(503, "DAMAGED_ARTIFACT", "已发布版本的凭证不一致", run)
+    source = {
+        k: row[k]
+        for k in ("run_id", "head_id", "plan_version", "through_rev", "goal_hash")
+    }
+    source["sha256"] = row["digest"]
+    notes = {}
+    # Only the published rows can contribute notes. Never copy a run's live
+    # observation, which can contain later edits, private notes and grants.
+    if "render" in proof["inputs"]:
+        rendered = json.loads(row["rendered"]) if row["rendered"] else None
+        if not rendered or digest(rendered) != proof["inputs"]["render"]:
+            raise CoordinatorError(
+                503, "DAMAGED_ARTIFACT", "已发布版本的备注凭证不一致", run
+            )
+        notes = {
+            "notes_etag": proof["notes_etag"],
+            "user_notes": {
+                key: item["note"]
+                for key, item in rendered["rows"].items()
+                if item["note"] is not None
+            },
+        }
+    return source, notes
+
+
+def verified(j: Journal, run_id: str, head_id: str) -> tuple[bytes, str]:
+    """Verify an immutable snapshot and return the identity of its goal."""
     with j.gate():
         run = j.run(run_id)
         row = j.db.execute(
-            """SELECT a.digest FROM publications p JOIN artifacts a USING(artifact_id)
-            WHERE p.run_id=? AND p.head_id=?""",
+            """SELECT a.digest,g.goal_hash FROM publications p
+               JOIN artifacts a USING(run_id,artifact_id)
+               JOIN plans g USING(run_id,plan_version)
+               WHERE p.run_id=? AND p.head_id=?""",
             (run_id, head_id),
         ).fetchone()
         if not row:
             raise CoordinatorError(404, "NOT_FOUND", "该运行没有此发布版本", run)
     try:
-        return store.read(root(j, run_id), row[0])
+        return store.read(root(j, run_id), row["digest"]), row["goal_hash"]
     except (ValueError, OSError) as exc:
         raise CoordinatorError(
             503, "DAMAGED_ARTIFACT", "已发布文件损坏或缺失", run

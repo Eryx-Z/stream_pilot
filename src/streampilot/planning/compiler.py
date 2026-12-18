@@ -5,6 +5,7 @@ from streampilot.core.journal import digest
 from .catalog import Catalog
 from .goals import goal
 from .graph import stamp, templates, validate_graph
+from .intent import check_intent, rejection
 from .proposals import patch, validate
 from .validation import ProposalError, array, fields, parse_proposal
 
@@ -68,7 +69,9 @@ def compile_plan(
         )
     changes = []
     count = 0
-    for request, rev, path in _ordered(snapshot, parse_proposal(proposal)):
+    unresolved = {}
+    ordered = _ordered(snapshot, parse_proposal(proposal))
+    for i, (request, rev, path) in enumerate(ordered):
         kind = validate(request, snapshot["plan_version"], rev, path, strategy)
         intermediate = target is not None and rev < snapshot["accepted_rev"]
         if kind == "patch":
@@ -81,12 +84,22 @@ def compile_plan(
         else:
             raw = request["goal"]
             removed = set()
-        target = goal(
-            raw,
-            catalog,
-            path + ".goal" if kind == "replace" else path + ".changes",
-            intermediate=intermediate,
-        )
+        path += ".goal" if kind == "replace" else ".changes"
+        prior_goal = target
+        target = goal(raw, catalog, path, intermediate=intermediate)
+        if snapshot["revisions"]:
+            check_intent(
+                snapshot["revisions"][i].get("text"),
+                prior_goal,
+                target,
+                removed,
+                catalog,
+                request,
+                path,
+                unresolved,
+            )
+            if unresolved and rev == snapshot["accepted_rev"]:
+                raise rejection("AMBIGUOUS_SCOPE", next(iter(unresolved.values())))
         prior = nodes
         # A validated empty prefix only retires identities. Never produce an
         # executable graph for it or erase the generation ledger.

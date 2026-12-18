@@ -138,14 +138,34 @@ def expire(j: Journal, run: dict, envelope: dict) -> None:
     )
 
 
+def _identifier(value: object) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
+
+
 def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str | None]:
-    actual = observed.get("value")
     if (
-        observed.get("target") != op["target"]
-        or not observed.get("etag")
+        "value" not in observed
+        or observed.get("target") != op["target"]
+        or not _identifier(observed.get("etag"))
         or receipt.get("operation_id") != op["operation_id"]
+        or (
+            receipt.get("state") == "APPLIED"
+            and not all(
+                _identifier(receipt.get(field))
+                for field in (
+                    "attempt_id",
+                    "target",
+                    "server_commit_id",
+                    "before_hash",
+                    "before_etag",
+                    "after_hash",
+                    "etag",
+                )
+            )
+        )
     ):
         return "UNKNOWN", "UNKNOWN_EFFECT"
+    actual = observed["value"]
     if item["confirmed_commit"] and (
         receipt.get("state") != "APPLIED"
         or receipt.get("server_commit_id") != item["confirmed_commit"]
@@ -153,8 +173,7 @@ def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str |
         return "CONFLICT", "RECEIPT_CONFLICT"
     if receipt.get("state") == "APPLIED":
         if (
-            not receipt.get("server_commit_id")
-            or receipt.get("attempt_id") != item["attempt_id"]
+            receipt.get("attempt_id") != item["attempt_id"]
             or receipt.get("target") != op["target"]
             or receipt.get("before_hash") != digest(op["before"])
             or receipt.get("before_etag") != op["expected_etag"]
@@ -167,12 +186,15 @@ def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str |
         ):
             return "CONFLICT", "USER_EDIT"
         return "APPLIED", None
-    if (
-        receipt.get("state") == "ABSENT"
-        and receipt.get("attempt_id") != item["attempt_id"]
-    ):
+    if receipt.get("state") == "ABSENT":
         # The server can reject one delivery and still be processing the next.
-        return "UNKNOWN", "UNKNOWN_EFFECT"
+        if receipt.get("attempt_id") != item["attempt_id"]:
+            return "UNKNOWN", "UNKNOWN_EFFECT"
+        if (
+            receipt.get("target", op["target"]) != op["target"]
+            or receipt.get("server_commit_id") is not None
+        ):
+            return "CONFLICT", "RECEIPT_CONFLICT"
     if receipt.get("state") != "ABSENT" and digest(actual) == item["body_hash"]:
         # A commit can land between lookup and read. Equality alone proves
         # neither that this operation applied nor that a person edited it.
@@ -245,18 +267,25 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
         # these facts historical, even when the incoming plan keeps this write.
         stale = observed_epoch != run["epoch"] and run["status"] not in TERMINAL
         current_state = "RECHECK" if stale else state
+        # A user edit can block this operation while delivery is still pending.
+        # Only a matching service receipt settles the transport attempt.
+        confirmed = receipt.get("state") in ("APPLIED", "ABSENT") and reason in (
+            None,
+            "USER_EDIT",
+            "RETRY_UNSAFE",
+        )
         commit = item["confirmed_commit"]
-        if receipt.get("state") == "APPLIED" and reason in (None, "USER_EDIT"):
+        if confirmed and receipt["state"] == "APPLIED":
             commit = receipt["server_commit_id"]
         j.db.execute(
             """UPDATE operations SET state=?,receipt=?,token=NULL,confirmed_epoch=?,confirmed_commit=?
             WHERE run_id=? AND operation_id=?""",
             (current_state, encode(receipt), observed_epoch, commit, *key),
         )
-        if state != "UNKNOWN":
+        if confirmed:
             j.db.execute(
                 "UPDATE attempts SET status=? WHERE attempt_id=?",
-                (state, item["attempt_id"]),
+                (receipt["state"], item["attempt_id"]),
             )
         if reason and not stale:
             conflicts.block(
@@ -264,7 +293,7 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
                 run,
                 reason,
                 op["target"],
-                observed.get("etag") or "unknown",
+                _identifier(observed.get("etag")) or "unknown",
                 before=op["before"],
                 current=observed.get("value"),
                 proposed=op["body"],
@@ -283,19 +312,20 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
             reason=reason,
             expected_etag=op["expected_etag"],
             before_hash=digest(op["before"]),
-            after_hash=digest(observed.get("value")),
-            server_commit_id=receipt.get("server_commit_id"),
+            after_hash=digest(observed["value"]) if "value" in observed else None,
+            server_commit_id=_identifier(receipt.get("server_commit_id")),
             receipt_state=state,
             observed_epoch=observed_epoch,
             operation_state=current_state,
-            resource_version=observed.get("etag"),
+            resource_version=_identifier(observed.get("etag")),
             residual=residual,
         )
 
 
 def _withdrawn(j: Journal, run: dict, op: dict) -> bool:
     return run["status"] in ("STOPPED", "FAILED") or (
-        run["applied_rev"] == run["accepted_rev"] and op not in _planned(j, run)
+        run["applied_rev"] == run["accepted_rev"]
+        and encode(op) not in map(encode, _planned(j, run))
     )
 
 

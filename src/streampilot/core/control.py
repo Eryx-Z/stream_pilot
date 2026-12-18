@@ -9,7 +9,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from . import actions, conflicts, effects
+from . import actions, conflicts, effects, publication
 from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
 
 _FIELDS = {
@@ -48,6 +48,8 @@ def _validate(command: dict, run_id: str | None) -> str:
     if run_id is None:
         kind = "create"
         fields = {"client_event_id", "goal_text", "policy", "fixture_id"}
+        if "head_id" in command or "source_run_id" in command:
+            fields.update(("source_run_id", "head_id"))
     else:
         kind = command.get("kind")
         if not isinstance(kind, str) or kind not in _FIELDS:
@@ -99,9 +101,8 @@ def _transition(
 ) -> str:
     status = run["status"]
     if status in TERMINAL:
-        raise CoordinatorError(
-            409, "TERMINAL", "任务已终结，请从已发布版本新建任务", run
-        )
+        action = "从已发布版本新建任务" if run["head_id"] else "用完整目标新建任务"
+        raise CoordinatorError(409, "TERMINAL", f"任务已终结，请{action}", run)
     if kind == "stop":
         return "STOPPED"
     if kind in ("pause", "takeover"):
@@ -163,6 +164,26 @@ def receipt(j: Journal, run_id: str | None, command: dict) -> dict | None:
         return _prior(j, run_id, command["client_event_id"], digest(command))
 
 
+class Creation:
+    """Check source files off the event loop before synchronous registration."""
+
+    def __init__(self, j: Journal, command: dict):
+        _validate(command, None)
+        self._j, self._command = j, dict(command)
+        self.source_goal_hash = None
+        if "head_id" in command and receipt(j, None, command) is None:
+            _, self.source_goal_hash = publication.verified(
+                j, command["source_run_id"], command["head_id"]
+            )
+
+    def register(
+        self, *, observation: dict | None, attachment: Attachment | None
+    ) -> dict:
+        return accept(
+            self._j, None, self._command, observation, attachment=attachment
+        ).receipt
+
+
 def _accept(
     j: Journal,
     run_id: str | None,
@@ -174,7 +195,11 @@ def _accept(
     attachment: Attachment | None,
 ) -> dict:
     key = command["client_event_id"]
+    creation_fields = {}
     if run_id is None:
+        if "head_id" in command:
+            creation_fields["source"], notes = publication.restart(j, command)
+            observed = {**observation(observed), **notes}
         run_id = uid()
         j.db.execute(
             """INSERT INTO runs
@@ -221,6 +246,7 @@ def _accept(
         t_in=t_in,
         t_accept=accepted,
         queue_ms=(accepted - t_in) / 1e6,
+        **creation_fields,
     )
     receipt = {
         k: run[k]
@@ -388,6 +414,15 @@ def recover(j: Journal) -> None:
     }
     rows = j.db.execute("SELECT run_id,status FROM runs").fetchall()
     for row in rows:
+        if row["status"] == "STOPPED":
+            # The old local workers are gone, even if shutdown never recorded
+            # their cancellation. External writes still require reconciliation.
+            with j.transaction():
+                run = j.run(row["run_id"])
+                for attempt in actions.inflight(j, run):
+                    if attempt["effect_class"] != "write":
+                        actions.cancel(j, run, attempt["attempt_id"], "CANCELLED")
+            continue
         if row["status"] in TERMINAL:
             continue
         with j.transaction():

@@ -139,7 +139,9 @@ class LocalService:
             ).fetchone()
             if prior and op["idempotent"]:
                 state = "DUPLICATE"
-            elif old["etag"] != op["expected_etag"] or old["value"] != op["before"]:
+            elif old["etag"] != op["expected_etag"] or _digest(old["value"]) != _digest(
+                op["before"]
+            ):
                 state = "CONFLICT"
             else:
                 self._db.execute(

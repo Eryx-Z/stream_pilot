@@ -100,6 +100,8 @@ async def _chat(
             raise ProviderError("PROVIDER_ERROR")
         if event == b"[DONE]":
             done = True
+            if telemetry.stream_finished_ns is None:
+                telemetry.stream_finished_ns = telemetry.clock()
             continue
         frame = _json(event)
         if frame.get("model") != profile["model"]:
@@ -163,6 +165,8 @@ async def _chat(
         if choice.get("finish_reason") == "length" and not failure:
             failure = "OUTPUT_LIMIT"
         stopped = choice.get("finish_reason") is not None
+        if stopped:
+            telemetry.stream_finished_ns = telemetry.clock()
     if failure:
         raise ProviderError(failure)
     if not done or not stopped or not parts:
@@ -376,6 +380,7 @@ async def post(
                 wire_body_sha256=body_sha256,
             )
             dispatch.handed_off = True
+            telemetry.inflight = True
 
     try:
         if permit:
@@ -410,6 +415,9 @@ async def post(
             except (OSError, httpcore.NetworkError, httpcore.ProtocolError):
                 raise ProviderError("MODEL_UNAVAILABLE") from None
     finally:
+        # This describes our HTTP exchange only. A local disconnect cannot
+        # establish that the provider stopped processing a sent request.
+        telemetry.inflight = False
         if permit and dispatch.handed_off and not asyncio.current_task().cancelling():
             await asyncio.to_thread(permit.ledger.settle, owner, dispatch.usd)
         elif permit:

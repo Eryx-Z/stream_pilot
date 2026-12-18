@@ -79,6 +79,7 @@ class _Timeline(driver.Barriers, ReplayProgress):
             )
         )
         self.read_faults: dict[str, ReadFault] = {}
+        self.expired_computations: list[dict] = []
         self.refused: dict | None = None
         self.attempts: dict[str, str] = {}
         self.receipts: dict[tuple[str, str], dict[str, int]] = {}
@@ -104,6 +105,7 @@ class _Timeline(driver.Barriers, ReplayProgress):
             if step["reason"] == "TIMEOUT"
             and (
                 self.refused
+                or self.expired_computations
                 or any(f.reason == "RUN_TIMEOUT" for f in self.read_faults.values())
             )
         ]
@@ -276,6 +278,8 @@ class _Timeline(driver.Barriers, ReplayProgress):
                 self.read_faults[row["attempt_id"]] = ReadFault(
                     "receipt", "RUN_TIMEOUT"
                 )
+            if kind == "node.quarantined" and row["reason"] == "RUN_TIMEOUT":
+                self.expired_computations.append(issued[row["action_id"]])
             if kind in {"attempt.timed_out", "cancel.completed"}:
                 attempt = row["attempt_id"]
                 if (
@@ -368,6 +372,21 @@ class _Timeline(driver.Barriers, ReplayProgress):
                 "version",
                 "input_hash",
             )
+        )
+
+    def compute_expired(self, permit: dict) -> bool:
+        return any(
+            all(
+                original[k] == permit[k]
+                for k in (
+                    "epoch",
+                    "plan_version",
+                    "node_id",
+                    "generation",
+                    "input_hash",
+                )
+            )
+            for original in self.expired_computations
         )
 
     async def _after_work(self, progress: dict[str, int]) -> bool:

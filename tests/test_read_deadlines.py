@@ -980,6 +980,11 @@ async def test_old_transport_expires_at_observed_progress(
 
     async def gate(self, name, fields):
         await checkpoint(self, name, fields)
+        if name == "plan.installed" and fields.get("through_rev") == 2:
+            # Leave a deterministic gap between the old and new read deadlines.
+            # Advancing to the old deadline must not also expire the new wave
+            # just because the event loop took longer than the first plan swap.
+            advance_loop(2)
         if name == "attempt.timed_out" and fields["attempt_id"] in old:
             completed.set()
         if name == "node.adopted" and fields["node_id"] == after:
@@ -1207,3 +1212,39 @@ async def test_replay_does_not_advance_work_before_neutral_checkpoint(tmp_path):
     async with asyncio.timeout(8):
         replayed = await experiments.replay(tmp_path, entry)
     assert replayed["digests"] == run["digests"]
+
+
+@pytest.mark.parametrize("policy", ["patch_async", "full_batch"])
+async def test_expired_computation_is_quarantined_and_replayable(
+    tmp_path, monkeypatch, policy
+):
+    from streampilot.execution import scheduler
+
+    m = manifest.build(
+        case_ids=["add-01.A"], policies=[policy], mode="end_to_end", timeout_s=15
+    )
+    (entry,) = m["runs"]
+    with monkeypatch.context() as patch:
+        advance = _driver_clock(patch)
+        execute = scheduler.execute_node
+
+        def late(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            advance(16 * SECOND)
+            return result
+
+        patch.setattr(scheduler, "execute_node", late)
+        await experiments.evaluate(tmp_path, m)
+
+    data = archive.read_run(tmp_path, m, entry)
+    decision = next(e for e in data["events"] if e["type"] == "node.quarantined")
+    assert decision["reason"] == data["state"]["freeze_reason"] == "RUN_TIMEOUT"
+    assert not any(e["type"] == "publication" for e in data["events"])
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == data["digests"]
+    altered = deepcopy(data)
+    original = altered["events"][decision["seq"] - 1]
+    original.update(reason="MATCH", type="node.adopted", decision="adopted")
+    with pytest.raises(ValueError):
+        _timing.check(altered)

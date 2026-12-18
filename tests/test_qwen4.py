@@ -200,12 +200,72 @@ def test_explicit_legacy_defaults_and_five_slots_keep_the_same_bytes(arm):
         (False, 5, "a2c34d131413e20e9e5261c10834dc24a4292b659a5daf95207d5513e1c538ac"),
         (True, 5, "ac11ce89929535b6dafa97de4c94b0e67719b2c220ab37442b0c2a468fb93423"),
     ):
-        old = local_provider(small=small, legacy_9b=not small, parallel=width).profile
+        current = local_provider(
+            small=small, legacy_9b=not small, parallel=width
+        ).profile
+        old = {**current, **prompts.identity("financial-report-v2")}
+        profiles.validate(old)
         assert sha256(prompts.serialize(old)).hexdigest() == expected
         assert (
             cli.provider("qwen-2b" if small else "qwen-9b", parallel=width).profile
-            == old
+            == current
         )
+
+
+def test_v5_guidance_preserves_public_input_and_exact_v2_wire_receipts():
+    current = local_provider().profile
+    assert current["prompt_version"] == "financial-report-v5"
+    version4 = prompts.identity("financial-report-v4")
+    assert (
+        version4["prompt_hash"]
+        == "a4f6cf869dd0627b2344005367400b637aa36db87842af38a3603316b41c150c"
+    )
+    profiles.validate({**current, **version4})
+    original = prompts.identity("financial-report-v3")
+    assert (
+        original["prompt_hash"]
+        == "c534e7cbd78b2ae958a5603d81078215dac6e6c6d4d17644714ddcb2b820ff56"
+    )
+    profiles.validate({**current, **original})
+    archived = {**current, **prompts.identity("financial-report-v2")}
+    assert archived["schema_hash"] == current["schema_hash"]
+    assert archived["prompt_hash"] != current["prompt_hash"]
+    for strategy, expected in (
+        ("patch", "026bab43bb8e3d69ea148363af45e90f161028609d92c74d2d8294573ffd1b7d"),
+        ("replace", "a15f6ba8625bc65f16ec6319d329c0f239ed2738bd2b824d8cc688d145925391"),
+    ):
+        snapshot, revisions, budget = direct_args()
+        snapshot["strategy"] = strategy
+        old = prompts.body(archived, snapshot, revisions, budget)
+        assert sha256(prompts.serialize(old)).hexdigest() == expected
+        live = prompts.body(current, snapshot, revisions, budget)
+        assert old["messages"][1] == live["messages"][1]
+        guidance = live["messages"][0]["content"]
+        assert "fy=null" in guidance and "SUMMARY_MEMBERS" in guidance
+        assert "各公司" in guidance and "members=null" in guidance
+        assert "千 U" in guidance and "kU" in guidance and "UNIT_MISMATCH" in guidance
+        assert "REFRESH_SCOPE" in guidance and ("changes=[]" in guidance) == (
+            strategy == "patch"
+        )
+    for changed in (
+        {"prompt_hash": current["prompt_hash"]},
+        {"prompt_version": "financial-report-v6"},
+    ):
+        with pytest.raises(ValueError):
+            profiles.validate({**archived, **changed})
+
+
+def test_routed_archives_require_one_consistent_prompt_version():
+    current = local_provider(small=True, parallel=6).profile
+    legacy = prompts.identity("financial-report-v2")
+    main = {**local_provider().profile, **legacy}
+    routed = profiles.routed({**current, **legacy}, main)
+    assert routed["prompt_version"] == "financial-report-v2"
+    profiles.validate(routed)
+    with pytest.raises(ValueError):
+        profiles.routed(current, main)
+    with pytest.raises(ValueError):
+        profiles.validate({**routed, **prompts.identity()})
 
 
 @pytest.mark.parametrize("alias", ["local", "qwen4-35b"])

@@ -18,6 +18,7 @@ from streampilot.planning import (
     parse_proposal,
 )
 from streampilot.planning.catalog import Catalog
+from streampilot.planning.intent import MESSAGES as INTENT_MESSAGES
 
 from .limits import Budget
 from .signals import Checkpoint, ReplayProgress
@@ -113,6 +114,10 @@ class Telemetry:
         self.billing_scope: str | None = None
         self.queued_ns: int | None = None
         self.check_send: Callable[[], None] | None = None
+        self.inflight = False
+        # A stream can finish generating before its usage and [DONE] frames.
+        # This is a local observation, not an engine cancellation receipt.
+        self.stream_finished_ns: int | None = None
         self.fields: dict = {}
         self.on_token: Callable[[int], None] | None = None
         self._closed = False
@@ -204,8 +209,9 @@ def public_request(snapshot: dict, headers: dict, strategy: str) -> dict:
     }
 
 
-# An authorization failure or an ambiguous unit is not a prompt-repair problem.
+# Authorization failures and ambiguous user choices cannot be fixed by a retry.
 _REOBSERVE = {
+    "AMBIGUOUS_SCOPE",
     "READ_DENIED",
     "RESOURCE_CHANGED",
     "INVALID_OBSERVATION",
@@ -235,9 +241,18 @@ class Planning:
         self.budget, self.deadline = budget, deadline_ns
         self.requests: list[dict] = []
         self.transports: set[asyncio.Task] = set()
+        self._active: dict[str, tuple[str, Telemetry]] = {}
         self._run_timers: dict[asyncio.Timeout, asyncio.Event] = {}
         self.driver_timer: asyncio.Timeout | None = None
         self.cancelling_request: str | None = None
+
+    def inflight_models(self) -> tuple[tuple[str, str], ...]:
+        """Only live HTTP handoffs count. Replayed usage is historical."""
+        return tuple(
+            (request, call)
+            for call, (request, telemetry) in self._active.items()
+            if telemetry.inflight
+        )
 
     def _detach(self, task: asyncio.Task) -> None:
         # A transport can continue past cancellation. Its result has no path to install.
@@ -338,6 +353,7 @@ class Planning:
 
         telemetry.check_send = check_send
         telemetry.billing_scope = digest(run)
+        self._active[info["call_id"]] = info["request_id"], telemetry
         try:
             return await method(*args, **kwargs)
         except ProviderError as exc:
@@ -355,6 +371,7 @@ class Planning:
             # Capture success and failure before logging, scheduling or parsing.
             # A detached task must never amend a settled cancellation receipt.
             returned = self.clock()
+            self._active.pop(info["call_id"])
             telemetry.close()
             if "completed_ns" not in fields and not timer.expired():
                 if replay is None or replay.phase in (None, "return"):
@@ -589,7 +606,11 @@ class Planning:
                     if isinstance(raw, InvalidOutput):
                         if raw.structured:
                             entry["structured_ns"] = self.clock()
-                        raise ProposalError(raw.code, raw.path, "模型提案未通过校验")
+                        raise ProposalError(
+                            raw.code,
+                            raw.path,
+                            INTENT_MESSAGES.get(raw.code, "模型提案未通过校验"),
+                        )
                     proposal = parse_proposal(raw)
                     entry["structured_ns"] = self.clock()
                 except ProposalError as problem:

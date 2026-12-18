@@ -10,6 +10,35 @@ from streampilot.execution.semantic import (
     ProviderError,
     RecordedDeadline,
 )
+from streampilot.planning import ProposalError
+from streampilot.planning.catalog import Catalog
+from streampilot.planning.goals import goal
+from streampilot.planning.intent import check_intent
+from streampilot.planning.proposals import patch
+
+
+def _script_goal(
+    catalog: Catalog, prior: dict | None, step: dict, *, apply_patch: bool = False
+) -> dict | None:
+    """Compare targets after the same public intent normalization as compilation."""
+    raw, removed = step.get("goal"), set()
+    request = {"strategy": "replace"}
+    if apply_patch:
+        request = {"strategy": "patch", "changes": step.get("changes")}
+        raw, removed = patch(prior, request["changes"], catalog, "$.changes")
+    target = goal(raw, catalog, "$.goal")
+    unresolved = {}
+    check_intent(
+        step.get("text"),
+        prior,
+        target,
+        removed,
+        catalog,
+        request,
+        "$.goal",
+        unresolved,
+    )
+    return None if unresolved else target
 
 
 class ReplayPlanner:
@@ -17,6 +46,7 @@ class ReplayPlanner:
 
     def __init__(self, steps: Iterable[dict] = ()):
         self._steps: list[dict] = []
+        self._slice_source: tuple[str, Catalog] | None = None
         for step in steps:
             self.supply(step)
 
@@ -29,6 +59,52 @@ class ReplayPlanner:
         return digest(
             self._steps[revision - 1] if 0 < revision <= len(self._steps) else None
         )
+
+    def from_publication(
+        self, fixture: dict, goal_hash: str, text: str
+    ) -> "ReplayPlanner":
+        """Rebase only a scripted continuation of this exact published goal."""
+        positions = [
+            i for i, step in enumerate(self._steps) if step.get("text") == text
+        ]
+        if not positions:
+            return ReplayPlanner()
+        catalog = Catalog(fixture, grants=fixture.get("grants"))
+        prior = None
+        for index in range(1, positions[-1] + 1):
+            try:
+                prior = _script_goal(catalog, prior, self._steps[index - 1])
+            except ProposalError:
+                prior = None
+                continue
+            if (
+                prior
+                and self._steps[index].get("text") == text
+                and digest(prior) == goal_hash
+            ):
+                return ReplayPlanner(self._steps[index:])
+        if positions[0] == 0:
+            # A sliced script lacks the preceding goal. Verify its patch against
+            # the actual published snapshot before releasing either strategy.
+            sliced = ReplayPlanner(self._steps)
+            sliced._slice_source = goal_hash, catalog
+            return sliced
+        return ReplayPlanner()
+
+    def _matches_slice(self, prior: dict | None) -> bool:
+        if not self._slice_source:
+            return True
+        goal_hash, catalog = self._slice_source
+        if not prior or digest(prior) != goal_hash:
+            return False
+        step = self._steps[0]
+        try:
+            target = _script_goal(catalog, prior, step)
+            return bool(target) and target == _script_goal(
+                catalog, prior, step, apply_patch=True
+            )
+        except ProposalError:
+            return False
 
     def supply(self, step: dict) -> None:
         """Called only by the fixed-response driver as the corresponding text is delivered."""
@@ -52,6 +128,7 @@ class ReplayPlanner:
             if (
                 rev > len(self._steps)
                 or self._steps[rev - 1]["text"] != revision["text"]
+                or (rev == 1 and not self._matches_slice(snapshot.get("goal")))
             ):
                 return {
                     **base,

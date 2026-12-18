@@ -633,3 +633,21 @@ def test_authorized_failure_paths_remain_available(tmp_path, kind):
             context = c.issue(run, "d")
             assert c.dispatch(context, lambda e: None)["reason"] == "READ_LIMIT"
         assert c.fail(context, "unrecoverable")["type"] == "run.failed"
+
+
+@pytest.mark.parametrize("received_at", [199, 200, 201])
+def test_compute_permit_expires_at_commit_and_cannot_be_reused(tmp_path, received_at):
+    now = 100
+    with Coordinator(tmp_path, clock=lambda: now) as c:
+        calc = node("mean", effect_class="compute", read_set={})
+        run = begin(c, calc)
+        sent = c.dispatch(c.issue(run, "mean", deadline_ns=200), lambda _: None)
+        now = received_at
+        decision = c.complete(run, sent["attempt_id"], 105)
+        timely = now < 200
+        assert decision["reason"] == ("MATCH" if timely else "RUN_TIMEOUT")
+        assert decision["type"] == ("node.adopted" if timely else "node.quarantined")
+        assert ("mean" in c.snapshot(run)["bindings"]) is timely
+        c.submit(run, command("u2", "revise", text="保持汇总不变"))
+        c.install(c.planning_snapshot(run), {}, [calc])
+        assert ("mean" in c.snapshot(run)["bindings"]) is timely

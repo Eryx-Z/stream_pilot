@@ -125,9 +125,20 @@ class Coordinator:
         observation: dict | None = None,
         attachment: control.Attachment | None = None,
     ) -> dict:
-        return control.accept(
-            self._j, None, request, observation, attachment=attachment
-        ).receipt
+        return self.prepare_create(request).register(
+            observation=observation, attachment=attachment
+        )
+
+    def prepare_create(self, request: dict) -> control.Creation:
+        return control.Creation(self._j, request)
+
+    def initial_text(self, run_id: str) -> str:
+        """The first instruction selects a continuation in a fixed replay."""
+        with self._j.gate():
+            self._j.run(run_id)
+            return self._j.db.execute(
+                "SELECT text FROM revisions WHERE run_id=? AND revision=1", (run_id,)
+            ).fetchone()[0]
 
     def submit(
         self, run_id: str, command: dict, *, observation: dict | None = None
@@ -247,7 +258,13 @@ class Coordinator:
                 timeout,
             )
 
-    def quiesce(self, run_id: str, *, keys_released: bool) -> dict:
+    def quiesce(
+        self,
+        run_id: str,
+        *,
+        keys_released: bool,
+        inflight_models: tuple[tuple[str, str], ...] = (),
+    ) -> dict:
         j = self._j
         with j.gate(), j.transaction():
             run = j.run(run_id)
@@ -260,10 +277,15 @@ class Coordinator:
                 for a in actions.inflight(j, run)
                 if a["effect_class"] != "compute"
             ]
+            pending.extend(dict.fromkeys(request for request, _ in inflight_models))
             return j.emit(
                 run,
                 "control.quiesced",
                 inflight_external=pending,
+                inflight_models=[
+                    {"request_id": request, "call_id": call}
+                    for request, call in inflight_models
+                ],
                 keys_released=True,
                 t_quiesced=j.clock(),
             )
@@ -328,7 +350,7 @@ class Coordinator:
             return publication.history(self._j, run_id)
 
     def read_published(self, run_id: str, head_id: str) -> bytes:
-        return publication.read(self._j, run_id, head_id)
+        return publication.verified(self._j, run_id, head_id)[0]
 
     def artifact_root(self, run_id: str) -> Path:
         """For the local observer only. The user API accepts published head IDs."""

@@ -51,6 +51,10 @@ class ReplayProgress(ABC):
         """Was this precise permit rejected before registering an attempt?"""
 
     @abstractmethod
+    def compute_expired(self, permit: dict) -> bool:
+        """Did this calculation reach the original task deadline on receipt?"""
+
+    @abstractmethod
     async def before_receipt(self, attempt: str, kind: str) -> None:
         """Order independent receipts and subsequent worker notification on replay."""
 

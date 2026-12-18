@@ -115,6 +115,48 @@ def _deadline(run: dict) -> None:
             raise ValueError("模型请求与动作许可须共用同一任务截止时间")
 
 
+def _computations(run: dict, replay_of: dict | None) -> None:
+    """Only an audited original can substitute for a replay's elapsed time."""
+    keys = (
+        "node_id",
+        "generation",
+        "input_hash",
+        "permit_epoch",
+        "permit_plan_version",
+    )
+    prior = iter(
+        e
+        for e in (replay_of or {}).get("events", ())
+        if e["type"] == "node.quarantined" and e["reason"] == "RUN_TIMEOUT"
+    )
+    deadlines = {}
+    for index, e in enumerate(run["events"]):
+        if e["type"] == "action.ready" and e["permit"]["effect_class"] == "compute":
+            deadlines[e["action_id"]] = e["permit"]["deadline_ns"]
+        if e["type"] != "result.received" or e.get("effect_class") != "compute":
+            continue
+        if index + 1 >= len(run["events"]):
+            raise ValueError("计算交付缺少处置记录")
+        decision = run["events"][index + 1]
+        expired = decision.get("reason") == "RUN_TIMEOUT"
+        if (
+            e["action_id"] not in deadlines
+            or decision["type"] not in {"node.quarantined", "node.adopted"}
+            or not same(
+                e, decision, (*keys, "action_id", "attempt_id", "completion_id")
+            )
+            or (expired and decision["type"] != "node.quarantined")
+            or (e["mono_ns"] >= deadlines[e["action_id"]])
+            != (expired and replay_of is None)
+            or (
+                expired and replay_of is not None and not same(e, next(prior, {}), keys)
+            )
+        ):
+            raise ValueError("计算结果与原许可、交付时刻或过期处置不符")
+    if next(prior, None):
+        raise ValueError("重放遗漏过期计算")
+
+
 _READ_ID = (
     "action_id",
     "node_id",
@@ -902,6 +944,7 @@ def check(run: dict, *, replay_of: dict | None = None) -> None:
             raise ValueError("重放预算、前缀或调用数与原件不符")
     until = _observations(run)
     _deadline(run)
+    _computations(run, replay_of)
     _reads(run, replay_of)
     _model(run, until, replay_of)
     _barriers(run, until)

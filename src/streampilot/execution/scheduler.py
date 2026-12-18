@@ -191,7 +191,11 @@ class Session:
             self.core.dispatch(permit, self.service.accept)
         self.queue.clear()
         if state["status"] == "STOPPED":
-            self.core.quiesce(self.run, keys_released=True)
+            self.core.quiesce(
+                self.run,
+                keys_released=True,
+                inflight_models=self.planning.inflight_models(),
+            )
         # A committed control still revokes old work and confirms a stop even
         # when the durable fault marker could not be cleared.
         self.replan_deferred = state["freeze_reason"] == "CONTROL_FAILED"
@@ -217,8 +221,10 @@ class Session:
         for task in self.planning.transports:
             task.cancel()
         await asyncio.gather(*self.files, return_exceptions=True)
-        if final:
-            state = self.core.snapshot(self.run)
+        # A stop still permits late replies. Only after the workers have joined
+        # do we know which local reads can no longer deliver.
+        state = self.core.snapshot(self.run)
+        if final or state["status"] == "STOPPED":
             if not state["dispatch_frozen"]:
                 raise RuntimeError("运行尚未冻结，不能关闭观察窗口")
             for permit in self.queue.values():
@@ -344,7 +350,7 @@ class Session:
                 sent = c.dispatch(permit, handoff)
             if sent["type"] != "tool.sent":
                 if sent.get("reason") == "EXPIRED":
-                    self._fail_read(permit["epoch"], "RUN_TIMEOUT")
+                    self._fail_on_timeout(permit["epoch"], "RUN_TIMEOUT")
                     return
                 continue
             self.budget.tools += 1
@@ -417,8 +423,16 @@ class Session:
             if event["type"] != "node.started":
                 continue
             value = execute_node(work, state["bindings"], {}, permit=delivered[0])
-            result = c.complete(run, event["attempt_id"], value)
+            result = c.complete(
+                run,
+                event["attempt_id"],
+                value,
+                delivery_expired=isinstance(self.checkpoint, ReplayProgress)
+                and self.checkpoint.compute_expired(permit),
+            )
             self.values[event["attempt_id"]] = value
+            if result["reason"] == "RUN_TIMEOUT":
+                self._fail_on_timeout(epoch, "RUN_TIMEOUT")
             await self.checkpoint(
                 result["type"], {**result, "through_rev": permit["through_rev"]}
             )
@@ -460,13 +474,13 @@ class Session:
             read.wave.verified(attempt)
             if not read.wave.waiting:
                 self.waves.discard(read.wave)
-        self._fail_read(read.envelope["epoch"], reason)
+        self._fail_on_timeout(read.envelope["epoch"], reason)
         await self.checkpoint(
             event["type"], {**event, "through_rev": read.envelope["through_rev"]}
         )
         return True
 
-    def _fail_read(self, epoch: int, reason: str) -> None:
+    def _fail_on_timeout(self, epoch: int, reason: str) -> None:
         state = self.core.snapshot(self.run)
         if (
             state["status"] in {"RUNNING", "REPLANNING"}
@@ -575,7 +589,7 @@ class Session:
             delivery_expired=read.fault is not None and read.fault.phase == "receipt",
         )
         if decision["reason"] == "RUN_TIMEOUT":
-            self._fail_read(envelope["epoch"], "RUN_TIMEOUT")
+            self._fail_on_timeout(envelope["epoch"], "RUN_TIMEOUT")
         await self.checkpoint(
             "callback.received", {**decision, "through_rev": envelope["through_rev"]}
         )

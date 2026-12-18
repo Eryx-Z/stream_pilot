@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
 from .core import CoordinatorError
-from .planning import ProposalError, parse_proposal
+from .planning import ProposalError, parse_proposal, read_eligible
 from .runtime import Runtime
 
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -117,6 +117,8 @@ def _summary(state: dict) -> dict:
         "goal_hash",
     )
     result = {key: state[key] for key in fields}
+    if "source" in state:
+        result["source"] = state["source"]
     attempt_fields = (
         "attempt_id",
         "node_id",
@@ -129,14 +131,18 @@ def _summary(state: dict) -> dict:
         "version",
         "deadline_ns",
     )
+    # The scheduler can still be waiting on an earlier plan's read. Check
+    # its full envelope before projecting away the private eligibility fields.
+    current = {node["node_id"]: node for node in state["nodes"]}
+    active = {
+        (row["node_id"], row["generation"]): row["status"]
+        for row in state["inflight"]
+        if row["plan_version"] == state["plan_version"]
+        or read_eligible(current.get(row["node_id"]), row)
+    }
     result["inflight"] = [
         {k: row[k] for k in attempt_fields if k in row} for row in state["inflight"]
     ]
-    active = {
-        (row["node_id"], row["generation"]): row["status"]
-        for row in result["inflight"]
-        if row["plan_version"] == state["plan_version"]
-    }
     nodes = []
     for node in state["nodes"]:
         key = node["node_id"], node["generation"]
@@ -194,8 +200,11 @@ def create_app(runtime: Runtime) -> FastAPI:
                         "path": _RUNS,
                         "fixture_id": state["fixture_id"],
                         "policy": state["policy"],
-                        "head_id": state["head_id"],
                     }
+                    if state["head_id"] is not None:
+                        body["new_run"].update(
+                            source_run_id=run, head_id=state["head_id"]
+                        )
         headers = {"Connection": "close"} if exc.status_code == 408 else None
         return JSONResponse(body, status_code=exc.status_code, headers=headers)
 

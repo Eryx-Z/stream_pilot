@@ -43,7 +43,7 @@ def test_local_width_is_frozen_without_changing_assignment_or_prompt(
     assert m["execution"]["workers"] == width
     default = local_provider(legacy_9b=True).profile
     assert m["runs"] == manifest.build(profile=default)["runs"]
-    assert profile["prompt_version"] == "financial-report-v2"
+    assert profile["prompt_version"] == "financial-report-v5"
     assert {k: v for k, v in profile.items() if k != "declared_lab"} == {
         k: v for k, v in default.items() if k != "declared_lab"
     }

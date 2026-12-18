@@ -140,13 +140,10 @@ def complete(
             reason = "INACTIVE_ATTEMPT"
         elif attempt["effect_class"] == "read" and not attempt["verified_digest"]:
             reason = "UNVERIFIED"
-        elif (
-            attempt["effect_class"] == "read"
-            and envelope["deadline_ns"] is not None
-            and (delivery_expired or received["mono_ns"] >= envelope["deadline_ns"])
+        elif envelope["deadline_ns"] is not None and (
+            delivery_expired or received["mono_ns"] >= envelope["deadline_ns"]
         ):
-            # The service really delivered. Keep that receipt, but do not
-            # admit it to the set of verified artifacts eligible for reuse.
+            # Record the result without making an expired read or computation reusable.
             reason = "RUN_TIMEOUT"
         elif envelope.get("background") or (n and n.get("background")):
             reason = "EXPORT_FILTERED"

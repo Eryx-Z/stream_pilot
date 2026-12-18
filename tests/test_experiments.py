@@ -189,7 +189,8 @@ async def test_t01_and_t02_from_same_script(tmp_path, n):
 async def test_t03_trial_and_independent_binding(tmp_path, reverse):
     key = "report-switch-01.B"
     r = await trial.run(tmp_path, key, reverse=reverse)
-    assert r["score"]["strict_success"], r["score"]["first_failure"]
+    score = r["score"]
+    assert score["strict_success"] and not score["violations"], score["first_failure"]
     assert not r["missing"]
     assert r["mode"] == "end_to_end" and not r["prefix_requests"]
     assert [

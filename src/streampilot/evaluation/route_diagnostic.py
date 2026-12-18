@@ -11,7 +11,7 @@ from streampilot.core.journal import digest
 from streampilot.providers import profiles
 from streampilot.providers.spec import Provider
 
-from . import _files, archive, cases, driver, experiments, manifest
+from . import _files, _route_contract, archive, cases, driver, experiments, manifest
 from ._route_diag_call import Sample, capture, check_receipt, sample
 from ._route_diag_scores import summarize
 
@@ -28,25 +28,9 @@ def _identity(provider: Provider, profile: dict) -> None:
 def _check(plan: dict, main: dict) -> None:
     split = plan["split"]
     width = plan["execution"]["workers"]
-    if (
-        plan["policies"] != ["patch_async"]
-        or plan["mode"] != "same_state"
-        or plan["seed"] != 20261218
-        or plan["repeats"] != 1
-        or plan["reverse"]
-        or plan["timeout_s"] != 180
-        or plan["limits"]
-        != {
-            "max_requests": 12,
-            "max_tools": 40,
-            "model_timeout_s": 30,
-            "read_timeout_s": 15,
-        }
-        or width not in (1, 6)
-        or split == "holdout"
-        and (width != 6 or plan["diagnostic"])
-    ):
-        raise ValueError("H3 诊断须使用冻结的清单、预算和并发数")
+    _route_contract.check_study(plan)
+    if plan["mode"] != "same_state":
+        raise ValueError("H3 诊断须使用同状态输入")
     for arm, p in (("small", plan["profile"]), ("main", main)):
         profiles.validate(p)
         if (
@@ -58,6 +42,8 @@ def _check(plan: dict, main: dict) -> None:
             and (not profiles.measured(p) or p["declared_lab"]["arch"] != "aarch64")
         ):
             raise ValueError("H3 诊断仅支持登记的本机小模型和主模型")
+    if plan["profile"]["prompt_version"] != main["prompt_version"]:
+        raise ValueError("H3 诊断要求两组使用相同的提示版本")
 
 
 def _envelope(plan: dict, main: dict) -> dict:

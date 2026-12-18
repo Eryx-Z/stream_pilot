@@ -12,10 +12,9 @@ from streampilot.core.journal import digest
 from streampilot.providers import profiles
 from streampilot.providers.spec import Provider
 
-from . import _files, archive, experiments, manifest, report
+from . import _files, _route_contract, archive, experiments, manifest, report
 
 _ARMS = ("small", "main", "routed")
-_SEED = 20261218
 
 
 def _check_providers(studies: dict, providers: dict[str, Provider]) -> None:
@@ -32,24 +31,7 @@ def _schedule(studies: dict) -> dict:
     """Reconstruct the protocol even when reading an archive on another host."""
     m = studies["main"]
     workers = m["execution"]["workers"]
-    if (
-        workers not in (1, 6)
-        or m["split"] == "holdout"
-        and (workers != 6 or m["diagnostic"])
-        or m["seed"] != _SEED
-        or m["repeats"] != 1
-        or m["policies"] != ["patch_async"]
-        or m["reverse"]
-        or m["timeout_s"] != 180
-        or m["limits"]
-        != {
-            "max_requests": 12,
-            "max_tools": 40,
-            "model_timeout_s": 30,
-            "read_timeout_s": 15,
-        }
-    ):
-        raise ValueError("H3 须使用固定预算与单轮分配，留出须为完整六槽实验")
+    _route_contract.check_study(m)
     common = {
         digest({k: v for k, v in study.items() if k not in ("manifest_id", "profile")})
         for study in studies.values()
@@ -72,7 +54,7 @@ def _schedule(studies: dict) -> dict:
 
     # Match the ordinary one-policy manifest's pair order, then continue the
     # same random stream for the three labels. Policy always stays patch_async.
-    rng = random.Random(_SEED)
+    rng = random.Random(_route_contract.SEED)
     pairs = list(m["cases"])
     rng.shuffle(pairs)
     runs = []
@@ -96,7 +78,7 @@ def _schedule(studies: dict) -> dict:
         "hypothesis": "H3",
         "split": m["split"],
         "mode": m["mode"],
-        "seed": _SEED,
+        "seed": _route_contract.SEED,
         "workers": workers,
         "scheduling": "fifo-refill-v1",
         "manifest_ids": {arm: study["manifest_id"] for arm, study in studies.items()},
@@ -124,7 +106,7 @@ def register(
             split=split,
             policies=["patch_async"],
             mode=mode,
-            seed=_SEED,
+            seed=_route_contract.SEED,
             case_ids=case_ids,
         )
         for arm, provider in providers.items()

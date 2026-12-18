@@ -71,7 +71,7 @@ PY
 
 每条命令都要有区分大小写的 `client_event_id` 和 `kind`。可附非负整数 `observed_seq`。暂停用 `pause`，接管用 `takeover`，恢复用 `resume`，永久停止用 `stop`。修订用 `revise` 并附 `text`。暂停时的修订只入队。裁决用 `resolve`，附当前冲突的 `conflict_id`、`resource_version` 和从 `choices` 选出的 `decision`，解决后仍要显式恢复。停止后检查 `control.quiesced` 及 `inflight_external`，已发出的请求仍可能完成。
 
-错误返回 `code`、`message`、`retryable`、`run_id` 和 `current_seq`。404 表示资源不可用，422 表示输入错误。409 时先核对命令 ID、运行状态和冲突版本。终态错误的 `new_run` 提供创建入口和旧版本参考，先读旧版本，再用新 ID 和完整目标创建，原运行保持只读。相同 ID 和内容重投始终返回原回执，当前状态另查快照。收到 503 `CONTROL_FAILED` 后保持冻结，须用相同 ID 和原正文重试，或明确停止。
+错误返回 `code`、`message`、`retryable`、`run_id` 和 `current_seq`。404 表示资源不可用，422 表示输入错误。409 时先核对命令 ID、运行状态和冲突版本。终态错误的 `new_run` 提供创建入口。若有已发布版本，可用 `source_run_id` 和 `head_id` [从指定版本创建新运行](./version-restart.md)，原运行保持只读。相同 ID 和内容重投始终返回原回执，当前状态另查快照。收到 503 `CONTROL_FAILED` 后保持冻结，须用相同 ID 和原正文重试，或明确停止。
 
 创建遇到 503 `SERVICE_UNAVAILABLE` 时，若已有 `run_id`，表示创建已登记，但运行环境不可用。仍可查事件、快照或停止。已登记的控制命令按原文重投可取回原回执，改用同一 ID 发送其他命令会返回 409。新的非停止命令会返回 503。
 
@@ -132,7 +132,7 @@ uv run --frozen python -m streampilot evaluate --manifest dev-6.json \
   --provider local --parallel 6 --preserve-interrupted --out runs/dev-6
 ```
 
-- 服务器启动参数包含 `--parallel 6 --ctx-size 49152 --cont-batching --batch-size 1024 --ubatch-size 512 --threads 6`。每槽上下文为 8192，总上下文等于槽数乘 8192。仅加载一份模型，不启用推测解码、思考和请求间缓存。单次请求仍用 `financial-report-v2`、严格 JSON 模式、温度 0、种子 20261218，默认输出上限 1024。
+- 服务器启动参数包含 `--parallel 6 --ctx-size 49152 --cont-batching --batch-size 1024 --ubatch-size 512 --threads 6`。每槽上下文为 8192，总上下文等于槽数乘 8192。仅加载一份模型，不启用推测解码、思考和请求间缓存。新请求使用 `financial-report-v5`、严格 JSON 模式、温度 0、种子 20261218，默认输出上限 1024。
 - `execution.workers` 与 `profile.declared_lab.slots` 相同。调度版本 `fifo-refill-v1` 按既定配对顺序取下一项，某槽封存完成就补位，无需等待其他槽。进度按清单顺序显示，实际开始、完成及重叠情况以原记录为准。每个会话独立使用规划器、运行目录、数据库、工具、预算和时限。排队等待空槽不消耗任务时限。并发时先核验全部旧记录，在启动待测会话前制备同状态配对的中立前缀，各臂独立重建。
 - 清单和回放不探测服务器。采集前后要独立核实设备、构建、权重、启动参数、槽数和可用 KV 容量，确保每槽实际有 8192 个上下文位置。报告时延只代表所登记的并发负载，启动、收尾或中断后实际在途数可能低于上限。同一清单内禁止换档。
 

@@ -85,8 +85,10 @@ async def test_extra_company_does_not_hide_later_withdrawal(tmp_path):
     key = "edit-01.C"
     steps = cases.scenario(key)["steps"]
     goal = steps[0]["goal"]
+    # Keep the requested all-company mean dynamic. A fixed subset is now
+    # rejected during planning, before the independent oracle can observe
+    # the extra company's calculation and subsequent withdrawal.
     goal["entities"]["AMD"] = {"display_years": [2025], "metrics": ["revenue"]}
-    goal["summary"] = {"members": ["NVDA"]}
     run = await wrong_plan(tmp_path, key, steps, "parse/AMD/2025")
     assert run["score"]["final_success"]
     (change,) = Trace(key, run, "end_to_end").interventions()

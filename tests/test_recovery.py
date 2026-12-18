@@ -357,6 +357,67 @@ def test_retry_requires_authoritative_absence_and_same_id_at_most_once(
         assert len(service.commits()) == int(retry_applied)
 
 
+@pytest.mark.parametrize(
+    "extra", [{"target": "another-field"}, {"server_commit_id": "still-applied"}]
+)
+def test_contradictory_absence_cannot_authorize_a_retry(tmp_path, extra):
+    from streampilot.execution.operations import LocalService
+
+    with LocalService(tmp_path / "service") as service, Coordinator(tmp_path) as c:
+        service.seed("field", "old")
+        run = begin(c, write())
+        sent = c.dispatch(c.issue(run, "save"), service.handoff)
+        retry = c.issue(run, "save")
+
+        class Contradictory:
+            def lookup(self, operation_id):
+                return {
+                    "operation_id": operation_id,
+                    "attempt_id": sent["attempt_id"],
+                    "state": "ABSENT",
+                    **extra,
+                }
+
+            def read(self, target):
+                return service.read(target)
+
+        result = c.reconcile(run, "save", Contradictory())
+        assert result["reason"] == "RECEIPT_CONFLICT"
+        assert c.snapshot(run)["inflight"][0]["attempt_id"] == sent["attempt_id"]
+        assert not c.snapshot(run)["conflicts"][0]["choices"]
+        assert c.dispatch(retry, service.handoff)["type"] == "dispatch.denied"
+        assert len(service.deliveries()) == 1
+        service.reject(sent["attempt_id"])
+        assert c.reconcile(run, "save", service)["receipt_state"] == "ABSENT"
+        assert not c.snapshot(run)["inflight"] and not c.snapshot(run)["conflicts"]
+
+
+def test_stop_reports_a_pending_delivery_despite_user_edit(tmp_path):
+    from streampilot.execution.operations import LocalService
+
+    with LocalService(tmp_path / "service") as service:
+        service.seed("field", "old")
+        with Coordinator(tmp_path) as c:
+            run = begin(c, write())
+            attempt = c.dispatch(c.issue(run, "save"), service.handoff)["attempt_id"]
+            service.edit("field", "manual change")
+            assert c.reconcile(run, "save", service)["reason"] == "USER_EDIT"
+            assert not c.snapshot(run)["conflicts"][0]["choices"]
+            assert service.deliveries()[0]["state"] == "PENDING"
+            c.submit(run, command("stop", "stop"))
+            receipt = c.quiesce(run, keys_released=True)
+            assert receipt["inflight_external"] == [attempt]
+
+        with Coordinator(tmp_path) as c:
+            assert c.snapshot(run)["inflight"][0]["attempt_id"] == attempt
+            service.apply(attempt)
+            assert service.lookup("save")["state"] == "ABSENT"
+            assert c.reconcile(run, "save", service)["reason"] == "USER_EDIT"
+            assert not c.snapshot(run)["inflight"]
+            assert c.snapshot(run)["status"] == "STOPPED"
+            assert service.read("field")["value"] == "manual change"
+
+
 def test_landing_after_stop_is_reported_as_residual_even_after_reopen(tmp_path):
     from streampilot.execution.operations import LocalService
 
@@ -896,3 +957,97 @@ def test_unreadable_permit_still_latches_an_unclassified_observation(tmp_path):
             c.dispatch(current, lambda _: pytest.fail("obsolete"))["reason"]
             == "STALE_EPOCH"
         )
+
+
+@pytest.mark.parametrize(
+    "before,actual", [(1, True), (False, 0), ({"flags": [0]}, {"flags": [False]})]
+)
+def test_t12_json_type_mismatch_rejects_before_mutation(tmp_path, before, actual):
+    from streampilot.execution.operations import LocalService
+
+    with LocalService(tmp_path / "db") as service, Coordinator(tmp_path) as c:
+        service.seed("field", actual)
+        op = write()
+        op["operation"]["before"] = before
+        run = begin(c, op, PUBLISH)
+        c.dispatch(c.issue(run, "save"), service.send)
+        assert service.deliveries()[0]["state"] == "CONFLICT"
+        assert not service.commits()
+        assert service.read("field") == {
+            "value": actual,
+            "target": "field",
+            "etag": "1",
+        }
+        assert c.reconcile(run, "save", service)["reason"] == "USER_EDIT"
+        assert c.snapshot(run)["status"] == "WAITING_USER"
+
+
+def test_t11_missing_readback_is_not_a_confirmed_null(tmp_path):
+    from streampilot.execution.operations import LocalService
+
+    class Partial(LocalService):
+        def read(self, target):
+            row = super().read(target)
+            del row["value"]
+            return row
+
+    database = tmp_path / "db"
+    with Partial(database) as service, Coordinator(tmp_path) as c:
+        service.seed("field", "old")
+        run = begin(c, write(body=None), PUBLISH)
+        c.dispatch(c.issue(run, "save"), service.send)
+        permit, draft = stage(c, run, b"private")
+        receipt = c.reconcile(run, "save", service)
+        assert receipt["receipt_state"] == "UNKNOWN"
+        assert receipt["after_hash"] is None
+        assert c.snapshot(run)["status"] == "WAITING_USER"
+        assert c.publish(permit, draft)["type"] == "publication.denied"
+        assert not c.publications(run)
+        with LocalService(database) as complete:
+            full = c.reconcile(run, "save", complete)
+            assert full["receipt_state"] == "APPLIED" and full["after_hash"]
+            assert not c.snapshot(run)["pending_writes"]
+            assert len(complete.commits()) == 1
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["etag", "server_commit_id", "receipt_etag", "missing_etag", "missing_hash"],
+)
+def test_t11_malformed_readback_version_cannot_confirm_or_abort_reconciliation(
+    tmp_path, field
+):
+    from streampilot.execution.operations import LocalService
+
+    class Partial(LocalService):
+        def read(self, target):
+            row = super().read(target)
+            if field == "etag":
+                row[field] = ["invalid"]
+            return row
+
+        def lookup(self, operation_id):
+            row = super().lookup(operation_id)
+            if field == "server_commit_id":
+                row[field] = ["invalid"]
+            elif field == "missing_etag":
+                del row["etag"]
+            elif field == "receipt_etag":
+                row["etag"] = ["invalid"]
+            elif field == "missing_hash":
+                del row["before_hash"]
+            return row
+
+    database = tmp_path / "db"
+    with LocalService(database) as service, Coordinator(tmp_path) as c:
+        service.seed("field", "old")
+        run = begin(c, write(body=None), PUBLISH)
+        c.dispatch(c.issue(run, "save"), service.send)
+        with Partial(database) as incomplete:
+            receipt = c.reconcile(run, "save", incomplete)
+        assert receipt["receipt_state"] == "UNKNOWN"
+        assert c.snapshot(run)["status"] == "WAITING_USER"
+        assert not c.publications(run)
+        assert c.reconcile(run, "save", service)["receipt_state"] == "APPLIED"
+        assert not c.snapshot(run)["conflicts"]
+        assert len(service.commits()) == 1

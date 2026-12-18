@@ -17,7 +17,7 @@ from streampilot.core.journal import digest
 from streampilot.execution.limits import Limits
 from streampilot.providers import profiles
 
-from . import _files, cases
+from . import _files, _route_contract, cases
 
 PACKAGE = Path(__file__).resolve().parents[1]
 _SCORING = (
@@ -268,11 +268,8 @@ def build(
         raise ValueError("交换次序只适用于贯穿 B 的诊断复验")
     config = fixture_profile() if profile is None else deepcopy(profile)
     _public(config)
-    if config["provider"] == profiles.ROUTED and (
-        arms != ["patch_async"]
-        or seed != 20261218
-        or timeout_s != 180
-        or Limits(**limits) != Limits()
+    if config["provider"] == profiles.ROUTED and not _route_contract.matches_budget(
+        arms, seed, timeout_s, limits
     ):
         raise ValueError("H3 仅支持 patch_async、种子 20261218 和既定本地预算")
     m = {

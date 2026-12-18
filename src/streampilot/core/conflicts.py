@@ -92,7 +92,7 @@ def block(
             if (
                 old["resource_version"] == resource_version
                 and old["reason"] == reason
-                and old["current"] == current
+                and encode(old["current"]) == encode(current)
                 and old["choices"] == choices
                 and not old.get("stale")
             ):

@@ -10,15 +10,6 @@ from .validation import ProposalError
 TOOLS = {"revenue": "revenue", "gross_margin": "margin", "revenue_yoy": "yoy"}
 
 
-def _summary_year(catalog: Catalog, members: list[str], fy: int | None) -> int:
-    common = set.intersection(*(catalog.years[m] for m in members))
-    if not common or (fy is not None and fy not in common):
-        raise ProposalError(
-            "MISSING_SOURCE", "$.goal.summary.fy", "汇总成员缺少共同财年"
-        )
-    return max(common) if fy is None else fy
-
-
 def templates(goal: dict, catalog: Catalog, obs: dict) -> tuple[list[dict], list[dict]]:
     nodes: dict[str, dict] = {}
     additions = []
@@ -101,7 +92,7 @@ def templates(goal: dict, catalog: Catalog, obs: dict) -> tuple[list[dict], list
     members = (
         summary["members"] if summary["members"] is not None else list(goal["entities"])
     )
-    fy = _summary_year(catalog, members, summary["fy"])
+    fy = catalog.summary_year(members, summary["fy"])
     inputs = tuple(parse(m, fy) for m in members)
     visible.append(
         add("mean_latest", deps=inputs, members=members, fy=fy, unit=goal["unit"])

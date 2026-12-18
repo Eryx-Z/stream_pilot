@@ -502,3 +502,53 @@ async def test_cancel_one_session_stops_blocked_siblings_without_refill(
         await asyncio.gather(job, return_exceptions=True)
     assert len(workers) == 6 and all(task.cancelled() for task in workers)
     assert matrix.analyze(root)["admitted"] == 6
+
+
+@pytest.mark.parametrize(
+    "drift",
+    [
+        {"seed": 20261219},
+        {"timeout_s": 179},
+        {"repeats": 2},
+        {"reverse": True},
+        {"execution": {"workers": 1}},
+        {"diagnostic": True},
+        {"limits": {"max_tools": 41}},
+    ],
+)
+def test_both_h3_entry_points_enforce_registered_conditions(monkeypatch, drift):
+    from streampilot.evaluation import route_diagnostic
+
+    adapters = providers(monkeypatch)
+    study = manifest.build(
+        split="holdout",
+        mode="same_state",
+        policies=["patch_async"],
+        profile=adapters["small"].profile,
+    )
+    if "limits" in drift:
+        drift = {"limits": {**study["limits"], **drift["limits"]}}
+    study.update(drift)
+    with pytest.raises(ValueError, match="H3 须使用固定预算"):
+        route_diagnostic._check(study, adapters["main"].profile)
+    with pytest.raises(ValueError, match="H3 须使用固定预算"):
+        matrix._schedule({"main": study})
+
+
+def test_h3_diagnostic_rejects_mixed_prompt_revisions(monkeypatch):
+    from streampilot.evaluation import route_diagnostic
+    from streampilot.providers import prompts
+
+    adapters = providers(monkeypatch)
+    study = manifest.build(
+        split="dev",
+        mode="same_state",
+        policies=["patch_async"],
+        profile=adapters["small"].profile,
+    )
+    main = adapters["main"].profile
+    route_diagnostic._check(study, main)
+    legacy = {**main, **prompts.identity("financial-report-v2")}
+    profiles.validate(legacy)
+    with pytest.raises(ValueError, match="提示版本"):
+        route_diagnostic._check(study, legacy)

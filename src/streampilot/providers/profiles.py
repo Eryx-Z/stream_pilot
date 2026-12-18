@@ -176,6 +176,8 @@ def routed(small: dict, main: dict) -> dict:
         ):
             raise ValueError("H3 只支持本地 Qwen3.5-2B 和 Qwen4-35B-A3B")
         validate(child)
+    if small["prompt_version"] != main["prompt_version"]:
+        raise ValueError("H3 的两个模型须共用提示版本")
     slots = small["declared_lab"]["slots"]
     if any(p["declared_lab"]["arch"] == "aarch64" for p in (small, main)) and (
         slots != 6
@@ -204,7 +206,7 @@ def routed(small: dict, main: dict) -> dict:
         "price_version": "local-zero",
         "max_paid_usd": 0,
         "max_output_tokens": 1024,
-        **prompts.identity(),
+        **prompts.identity(main["prompt_version"]),
     }
 
 
@@ -286,6 +288,8 @@ def validate(profile: dict) -> None:
                 profile["ledger_hash"],
                 profile["requests_per_minute"],
             )
+        # Reconstruct the pinned prompt and schema, including older archives.
+        expected.update(prompts.identity(profile["prompt_version"]))
         if digest(profile) != digest(expected):
             raise ValueError
     except (KeyError, TypeError, ValueError, OverflowError):

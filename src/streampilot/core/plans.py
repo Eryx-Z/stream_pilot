@@ -8,22 +8,37 @@ from .journal import CoordinatorError, Journal, digest, encode, uid
 
 def current(j: Journal, run: dict) -> dict:
     key = run["run_id"], run["plan_version"]
-    if not key[1]:
-        return {
-            "goal": None,
-            "nodes": [],
-            "retained_reads": [],
-            "metadata": {},
-            "goal_hash": None,
-        }
     plan = j.db.execute(
-        "SELECT * FROM plans WHERE run_id=? AND plan_version=?", key
+        """SELECT p.goal,p.goal_hash,p.metadata,json_extract(e.payload,'$.source') AS source
+           FROM events e LEFT JOIN plans p ON p.run_id=e.run_id AND p.plan_version=?
+           WHERE e.run_id=? AND e.seq=1""",
+        (run["plan_version"], run["run_id"]),
     ).fetchone()
+    result = {}
+    if plan["source"]:
+        result["source"] = json.loads(plan["source"])
+    if not key[1]:
+        result.update(
+            goal=None, goal_hash=None, nodes=[], retained_reads=[], metadata={}
+        )
+        if base := result.get("source"):
+            parent = j.db.execute(
+                "SELECT goal,metadata FROM plans WHERE run_id=? AND plan_version=?",
+                (base["run_id"], base["plan_version"]),
+            ).fetchone()
+            result.update(goal=json.loads(parent["goal"]), goal_hash=base["goal_hash"])
+            # Recheck immutable source identities against the fresh catalogue.
+            # Node generations and all execution authority start over.
+            metadata = json.loads(parent["metadata"])
+            if "source_history" in metadata:
+                result["metadata"]["source_history"] = metadata["source_history"]
+        return result
     nodes = j.db.execute(
         "SELECT spec FROM nodes WHERE run_id=? AND plan_version=? ORDER BY rowid", key
     )
     specs = [json.loads(r[0]) for r in nodes]
     return {
+        **result,
         "goal": json.loads(plan["goal"]),
         "goal_hash": plan["goal_hash"],
         "metadata": json.loads(plan["metadata"]),

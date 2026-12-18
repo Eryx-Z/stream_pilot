@@ -134,7 +134,14 @@ class Runtime:
                 self._watch(session)
 
     def _confirm_stop(self, run: str) -> None:
-        if not any(e["type"] == "control.quiesced" for e in self.core.events(run)):
+        if any(e["type"] == "control.quiesced" for e in self.core.events(run)):
+            return
+        if session := self.sessions.get(run):
+            # The stop was committed before queue cleanup or its receipt failed.
+            # Repeat the cleanup with the live workers' current handoffs.
+            session.start()
+            self._watch(session)
+        else:
             self.core.quiesce(run, keys_released=True)
 
     def _watch(self, session: Session) -> None:
@@ -177,7 +184,17 @@ class Runtime:
         recovery: bool,
         initial: Attachment | None = None,
     ) -> Session:
-        service = SourceService(self.root / "services" / run, self.fixture, self.clock)
+        fixture = self.fixture
+        if initial is not None or not recovery:
+            state = self.core.snapshot(run)
+            if "source" in state:
+                observed = state["observation"]
+                fixture = {
+                    **fixture,
+                    "notes_etag": observed["notes_etag"],
+                    "user_notes": observed["user_notes"],
+                }
+        service = SourceService(self.root / "services" / run, fixture, self.clock)
         try:
             return self._load(run, service, recovery=recovery, initial=initial)
         except BaseException:
@@ -200,14 +217,21 @@ class Runtime:
         else:
             compatible = service.attach(self.profile, recovery=recovery)
         events = self.core.events(run)
+        planner = self.planner
+        if type(planner) is ReplayPlanner and "source" in events[0]:
+            planner = planner.from_publication(
+                self.fixture,
+                events[0]["source"]["goal_hash"],
+                self.core.initial_text(run),
+            )
         if (
             recovery
             and initial is None
             and compatible
-            and isinstance(self.planner, ReplayPlanner)
+            and isinstance(planner, ReplayPlanner)
         ):
             expected = {
-                e["accepted_rev"]: self.planner.revision_digest(e["accepted_rev"])
+                e["accepted_rev"]: planner.revision_digest(e["accepted_rev"])
                 for e in events
                 if e["type"] == "control.accepted" and e["kind"] in ("create", "revise")
             }
@@ -222,7 +246,7 @@ class Runtime:
             run,
             self.core,
             service,
-            self.planner,
+            planner,
             self.clock,
             self.checkpoint,
             Budget(self.limits, events, actual),
@@ -271,14 +295,14 @@ class Runtime:
         if (
             revision
             and session.compatible
-            and isinstance(self.planner, ReplayPlanner)
+            and isinstance(session.planner, ReplayPlanner)
             and receipt["accepted_seq"] > session.last_accepted
         ):
             # A crash after acceptance but before the binding leaves a missing
             # revision. Recovery cannot safely substitute another replay then.
             rev = receipt["accepted_rev"]
             try:
-                session.service.bind_replay(rev, self.planner.revision_digest(rev))
+                session.service.bind_replay(rev, session.planner.revision_digest(rev))
             except (sqlite3.Error, OSError):
                 session.compatible = False
         session.accepted(receipt, upper)
@@ -292,11 +316,14 @@ class Runtime:
             self.core.snapshot(run),
         )
 
-    def _initial_attachment(self) -> Attachment:
+    def _initial_attachment(
+        self, text: str, source_goal_hash: str | None
+    ) -> Attachment:
+        planner = self.planner
+        if type(planner) is ReplayPlanner and source_goal_hash:
+            planner = planner.from_publication(self.fixture, source_goal_hash, text)
         replay = (
-            self.planner.revision_digest(1)
-            if isinstance(self.planner, ReplayPlanner)
-            else None
+            planner.revision_digest(1) if isinstance(planner, ReplayPlanner) else None
         )
         return Attachment(self.profile, replay)
 
@@ -323,25 +350,36 @@ class Runtime:
             )
         ):
             raise CoordinatorError(422, "INVALID_INPUT", "运行策略或来源目录无效")
+        if "head_id" in request:
+            request = dict(request)
+            creation = await asyncio.to_thread(self.core.prepare_create, request)
+        else:
+            creation = self.core.prepare_create(request)
         initial = None
         if self._serving:
             if prior := self.core.receipt(None, request):
                 run = prior["run_id"]
                 if pending := self._unattached.get(run):
                     initial = pending.initial
-                    if initial is not None and initial != self._initial_attachment():
-                        raise self._unavailable(run)
+                    if initial is not None:
+                        source = self.core.snapshot(run).get("source", {})
+                        if initial != self._initial_attachment(
+                            request["goal_text"], source.get("goal_hash")
+                        ):
+                            raise self._unavailable(run)
                     self._attach_registered(run)
                 return prior
-            initial = self._initial_attachment()
+            initial = self._initial_attachment(
+                request["goal_text"], creation.source_goal_hash
+            )
             try:
                 (self.root / "services").mkdir(exist_ok=True)
             except OSError:
                 raise CoordinatorError(
                     503, "SERVICE_UNAVAILABLE", "运行目录不可用"
                 ) from None
-        receipt = self.core.create(
-            request, observation=inspect_fixture(self.fixture), attachment=initial
+        receipt = creation.register(
+            observation=inspect_fixture(self.fixture), attachment=initial
         )
         upper = self.clock()
         run = receipt["run_id"]
@@ -402,7 +440,9 @@ class Runtime:
         if upper is None:
             # Recovery deferred the session while the marker was present.
             # Use current authority. The receipt can predate later controls.
-            if released and (session.replan_deferred or not session.tasks):
+            if receipt["status"] == "STOPPED":
+                self._confirm_stop(run_id)
+            elif released and (session.replan_deferred or not session.tasks):
                 self._restore(session, self.core.snapshot(run_id))
                 self._watch(session)
             return

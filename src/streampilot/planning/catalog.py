@@ -55,6 +55,7 @@ class Catalog:
         self.grants: dict[str, str] = {}
         self.source: dict[tuple[str, int], str] = {}
         self.years: dict[str, set[int]] = {}
+        self.authorized_years: dict[str, set[int]] = {}
         self.names: dict[str, str] = {}
         reports = fixture.get("reports")
         if isinstance(reports, dict):
@@ -88,6 +89,7 @@ class Catalog:
             grant = "1" if grants is None else grants.get(resource)
             if isinstance(grant, str) and grant.strip():
                 self.grants[resource] = grant
+                self.authorized_years.setdefault(symbol, set()).add(year)
                 self.seals[resource] = self._seal(r, path, seals)
         if grants is not None and grants.keys() - self.versions.keys():
             raise ProposalError("RESOURCE_CHANGED", "$.reports", "目录缺少已授权的来源")
@@ -160,6 +162,20 @@ class Catalog:
         ):
             return symbol
         raise ProposalError("UNKNOWN_ENTITY", path, "仅允许已登记公司")
+
+    def summary_year(self, members: list[str], fy: int | None) -> int:
+        """Select one registered period before checking access. Never fall back."""
+        common = set.intersection(*(self.years[m] for m in members))
+        if not common or (fy is not None and fy not in common):
+            raise ProposalError(
+                "MISSING_SOURCE", "$.goal.summary.fy", "汇总成员缺少共同财年"
+            )
+        selected = max(common) if fy is None else fy
+        if any(selected not in self.authorized_years.get(m, ()) for m in members):
+            raise ProposalError(
+                "READ_DENIED", "$.observation.grants", "缺少读取汇总财年报告的权限"
+            )
+        return selected
 
 
 def observation(
