@@ -29,8 +29,17 @@ class Attachment(NamedTuple):
 
 class Acceptance(NamedTuple):
     receipt: dict
-    registered: bool
+    upper_ns: int | None  # Only a newly registered command has a commit sample.
     released: bool
+
+
+class ControlReleaseError(CoordinatorError):
+    """The commit survived, but its interlock must still block new dispatch."""
+
+    def __init__(self, run: dict, kind: str, committed: Acceptance | None):
+        retry = "请重新观察或停止" if kind == "observe" else "请重试原事件或停止"
+        super().__init__(503, "CONTROL_FAILED", f"故障冻结未解除，{retry}", run)
+        self.committed = committed
 
 
 def _validate(command: dict, run_id: str | None) -> str:
@@ -288,6 +297,8 @@ def _fault_marker(
 class _ControlWrite:
     # Set only after the authority check has conclusively rejected an observation.
     denied_at_seq: int | None = None
+    registered: dict | None = None
+    upper_ns: int | None = None
     released: bool = False
 
 
@@ -323,13 +334,28 @@ def _control_transaction(
                 else "控制记录失败，请重试原事件"
             )
             raise CoordinatorError(503, "CONTROL_FAILED", message, context) from exc
+        if write.registered is not None:
+            write.upper_ns = j.clock()
         if run_id in j.faults and (
             j.faults[run_id] == fingerprint
             or kind == "stop"
             or (kind == "observe" and j.faults[run_id].startswith("observe."))
         ):
-            with suppress(OSError):
+            try:
                 _fault_marker(j, run_id, j.faults[run_id], clear=True)
+            except OSError as exc:
+                # unlink may have succeeded before the directory fsync failed.
+                with suppress(OSError):
+                    _fault_marker(j, run_id, j.faults[run_id])
+                context = {"run_id": run_id}
+                with suppress(sqlite3.Error, CoordinatorError):
+                    context = j.run(run_id)
+                committed = (
+                    Acceptance(write.registered, write.upper_ns, False)
+                    if write.registered is not None
+                    else None
+                )
+                raise ControlReleaseError(context, kind, committed) from exc
             del j.faults[run_id]
             write.released = True
 
@@ -351,7 +377,9 @@ def accept(
         result = prior or _accept(
             j, run_id, command, kind, payload_hash, observed, t_in, attachment
         )
-    return Acceptance(result, prior is None, write.released)
+        if prior is None:
+            write.registered = result
+    return Acceptance(result, write.upper_ns, write.released)
 
 
 def recover(j: Journal) -> None:

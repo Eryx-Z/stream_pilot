@@ -1095,6 +1095,11 @@ async def test_live_receipt_read_failure_freezes_dispatch(tmp_path, kind):
         assert not list(tmp_path.glob(".frozen-*"))
 
 
+def _fail_control_commit(point):
+    if point == "control.before_commit":
+        raise sqlite3.OperationalError("disk unavailable")
+
+
 @pytest.mark.parametrize("kind", ["pause", "resume"])
 async def test_committed_retry_clears_recovered_interlock_once(
     tmp_path, monkeypatch, kind
@@ -1115,12 +1120,8 @@ async def test_committed_retry_clears_recovered_interlock_once(
             )
         command = {"kind": kind, "client_event_id": "interrupted"}
 
-        def failed_write(point):
-            if point == "control.before_commit":
-                raise sqlite3.OperationalError("disk unavailable")
-
         with monkeypatch.context() as patch:
-            patch.setattr(rt.core._j, "checkpoint", failed_write)
+            patch.setattr(rt.core._j, "checkpoint", _fail_control_commit)
             error(await http.post(path, json=command), 503, "CONTROL_FAILED", run=run)
         (marker,) = tmp_path.glob(".frozen-*")
         # Preserve the exact disk state after commit but before unlink.
@@ -1136,6 +1137,20 @@ async def test_committed_retry_clears_recovered_interlock_once(
         assert (await restored.snapshot(run))["freeze_reason"] == "CONTROL_FAILED"
         other = {"client_event_id": "other", "kind": "takeover"}
         error(await http.post(path, json=other), 503, "CONTROL_FAILED", run=run)
+
+        def deny_clear(*args, clear=False):
+            if clear:
+                raise PermissionError("private marker path")
+
+        with monkeypatch.context() as patch:
+            patch.setattr("streampilot.core.control._fault_marker", deny_clear)
+            failure = await http.post(path, json=command)
+            error(failure, 503, "CONTROL_FAILED", run=run)
+            assert "private marker" not in failure.text
+        assert marker.exists()
+        assert (await restored.snapshot(run))["freeze_reason"] == "CONTROL_FAILED"
+        assert not restored.sessions[run].tasks
+        error(await http.post(path, json=other), 503, "CONTROL_FAILED", run=run)
         assert posted(await http.post(path, json=command)) == original
         assert not marker.exists()
         assert (await restored.snapshot(run))["freeze_reason"] != "CONTROL_FAILED"
@@ -1149,6 +1164,78 @@ async def test_committed_retry_clears_recovered_interlock_once(
         after = [e["type"] for e in history if e["seq"] > recovered]
         assert after.count("plan.requested") == int(kind == "resume")
         assert "model.started" not in after
+
+
+@pytest.mark.parametrize("kind", ["resume", "revise", "stop"])
+async def test_new_commit_survives_failed_marker_sync(tmp_path, monkeypatch, kind):
+    barriers = Barriers()
+    ready = barriers.hold("read.ready" if kind == "stop" else "plan.installed")
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), checkpoint=barriers)
+    command = {"kind": kind, "client_event_id": "interrupted"}
+    if kind == "revise":
+        command["text"] = STEPS[1]["text"]
+    async with api(rt) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        path = f"{BASE}/{run}/commands"
+        await asyncio.wait_for(ready.wait(), 5)
+        if kind == "resume":
+            posted(
+                await http.post(path, json={"kind": "pause", "client_event_id": "p"})
+            )
+        with monkeypatch.context() as patch:
+            patch.setattr(rt.core._j, "checkpoint", _fail_control_commit)
+            error(await http.post(path, json=command), 503, "CONTROL_FAILED", run=run)
+        (marker,) = tmp_path.glob(".frozen-*")
+        fsync = os.fsync
+        clear_time = None
+
+        def fail_marker_sync(fd):
+            nonlocal clear_time
+            if not marker.exists():
+                clear_time = time.monotonic_ns()
+                raise OSError("failed directory sync")
+            fsync(fd)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "fsync", fail_marker_sync)
+            failure = await http.post(path, json=command)
+        state = await rt.snapshot(run)
+        error(failure, 503, "CONTROL_FAILED", run=run, seq=state["seq"])
+        assert state["dispatch_frozen"] and state["freeze_reason"] == "CONTROL_FAILED"
+        assert marker.exists()
+        original = rt.core.receipt(run, command)
+        events = await rt.events(run, original["accepted_seq"] - 1)
+        accepted = events[0]
+        assert accepted["t_accept"] <= accepted["t_accept_upper"] <= clear_time
+        assert not any(e["type"] in {"plan.requested", "tool.sent"} for e in events)
+        if kind == "stop":
+            assert state["status"] == "STOPPED" and not rt.sessions[run].queue
+            assert events[-1]["type"] == "control.quiesced"
+
+        async def retry(client, runtime):
+            assert (await runtime.snapshot(run))["freeze_reason"] == "CONTROL_FAILED"
+            assert posted(await client.post(path, json=command)) == original
+            assert not marker.exists()
+            assert posted(await client.post(path, json=command)) == original
+            final = await asyncio.wait_for(runtime.wait(run), 5)
+            assert final["status"] == ("STOPPED" if kind == "stop" else "SUCCEEDED")
+            history = await runtime.events(run, original["accepted_seq"] - 1)
+            assert [e for e in history if e["type"] == "control.accepted"] == [accepted]
+            assert sum(e["type"] == "control.quiesced" for e in history) == int(
+                kind == "stop"
+            )
+            assert sum(e["type"] == "plan.requested" for e in history) == int(
+                kind != "stop"
+            )
+
+        if kind == "resume":
+            # The old epoch's worker is still blocked and cannot resume this epoch.
+            await retry(http, rt)
+            return
+
+    restored = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(restored) as http:
+        await retry(http, restored)
 
 
 async def test_pending_http_attachment_stays_frozen_in_plain_runtime(tmp_path):

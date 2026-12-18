@@ -85,6 +85,7 @@ class Session:
             self.service.before_receipt = checkpoint.before_receipt
         self.budget, self.deadline, self.compatible = budget, deadline_ns, compatible
         self.last_accepted = 0
+        self.replan_deferred = False
         self.command_ids: set[str] = set()
         self.installations: dict[int, dict] = {}
         self.values: dict[str, dict] = {}
@@ -191,7 +192,10 @@ class Session:
         self.queue.clear()
         if state["status"] == "STOPPED":
             self.core.quiesce(self.run, keys_released=True)
-        if state["status"] == "REPLANNING":
+        # A committed control still revokes old work and confirms a stop even
+        # when the durable fault marker could not be cleared.
+        self.replan_deferred = state["freeze_reason"] == "CONTROL_FAILED"
+        if state["status"] == "REPLANNING" and not self.replan_deferred:
             self.launch(self._drive(state["epoch"]), state)
 
     async def wait(self) -> dict:

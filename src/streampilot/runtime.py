@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import NamedTuple, Self
 
 from .core import Coordinator, CoordinatorError
-from .core.control import Attachment
+from .core.control import Acceptance, Attachment, ControlReleaseError
 from .core.journal import TERMINAL, digest
 from .execution.limits import Budget, Limits
 from .execution.scheduler import Session
@@ -376,32 +376,42 @@ class Runtime:
             "resolve",
         )
         observed = session.service.observe() if session and fresh else None
-        receipt, registered, released = self.core.submit_control(
-            run_id, command, observation=observed
-        )
-        if registered:
-            upper = self.clock()
-            if self._http_run(run_id):
-                self.core.record_accept_upper(receipt, upper)
+        try:
+            accepted = self.core.submit_control(run_id, command, observation=observed)
+        except ControlReleaseError as error:
+            if error.committed is not None:
+                # The receipt, replay binding and stop still take effect exactly once.
+                self._apply_control(session, command, error.committed)
+                error.current_seq = self.core.snapshot(run_id)["seq"]
+            raise
+        self._apply_control(session, command, accepted)
+        return accepted.receipt
+
+    def _apply_control(
+        self, session: Session | None, command: dict, accepted: Acceptance
+    ) -> None:
+        receipt, upper, released = accepted
+        run_id = receipt["run_id"]
+        if upper is not None and self._http_run(run_id):
+            self.core.record_accept_upper(receipt, upper)
         if session is None:
             if receipt["status"] == "STOPPED":
                 self._confirm_stop(run_id)
                 self._unattached.pop(run_id, None)
-            return receipt
-        if not registered:
+            return
+        if upper is None:
             # Recovery deferred the session while the marker was present.
             # Use current authority. The receipt can predate later controls.
-            if released and not session.tasks:
+            if released and (session.replan_deferred or not session.tasks):
                 self._restore(session, self.core.snapshot(run_id))
                 self._watch(session)
-            return receipt
+            return
         self._accepted(
             session,
             receipt,
             upper,
             revision=command.get("kind") == "revise",
         )
-        return receipt
 
     async def edit(
         self, run_id: str, update: dict, *, command: dict | None = None
