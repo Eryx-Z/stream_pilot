@@ -10,6 +10,10 @@ class ReplayProgress(ABC):
     """Offline synchronization only. A released worker must recheck authority."""
 
     @abstractmethod
+    async def before_attempt(self, revision: int, index: int) -> None:
+        """Wait for work observed before a recorded transmission was denied."""
+
+    @abstractmethod
     async def before_execution(self, epoch: int) -> None: ...
 
     @abstractmethod

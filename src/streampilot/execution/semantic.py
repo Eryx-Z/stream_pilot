@@ -25,7 +25,7 @@ from .signals import Checkpoint, ReplayProgress
 
 @dataclass(frozen=True)
 class InvalidOutput:
-    """A replay-only error surrogate. It can never become an executable proposal."""
+    """A public rejection without adapter exception text or executable content."""
 
     code: str
     path: str
@@ -342,6 +342,10 @@ class Planning:
                 )
 
         telemetry.on_token = on_token
+        if isinstance(self.checkpoint, ReplayProgress):
+            await self.checkpoint.before_attempt(
+                info["through_rev"], info["retry_index"]
+            )
         start = clock()
         end = start + int(self.timeout * 1e9)
         run_limited = self.deadline is not None and self.deadline <= end
@@ -357,7 +361,12 @@ class Planning:
                 await asyncio.sleep(0)
                 if entry.get("invoked_ns") is not None:
                     await self.checkpoint("planner.started", {**info, "run_id": run})
-                return await asyncio.shield(task)
+                try:
+                    return await asyncio.shield(task)
+                except ProposalError as exc:
+                    # An adapter may decode its own reply. Deliver a typed rejection
+                    # through the same checkpoints as a locally rejected response.
+                    return InvalidOutput(exc.code, exc.path)
         except TimeoutError:
             task.cancel()
             if run_limited and timer.expired():
@@ -379,7 +388,7 @@ class Planning:
             task.cancel()
             cancelled()
             raise
-        except (ProviderError, ProposalError):
+        except ProviderError:
             raise
         except Exception as exc:
             raise ProviderError("PROVIDER_ERROR") from exc
@@ -526,9 +535,7 @@ class Planning:
                     if isinstance(raw, InvalidOutput):
                         if raw.structured:
                             entry["structured_ns"] = self.clock()
-                        raise ProposalError(
-                            raw.code, raw.path, "录制的模型提案未通过校验"
-                        )
+                        raise ProposalError(raw.code, raw.path, "模型提案未通过校验")
                     proposal = parse_proposal(raw)
                     entry["structured_ns"] = self.clock()
                 except ProposalError as problem:
@@ -604,7 +611,12 @@ class Planning:
                     request, code, question="规划服务不可用，请确认后重试。"
                 )
             except ProposalError as exc:
-                self._check_stage(attempt, "validation")
+                # A deferred parse rejection has been delivered but has
+                # never entered semantic validation.
+                self._check_stage(
+                    attempt,
+                    "validation" if "structured_ns" in entry else "planner.received",
+                )
                 errors = [{"code": exc.code, "path": exc.path}]
                 entry.update(error_code=exc.code, errors=errors)
                 c.record(

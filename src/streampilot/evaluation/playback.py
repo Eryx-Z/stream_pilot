@@ -33,21 +33,32 @@ class _Timeline(driver.Barriers, ReplayProgress):
         self.limit: tuple[int, int, int] | None = None
         self.previous_first: set[tuple[int, int]] = set()
         self.unconsumed = []
-        self.hold_denial = False
-        self.denial_arrived: bool | None = None
-        if not any(q.get("run_timeout_phase") for q in previous["requests"]):
+        self.denial: dict | None = None
+        self.denial_release: dict | None = None
+        self.before_entry: set[tuple[int, int]] = set()
+        interrupted = [
+            q
+            for q in previous["requests"]
+            if q.get("deadline_error") == "RUN_TIMEOUT" or q.get("run_timeout_phase")
+        ]
+        if not interrupted:
+            return
+        for gate in previous["barriers"]:
+            if gate["event"] == "publication.denied":
+                self.denial = gate
+        for step in previous["schedule"]:
+            if step["type"] == "release" and step["event"] == "plan.installed":
+                self.denial_release = step
+        self.before_entry = {
+            (q["through_rev"], q["retry_index"])
+            for q in interrupted
+            if q["invoked_ns"] is None
+        }
+        if not any(q.get("run_timeout_phase") for q in interrupted):
             return
         self.unconsumed = [
             step for step in previous["missing"] if step["reason"] == "TIMEOUT"
         ]
-        self.hold_denial = any(
-            gate["event"] == "plan.installed" and gate["hold"] and gate["cleanup"]
-            for gate in previous["barriers"]
-        )
-        if self.hold_denial:
-            for gate in previous["barriers"]:
-                if gate["event"] == "publication.denied":
-                    self.denial_arrived = gate["arrived_ns"] is not None
         callbacks = adopted = 0
         for event in previous["events"]:
             if event["type"] == "result.received" and event["effect_class"] == "read":
@@ -80,7 +91,11 @@ class _Timeline(driver.Barriers, ReplayProgress):
 
     async def before_consume(self, point: driver.Barrier) -> None:
         # Arrival survives, but a verified task deadline interrupted consumption.
-        if (point.name == "publication.denied" and self.hold_denial) or any(
+        if (
+            point.name == "publication.denied"
+            and self.denial
+            and not self.denial_release
+        ) or any(
             step["event"] == point.name and step["match"] == point.match
             for step in self.unconsumed
         ):
@@ -92,13 +107,28 @@ class _Timeline(driver.Barriers, ReplayProgress):
         if self.limit == (epoch, self.callbacks, self.adopted):
             await asyncio.Future()
 
-    async def observe_denial(self) -> None:
-        if self.denial_arrived:
-            for point in self.points:
-                if point.name == "publication.denied":
-                    await point.arrived.wait()
-                    return
-            raise ProviderError("REPLAY_MISMATCH")
+    async def before_attempt(self, revision: int, index: int) -> None:
+        # The old draft can be denied while a prior proposal is validated.
+        # An uninvoked repair has no simulated transport to await that progress.
+        if (revision, index) in self.before_entry:
+            await self.observe_denial()
+
+    async def observe_denial(self, through_ns: int | None = None) -> None:
+        # The old draft may already have been denied and execution released
+        # before a later repair starts, even when that repair never enters.
+        if not self.denial or self.denial["arrived_ns"] is None:
+            return
+        if through_ns is not None and self.denial["arrived_ns"] > through_ns:
+            return
+        for point in self.points:
+            if point.name == "publication.denied":
+                await point.arrived.wait()
+                if self.denial_release and (
+                    through_ns is None or self.denial_release["mono_ns"] <= through_ns
+                ):
+                    await self.observed(self.denial_release)
+                return
+        raise ProviderError("REPLAY_MISMATCH")
 
     async def during_validation(self, revision: int, index: int) -> bool:
         callbacks, adopted, step = self.validation[revision, index]
@@ -115,7 +145,11 @@ class _Timeline(driver.Barriers, ReplayProgress):
         elif event == "node.adopted":
             self.adopted += 1
             self.changed.set()
-        elif event == "publication.denied" and self.denial_arrived is False:
+        elif (
+            event == "publication.denied"
+            and self.denial
+            and self.denial["arrived_ns"] is None
+        ):
             # The file worker committed the denial but was cancelled before
             # notifying the driver. The durable decision is still audited.
             await asyncio.Future()
@@ -133,8 +167,10 @@ class _Timeline(driver.Barriers, ReplayProgress):
             if point.name == step["event"] and point.match == step["match"]:
                 if step["type"] == "milestone":
                     await point.consumed.wait()
-                else:
+                elif point.hold:
                     await point.opened.wait()
+                else:
+                    continue
                 return
         raise ProviderError("REPLAY_MISMATCH")
 
@@ -212,14 +248,16 @@ class Playback(RecordedPlanner):
         await self.timeline.after(self.release[call, "model.completed"])
         if step := self.progress.get(call):
             await self.timeline.observed(step)
-        if row.get("run_timeout_phase") in {
+        expired = row.get("deadline_error") == "RUN_TIMEOUT" or row.get(
+            "run_timeout_phase"
+        ) in {
             "model.completed",
             "model.failed",
             "parse",
             "planner.completed",
             "planner.received",
-        }:
-            await self.timeline.observe_denial()
+        }
+        await self.timeline.observe_denial(None if expired else row["completed_ns"])
         # Telemetry accepts only the public measurement fields. These new timing
         # samples are never written over, or billed as, the original interaction.
         telemetry.usage(**row)

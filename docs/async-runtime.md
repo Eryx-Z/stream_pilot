@@ -79,7 +79,12 @@ PY
 revision=..., token_usage=..., cost_usd=..., price_version=...)` 报告可用的公开计量。
 流式方法同样只返回完整对象。请求记录区分开始、首次令牌、实际完成、完整结构、交付、
 校验时间和驱动等待时间。计划安装以 `plan.installed` 为准。错误只记录安全代码与字段路径。
-提供器可抛出 `streampilot.execution.semantic.ProviderError`。缺测值不插补。
+提供器可抛出 `streampilot.execution.semantic.ProviderError`。适配器自行解析答复时，
+也可以抛出 `streampilot.planning.ProposalError`，只传公开错误码和字段路径给规划器。
+此类拒绝与本地解析失败走同一交付、修复和回退流程，不保存适配器的异常正文。
+若已交付的解析错误在写入 `planner.invalid` 前触发总时限，阶段记为 `planner.received`。
+只有得到完整结构后才能进入语义校验。
+缺测值不插补。
 
 每个任务默认共用 12 次规划尝试、40 次外部工具尝试。恢复后按持久化事件及实际交付继续计数。
 核对控制代数后，`model.started` 登记一次规划尝试，扣一个逻辑名额。此前被控制抢占的排队

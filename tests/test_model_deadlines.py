@@ -692,3 +692,280 @@ async def test_pending_timer_has_no_provider_return_timestamp(
     assert "run_timeout_phase" not in call
     async with asyncio.timeout(15):
         assert (await experiments.replay(tmp_path, entry))["digests"] == run["digests"]
+
+
+@pytest.mark.parametrize(
+    "key,revision,index,mode",
+    [
+        (KEY, 1, 0, "end_to_end"),
+        ("add-01.A", 2, 1, "same_state"),
+        (KEY, 3, 2, "end_to_end"),
+    ],
+)
+@pytest.mark.parametrize(
+    "stall", [None, "return", "model.completed", "planner.invalid", "gap", "garbled"]
+)
+async def test_rejected_adapter_output_follows_actual_delivery_stages(
+    tmp_path, monkeypatch, advance_loop, key, revision, index, mode, stall
+):
+    from streampilot.planning import ProposalError
+
+    target = revision, index
+    attempts = []
+    message = "private adapter exception text"
+
+    class Rejecting(ReplayPlanner):
+        model = "structured"
+        provider = "sim"
+
+        async def propose(self, snapshot, revisions, budget):
+            point = snapshot["accepted_rev"], budget["retry_index"]
+            if point[0] == revision:
+                attempts.append(point[1])
+                if point[1] < index or stall == "garbled":
+                    return "{"
+                if point == target:
+                    if stall == "return":
+                        advance_loop(61)
+                    raise ProposalError("INVALID_JSON", "$", message)
+            return await super().propose(snapshot, revisions, budget)
+
+    original = Coordinator.record
+    check = semantic.Planning._check_stage
+    crossed = False
+
+    def record(self, run, name, **kw):
+        result = original(self, run, name, **kw)
+        if name == stall and (kw["through_rev"], kw["retry_index"]) == target:
+            advance_loop(61)
+        return result
+
+    def after_check(self, attempt, phase):
+        nonlocal crossed
+        check(self, attempt, phase)
+        if (
+            not crossed
+            and phase == "planner.received"
+            and (attempt.info["through_rev"], attempt.info["retry_index"]) == target
+        ):
+            crossed = True
+            advance_loop(61)
+
+    m, provider = _experiment(Rejecting, key, mode, timeout_s=60, model_timeout_s=30)
+    (entry,) = m["runs"]
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(Coordinator, "record", record)
+        if stall in {"gap", "garbled"}:
+            patch.setattr(semantic.Planning, "_check_stage", after_check)
+        async with asyncio.timeout(180):
+            summary = await experiments.evaluate(tmp_path, m, provider=provider)
+    run = archive.read_run(tmp_path, m, entry)
+    call = next(
+        q for q in run["requests"] if (q["through_rev"], q["retry_index"]) == target
+    )
+    assert message not in json.dumps(run, default=str)
+    assert call["returned_ns"] is not None
+    assert not {"structured_ns", "validated_ns", "proposal"} & call.keys()
+    assert ("delivered_ns" in call) == (stall not in {"return", "model.completed"})
+    assert call.get("deadline_error") == ("RUN_TIMEOUT" if stall == "return" else None)
+    assert call.get("run_timeout_phase") == {
+        "gap": "planner.received",
+        "garbled": "planner.received",
+        "model.completed": "model.completed",
+        "planner.invalid": "planner.invalid",
+    }.get(stall)
+    if stall in {None, "planner.invalid"}:
+        assert call["error_code"] == "INVALID_JSON"
+        assert call["errors"] == [{"code": "INVALID_JSON", "path": "$"}]
+    else:
+        assert call["error_code"] == "RUN_TIMEOUT" and "errors" not in call
+    if stall:
+        assert run["state"]["freeze_reason"] == "RUN_TIMEOUT"
+        assert run["state"]["status"] == "FAILED"
+        assert not any(
+            e["type"] in {"action.ready", "plan.installed", "tool.sent", "publication"}
+            and e["mono_ns"] >= call["deadline_ns"]
+            for e in run["events"]
+        )
+    elif index < 2:
+        assert summary["strict_success"] == 1
+    else:
+        assert run["state"]["freeze_reason"] == "INVALID_JSON"
+    async with asyncio.timeout(15):
+        assert (await experiments.replay(tmp_path, entry))["digests"] == run["digests"]
+    assert attempts == list(range(index + 1 + int(stall is None and index < 2)))
+
+
+@pytest.mark.parametrize("progress", ["committed", "observed", "consumed"])
+@pytest.mark.parametrize(
+    "when", ["current", "before_retry", "entry", "pending", "broken"]
+)
+async def test_late_transport_replays_actual_draft_denial_progress(
+    tmp_path, monkeypatch, advance_loop, progress, when
+):
+    key = "report-switch-01.C"
+    ready = asyncio.Event()
+    observe = driver.Barriers.__call__
+    release = driver._Experiment.release
+    record = Coordinator.record
+
+    def slow_registration(self, run, event, **fields):
+        result = record(self, run, event, **fields)
+        if event == "model.started" and (
+            fields["through_rev"],
+            fields["retry_index"],
+        ) == (3, 1):
+            advance_loop(61)
+        return result
+
+    async def checkpoint(self, name, fields):
+        if name == "publication.denied" and progress == "committed":
+            ready.set()
+            await asyncio.Future()
+        await observe(self, name, fields)
+        if name == "publication.denied" and progress == "observed":
+            ready.set()
+
+    async def consume(self, point):
+        if point.name == "publication.denied" and progress == "observed":
+            await asyncio.Future()
+
+    def unhold(self, point):
+        release(self, point)
+        if point.name == "plan.installed":
+            ready.set()
+
+    class Late(ReplayPlanner):
+        model = "stream"
+        provider = "sim"
+
+        async def propose_with_telemetry(
+            self, snapshot, revisions, budget, *, telemetry
+        ):
+            if snapshot["accepted_rev"] == 3:
+                if budget["retry_index"] == 0:
+                    if when != "current":
+                        await ready.wait()
+                    return "{"
+                telemetry.first_token()
+                await ready.wait()
+                if when == "pending":
+                    asyncio.get_running_loop().call_soon(advance_loop, 61)
+                    await asyncio.Future()
+                advance_loop(61)
+                if when == "broken":
+                    raise ProviderError("MODEL_UNAVAILABLE")
+            return await self.propose(snapshot, revisions, budget)
+
+    m, provider = _experiment(Late, key, "end_to_end", timeout_s=60, model_timeout_s=90)
+    (entry,) = m["runs"]
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(driver.Barriers, "__call__", checkpoint)
+        patch.setattr(driver.Barriers, "before_consume", consume)
+        patch.setattr(driver._Experiment, "release", unhold)
+        if when == "entry":
+            patch.setattr(Coordinator, "record", slow_registration)
+        async with asyncio.timeout(180):
+            await experiments.evaluate(tmp_path, m, provider=provider)
+    run = archive.read_run(tmp_path, m, entry)
+    request = run["requests"][-1]
+    assert request["deadline_error"] == run["state"]["freeze_reason"] == "RUN_TIMEOUT"
+    assert (request["invoked_ns"] is None) == (when == "entry")
+    assert ("first_token_ns" in request) == (when != "entry")
+    if when in {"entry", "pending"}:
+        assert request["returned_ns"] is None
+    else:
+        assert (
+            request["first_token_ns"] < request["deadline_ns"] <= request["returned_ns"]
+        )
+    assert "run_timeout_phase" not in request and not run["state"]["head_id"]
+    assert sum(e["type"] == "publication.denied" for e in run["events"]) == 1
+    denial = next(b for b in run["barriers"] if b["event"] == "publication.denied")
+    assert (denial["arrived_ns"] is not None) == (progress != "committed")
+    opened = [
+        s
+        for s in run["schedule"]
+        if s["type"] == "release" and s["event"] == "plan.installed"
+    ]
+    assert bool(opened) == (progress == "consumed")
+    if when != "current" and opened:
+        assert opened[0]["mono_ns"] < request["started_ns"]
+    async with asyncio.timeout(15):
+        assert (await experiments.replay(tmp_path, entry))["digests"] == run["digests"]
+
+
+async def test_draft_released_during_failed_validation_before_expired_retry(
+    tmp_path, monkeypatch, advance_loop
+):
+    received = asyncio.Event()
+    released = threading.Event()
+    checkpoint = driver.Barriers.__call__
+    release = driver._Experiment.release
+    record = Coordinator.record
+    compile_plan = semantic.compile_plan
+
+    class InvalidStructure(ReplayPlanner):
+        model = "structured"
+        provider = "sim"
+
+        async def propose(self, snapshot, revisions, budget):
+            if snapshot["accepted_rev"] == 3:
+                assert budget["retry_index"] == 0
+                return {}
+            return await super().propose(snapshot, revisions, budget)
+
+    def delay_retry(self, run, name, **fields):
+        result = record(self, run, name, **fields)
+        if name == "model.started" and fields["retry_index"] == 1:
+            advance_loop(61)
+        return result
+
+    def validate(request, *args, **kwargs):
+        if request["accepted_rev"] == 3:
+            assert released.wait(15)
+        return compile_plan(request, *args, **kwargs)
+
+    async def after_reply(self, event, fields):
+        if event == "planner.completed" and fields["through_rev"] == 3:
+            received.set()
+        if event == "publication.denied":
+            await received.wait()
+            await asyncio.sleep(0)
+        await checkpoint(self, event, fields)
+
+    def unhold(self, point):
+        release(self, point)
+        if point.name == "plan.installed":
+            released.set()
+
+    m, provider = _experiment(
+        InvalidStructure,
+        "report-switch-01.C",
+        "end_to_end",
+        timeout_s=60,
+        model_timeout_s=90,
+    )
+    (entry,) = m["runs"]
+    monkeypatch.setattr(driver.Barriers, "__call__", after_reply)
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(Coordinator, "record", delay_retry)
+        patch.setattr(driver._Experiment, "release", unhold)
+        patch.setattr(semantic, "compile_plan", validate)
+        async with asyncio.timeout(180):
+            await experiments.evaluate(tmp_path, m, provider=provider)
+    run = archive.read_run(tmp_path, m, entry)
+    first, retry = run["requests"][-2:]
+    assert first["error_code"] == "MISSING_FIELD"
+    assert retry["deadline_error"] == "RUN_TIMEOUT" and retry["invoked_ns"] is None
+    (opened,) = [
+        s
+        for s in run["schedule"]
+        if s["type"] == "release" and s["event"] == "plan.installed"
+    ]
+    assert first["delivered_ns"] < opened["mono_ns"] < retry["started_ns"]
+    received.clear()
+    async with asyncio.timeout(15):
+        assert (await experiments.replay(tmp_path, entry))["digests"] == run["digests"]
