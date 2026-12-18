@@ -200,7 +200,7 @@ async def test_local_stream_wires_only_accepted_facts_and_waits_for_done(
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
     monkeypatch.setenv("OPENAI_API_KEY", SECRET)
     async with service(respond) as (url, requests):
-        p = local_provider(base_url=url)
+        p = local_provider(legacy_9b=True, base_url=url)
         async with Runtime(tmp_path, FIXTURE, planner=p.factory()) as rt:
             run = (await rt.create(START))["run_id"]
             before_text.set()
@@ -626,7 +626,7 @@ async def test_paired_loopback_manifest_report_and_replay_with_server_offline(
             await packet(writer, frame)
 
     async with service(respond) as (url, requests):
-        p = local_provider(base_url=url)
+        p = local_provider(base_url=url, parallel=1)
         m = manifest.build(case_ids=[DEV], mode=mode, profile=p.profile)
         result = await experiments.evaluate(tmp_path, m, provider=p)
         assert result["strict_success"] == 2 and len(requests) == (
@@ -1322,7 +1322,7 @@ def test_cli_refuses_keys_on_local_profiles_and_unpriced_config(tmp_path):
     from streampilot import cli
     from streampilot.providers.live import responses_provider
 
-    for name in ("qwen-2b", "qwen-9b", "responses"):
+    for name in ("local", "qwen4-35b", "qwen-2b", "qwen-9b", "responses"):
         with pytest.raises(ValueError):
             cli.provider(name, base_url="http://127.0.0.1:8090/v1", allow_paid=True)
     with pytest.raises(ValueError):

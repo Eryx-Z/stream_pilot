@@ -317,7 +317,7 @@ async def test_measured_profiles_require_positive_trusted_receipts_per_arm(
         monkeypatch.setattr(profiles, "default_endpoint", lambda model: url)
         monkeypatch.setattr(profiles.platform, "machine", lambda: "x86_64")
         monkeypatch.setattr(profiles.platform, "system", lambda: "Linux")
-        p = local_provider()
+        p = local_provider(legacy_9b=True)
         m = manifest.build(case_ids=[DEV], profile=p.profile)
         await experiments.evaluate(tmp_path, m, provider=p)
     analysis = report.analyze(tmp_path)

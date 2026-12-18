@@ -5,6 +5,7 @@ import re
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
+from enum import Enum
 
 from streampilot.core.journal import digest
 
@@ -16,10 +17,11 @@ LOCAL_SLOTS = (1, 4, 5, 6, 8)
 API = "openai-responses"
 MOCK = "mock-responses"
 OPENAI = "https://api.openai.com/v1"
-MAIN = "Qwen/Qwen3.5-9B"
+LEGACY_9B = "Qwen/Qwen3.5-9B"
 SMALL = "Qwen/Qwen3.5-2B"
 QWEN4 = "Qwen/Qwen4-35B-A3B"
-_PORTS = {MAIN: 18082, SMALL: 18083, QWEN4: 18084}
+MAIN = QWEN4
+_PORTS = {LEGACY_9B: 18082, SMALL: 18083, QWEN4: 18084}
 _QWEN4_SHARDS = (
     (
         "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
@@ -35,7 +37,7 @@ _QWEN4_SHARDS = (
     ),
 )
 _WEIGHTS = {
-    MAIN: (
+    LEGACY_9B: (
         "3885219b6810b007914f3a7950a8d1b469d598a5",
         "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
     ),
@@ -80,14 +82,22 @@ def default_endpoint(model: str) -> str:
     return f"http://127.0.0.1:{_PORTS[model]}/v1"
 
 
+class SlotDefault(Enum):
+    """Distinguish an omitted width from an invalid explicit value such as None."""
+
+    MODEL = "model"
+
+
 def local(
     model: str,
     endpoint_hash: str,
     tokens: int,
     arch: str | None = None,
     *,
-    parallel: int = 1,
+    parallel: int | SlotDefault = SlotDefault.MODEL,
 ) -> dict:
+    if parallel is SlotDefault.MODEL:
+        parallel = 6 if model == QWEN4 else 1
     slots = (1, 4, 6, 8) if model == QWEN4 else LOCAL_SLOTS
     if type(parallel) is not int or parallel not in slots:
         raise ValueError("本地模型并发数可选 " + "、".join(map(str, slots)))
@@ -98,7 +108,7 @@ def local(
         if arch not in _BUILDS or platform.system() != "Linux":
             arch = "unspecified"
     if model == QWEN4:
-        # Only the original ARM lab can declare this candidate for measurement.
+        # Only the original ARM lab can declare Qwen4 for measurement.
         if arch != "aarch64":
             arch = "unspecified"
         elif endpoint_hash != digest(default_endpoint(model)):

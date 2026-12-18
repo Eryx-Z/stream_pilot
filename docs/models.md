@@ -1,22 +1,23 @@
 # 模型接入与本地实测约定
 
-默认使用 `fixture-replay`，不会联网、加载权重或产生 API 费用。模型测试使用回环模拟服务，安装和测试均不要求 GPU。以下命令在仓库根目录执行，使用 Python 3.12 和锁定的依赖。离线安装须先备好对应的依赖缓存。
+CLI 省略 `--provider` 时使用 `fixture-replay`，不会联网、加载权重或产生 API 费用。选择 `--provider local` 时使用 [Qwen4-35B-A3B](./qwen4.md)，默认六槽。模型测试使用回环模拟服务，安装和测试均不要求 GPU。以下命令在仓库根目录执行，使用 Python 3.12 和锁定的依赖。离线安装须先备好对应的依赖缓存。
 
 | `--provider` | 目标 | 计量 |
 |---|---|---|
 | `fixture-replay` | 固定的公开提案 | 不作模型质量或推理时延证据 |
-| `qwen-9b` | `Qwen/Qwen3.5-9B`，端口 18082 | 本机流式，API 费用为零 |
+| `local` 或 `qwen4-35b` | `Qwen/Qwen4-35B-A3B`，端口 18084 | 本机主模型，Q4_K_M，API 费用为零 |
+| `qwen-9b` | `Qwen/Qwen3.5-9B`，端口 18082 | 兼容旧配置，须显式选择 |
 | `qwen-2b` | `Qwen/Qwen3.5-2B`，端口 18083 | 本机流式，API 费用为零 |
 | `responses` | `gpt-6.1-terra`，默认禁止付费 | 非流式。首字时刻缺测，保留返回、校验和生效时刻 |
 
 ## 本机控制 API
 
-在一个终端启动服务。下面两条命令任选一条。第一条只用第 2 节的固定回放。第二条需要已在回环地址启动的 9B 服务，端口可替换。2B 用 `--provider qwen-2b` 和对应端口。
+在一个终端启动服务。下面两条命令任选一条。第一条只用第 2 节的固定回放。第二条需要先启动监听 `127.0.0.1:18084` 的 Qwen4 模型服务。
 
 ```bash
 uv run --offline --frozen python -m streampilot serve --root runs/api --port 18081
-uv run --offline --frozen python -m streampilot serve --root runs/api-9b --port 18081 \
-  --provider qwen-9b --base-url http://127.0.0.1:18082/v1 --model-timeout-s 30
+uv run --offline --frozen python -m streampilot serve --root runs/api-qwen4 --port 18081 \
+  --provider local --model-timeout-s 30
 ```
 
 服务只绑定 `127.0.0.1`。先取得监听端口，再打开运行目录，端口被占用时不会消耗恢复预算。它核对连接对端、Host、端口和浏览器来源，拒绝跨源、Cookie 或授权头，不采信转发头。服务关闭了遥测、访问日志和重定向。控制接口没有账户隔离。仅在可信的本机使用合成文本，运行目录由服务独占，勿映射为静态文件目录。服务不接受付费配置。
@@ -80,29 +81,28 @@ PY
 
 ## 在本机试跑
 
-[scripts/llama-lab.sh](../scripts/llama-lab.sh) 固定了 Linux x86_64、CUDA 12.8 运行包与两份 GGUF 的 HTTPS 下载地址、提交版本、SHA-256 和启动参数。`prepare` 是可选的联网步骤，下载约 7.6 GB，另需解压空间。使用自己的受信任缓存目录，避免共享写入目录。已有缓存直接用 `verify`，首次准备才用 `prepare`。若准备中断，保留原目录并另选空路径。脚本拒绝符号链接、非绝对路径和覆盖已有目录。
+在 Linux ARM64 的 GB10 上，按[本机文件清单](./qwen4.md)准备服务器和三个权重分片。在独立终端启动模型，按 Ctrl+C 停止。
 
 ```bash
 export STREAMPILOT_LAB="$HOME/.cache/streampilot-lab"
-# 仅首次准备，目录须尚不存在
-scripts/llama-lab.sh prepare
-scripts/llama-lab.sh verify
-# 在独立终端前台运行，停止时按 Ctrl+C
+mkdir -p "$STREAMPILOT_LAB"/{tmp,cache/{home,CUDA,huggingface}}
 scripts/llama-lab.sh serve
 ```
 
-`serve-small` 启动 2B，`serve` 启动 9B。默认均为一槽。脚本会先核对文件，再用隔离的环境启动服务，禁用下载、界面、思考和请求间缓存。首次启动后先用语料之外的虚构请求检查协议。端口无鉴权，只在可信主机使用。
+[`serve`](../scripts/llama-lab.sh) 与 `serve-qwen4` 等效。脚本先核对全部文件，再用隔离环境启动一个模型进程。平台或缓存不匹配时停止，不下载或切换模型。端口无鉴权，只在可信主机使用。
+
+兼容旧配置时，`serve-small` 对应 2B，`serve-9b` 对应 9B。两者默认单槽，均支持 1、4、5、6、8 槽。仅在 Linux x86_64 上可用 `prepare` 联网下载旧版 CUDA 12.8 运行包和这两份权重，目标须是尚不存在的独立目录。`verify` 仍检查旧版缓存。这两个命令都不用于 Qwen4。
 
 另一终端可以执行以下开发集配对。清单会锁定两臂共用的模型配置，包括提示、模式、序列化方式、采样与预算。两种策略看到同一类公开事实，分别返回变更数组或完整目标。`--cases` 选择诊断子集，去掉该选项才覆盖开发集的 18 个场景。新实验使用新路径。
 
 ```bash
-uv run --frozen python -m streampilot demo --provider qwen-9b --case report-switch-01.B
+uv run --frozen python -m streampilot demo --provider local --case report-switch-01.B
 uv run --frozen python -m streampilot manifest --split dev --mode end_to_end \
   --policies patch_async full_async --cases report-switch-01.B --seed 20261218 \
-  --provider qwen-9b --max-output-tokens 1024 --max-requests 12 --max-tools 40 \
+  --provider local --max-output-tokens 1024 --max-requests 12 --max-tools 40 \
   --timeout-s 180 --model-timeout-s 30 --read-timeout-s 15 --out dev-pair.json
 uv run --frozen python -m streampilot evaluate --manifest dev-pair.json \
-  --provider qwen-9b --max-output-tokens 1024 --preserve-interrupted --out runs/dev-pair
+  --provider local --max-output-tokens 1024 --preserve-interrupted --out runs/dev-pair
 uv run --frozen python -m streampilot replay --run-dir runs/dev-pair \
   --case report-switch-01.B --policy patch_async --repeat 1
 uv run --frozen python -m streampilot report --run-dir runs/dev-pair --out reports/dev-pair
@@ -114,24 +114,18 @@ uv run --frozen python -m streampilot report --run-dir runs/dev-pair --out repor
 
 ## 在 GB10 上并发试跑
 
-本地 Qwen 可选 `--parallel 1`、`4`、`5`、`6` 或 `8`。服务、清单和执行须使用同一槽数。默认仍用单槽，批容量为 512 和 256。固定回放和 Responses 只接受单工作器。Python 用 `p = local_provider(parallel=6)` 创建提供器，传入 `manifest.build(profile=p.profile, ...)` 和 `await experiments.evaluate(root, m, provider=p, ...)`。并发数只从已校验的登记配置读取。
+Qwen4 可选 `--parallel 1`、`4`、`6` 或 `8`，默认为 6。模型服务、清单和执行须使用相同槽数。批量执行时槽数也是并发会话上限。演示只运行一个场景，控制 API 按实际请求工作，声明六槽不会自动发起六次请求。固定回放和 Responses 仅支持一个工作器。
 
-Linux ARM64 直接使用已核验的本机静态构建。脚本不安装软件，在 ARM64 上禁用 `prepare`。先把文末列出的服务器和选定模型放到受信任的缓存目录。9B 需要 `runtime/llama/llama-server` 和 `models/Qwen3.5-9B-Q4_K_M.gguf`。启动时脚本核验两者的 SHA-256。单独执行 `verify` 还要求存在 2B 权重。下面的服务只监听 `127.0.0.1:18082`。
-
-```bash
-export STREAMPILOT_LAB="$HOME/.cache/streampilot-lab"
-mkdir -p "$STREAMPILOT_LAB"/{tmp,cache/{home,CUDA,huggingface}}
-scripts/llama-lab.sh serve --parallel 6
-```
+Python 用 `p = local_provider()` 创建六槽主模型，传入 `manifest.build(profile=p.profile, ...)` 和 `await experiments.evaluate(root, m, provider=p, ...)`。旧单槽 Qwen4 配置需显式写 `parallel=1`。旧 2B 和 9B 分别用 `small=True` 和 `legacy_9b=True`。离线重放始终读取归档中的原配置。
 
 在另一终端冻结并执行 36 个开发回合。若改用诊断端口，两个命令都必须加相同的 `--base-url`，结果只用于诊断。
 
 ```bash
 uv run --frozen python -m streampilot manifest --split dev --mode end_to_end \
-  --policies patch_async full_async --seed 20261218 --provider qwen-9b \
+  --policies patch_async full_async --seed 20261218 --provider local \
   --parallel 6 --out dev-6.json
 uv run --frozen python -m streampilot evaluate --manifest dev-6.json \
-  --provider qwen-9b --parallel 6 --preserve-interrupted --out runs/dev-6
+  --provider local --parallel 6 --preserve-interrupted --out runs/dev-6
 ```
 
 - 服务器启动参数包含 `--parallel 6 --ctx-size 49152 --cont-batching --batch-size 1024 --ubatch-size 512 --threads 6`。每槽上下文为 8192，总上下文等于槽数乘 8192。仅加载一份模型，不启用推测解码、思考和请求间缓存。单次请求仍用 `financial-report-v2`、严格 JSON 模式、温度 0、种子 20261218，默认输出上限 1024。
@@ -140,7 +134,7 @@ uv run --frozen python -m streampilot evaluate --manifest dev-6.json \
 
 ## 提案边界和回执
 
-- `local_provider(small=False)` 和 `responses_provider()` 位于 `streampilot.providers.live`。它们返回公开配置与惰性工厂。每个运行通过 `factory()` 新建规划器。只有 `propose` 或 `propose_with_telemetry` 会尝试联网。自定义 `--base-url` 只接受字面地址 `http://127.0.0.1:端口/v1` 或 `http://[::1]:端口/v1`。不跟随重定向、不使用代理、不向回环目标发凭据。显式给出地址时只做诊断，即使填写默认端口也不声明特定硬件。仍保留预期模型和权重摘要，实际服务装载的权重须另行核实。
+- `local_provider()` 和 `responses_provider()` 位于 `streampilot.providers.live`。它们返回公开配置与惰性工厂。每个运行通过 `factory()` 新建规划器。只有 `propose` 或 `propose_with_telemetry` 会尝试联网。自定义 `--base-url` 只接受字面地址 `http://127.0.0.1:端口/v1` 或 `http://[::1]:端口/v1`。不跟随重定向、不使用代理、不向回环目标发凭据。显式给出地址时只做诊断，即使填写默认端口也不声明特定硬件。仍保留预期模型和权重摘要，实际服务装载的权重须另行核实。
 - 模型输入包含当前目标、已受理且未应用的逐条修订、可访问目录与版本、别名、日期、单位、校验错误和请求预算。无财报数值、用户备注、控制 ID、未来指令、调度和判题材料。当前模型只处理公开合成文本。不要把敏感内容写入指令。
 - `schema_version` 固定为 1。每条待处理修订对应一项，整批通过才可安装。两种策略使用同一业务规则和校验器。只为当前策略提供相应的提案模式，并保留单项澄清分支。结构合法的完整目标仍可能误解指令。确定性编译器校验范围、成员、来源、权限和依赖，独立验收器另查实际语义与工作簿。不得把私有真值传给模型修正答案。
 - 本地向 `/v1/chat/completions` 发送严格 JSON 模式。只认同一模型、同一流和一个选项中的生成正文。角色、空片段、心跳、推理均不算首字。完整输出、`stop`、用量和 `[DONE]` 必须齐全。损坏的流、拒答和未知用量不产生执行许可。服务已完整返回但提案格式或约束失败时，允许一次修复。局部策略仍失败最多再试一次完整目标。超时、拒绝和额度不足不会引起隐式 HTTP 重试。澄清进 `WAITING_USER`，先检验原问题，再以修订号和固定业务字段提问，原文不可恢复。
@@ -169,9 +163,11 @@ uv run --frozen python -m streampilot manifest --provider responses \
 - 确认未发则按零结算并释放占位。若超时或取消发生在正文交付后，保留预留并在进程内结算。遇锁争用时，撤回或取消后的结算最多尝试三次，后两次分别退避 50 和 200 毫秒，每次 SQLite 锁等待上限为 5 秒。每次发起清理最多等 25 毫秒。规划器时限已到时跳过这段等待，剩余清理由本进程的执行器完成。进程死亡或持续故障时仍可能占用额度与速率名额，须先对账。
 - 已发后用量缺失、非空输入、生成正文或推理内容与零令牌计量冲突、出现未知缓存写入或进程中断时，保留上限，未确认金额为未知。没有生成正文的明确拒答仍可能产生输入费。不要删除、重置或跨机复制正在使用的账本以重试。重放和离线复评不依赖这份账本。
 
-## 本地实测安排
+## 旧版实测安排存档
 
-### 正式采集前选定的 GB10 六槽方案
+下文保留 Qwen3.5 的预登记方案和当时的选型依据。它们仅用于解释旧清单，不再安排 9B 采集。新实验使用 Qwen4 和独立清单，原始记录及旧版 2B/9B 路由协议保持不变。
+
+### 当时选定的 GB10 六槽方案
 
 用户在正式采集前指定 GB10 并发。2026-12-18 05:25 UTC 选定以下安排，替代[预登记设计](./local-design.md)和下方原案中的单工作器及设备分配。配对、干预、样本和分析门槛不变。
 
