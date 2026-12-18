@@ -24,6 +24,8 @@ _SCORING = (
     "_computed",
     "_evidence",
     "_intervention",
+    "_publication",
+    "_published_storage",
     "_requests",
     "_workbook",
     "cases",

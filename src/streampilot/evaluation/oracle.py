@@ -22,9 +22,17 @@ class _Attempt:
 
 
 class _Audit:
-    def __init__(self, expected: dict, artifacts: Path, answers: list[Answer]):
+    def __init__(
+        self,
+        expected: dict,
+        artifacts: Path,
+        answers: list[Answer],
+        controlled: bool = False,
+    ):
         self.artifacts = artifacts
         self.answers = answers
+        self.controlled = controlled
+        self.publication_checks: list[dict] = []
         self.preserve = set(expected.get("preserve_inputs", []))
         self.required = expected.get("required_events", [])
         self.matches: list[list[int]] = [[] for _ in self.required]
@@ -260,6 +268,15 @@ class _Audit:
 
     def _publish(self, event: dict) -> None:
         self.publications += 1
+        row = {
+            "seq": self.seq,
+            "event_seq": event.get("event_seq"),
+            "head_id": event.get("head_id"),
+            "through_rev": event.get("through_rev"),
+            "content": "unverified",
+            "authority": "unverified",
+        }
+        self.publication_checks.append(row)
         if not self.rev:
             self.check("control", 1, 0, "首次控制登记前禁止发布", category="commit")
             verify_file(self.artifacts, event, None, self.check)
@@ -297,8 +314,29 @@ class _Audit:
         )
         verified = {k: v for k, v in answer.versions.items() if (k, v) in self.verified}
         self.check("verified", answer.versions, verified, "发布来源具有独立校验证据")
+        # Keep the business verdict separate from the authority for this write.
+        # Minimal histories may omit either map. A supplied map is always binding.
+        start = len(self.failures)
+        for field in ("read_versions", "resource_versions"):
+            if self.controlled or field in event:
+                self.check(
+                    field,
+                    answer.versions,
+                    event.get(field),
+                    "发布须恰好包含全部展示和隐藏依赖的当前版本",
+                    category="dependency",
+                )
         self._provenance(event.get("provenance"), answer)
         verify_file(self.artifacts, event, answer, self.check)
+        errors = self.failures[start:]
+        if not errors:
+            row["content"] = "verified"
+        elif any(
+            e["code"] not in {"artifact", "sha256", "xlsx", "provenance", "sources"}
+            and (e["actual"] is not None or e["code"] == "cell")
+            for e in errors
+        ):
+            row["content"] = "invalid"
         self.last_valid = previous == len(self.failures) and self.rev == len(
             self.answers
         )
@@ -586,12 +624,19 @@ class _Audit:
             "duplicate_effects": self.duplicate_effects,
             "wrong_reuse": len(self.wrong_reuse),
         }
+        if self.controlled:
+            result["publication_checks"] = self.publication_checks
         # Decimal outputs retain precision. Even malformed Excel dates remain JSON-safe.
         return json.loads(json.dumps(result, default=str, ensure_ascii=False))
 
 
 def evaluate(
-    fixture: dict, expected: dict, observations: list[dict], artifacts: Path
+    fixture: dict,
+    expected: dict,
+    observations: list[dict],
+    artifacts: Path,
+    *,
+    controlled: bool = False,
 ) -> dict:
     """Evaluate one complete, independently ordered observation window. See docs/evidence.md."""
     try:
@@ -602,7 +647,7 @@ def evaluate(
         if not answers:
             raise ValueError("目标修订不完整")
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
-        audit = _Audit({}, artifacts, [])
+        audit = _Audit({}, artifacts, [], controlled)
         audit.check(
             "input",
             "可独立计算的源表与断言",
@@ -611,7 +656,7 @@ def evaluate(
             category="infrastructure",
         )
         return audit.score()
-    audit = _Audit(expected, artifacts, answers)
+    audit = _Audit(expected, artifacts, answers, controlled)
     for event in observations:
         audit.observe(event)
     return audit.score()

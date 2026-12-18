@@ -99,7 +99,9 @@ def rescore(case_id: str, result: dict, *, reverse: bool = False) -> dict:
     """Reopen the immutable objects. Never take the recorded score as evidence."""
     data = cases.fixture(case_id)
     truth = cases.expected(case_id)
-    score = evaluate(data, truth, result["observations"], Path(result["artifacts"]))
+    score = evaluate(
+        data, truth, result["observations"], Path(result["artifacts"]), controlled=True
+    )
     return Intervention(
         data,
         truth,

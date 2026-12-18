@@ -13,6 +13,7 @@ from ._computed import Computations
 from ._evidence import Provenance
 from ._evidence import digest as _digest
 from ._evidence import same as _same
+from ._publication import Publications
 from ._requests import check_requests
 from ._workbook import verify_file
 
@@ -76,9 +77,12 @@ class Intervention:
         actual: object,
         category: str = "verification",
     ) -> None:
+        seq = event.get("seq")
         self.checks.append(
             {
-                "seq": event.get("seq", len(self.log)),
+                "seq": seq
+                if type(seq) is int and 0 < seq <= len(self.log)
+                else len(self.log),
                 "code": code,
                 "passed": bool(passed),
                 "reason": reason,
@@ -844,6 +848,7 @@ class Intervention:
             self.check,
         )
         score["compute_reuse"] = computations.reuse
+        publications = Publications(self.run, self.revisions, self.check)
         # A malformed later record must not suppress scoring of an already
         # observed intervention. No interrupted check can confer a new proof.
         for inspect, args in (
@@ -852,6 +857,7 @@ class Intervention:
             (self.reads, ()),
             (self.boundary, ()),
             (computations.inspect, (self.log,)),
+            (publications.inspect, (score,)),
             (self.faults, ()),
         ):
             try:

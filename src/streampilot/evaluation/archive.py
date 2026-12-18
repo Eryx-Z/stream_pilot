@@ -12,7 +12,7 @@ from pathlib import Path
 
 from streampilot.core.journal import digest, encode
 
-from . import _files, _timing, cases, diagnosis, playback
+from . import _files, _published_storage, _timing, cases, diagnosis, playback
 
 MAX_ATTEMPTS = 3
 _STREAMS = ("events", "observations", "requests", "service")
@@ -283,9 +283,12 @@ def _check_databases(folder: Path, data: dict) -> None:
             raise ValueError("独立服务数据库与读取回执不符")
     with closing(connect(folder / "state.sqlite3")) as db:
         db.row_factory = sqlite3.Row
-        actual = db.execute("""SELECT run_id,status,epoch,accepted_rev,applied_rev,plan_version,
-                           head_id,seq,freeze_reason,policy FROM runs""").fetchall()
-        if len(actual) != 1 or any(state[k] != v for k, v in dict(actual[0]).items()):
+        actual = [dict(row) for row in db.execute("SELECT * FROM runs")]
+        if len(actual) != 1:
+            raise ValueError("数据库终态与版本不符")
+        row = actual[0]
+        row["observation"] = json.loads(row["observation"])
+        if digest(row) != digest({k: state[k] for k in row}):
             raise ValueError("数据库终态与版本不符")
         events = []
         for event in db.execute("SELECT * FROM events ORDER BY seq"):
@@ -296,6 +299,7 @@ def _check_databases(folder: Path, data: dict) -> None:
             events.append({**payload, **header, "schema_version": 1})
         if digest(events) != digest(data["events"]):
             raise ValueError("数据库事件或控制回执与导出记录不符")
+        _published_storage.verify(db, data, folder / "artifacts" / state["run_id"])
 
 
 def finish(root: Path, m: dict, entry: dict, folder: Path, result: dict) -> dict:

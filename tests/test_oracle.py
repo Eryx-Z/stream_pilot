@@ -52,6 +52,34 @@ def test_correct_history(tmp_path):
     json.dumps(score, allow_nan=False)
 
 
+@pytest.mark.parametrize("field", ["read_versions", "resource_versions"])
+@pytest.mark.parametrize("change", ["withdrawn", "hidden", "stale"])
+def test_optional_publication_versions_are_exact_per_visible_head(
+    tmp_path, field, change
+):
+    fixture, expected, history = case(tmp_path)
+    pub = event(history, "publication")
+    pub[field] = dict(event(history, "sources.active")["sources"])
+    pub["extension"] = "not part of the minimal contract"
+    assert evaluate(fixture, expected, history, tmp_path)["strict_success"]
+
+    bad = deepcopy(pub)
+    if change == "withdrawn":
+        bad[field]["AMD-25"] = "1"
+    elif change == "hidden":
+        del bad[field]["NVDA-24"]
+    else:
+        bad[field]["INTC-25"] = "0"
+    history.insert(history.index(pub), bad)
+    event(history, "observation.end")["publications"] = 2
+    resequence(history)
+    score = evaluate(fixture, expected, history, tmp_path)
+    assert score["final_success"] and not score["strict_success"]
+    assert score["invalid_publications"] == 1 and not score["wrong_reuse"]
+    assert score["first_failure"]["seq"] == bad["seq"]
+    assert score["first_failure"]["code"] == field
+
+
 @pytest.mark.parametrize(
     ("fault", "counter"),
     [
