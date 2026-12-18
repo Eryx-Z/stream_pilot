@@ -207,7 +207,9 @@ def _header(m: dict, entry: dict) -> dict:
     }
 
 
-def _identity(m: dict, entry: dict, result: dict) -> None:
+def _identity(
+    m: dict, entry: dict, result: dict, *, replay_of: dict | None = None
+) -> None:
     config = {
         **entry,
         **{k: m[k] for k in ("seed", "mode", "reverse", "timeout_s", "limits")},
@@ -215,7 +217,7 @@ def _identity(m: dict, entry: dict, result: dict) -> None:
     if digest(config) != digest({k: result.get(k) for k in config}):
         raise ValueError("运行的模式、预算、种子或分配与清单不符")
     state = result["state"]
-    receipts.check(m["profile"], result)
+    receipts.check(m["profile"], result, replay_of=replay_of)
     if state["status"] == "NOT_STARTED":
         prefix_error = result.get("preparation_error")
         expected = diagnosis.absence(prefix_error)
@@ -446,7 +448,7 @@ def verify_execution(
 ) -> dict:
     """One audit for a freshly exported stage, a sealed run or offline re-execution."""
     try:
-        _identity(m, entry, data)
+        _identity(m, entry, data, replay_of=replay_of)
         _check_databases(folder, data)
         if data["events"]:
             _timing.check(data, replay_of=replay_of)

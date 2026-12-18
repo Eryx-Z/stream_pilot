@@ -5,17 +5,17 @@ import re
 import time
 from collections.abc import Callable
 from copy import deepcopy
-from datetime import UTC, datetime
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from threading import Event
 
 from streampilot.core.journal import digest, uid
-from streampilot.evaluation.experiments import Provider
 from streampilot.execution.semantic import ProviderError, Telemetry
 
 from . import profiles, prompts, transport, validation
-from .billing import Ledger, Rates
+from .billing import Ledger, Permit, Rates, check_price
+from .spec import Provider
 
 
 class _Planner:
@@ -51,8 +51,7 @@ class _Planner:
             raise ProviderError("REQUEST_DENIED")
         key = None
         if self.provider == profiles.API:
-            if profile["price_version"] != datetime.now(UTC).date().isoformat():
-                raise ProviderError("PRICE_UNKNOWN")
+            check_price(profile)
             try:
                 key = self._key_loader() if self._key_loader else None
             except Exception:  # noqa: BLE001 - redact even third-party credential errors
@@ -64,29 +63,37 @@ class _Planner:
         telemetry.authorize_send()
         # Cancelling an asyncio waiter does not cancel a worker blocked in SQLite.
         cancelled = Event()
-        try:
-            receipt = await asyncio.to_thread(
-                ledger.reserve,
-                telemetry.billing_scope or self._scope,
+        if telemetry.billing_scope is None:
+            telemetry.billing_scope = self._scope
+        scope = telemetry.billing_scope
+        granted: Permit | None = None
+
+        def reserve() -> Permit:
+            nonlocal granted
+            granted = ledger.reserve(
+                scope,
                 digest(body),
+                sha256(prompts.serialize(body)).hexdigest(),
                 cancelled,
+            )
+            # Cancellation may win after COMMIT but before the worker returns.
+            if cancelled.is_set():
+                ledger.cancel(granted)
+            return granted
+
+        try:
+            permit = await asyncio.to_thread(reserve)
+            telemetry.usage(
+                reservation_id=permit.id, reserved_usd=profile["max_request_usd"]
+            )
+            return await transport.post(
+                self._base, profile, body, telemetry, api_key=key, permit=permit
             )
         except asyncio.CancelledError:
             cancelled.set()
+            if granted is not None:
+                await asyncio.to_thread(ledger.cancel, granted)
             raise
-        telemetry.usage(reservation_id=receipt, reserved_usd=profile["max_request_usd"])
-        try:
-            return await transport.post(
-                self._base, profile, body, telemetry, api_key=key
-            )
-        finally:
-            # Keep the full reservation when the service cannot confirm usage.
-            await asyncio.to_thread(
-                ledger.settle,
-                receipt,
-                bool(telemetry.fields.get("wire_sends")),
-                telemetry.fields.get("cost_usd"),
-            )
 
     async def propose(
         self, snapshot: dict, revisions: list[dict], budget: dict

@@ -28,7 +28,25 @@ def _counts(counts: dict) -> bool:
     )
 
 
-def _valid(profile: dict, r: dict) -> bool:
+def queue_valid(request: dict, original: dict | None = None) -> bool:
+    """Only the original clock can bound queue latency copied during replay."""
+    source = request if original is None else original
+    queue = request.get("queue_ms")
+    times = [source.get(k) for k in ("first_token_ns", "returned_ns", "completed_ns")]
+    known = [t for t in times if t is not None]
+    return (
+        type(queue) in (int, float)
+        and math.isfinite(queue)
+        and type(source.get("queue_ms")) in (int, float)
+        and source["queue_ms"] == queue
+        and type(source.get("invoked_ns")) is int
+        and bool(known)
+        and all(type(t) is int for t in known)
+        and 0 <= queue <= (min(known) - source["invoked_ns"]) / 1e6
+    )
+
+
+def _valid(profile: dict, r: dict, original: dict | None) -> bool:
     if r["model"] != profile["model"] or r["provider"] != profile["provider"]:
         return False
     inputs = {k: r[k] for k in ("snapshot", "revisions", "budget")}
@@ -75,9 +93,7 @@ def _valid(profile: dict, r: dict) -> bool:
         }
     body = prompts.body(profile, **inputs)
     if (
-        type(r["queue_ms"]) not in (int, float)
-        or not math.isfinite(r["queue_ms"])
-        or r["queue_ms"] < 0
+        not queue_valid(r, original)
         or r["wire_hash"] != digest(body)
         or r["wire_body_sha256"] != sha256(prompts.serialize(body)).hexdigest()
     ):
@@ -94,9 +110,9 @@ def _valid(profile: dict, r: dict) -> bool:
     if "token_usage" not in r:
         return blocked and (chat or "cost_usd" not in r)
     counts = r["token_usage"]
-    if not _counts(counts):
+    if not _counts(counts) or not counts["input_tokens"]:
         return False
-    if not blocked and (not counts["input_tokens"] or not counts["output_tokens"]):
+    if not counts["output_tokens"] and (not blocked or "first_token_ns" in r):
         return False
     if not chat:
         if "cost_usd" not in r:
@@ -110,7 +126,7 @@ def _valid(profile: dict, r: dict) -> bool:
     return not chat or blocked or "first_token_ns" in r
 
 
-def check(profile: dict, data: dict) -> None:
+def check(profile: dict, data: dict, *, replay_of: dict | None = None) -> None:
     if "transport" not in profile:
         return
     try:
@@ -121,7 +137,10 @@ def check(profile: dict, data: dict) -> None:
             raise ValueError
         requests = data["requests"][n:]
         ids = [r["reservation_id"] for r in requests if "reservation_id" in r]
-        if len(set(ids)) != len(ids) or not all(_valid(profile, r) for r in requests):
+        if len(set(ids)) != len(ids) or not all(
+            _valid(profile, r, None if replay_of is None else replay_of["requests"][i])
+            for i, r in enumerate(requests, n)
+        ):
             raise ValueError
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
         raise ValueError("模型传输、公开请求或用量凭据与清单不符") from None

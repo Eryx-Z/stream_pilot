@@ -172,6 +172,9 @@ def markdown(data: dict) -> str:
     split = "开发集" if m["split"] == "dev" else "留出集"
     mode = "同状态" if m["mode"] == "same_state" else "端到端"
     title = "实测记录的离线复评" if data["live"] else "离线机制复核"
+    partial = data.get("measured_policies") and not data["live"]
+    if partial:
+        title = "部分策略实测记录的离线复评"
     groups = data["summary"]
     lines = [
         f"# 本地财报实验 · {title}",
@@ -181,7 +184,13 @@ def markdown(data: dict) -> str:
         f"种子 {m['seed']}，每位置 {m['repeats']} 轮。任务上限 {m['timeout_s']} 秒。",
         f"清单 {m['manifest_id']}。评分版本 {m['scorer']['version']}。",
     ]
-    if not data["live"]:
+    if partial:
+        lines.append(
+            "已核验完整计量的策略为 "
+            + "、".join(data["measured_policies"])
+            + "。缺证策略不能支持实测结论。"
+        )
+    elif not data["live"]:
         lines += [
             "",
             "这些时刻来自同机机制观测。固定响应与模拟适配器不能证明真实模型的质量、推理时延或节省。",

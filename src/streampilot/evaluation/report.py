@@ -313,6 +313,19 @@ def _group(rows: list[dict], cap: int) -> dict:
     }
 
 
+def _measured(call: dict) -> bool:
+    """Archive verification already binds the profile, payload, counters and price."""
+    return (
+        not call["prefix"]
+        and call["wire_sends"] == 1
+        and call["delivered_ns"] is not None
+        and not call["token_errors"]
+        and (call["input_tokens"] or 0) > 0
+        and (call["output_tokens"] or 0) > 0
+        and call["cost_usd"] is not None
+    )
+
+
 def analyze(root: Path) -> dict:
     """Re-score every assignment, preserving incomplete and unstarted slots."""
     root = root.resolve()
@@ -325,11 +338,12 @@ def analyze(root: Path) -> dict:
             if m["mode"] == "same_state" and key not in prepared:
                 prepared[key] = _preparation(root, m, entry)
             rows.append(_entry(root, m, entry))
-    live = is_live_profile(m["profile"]) and any(
-        call["wire_sends"] == 1 and call["total_tokens"] is not None
+    registered = is_live_profile(m["profile"])
+    measured = {
+        row["policy"]
         for row in rows
-        for call in row["calls"]
-    )
+        if registered and any(_measured(call) for call in row["calls"])
+    }
     summary = {
         policy: _group(
             [r for r in rows if r["policy"] == policy], int(m["timeout_s"] * 1e9)
@@ -340,7 +354,8 @@ def analyze(root: Path) -> dict:
         "schema_version": 1,
         "report_version": 1,
         "manifest": m,
-        "live": live,
+        "live": bool(measured) and measured == set(m["policies"]),
+        "measured_policies": sorted(measured),
         "bootstrap": {
             "unit": "task_id",
             "resamples": _statistics.RESAMPLES,
@@ -351,7 +366,9 @@ def analyze(root: Path) -> dict:
         "preparations": list(prepared.values()),
         "runs": rows,
         "summary": summary,
-        "comparisons": _statistics.comparisons(m, rows, live=live),
+        "comparisons": _statistics.comparisons(
+            m, rows, live=registered, measured_policies=measured
+        ),
     }
 
 

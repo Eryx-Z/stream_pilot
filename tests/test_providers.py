@@ -1149,7 +1149,6 @@ async def test_unusable_responses_keep_valid_fees_or_uncertain_reservation(
         "error",
         "two_messages",
         "role",
-        "zero_output",
     }
 
     async def respond(writer, body):
@@ -1210,9 +1209,7 @@ async def test_unusable_responses_keep_valid_fees_or_uncertain_reservation(
             (record,) = rt.requests(run)
             assert record["wire_sends"] == 1 and record["reserved_usd"] == "6.846504"
             if charged:
-                assert Decimal(record["cost_usd"]) == Decimal(
-                    "0.00370975" if field != "zero_output" else "0.00260375"
-                )
+                assert Decimal(record["cost_usd"]) == Decimal("0.00370975")
             else:
                 assert "cost_usd" not in record
             assert SECRET not in encode([seen, record, state, await rt.events(run)])

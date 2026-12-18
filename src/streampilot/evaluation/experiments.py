@@ -3,22 +3,14 @@
 import sqlite3
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from streampilot.core.journal import digest
-from streampilot.execution.semantic import Planner, ProviderError
+from streampilot.execution.semantic import ProviderError
+from streampilot.providers.spec import Provider
 
 from . import _files, archive, diagnosis, driver, manifest, playback, trial
-
-
-@dataclass(frozen=True)
-class Provider:
-    """Public, pinned configuration and a lazy factory for an isolated participant."""
-
-    profile: dict
-    factory: Callable[[], Planner]
 
 
 def _options(m: dict, entry: dict) -> dict:

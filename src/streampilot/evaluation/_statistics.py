@@ -237,7 +237,9 @@ def _number(value):
     return float(value) if isinstance(value, Fraction) else value
 
 
-def comparisons(m: dict, rows: list[dict], *, live: bool) -> list[dict]:
+def comparisons(
+    m: dict, rows: list[dict], *, live: bool, measured_policies: set[str] | None = None
+) -> list[dict]:
     """Use only final assigned interventions. Earlier controls remain diagnostics."""
     cap = max(1, int(Fraction(str(m["timeout_s"])) * 1_000_000_000))
     population = defaultdict(dict)
@@ -246,6 +248,7 @@ def comparisons(m: dict, rows: list[dict], *, live: bool) -> list[dict]:
         key = (row["task_id"], row["case_id"], row["repeat"], event["revision"])
         population[row["policy"]][key] = row
     output = []
+    measured = set(m["policies"]) if measured_policies is None else measured_policies
     for hypothesis, (candidate, reference) in _HYPOTHESES.items():
         if not {candidate, reference} <= set(m["policies"]):
             continue
@@ -279,6 +282,7 @@ def comparisons(m: dict, rows: list[dict], *, live: bool) -> list[dict]:
             )
             confirmatory = (
                 live
+                and {candidate, reference} <= measured
                 and not m["diagnostic"]
                 and m["split"] == "holdout"
                 and summary["subset"] == "local"
@@ -315,6 +319,7 @@ def comparisons(m: dict, rows: list[dict], *, live: bool) -> list[dict]:
             ):
                 same_direction = bool(
                     control
+                    and {control["candidate"], control["reference"]} <= measured
                     and control["safety_ok"]
                     and (control[metric]["estimate"] or 0) > 0
                 )

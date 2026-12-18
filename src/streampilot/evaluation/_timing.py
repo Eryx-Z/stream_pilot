@@ -2,6 +2,8 @@
 
 from itertools import pairwise
 
+from streampilot.providers.receipts import queue_valid
+
 from . import cases
 from ._evidence import same
 
@@ -459,6 +461,8 @@ def _transport(run: dict, request: dict, call: dict, original: dict | None) -> N
         raise ValueError("模型调用时刻或计量与完成事件不符")
 
     entered, returned = request["invoked_ns"], request["returned_ns"]
+    if request.get("wire_sends") == 1 and not queue_valid(request, original):
+        raise ValueError("请求排队时间超过原始调用边界或与原件不符")
     model_end = request["started_ns"] + int(run["limits"]["model_timeout_s"] * 1e9)
     deadline = request["deadline_ns"]
     reason = request.get("deadline_error")
