@@ -71,6 +71,32 @@ class SourceService:
         self._save(self.fixture)
         return True
 
+    def attach_initial(self, profile: str, replay_digest: str | None) -> bool:
+        """Complete only the matching, unused service of a pending HTTP create."""
+        expected = [(profile, 1, encode(self.fixture))]
+        bindings = {} if replay_digest is None else {1: replay_digest}
+
+        def environment() -> list[tuple]:
+            return self._db.execute(
+                "SELECT profile,version,document FROM environment"
+            ).fetchall()
+
+        previous = environment()
+        if (
+            previous not in ([], expected)
+            or self.replay_bindings() not in ({}, bindings)
+            or self.times()
+            or self.history()
+            or self.writes.deliveries()
+            or self.writes.commits()
+        ):
+            return False
+        if not self.attach(profile, recovery=bool(previous)):
+            return False
+        if replay_digest is not None and not self.replay_bindings():
+            self.bind_replay(1, replay_digest)
+        return environment() == expected and self.replay_bindings() == bindings
+
     def bind_replay(self, revision: int, step_digest: str) -> None:
         self._db.execute(
             "INSERT INTO replay_bindings VALUES(?,?)", (revision, step_digest)

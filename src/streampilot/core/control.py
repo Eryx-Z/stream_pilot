@@ -7,6 +7,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from . import actions, conflicts, effects
 from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
@@ -19,6 +20,11 @@ _FIELDS = {
     "resume": set(),
     "resolve": {"conflict_id", "resource_version", "decision"},
 }
+
+
+class Attachment(NamedTuple):
+    profile: str
+    replay_digest: str | None
 
 
 def _validate(command: dict, run_id: str | None) -> str:
@@ -114,16 +120,7 @@ def _transition(
     return status if status in ("PAUSED", "WAITING_USER") else "REPLANNING"
 
 
-def _accept(
-    j: Journal,
-    run_id: str | None,
-    command: dict,
-    kind: str,
-    payload_hash: str,
-    observed: dict | None,
-    t_in: int,
-) -> dict:
-    key = command["client_event_id"]
+def _prior(j: Journal, run_id: str | None, key: str, payload_hash: str) -> dict | None:
     if run_id is None:
         prior = j.db.execute(
             "SELECT * FROM commands WHERE kind='create' AND client_event_id=?", (key,)
@@ -141,6 +138,29 @@ def _accept(
                 j.run(prior["run_id"]),
             )
         return json.loads(prior["receipt"])
+    return None
+
+
+def receipt(j: Journal, run_id: str | None, command: dict) -> dict | None:
+    """Read committed receipts even when no service is available to observe."""
+    _validate(command, run_id)
+    with j.gate(control=True):
+        return _prior(j, run_id, command["client_event_id"], digest(command))
+
+
+def _accept(
+    j: Journal,
+    run_id: str | None,
+    command: dict,
+    kind: str,
+    payload_hash: str,
+    observed: dict | None,
+    t_in: int,
+    attachment: Attachment | None,
+) -> dict:
+    key = command["client_event_id"]
+    if prior := _prior(j, run_id, key, payload_hash):
+        return prior
     if run_id is None:
         run_id = uid()
         j.db.execute(
@@ -154,6 +174,13 @@ def _accept(
                 command["fixture_id"],
             ),
         )
+        if attachment is not None:
+            marker = j.db.execute(
+                "INSERT INTO pending_attachments VALUES(?,?,?)",
+                (run_id, *attachment),
+            )
+            if marker.rowcount != 1:
+                raise sqlite3.IntegrityError("missing initial attachment")
     run = j.run(run_id)
     if run_id in j.faults and j.faults[run_id] != payload_hash and kind != "stop":
         raise CoordinatorError(
@@ -302,14 +329,21 @@ def _control_transaction(
 
 
 def accept(
-    j: Journal, run_id: str | None, command: dict, observed: dict | None
+    j: Journal,
+    run_id: str | None,
+    command: dict,
+    observed: dict | None,
+    *,
+    attachment: Attachment | None = None,
 ) -> dict:
     t_in = j.clock()
     kind = _validate(command, run_id)
     command = dict(command)
     payload_hash = digest(command)
     with _control_transaction(j, run_id, kind, payload_hash):
-        return _accept(j, run_id, command, kind, payload_hash, observed, t_in)
+        return _accept(
+            j, run_id, command, kind, payload_hash, observed, t_in, attachment
+        )
 
 
 def recover(j: Journal) -> None:

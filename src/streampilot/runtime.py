@@ -10,9 +10,10 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Self
+from typing import NamedTuple, Self
 
 from .core import Coordinator, CoordinatorError
+from .core.control import Attachment
 from .core.journal import TERMINAL, digest
 from .execution.limits import Budget, Limits
 from .execution.scheduler import Session
@@ -22,6 +23,11 @@ from .execution.signals import Checkpoint, immediate
 from .providers.replay import ReplayPlanner
 
 POLICIES = {"full_async", "full_batch", "patch_async", "patch_batch", "filter_only"}
+
+
+class _Unattached(NamedTuple):
+    initial: Attachment | None
+    recovery: bool
 
 
 class Runtime:
@@ -81,9 +87,7 @@ class Runtime:
         self._pending = self.core.run_ids()
         self._serving = False
         self._retiring: dict[str, asyncio.Task] = {}
-        # Preserve the original upper timestamp for a committed creation whose
-        # environment could not open. None means recovery in another clock domain.
-        self._unattached: dict[str, int | None] = {}
+        self._unattached: dict[str, _Unattached] = {}
 
     async def __aenter__(self) -> Self:
         self._startup()
@@ -97,6 +101,7 @@ class Runtime:
         """A long-lived API needs only live sessions. Trials retain their observer state."""
         self._serving = True
         try:
+            self.core.prepare_serving()
             self._startup()
             yield self
         finally:
@@ -111,12 +116,16 @@ class Runtime:
                     if status == "STOPPED":
                         self._confirm_stop(run)
                     continue
+                if initial := self.core.pending_attachment(run):
+                    # Only an exact retry of the committed creation can bind it.
+                    self._unattached[run] = _Unattached(initial, recovery=True)
+                    continue
             try:
                 session = self._attach(run, recovery=True)
             except (OSError, sqlite3.Error):
                 if not self._serving or run in self.sessions:
                     raise
-                self._unattached[run] = None
+                self._unattached[run] = _Unattached(None, recovery=True)
             else:
                 self._watch(session)
 
@@ -157,19 +166,42 @@ class Runtime:
             return now
         return now + int((self.max_wall_s - elapsed) * 1e9)
 
-    def _attach(self, run: str, *, recovery: bool) -> Session:
+    def _attach(
+        self,
+        run: str,
+        *,
+        recovery: bool,
+        initial: Attachment | None = None,
+    ) -> Session:
         service = SourceService(self.root / "services" / run, self.fixture, self.clock)
         try:
-            return self._load(run, service, recovery=recovery)
+            return self._load(run, service, recovery=recovery, initial=initial)
         except BaseException:
             if run not in self.sessions:
                 service.close()
             raise
 
-    def _load(self, run: str, service: SourceService, *, recovery: bool) -> Session:
-        compatible = service.attach(self.profile, recovery=recovery)
+    def _load(
+        self,
+        run: str,
+        service: SourceService,
+        *,
+        recovery: bool,
+        initial: Attachment | None,
+    ) -> Session:
+        if initial is not None:
+            compatible = service.attach_initial(*initial)
+            if not compatible:
+                raise self._unavailable(run)
+        else:
+            compatible = service.attach(self.profile, recovery=recovery)
         events = self.core.events(run)
-        if recovery and compatible and isinstance(self.planner, ReplayPlanner):
+        if (
+            recovery
+            and initial is None
+            and compatible
+            and isinstance(self.planner, ReplayPlanner)
+        ):
             expected = {
                 e["accepted_rev"]: self.planner.revision_digest(e["accepted_rev"])
                 for e in events
@@ -182,7 +214,7 @@ class Runtime:
         actual = sum(r["type"] == "tool.sent" for r in service.history()) + len(
             service.writes.deliveries()
         )
-        session = self.sessions[run] = Session(
+        session = Session(
             run,
             self.core,
             service,
@@ -194,7 +226,10 @@ class Runtime:
             compatible,
             self.neutral,
         )
-        if recovery:
+        if initial is not None and not self.core.finish_attachment(run, initial):
+            raise self._unavailable(run)
+        self.sessions[run] = session
+        if recovery or initial is not None:
             session.command_ids.update(
                 e["client_event_id"] for e in events if e["type"] == "control.accepted"
             )
@@ -251,6 +286,25 @@ class Runtime:
             self.core.snapshot(run),
         )
 
+    def _initial_attachment(self) -> Attachment:
+        replay = (
+            self.planner.revision_digest(1)
+            if isinstance(self.planner, ReplayPlanner)
+            else None
+        )
+        return Attachment(self.profile, replay)
+
+    def _attach_registered(self, run: str) -> None:
+        initial, recovery = self._unattached[run]
+        try:
+            session = self._attach(run, recovery=recovery, initial=initial)
+        except (OSError, sqlite3.Error) as exc:
+            if run in self.sessions:
+                raise
+            raise self._unavailable(run) from exc
+        del self._unattached[run]
+        self._watch(session)
+
     async def create(self, request: dict) -> dict:
         self._startup()
         if (
@@ -263,38 +317,35 @@ class Runtime:
             )
         ):
             raise CoordinatorError(422, "INVALID_INPUT", "运行策略或来源目录无效")
+        initial = None
         if self._serving:
+            if prior := self.core.receipt(None, request):
+                run = prior["run_id"]
+                if pending := self._unattached.get(run):
+                    initial = pending.initial
+                    if initial is not None and initial != self._initial_attachment():
+                        raise self._unavailable(run)
+                    self._attach_registered(run)
+                return prior
+            initial = self._initial_attachment()
             try:
                 (self.root / "services").mkdir(exist_ok=True)
             except OSError:
-                # A broken service directory must not hide an existing receipt.
-                if not any(
-                    self.core.events(key)[0]["client_event_id"]
-                    == request.get("client_event_id")
-                    for key in self.core.run_ids()
-                ):
-                    raise CoordinatorError(
-                        503, "SERVICE_UNAVAILABLE", "运行目录不可用"
-                    ) from None
-        receipt = self.core.create(request, observation=inspect_fixture(self.fixture))
+                raise CoordinatorError(
+                    503, "SERVICE_UNAVAILABLE", "运行目录不可用"
+                ) from None
+        receipt = self.core.create(
+            request, observation=inspect_fixture(self.fixture), attachment=initial
+        )
         upper = self.clock()
         run = receipt["run_id"]
-        if run not in self.sessions:
-            if self._serving and self.core.snapshot(run)["status"] in TERMINAL:
-                return receipt
-            first_upper = self._unattached.get(run, upper)
-            try:
-                session = self._attach(run, recovery=first_upper is None)
-            except (OSError, sqlite3.Error) as exc:
-                if not self._serving or run in self.sessions:
-                    raise
-                self._unattached[run] = first_upper
-                raise self._unavailable(run) from exc
-            self._unattached.pop(run, None)
-            if first_upper is None:
-                self._watch(session)
-            else:
-                self._accepted(session, receipt, first_upper, revision=True)
+        if self._serving:
+            self.core.record_accept_upper(receipt, upper)
+            self._unattached[run] = _Unattached(initial, recovery=False)
+            self._attach_registered(run)
+        elif run not in self.sessions:
+            session = self._attach(run, recovery=False)
+            self._accepted(session, receipt, upper, revision=True)
         return receipt
 
     async def submit(self, run_id: str, command: dict) -> dict:
@@ -303,6 +354,11 @@ class Runtime:
 
     def _submit(self, run_id: str, command: dict) -> dict:
         session = self.sessions.get(run_id)
+        if self._serving and (prior := self.core.receipt(run_id, command)):
+            if session is None and prior["status"] == "STOPPED":
+                self._confirm_stop(run_id)
+                self._unattached.pop(run_id, None)
+            return prior
         if run_id in self._unattached and not (
             isinstance(command, dict) and command.get("kind") == "stop"
         ):
@@ -315,6 +371,8 @@ class Runtime:
         observed = session.service.observe() if session and fresh else None
         receipt = self.core.submit(run_id, command, observation=observed)
         upper = self.clock()
+        if self._serving:
+            self.core.record_accept_upper(receipt, upper)
         if session is None:
             if receipt["status"] == "STOPPED":
                 self._confirm_stop(run_id)
@@ -388,6 +446,8 @@ class Runtime:
             except (OSError, sqlite3.Error):
                 # Missing ancillary timestamps never hide the durable event log.
                 times = {}
+        if self._serving:
+            times = {**times, **self.core.accept_times(run_id, after_seq)}
         for event in events:
             if event["seq"] in times:
                 event["t_accept_upper"] = times[event["seq"]]

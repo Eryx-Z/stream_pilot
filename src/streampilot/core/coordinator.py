@@ -1,8 +1,9 @@
 """Synchronous serialization points for async workers and control callers."""
 
+import sqlite3
 import time
 from collections.abc import Callable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, suppress
 from pathlib import Path
 from threading import Lock
 from typing import Self
@@ -39,8 +40,88 @@ class Coordinator:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    def create(self, request: dict, *, observation: dict | None = None) -> dict:
-        return control.accept(self._j, None, request, observation)
+    def prepare_serving(self) -> None:
+        """Only the HTTP server uses these auxiliary records."""
+        j = self._j
+        with j.gate():
+            j.db.executescript("""
+                CREATE TABLE IF NOT EXISTS pending_attachments (
+                    run_id TEXT PRIMARY KEY REFERENCES runs,
+                    profile TEXT NOT NULL, replay_digest TEXT
+                );
+                CREATE TABLE IF NOT EXISTS control_times (
+                    run_id TEXT, seq INTEGER, clock_id TEXT NOT NULL,
+                    upper_ns INTEGER NOT NULL, PRIMARY KEY (run_id, seq),
+                    FOREIGN KEY (run_id, seq) REFERENCES events
+                );
+            """)
+
+    def pending_attachment(self, run_id: str) -> control.Attachment | None:
+        j = self._j
+        with j.gate():
+            row = j.db.execute(
+                "SELECT profile,replay_digest FROM pending_attachments WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            return control.Attachment(*row) if row else None
+
+    def finish_attachment(self, run_id: str, attachment: control.Attachment) -> bool:
+        """Only an untouched creation can complete its first service binding."""
+        j = self._j
+        with j.gate(), j.transaction():
+            if run_id in j.faults or j.run(run_id)["status"] != "REPLANNING":
+                return False
+            deleted = j.db.execute(
+                """DELETE FROM pending_attachments
+                   WHERE run_id=? AND profile=? AND replay_digest IS ?
+                     AND NOT EXISTS (SELECT 1 FROM events WHERE run_id=?
+                         AND seq>1 AND type!='run.recovered')""",
+                (run_id, *attachment, run_id),
+            )
+            return deleted.rowcount == 1
+
+    def record_accept_upper(self, receipt: dict, upper_ns: int) -> None:
+        """A missing sample cannot undo a commit or prevent a confirmed stop."""
+        j = self._j
+        with j.gate(control=True), suppress(sqlite3.Error, OSError):
+            j.db.execute(
+                """INSERT OR IGNORE INTO control_times
+                   SELECT run_id,seq,clock_id,? FROM events
+                   WHERE run_id=? AND seq=? AND type='control.accepted'
+                     AND clock_id=? AND mono_ns<=?""",
+                (
+                    upper_ns,
+                    receipt["run_id"],
+                    receipt["accepted_seq"],
+                    j.clock_id,
+                    upper_ns,
+                ),
+            )
+
+    def accept_times(self, run_id: str, after_seq: int) -> dict[int, int]:
+        j = self._j
+        with j.gate():
+            return dict(
+                j.db.execute(
+                    """SELECT seq,upper_ns FROM control_times JOIN events
+                       USING(run_id,seq,clock_id) WHERE run_id=? AND seq>?""",
+                    (run_id, after_seq),
+                )
+            )
+
+    def receipt(self, run_id: str | None, command: dict) -> dict | None:
+        return control.receipt(self._j, run_id, command)
+
+    def create(
+        self,
+        request: dict,
+        *,
+        observation: dict | None = None,
+        attachment: control.Attachment | None = None,
+    ) -> dict:
+        return control.accept(
+            self._j, None, request, observation, attachment=attachment
+        )
 
     def submit(
         self, run_id: str, command: dict, *, observation: dict | None = None

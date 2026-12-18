@@ -20,6 +20,7 @@ import httpx
 import pytest
 from openpyxl import load_workbook
 
+import streampilot
 from streampilot.api import create_app
 from streampilot.evaluation import cases
 from streampilot.evaluation.driver import Barriers, report_switch
@@ -569,23 +570,31 @@ async def test_lifespan_recovers_active_only_and_charges_downtime(
         ] == "SUCCEEDED"
 
 
+def _server_command(*args):
+    # -I ignores PYTHONPATH. Select the exact package under test, even in an
+    # uninstalled source checkout with another version in site-packages.
+    package_root = Path(streampilot.__file__).resolve().parent.parent
+    return [
+        sys.executable,
+        "-IB",
+        "-c",
+        (
+            "import runpy, sys\n"
+            "sys.path.insert(0, sys.argv.pop(1))\n"
+            "runpy.run_module('streampilot', run_name='__main__', alter_sys=True)"
+        ),
+        str(package_root),
+        "serve",
+        *args,
+    ]
+
+
 @contextmanager
 def server(root, *args, max_files=None, shutdown=signal.SIGTERM):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    program = [
-        sys.executable,
-        "-IB",
-        "-m",
-        "streampilot",
-        "serve",
-        "--port",
-        str(port),
-        "--root",
-        str(root),
-        *args,
-    ]
+    program = _server_command("--port", str(port), "--root", str(root), *args)
     previous = signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         process = subprocess.Popen(
@@ -701,7 +710,7 @@ def test_cli_live_request_and_shutdown_while_model_stalls(tmp_path):
 )
 def test_cli_invalid_configuration_fails_before_serving(tmp_path, args):
     response = subprocess.run(
-        [sys.executable, "-I", "-m", "streampilot", "serve", *args],
+        _server_command(*args),
         check=False,
         cwd=tmp_path,
         capture_output=True,
@@ -783,6 +792,11 @@ async def test_attachment_failure_keeps_receipt_events_and_stop(
         stream = (await http.get(path + "/events")).json()
         assert sum(e["type"] == "control.quiesced" for e in stream) == int(not retry)
         assert sum(e["type"] == "model.started" for e in stream) == int(retry)
+        assert all(
+            e["t_accept_upper"] >= e["t_accept"]
+            for e in stream
+            if e["type"] == "control.accepted"
+        )
 
 
 async def test_busy_port_does_not_change_recovery_or_attempts(tmp_path):
@@ -813,17 +827,9 @@ async def test_busy_port_does_not_change_recovery_or_attempts(tmp_path):
         busy.listen()
         result = await asyncio.to_thread(
             subprocess.run,
-            [
-                sys.executable,
-                "-IB",
-                "-m",
-                "streampilot",
-                "serve",
-                "--root",
-                str(tmp_path),
-                "--port",
-                str(busy.getsockname()[1]),
-            ],
+            _server_command(
+                "--root", str(tmp_path), "--port", str(busy.getsockname()[1])
+            ),
             capture_output=True,
             timeout=10,
             check=False,
@@ -875,3 +881,185 @@ def test_history_uses_bounded_open_files_and_preserves_receipt_times(tmp_path):
             == first
         )
         assert client.get(url).json() == events
+
+
+@pytest.mark.parametrize("failure", ["__init__", "bind_replay"])
+async def test_pending_initial_attachment_requires_matching_retry_after_restart(
+    tmp_path, monkeypatch, failure
+):
+    def broken(*args, **kwargs):
+        raise OSError("storage unavailable")
+
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(rt) as http:
+        with monkeypatch.context() as patch:
+            patch.setattr("streampilot.runtime.SourceService." + failure, broken)
+            problem = error(await http.post(BASE, json=START), 503)
+            run = problem["run_id"]
+            original = (await rt.events(run))[0]
+            assert original["t_accept_upper"] >= original["t_accept"]
+            assert (await rt.snapshot(run))["dispatch_frozen"]
+
+    for kwargs in (
+        {"planner": ReplayPlanner(STEPS), "max_requests": 1},
+        {"planner": ReplayPlanner([{**STEPS[0], "changes": []}])},
+    ):
+        incompatible = Runtime(tmp_path, FIXTURE, **kwargs)
+        async with api(incompatible) as http:
+            error(await http.post(BASE, json=START), 503, run=run)
+            assert (await incompatible.snapshot(run))["dispatch_frozen"]
+            assert (await incompatible.events(run))[0] == original
+            assert run not in incompatible.sessions
+
+    repaired = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(repaired) as http:
+        assert run not in repaired.sessions
+        error(await http.post(BASE, json={**START, "goal_text": "other"}), 409, run=run)
+        assert run not in repaired.sessions
+        receipt = posted(await http.post(BASE, json=START), 201)
+        assert receipt["run_id"] == run
+        assert (await asyncio.wait_for(repaired.wait(run), 5))["status"] == "SUCCEEDED"
+        events = await repaired.events(run)
+        assert events[0] == original
+        assert sum(e["type"] == "model.started" for e in events) == 1
+
+
+async def test_reattach_cannot_overwrite_incompatible_service_state(
+    tmp_path, monkeypatch
+):
+    def broken(*args, **kwargs):
+        raise OSError("storage unavailable")
+
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(rt) as http:
+        with monkeypatch.context() as patch:
+            patch.setattr("streampilot.runtime.SourceService.bind_replay", broken)
+            run = error(await http.post(BASE, json=START), 503)["run_id"]
+    dbfile = tmp_path / "services" / run / "reads.sqlite3"
+    with closing(sqlite3.connect(dbfile, isolation_level=None)) as db:
+        db.execute("INSERT INTO replay_bindings VALUES(1,'other')")
+    repaired = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(repaired) as http:
+        error(await http.post(BASE, json=START), 503, run=run)
+        with closing(sqlite3.connect(dbfile)) as db:
+            assert db.execute("SELECT step_digest FROM replay_bindings").fetchall() == [
+                ("other",)
+            ]
+        stop = {"kind": "stop", "client_event_id": "stop"}
+        assert (
+            posted(await http.post(f"{BASE}/{run}/commands", json=stop))["status"]
+            == "STOPPED"
+        )
+        events = await repaired.events(run)
+        assert not any(e["type"] == "model.started" for e in events)
+        assert all(
+            "t_accept_upper" in e for e in events if e["type"] == "control.accepted"
+        )
+
+
+async def test_unavailable_services_preserve_previous_receipts_and_clock_domains(
+    tmp_path,
+):
+    barriers = Barriers()
+    ready = barriers.hold("plan.installed")
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), checkpoint=barriers)
+    pause = {"kind": "pause", "client_event_id": "p"}
+    async with api(rt) as http:
+        first = posted(await http.post(BASE, json=START), 201)
+        run = first["run_id"]
+        path = f"{BASE}/{run}/commands"
+        await asyncio.wait_for(ready.wait(), 5)
+        prior = posted(await http.post(path, json=pause))
+        before = [e for e in await rt.events(run) if e["type"] == "control.accepted"]
+    (tmp_path / "services").rename(tmp_path / "preserved")
+    (tmp_path / "services").touch()
+    broken = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(broken) as http:
+        seq = (await broken.snapshot(run))["seq"]
+        assert posted(await http.post(path, json=pause)) == prior
+        error(
+            await http.post(path, json={**pause, "kind": "takeover"}),
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            run=run,
+        )
+        error(
+            await http.post(path, json={"kind": "resume", "client_event_id": "new"}),
+            503,
+            run=run,
+        )
+        error(
+            await http.post(path, json={"kind": "bad", "client_event_id": "new"}),
+            422,
+            run=run,
+        )
+        assert (await broken.snapshot(run))["seq"] == seq
+        stop = {"kind": "stop", "client_event_id": "stop"}
+        stopped = posted(await http.post(path, json=stop))
+        assert stopped["status"] == "STOPPED"
+        full = await broken.events(run)
+        accepted = [e for e in full if e["type"] == "control.accepted"]
+        assert accepted[:-1] == before
+        assert accepted[-1]["clock_id"] != before[0]["clock_id"]
+        assert all(e["t_accept_upper"] >= e["t_accept"] for e in accepted)
+        assert sum(e["type"] == "control.quiesced" for e in full) == 1
+    restarted = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(restarted) as http:
+        assert posted(await http.post(BASE, json=START), 201) == first
+        assert posted(await http.post(path, json=pause)) == prior
+        assert posted(await http.post(path, json=stop)) == stopped
+        assert await restarted.events(run) == full
+
+
+async def test_interrupted_initial_binding_cannot_replenish_time_or_invent_sample(
+    tmp_path,
+):
+    now = 10
+    rt = Runtime(
+        tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), clock=lambda: now, max_wall_s=1
+    )
+    async with api(rt) as http:
+        with closing(
+            sqlite3.connect(tmp_path / "state.sqlite3", isolation_level=None)
+        ) as db:
+            db.executescript("""
+                CREATE TRIGGER no_sample BEFORE INSERT ON control_times
+                BEGIN SELECT RAISE(ABORT,'lost sample'); END;
+                CREATE TRIGGER no_activation BEFORE DELETE ON pending_attachments
+                BEGIN SELECT RAISE(ABORT,'activation failed'); END;
+            """)
+            run = error(await http.post(BASE, json=START), 503)["run_id"]
+            assert run not in rt.sessions
+            (original,) = await rt.events(run)
+            assert "t_accept_upper" not in original
+            db.executescript("DROP TRIGGER no_activation; DROP TRIGGER no_sample;")
+        now += 2_000_000_000
+        assert posted(await http.post(BASE, json=START), 201)["run_id"] == run
+        assert (await asyncio.wait_for(rt.wait(run), 5))[
+            "freeze_reason"
+        ] == "RUN_TIMEOUT"
+        assert (await rt.events(run))[0] == original
+        assert not any(e["type"] == "model.started" for e in await rt.events(run))
+
+    async with api(Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))) as http:
+        assert posted(await http.post(BASE, json=START), 201)["run_id"] == run
+        assert (await http.get(f"{BASE}/{run}/events")).json()[0] == original
+
+
+async def test_creation_and_first_binding_marker_commit_together(tmp_path):
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(rt) as http:
+        with closing(
+            sqlite3.connect(tmp_path / "state.sqlite3", isolation_level=None)
+        ) as db:
+            db.execute("""CREATE TRIGGER no_marker BEFORE INSERT ON pending_attachments
+                          BEGIN SELECT RAISE(ABORT,'marker unavailable'); END""")
+            assert (
+                error(await http.post(BASE, json=START), 503, "CONTROL_FAILED")[
+                    "run_id"
+                ]
+                is None
+            )
+            assert rt.core.run_ids() == []
+            db.execute("DROP TRIGGER no_marker")
+        posted(await http.post(BASE, json=START), 201)
