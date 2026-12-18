@@ -186,6 +186,9 @@ def _launch(suite: str, args: list[str]) -> int:
         PYTHONNOUSERSITE="1",
     )
     module = "streampilot." + suite.replace("-", "_")
+    if suite == "asynctool" and args[:1] == ["merge"]:
+        module += ".merge"
+        args = args[1:]
     return subprocess.run(
         [python, "-P", "-m", module, *args], env=env, check=False
     ).returncode

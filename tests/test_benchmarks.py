@@ -79,6 +79,13 @@ def test_optional_cli_help_requires_no_external_dependencies(name):
     assert cli.main(["benchmarks", name, "--help"]) == 0
 
 
+@pytest.mark.parametrize(
+    "suite,action", [("asynctool", "merge"), ("swe-shift", "collect")]
+)
+def test_full_result_commands_have_offline_help(suite, action):
+    assert cli.main(["benchmarks", suite, action, "--help"]) == 0
+
+
 def test_scratch_access_is_scoped_and_physical(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "geteuid", lambda: 1000)
     commands = []

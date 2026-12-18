@@ -6,6 +6,7 @@ import shutil
 import sys
 import urllib.request
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -109,6 +110,37 @@ def check_adapters(root: Path, inputs: dict) -> dict:
     return dict(summary)
 
 
+@contextmanager
+def _retain_rejected_event(output: Path):
+    """Keep upstream's rejected terminal event outside its authoritative journal."""
+    from swe_shift.controller import events
+    from swe_shift.errors import ContractError
+
+    original = events.validate_data
+
+    def observe(value, kind, *, source):
+        try:
+            return original(value, kind, source=source)
+        except ContractError:
+            # The pinned runner emits this event, but its schema omits the type.
+            # Preserve the exact object (including its hashes) for diagnostics.
+            if (
+                kind == "event"
+                and value.get("event_type") == "early_prefix_termination"
+                and source == f"{output / 'prefix.events.jsonl'}:{value.get('seq')}"
+            ):
+                with (output / "rejected-event.json").open("x") as stream:
+                    json.dump(value, stream, ensure_ascii=False, sort_keys=True)
+                    stream.write("\n")
+            raise
+
+    events.validate_data = observe
+    try:
+        yield
+    finally:
+        events.validate_data = original
+
+
 def run_pair(cell: str, path: Path, output: Path, *, factory):
     """Inject an upstream AgentFactory, preserving a single prefix and both arms."""
     from swe_shift.runner.paired import run_swe_pair
@@ -121,13 +153,14 @@ def run_pair(cell: str, path: Path, output: Path, *, factory):
             Path(os.environ["SWE_SHIFT_PRIVATE_ROOT"]) / cell.split("@")[0]
         ),
     )
-    return run_swe_pair(
-        path,
-        factory=factory,
-        output_dir=output,
-        repeat=0,
-        run_namespace=path.parent.name,
-    )
+    with _retain_rejected_event(output):
+        return run_swe_pair(
+            path,
+            factory=factory,
+            output_dir=output,
+            repeat=0,
+            run_namespace=path.parent.name,
+        )
 
 
 def _execute(inputs: dict, output: Path, *, factory=None) -> list[str]:

@@ -25,6 +25,10 @@ OPTIONS = {
 DONE = {"content": "ALL COMPLETED"}
 
 
+class OutputLimit(str):
+    """Preserve text for audit, but never dispatch a length-limited response."""
+
+
 @dataclass(frozen=True)
 class Local:
     model: str
@@ -61,11 +65,16 @@ class Local:
         (choice,) = data["choices"]
         reply = choice["message"]["content"]
         usage = data["usage"]
+        limited = (
+            choice["finish_reason"] == "length"
+            and usage["completion_tokens"] == OPTIONS["max_tokens"]
+        )
         if (
             data["model"] != self.model
-            or choice["finish_reason"] != "stop"
+            or (choice["finish_reason"] != "stop" and not limited)
             or not isinstance(reply, str)
-            or not reply.strip()
+            or (not limited and not reply.strip())
+            or usage["completion_tokens"] > OPTIONS["max_tokens"]
             or any(
                 type(usage[k]) is not int or usage[k] < 0
                 for k in ("prompt_tokens", "completion_tokens")
@@ -73,7 +82,7 @@ class Local:
         ):
             raise ValueError("模型、返回内容或用量不符合约定")
         return {
-            "response": reply,
+            "response": OutputLimit(reply) if limited else reply,
             "input_tokens": usage["prompt_tokens"],
             "output_tokens": usage["completion_tokens"],
             "latency": monotonic() - start,
@@ -158,6 +167,9 @@ class Calls:
         self.stop = "turn_limit"
 
     def input_extract(self, reply):
+        if isinstance(reply, OutputLimit):
+            self.stop = "output_limit"
+            return None
         try:
             action = (
                 json.loads(reply, object_pairs_hook=_unique)

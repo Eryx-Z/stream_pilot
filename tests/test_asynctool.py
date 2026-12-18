@@ -110,10 +110,21 @@ def test_local_chat_payload_and_no_fallback(monkeypatch):
     reply["choices"][0]["finish_reason"] = "length"
     with pytest.raises(ValueError):
         model.inference(messages)
+    reply["usage"]["completion_tokens"] = agent.OPTIONS["max_tokens"]
+    limited = model.inference(messages)
+    text = limited["response"]
+    assert isinstance(text, agent.OutputLimit)
+    assert json.loads(text) == agent.DONE
+    calls = agent.Calls(fake_extractor(), [agent.reference_steps(TASK)])
+    assert calls.input_extract(text) is None
+    assert calls.stop == "output_limit"
+    reply["model"] = "other"
+    with pytest.raises(ValueError):
+        model.inference(messages)
     response.status = 301
     with pytest.raises(RuntimeError):
         model.inference(messages)
-    assert len(requests) == 4
+    assert len(requests) == 6
 
 
 def test_trace_requires_complete_interactions():
@@ -142,6 +153,15 @@ def test_trace_requires_complete_interactions():
         },
     }
     assert trace(result, 1, 26)["returned"] == 0
+    result["stop"] = "output_limit"
+    with pytest.raises(RuntimeError):
+        trace(result, 1, 26)
+    log["finish_reason"] = "length"
+    with pytest.raises(RuntimeError):
+        trace(result, 1, 26)
+    result["history_simple"]["output_token_count"][-1] = 1024
+    assert trace(result, 1, 26)["calls"] == 1
+    assert trace(result, 1, 26)["stop"] == "output_limit"
     with pytest.raises(RuntimeError):
         trace(result, 0, 26)
     log["current_interaction_log"].append({"error": "inference failed"})

@@ -14,7 +14,7 @@ from streampilot.providers.profiles import QWEN4
 from streampilot.swe_shift import __main__ as cli
 from streampilot.swe_shift import manifest, worker
 from streampilot.swe_shift.manifest import ARMS, POSITIONS, read, selection
-from streampilot.swe_shift.report import report
+from streampilot.swe_shift.report import collect, report
 
 
 def put(path: Path, data: dict):
@@ -288,6 +288,37 @@ def test_early_stop_requires_review_and_provider_failure_stops_run(
     assert not (tmp_path / "never").exists()
 
 
+def test_early_event_is_preserved_separately_and_validation_still_fails(
+    tmp_path, monkeypatch
+):
+    class Rejected(Exception):
+        pass
+
+    def validate(value, kind, *, source):
+        if value["event_type"] != "agent_action":
+            raise Rejected(source)
+
+    events = SimpleNamespace(validate_data=validate)
+    monkeypatch.setitem(
+        sys.modules, "swe_shift.controller", SimpleNamespace(events=events)
+    )
+    monkeypatch.setitem(
+        sys.modules, "swe_shift.errors", SimpleNamespace(ContractError=Rejected)
+    )
+    source = f"{tmp_path / 'prefix.events.jsonl'}:4"
+    record = {"event_type": "early_prefix_termination", "seq": 4, "payload": {}}
+    path = tmp_path / "rejected-event.json"
+    with pytest.raises(Rejected), worker._retain_rejected_event(tmp_path):
+        events.validate_data({"event_type": "agent_action"}, "event", source=source)
+        with pytest.raises(Rejected):
+            events.validate_data(record, "event", source="elsewhere")
+        assert not path.exists()
+        events.validate_data(record, "event", source=source)
+    assert read(path) == record
+    assert events.validate_data is validate
+    assert not (tmp_path / "prefix.events.jsonl").exists()
+
+
 def pair(root, cell, model, passed):
     case = cell.split("@")[0]
     ident = f"{case}--{model}--{cell.replace('@', '-')}--r0"
@@ -432,6 +463,53 @@ def test_report_accounts_for_shared_prefix_retries_and_lock_contention(local_run
         "both": 0,
     }
     assert summary["by_position"]["T10"]["valid_pairs"] == 1
+
+
+def test_collect_requires_disjoint_complete_family(local_run, tmp_path):
+    run, data = local_run
+    with pytest.raises(ValueError, match="未执行"):
+        collect([run], data, "F10")
+    with pytest.raises(ValueError, match="指定家族"):
+        collect([run], data, "F11")
+    with pytest.raises(ValueError, match="重复执行"):
+        collect([run, run], data, "F10")
+
+    # The first part did not start its second cell. It may be resumed separately.
+    family = data["cells"][:90]
+    tail = [family[1], *family[3:]]
+    remaining = tmp_path / "remaining"
+    put(remaining / "manifest.json", data)
+    put(
+        remaining / "selection.json",
+        dict(selection(data, "local", tail), command="run"),
+    )
+    preflight = dict(
+        read(run / "preflight.json"), materialized=len(tail), canaries=tail[:1]
+    )
+    put(remaining / "preflight.json", preflight)
+    pair(remaining / "canaries", tail[0], "deterministic-script", [True, True])
+    for cell in tail:
+        put(
+            remaining / "cells" / cell / "fault.json",
+            {"cell": cell, "state": "pending_adjudication", "error_class": "EarlyStop"},
+        )
+    full = collect([run, remaining], data, "F10")
+    assert [row["cell"] for row in full["pairs"]] == family
+    assert full["summary"]["states"] == {
+        "valid_pair": 1,
+        "pending_adjudication": 88,
+        "benchmark_fault": 1,
+    }
+    assert full["summary"]["strict_success_counts"]["clean"] == 1
+    assert full["summary"]["model_calls"] == 3
+    assert len(full["partitions_sha256"]) == 2
+
+    put(remaining / "preflight.json", dict(preflight, images={"F10": "other"}))
+    contents = read(remaining / "canaries" / tail[0] / "pair.json")
+    contents["container"]["image_id"] = "other"
+    put(remaining / "canaries" / tail[0] / "pair.json", contents)
+    with pytest.raises(ValueError, match="镜像不一致"):
+        collect([run, remaining], data, "F10")
 
 
 def test_report_rejects_incomplete_or_mismatched_model_ledger(local_run):

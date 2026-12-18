@@ -86,7 +86,7 @@ def _worker(args: argparse.Namespace, repo: Path, manifest: dict) -> tuple[int, 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="SWE-Shift F10/F11 自定义配对实验")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("manifest", "preflight", "run", "report"):
+    for name in ("manifest", "preflight", "run", "report", "collect"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--repo", type=Path, default=ROOT / "swe-shift")
         if name == "manifest":
@@ -119,6 +119,9 @@ def main(argv=None) -> int:
             )
         if name in ("run", "report"):
             cmd.add_argument("--run-dir", type=Path, required=True)
+        if name == "collect":
+            cmd.add_argument("--family", choices=FAMILIES, required=True)
+            cmd.add_argument("--run-dirs", type=Path, nargs="+", required=True)
         if name != "run":
             cmd.add_argument("--out", type=Path, required=name != "report")
     args = parser.parse_args(argv)
@@ -139,10 +142,16 @@ def main(argv=None) -> int:
             }
         else:
             manifest = checked(args.manifest, repo, commit)
-            if args.command == "report":
-                from .report import report
+            if args.command in ("report", "collect"):
+                from .report import collect, report
 
-                value = report(args.run_dir, manifest)
+                if args.command == "collect":
+                    value = collect(args.run_dirs, manifest, args.family)
+                    summary = value["summary"]
+                    if summary["states"] != {"valid_pair": summary["selected_pairs"]}:
+                        code = 2
+                else:
+                    value = report(args.run_dir, manifest)
                 if args.out:
                     _save(_output(args.out, repo), value)
                     value = {**value["summary"], "report": str(args.out)}

@@ -242,6 +242,10 @@ def report(root: Path, manifest: dict) -> dict:
                 **outcome,
             }
         )
+    return _summarize(manifest, plan, rows)
+
+
+def _summarize(manifest: dict, plan: dict, rows: list[dict]) -> dict:
     summary = {
         "official": False,
         "agent": plan["agent"],
@@ -249,7 +253,7 @@ def report(root: Path, manifest: dict) -> dict:
         "selected_pairs": len(rows),
         "subset_pairs": len(manifest["cells"]),
         "states": dict(Counter(row["state"] for row in rows)),
-        "model_calls": calls.total(),
+        "model_calls": sum(row["model_calls"] for row in rows),
     }
     if plan["agent"] == "scripted":
         summary["passed_canaries"] = _counts(rows)["both"]
@@ -261,3 +265,37 @@ def report(root: Path, manifest: dict) -> dict:
                 for key in sorted({r[field] for r in rows})
             }
     return {"summary": summary, "selection": plan, "pairs": rows}
+
+
+def collect(roots: list[Path], manifest: dict, family: str) -> dict:
+    """Audit disjoint model partitions against one complete family assignment."""
+    cells = [c for c in manifest["cells"] if c.split("-")[1] == family]
+    plan = {**selection(manifest, "local", cells), "command": "collect"}
+    assigned = set(cells)
+    rows = {}
+    images = {}
+    parts = []
+    for root in roots:
+        part = report(root, manifest)
+        selected = part["selection"]
+        if selected["agent"] != "local" or not assigned.issuperset(selected["cells"]):
+            raise ValueError("分片须来自指定家族的本机模型运行")
+        for task, image in read(root / "preflight.json")["images"].items():
+            if images.setdefault(task, image) != image:
+                raise ValueError(f"分片之间的镜像不一致 {task}")
+        # An interrupted partition may have selected a tail it never started.
+        # Only such untouched assignments can be picked up by a later run.
+        parts.append(digest(part))
+        for row in part["pairs"]:
+            cell = row["cell"]
+            if row["state"] == "unstarted" and not row["model_calls"]:
+                continue
+            if cell in rows:
+                raise ValueError(f"配对单元重复执行 {cell}")
+            rows[cell] = row
+    if set(rows) != assigned:
+        raise ValueError(f"家族还有 {len(assigned - set(rows))} 个未执行的配对单元")
+    combined = _summarize(manifest, plan, [rows[cell] for cell in cells])
+    combined["partitions_sha256"] = parts
+    combined["images"] = images
+    return combined

@@ -69,4 +69,18 @@ uv run --frozen python -m streampilot benchmarks swe-shift report \
 
 提前结束等待裁决的单元、服务故障、评测器故障和未运行单元单独列出，均排除在有效配对之外。保留原目录复核。运行目录含评测输入和参考动作，勿提供给模型或公开分发。
 
+固定版本会在模型提前结束时提交 `early_prefix_termination` 事件，但事件 schema 没有列出该类型。原校验器拒绝时，执行器在该单元目录中单独保留送检事件 `rejected-event.json`，继续报告 `benchmark_fault`。该文件不加入上游事件日志，不能作为模型成败依据。
+
+## 汇总同一组配对实验
+
+长时间运行可按场景拆分，每批使用同一份清单和新的输出目录。用 `--cell` 指定分配给该批的单元。发生中断时先保留目录，只给后续批次分配从未启动的单元。下面的命令重新读取各批次的原始凭证和调用记录，不调用模型。
+
+```bash
+uv run --frozen python -m streampilot benchmarks swe-shift collect \
+  --manifest "$plan" --family F11 --run-dirs "$base"/parts/swe-* \
+  --out "$base/f11-collection.json"
+```
+
+命令要求所选家族的 90 个单元全部有执行记录。重复执行、清单不一致、同一基础任务的镜像不一致或缺项都会阻止汇总。如有未裁决单元或故障，命令保留分项统计并退出 2。仅在全部 90 对有效时退出 0。汇总保留原始计数和每个分片的摘要，不能据此申请官方完整评测成绩。
+
 扩展代理时，可在独立评测进程中向 `streampilot.swe_shift.worker.run_pair` 传入上游 `AgentFactory`。上述本机结果只对应上游参考代理，未运行 StreamPilot 财报策略。
