@@ -328,17 +328,21 @@ async def test_parallel_preflights_even_the_last_assignment(tmp_path, fault):
     assert list(root.rglob("start.json")) == before
 
 
-@pytest.mark.parametrize("signals", [1, 2, 4])
+@pytest.mark.parametrize(
+    ("signals", "shutdown"),
+    [(1, None), (2, None), (4, None), (1, "workers-first"), (1, "owner-first")],
+)
 async def test_cancel_drains_seal_without_blocking_other_sessions_or_releasing_writer(
     tmp_path,
     monkeypatch,
     signals,
+    shutdown,
 ):
     import threading
 
     pending = asyncio.Event()
     admitted = asyncio.Event()
-    count = 0
+    workers = set()
     loop = asyncio.get_running_loop()
     release = threading.Event()
     timed_out = threading.Event()
@@ -351,9 +355,8 @@ async def test_cancel_drains_seal_without_blocking_other_sessions_or_releasing_w
         return finish(*args)
 
     def offline():
-        nonlocal count
-        count += 1
-        if count == 4:
+        workers.add(asyncio.current_task())
+        if len(workers) == 4:
             admitted.set()
         raise OSError("startup unavailable")
 
@@ -364,8 +367,16 @@ async def test_cancel_drains_seal_without_blocking_other_sessions_or_releasing_w
         job = asyncio.create_task(experiments.evaluate(tmp_path, m, provider=p))
         try:
             await asyncio.wait_for(asyncio.gather(pending.wait(), admitted.wait()), 5)
+            # Loop shutdown can cancel the owner and all workers in either
+            # order, without yielding between cancellation requests.
+            targets = [job]
+            if shutdown == "workers-first":
+                targets = [*workers, job]
+            elif shutdown == "owner-first":
+                targets = [job, *workers]
             for _ in range(signals):
-                job.cancel()
+                for task in targets:
+                    task.cancel()
                 # Give cancellation time to reach the outstanding disk writes.
                 for _ in range(16):
                     await asyncio.sleep(0)

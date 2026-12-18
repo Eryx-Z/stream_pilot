@@ -188,10 +188,11 @@ async def _parallel(
         try:
             await asyncio.shield(batch)
         except BaseException:
-            # Send one cancellation to each worker. Repeated cancellation of
-            # the owner must not interrupt session cleanup or queued seals.
+            # Loop shutdown may already have cancelled the workers. Do not
+            # interrupt their cleanup or queued seals with a second signal.
             for task in tasks:
-                task.cancel()
+                if not task.cancelling():
+                    task.cancel()
             drain = asyncio.gather(batch, *tasks, return_exceptions=True)
             while not drain.done():
                 try:
