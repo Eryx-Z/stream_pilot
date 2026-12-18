@@ -8,13 +8,12 @@ from copy import deepcopy
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
-from threading import Event
 
 from streampilot.core.journal import digest, uid
 from streampilot.execution.semantic import ProviderError, Telemetry
 
 from . import profiles, prompts, transport, validation
-from .billing import Ledger, Permit, Rates, check_price
+from .billing import Ledger, Rates, acquire, check_price, cleanup
 from .spec import Provider
 
 
@@ -35,7 +34,9 @@ class _Planner:
         self._ledger = ledger
         self._key_loader = key_loader
 
-    async def _responses(self, body: dict, telemetry: Telemetry) -> str:
+    async def _responses(
+        self, body: dict, telemetry: Telemetry, deadline: asyncio.Timeout
+    ) -> str:
         profile = self._profile
         limits = [
             Decimal(profile[name]) for name in ("max_paid_usd", "suite_max_paid_usd")
@@ -61,38 +62,33 @@ class _Planner:
             ):
                 raise ProviderError("REQUEST_DENIED")
         telemetry.authorize_send()
-        # Cancelling an asyncio waiter does not cancel a worker blocked in SQLite.
-        cancelled = Event()
         if telemetry.billing_scope is None:
             telemetry.billing_scope = self._scope
         scope = telemetry.billing_scope
-        granted: Permit | None = None
-
-        def reserve() -> Permit:
-            nonlocal granted
-            granted = ledger.reserve(
-                scope,
-                digest(body),
-                sha256(prompts.serialize(body)).hexdigest(),
-                cancelled,
-            )
-            # Cancellation may win after COMMIT but before the worker returns.
-            if cancelled.is_set():
-                ledger.cancel(granted)
-            return granted
-
+        wire = digest(body)
+        body_hash = sha256(prompts.serialize(body)).hexdigest()
+        permit = await acquire(
+            lambda stopped: ledger.reserve(scope, wire, body_hash, stopped),
+            ledger.cancel,
+            deadline=deadline,
+        )
         try:
-            permit = await asyncio.to_thread(reserve)
             telemetry.usage(
                 reservation_id=permit.id, reserved_usd=profile["max_request_usd"]
             )
             return await transport.post(
-                self._base, profile, body, telemetry, api_key=key, permit=permit
+                self._base,
+                profile,
+                body,
+                telemetry,
+                api_key=key,
+                permit=permit,
+                deadline=deadline,
             )
-        except asyncio.CancelledError:
-            cancelled.set()
-            if granted is not None:
-                await asyncio.to_thread(ledger.cancel, granted)
+        except BaseException:
+            # Includes cancellation and preflight errors. If HTTP took ownership
+            # the original permit has already been invalidated by the ledger.
+            await cleanup(lambda: ledger.cancel(permit), deadline=deadline)
             raise
 
     async def propose(
@@ -132,11 +128,11 @@ class _Planner:
             raise ProviderError("BUDGET_EXHAUSTED")
         body = prompts.body(profile, snapshot, revisions, budget)
         try:
-            async with asyncio.timeout(budget["timeout_s"]):
+            async with asyncio.timeout(budget["timeout_s"]) as deadline:
                 if self.provider == profiles.LOCAL:
                     raw = await transport.post(self._base, profile, body, telemetry)
                 else:
-                    raw = await self._responses(body, telemetry)
+                    raw = await self._responses(body, telemetry, deadline)
         except TimeoutError:
             raise ProviderError("MODEL_TIMEOUT") from None
         return validation.proposal(raw, snapshot)

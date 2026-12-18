@@ -3,6 +3,7 @@
 import asyncio
 import ssl
 from collections.abc import AsyncIterator
+from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 from urllib.parse import urlsplit
@@ -15,7 +16,7 @@ from streampilot.execution.semantic import ProviderError, Telemetry
 from streampilot.planning import ProposalError, parse_proposal
 
 from . import profiles, prompts
-from .billing import CONTEXT, Ledger, Permit, Rates, check_price, usd
+from .billing import CONTEXT, Ledger, Permit, Rates, acquire, check_price, cleanup, usd
 
 
 async def content(response: httpcore.Response) -> AsyncIterator[bytes]:
@@ -187,6 +188,15 @@ def _input_only(reply: dict) -> bool:
         return True
     if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
         return False
+    for x in items:
+        if x.get("type") == "reasoning" and (
+            x.keys()
+            - {"type", "id", "status", "content", "summary", "encrypted_content"}
+            or x.get("content") not in (None, [])
+            or x.get("summary") not in (None, [])
+            or x.get("encrypted_content") not in (None, "")
+        ):
+            return False
     messages = [x for x in items if x.get("type") != "reasoning"]
     if len(messages) != 1:
         return False
@@ -194,13 +204,16 @@ def _input_only(reply: dict) -> bool:
     parts = msg.get("content")
     return (
         msg.get("type") == "message"
+        and not msg.keys() - {"id", "role", "type", "status", "phase", "content"}
         and msg.get("role") == "assistant"
         and msg.get("status") == "completed"
         and isinstance(parts, list)
         and len(parts) == 1
         and isinstance(parts[0], dict)
         and parts[0].get("type") == "refusal"
-        and not parts[0].get("text")
+        and not parts[0].keys() - {"type", "refusal", "text"}
+        and isinstance(parts[0].get("refusal"), str)
+        and parts[0].get("text") in (None, "")
     )
 
 
@@ -288,7 +301,11 @@ async def post(
     *,
     api_key: str | None = None,
     permit: Permit | None = None,
+    deadline: asyncio.Timeout | None = None,
 ) -> str:
+    # The caller may retain a mutable reference across our first await.
+    if permit is not None:
+        profile = deepcopy(profile)
     chat = profile["provider"] == profiles.LOCAL
     if chat:
         if permit is not None:
@@ -320,7 +337,22 @@ async def post(
     # Preserve brackets around a literal IPv6 loopback address in HTTP/1.1.
     headers["Host"] = urlsplit(base).netloc
 
+    dispatch = _Dispatch()
+    owner = None
+    if permit:
+        profiles.validate(profile)
+        scope = telemetry.billing_scope
+        owner = await acquire(
+            lambda stopped: permit.ledger.claim(
+                permit, profile, scope, wire, body_sha256, stopped
+            ),
+            permit.ledger.abandon,
+            deadline=deadline,
+        )
+
     async def trace(event: str, _info: dict) -> None:
+        if event == "http11.send_request_body.complete" and permit:
+            await asyncio.to_thread(permit.ledger.sent, owner)
         if event == "http11.send_request_headers.started":
             if permit:
                 check_price(profile)
@@ -328,7 +360,7 @@ async def post(
         if event == "http11.send_request_body.started":
             telemetry.authorize_send()
             if permit:
-                await asyncio.to_thread(permit.ledger.dispatch, permit)
+                await asyncio.to_thread(permit.ledger.dispatch, owner)
                 check_price(profile)
                 telemetry.authorize_send()
             if telemetry.queued_ns is not None:
@@ -345,17 +377,6 @@ async def post(
             )
             dispatch.handed_off = True
 
-    dispatch = _Dispatch()
-    if permit:
-        profiles.validate(profile)
-        await asyncio.to_thread(
-            permit.ledger.claim,
-            permit,
-            profile,
-            telemetry.billing_scope,
-            wire,
-            body_sha256,
-        )
     try:
         if permit:
             check_price(profile)
@@ -389,10 +410,14 @@ async def post(
             except (OSError, httpcore.NetworkError, httpcore.ProtocolError):
                 raise ProviderError("MODEL_UNAVAILABLE") from None
     finally:
-        if permit:
-            await asyncio.to_thread(
-                permit.ledger.settle,
-                permit,
-                dispatch.usd,
-                handed_off=dispatch.handed_off,
+        if permit and dispatch.handed_off and not asyncio.current_task().cancelling():
+            await asyncio.to_thread(permit.ledger.settle, owner, dispatch.usd)
+        elif permit:
+            # Cancellation cannot wait for a writer. A possible send keeps its
+            # full reservation until the owner can record the outcome.
+            await cleanup(
+                lambda: permit.ledger.settle(
+                    owner, dispatch.usd, handed_off=dispatch.handed_off
+                ),
+                deadline=deadline,
             )

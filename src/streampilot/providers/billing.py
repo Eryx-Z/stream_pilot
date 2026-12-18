@@ -1,16 +1,20 @@
 """Exact USD arithmetic and a process-shared, crash-conservative reservation ledger."""
 
+import asyncio
+import json
 import re
 import sqlite3
 import time
+from collections.abc import Callable
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, localcontext
 from pathlib import Path
 from threading import Event
+from time import sleep
 
-from streampilot.core.journal import digest, uid
+from streampilot.core.journal import digest, encode, uid
 from streampilot.execution.semantic import ProviderError
 
 CONTEXT = 1_050_000
@@ -115,9 +119,82 @@ class Permit:
 
 
 @dataclass(frozen=True)
+class _Claim:
+    """Only the winning transport receives this fresh settlement secret."""
+
+    id: str
+    secret: str = field(default_factory=uid, repr=False)
+
+    def proof(self) -> str:
+        return digest(["transport", self.id, self.secret])
+
+
+def _cleanup(action: Callable[[], None]) -> None:
+    # Lock contention can outlast a failed claim. Never reset the ledger or
+    # recycle uncertain holds when the file remains unavailable.
+    for pause in (0, 0.05, 0.2):
+        if pause:
+            sleep(pause)
+        try:
+            action()
+            return
+        except ProviderError as exc:
+            if exc.code != "REQUEST_DENIED":
+                return
+
+
+async def cleanup(
+    action: Callable[[], None], *, deadline: asyncio.Timeout | None = None
+) -> None:
+    """Allow normal cleanup to finish, without blocking a deadline on a file lock."""
+    future = asyncio.get_running_loop().run_in_executor(None, _cleanup, action)
+    future.add_done_callback(
+        lambda done: None if done.cancelled() else done.exception()
+    )
+    if deadline is None or not deadline.expired():
+        await asyncio.wait([future], timeout=0.025)
+
+
+async def acquire[T](
+    action: Callable[[Event], T],
+    abort: Callable[[T], None],
+    *,
+    deadline: asyncio.Timeout | None = None,
+) -> T:
+    """Cover cancellation on either side of a worker's transaction commit."""
+    stopped = Event()
+    granted: T | None = None
+
+    def run() -> T:
+        nonlocal granted
+        ticket = action(stopped)
+        granted = ticket
+        if stopped.is_set():
+            _cleanup(lambda: abort(ticket))
+        return ticket
+
+    try:
+        return await asyncio.to_thread(run)
+    except asyncio.CancelledError:
+        stopped.set()
+        if granted is not None:
+            await cleanup(lambda: abort(granted), deadline=deadline)
+        raise
+
+
+@dataclass(frozen=True, init=False)
 class Ledger:
     path: Path
-    profile: dict
+    _config: str = field(repr=False)
+
+    def __init__(self, path: Path, profile: dict):
+        object.__setattr__(self, "path", path)
+        object.__setattr__(self, "_config", encode(profile))
+
+    @property
+    def profile(self) -> dict:
+        # Do not retain, or publish a reference to, caller-owned nested mappings.
+        return json.loads(self._config)
 
     @contextmanager
     def _open(self, *, create: bool = False):
@@ -173,7 +250,7 @@ class Ledger:
             ):
                 if (
                     cap != p["max_request_usd"]
-                    or claimed not in (0, 1)
+                    or claimed not in (0, 1, 2)
                     or sent is not None
                     and (not claimed or type(sent) is not int)
                     or not (
@@ -224,68 +301,113 @@ class Ledger:
             return token
 
     def claim(
-        self, token: Permit, profile: dict, scope: str, wire: str, body_sha256: str
-    ) -> None:
-        """Only the winner may open a connection, even with duplicate callers."""
+        self,
+        token: Permit,
+        profile: dict,
+        scope: str,
+        wire: str,
+        body_sha256: str,
+        cancelled: Event | None = None,
+    ) -> _Claim:
+        """Atomically transfer sole authorization from the applicant to the sender."""
         if (
-            token.ledger is not self
+            type(token) is not Permit
+            or token.ledger is not self
             or token.scope != scope
-            or digest(self.profile) != digest(profile)
+            or self._config != encode(profile)
         ):
+            raise ProviderError("REQUEST_DENIED")
+        owner = _Claim(token.id)
+        with self._open() as db:
+            if cancelled is not None and cancelled.is_set():
+                raise ProviderError("REQUEST_DENIED")
+            changed = db.execute(
+                """UPDATE reservations SET claimed=1,proof=?
+                   WHERE id=? AND proof=? AND scope=? AND wire_hash=? AND body_sha256=?
+                   AND state='pending' AND claimed=0 AND sent_ns IS NULL""",
+                (owner.proof(), token.id, token.proof(), scope, wire, body_sha256),
+            )
+            if changed.rowcount != 1:
+                raise ProviderError("REQUEST_DENIED")
+        return owner
+
+    def dispatch(self, owner: _Claim) -> None:
+        """Verify once before handoff. A pending request still occupies a rate slot."""
+        if type(owner) is not _Claim:
             raise ProviderError("REQUEST_DENIED")
         with self._open() as db:
             changed = db.execute(
-                """UPDATE reservations SET claimed=1 WHERE id=? AND proof=? AND scope=?
-                    AND wire_hash=? AND body_sha256=? AND state='pending'
-                    AND claimed=0 AND sent_ns IS NULL""",
-                (token.id, token.proof(), scope, wire, body_sha256),
+                """UPDATE reservations SET claimed=2 WHERE id=? AND proof=?
+                   AND state='pending' AND claimed=1 AND sent_ns IS NULL""",
+                (owner.id, owner.proof()),
+            )
+            if changed.rowcount != 1:
+                raise ProviderError("REQUEST_DENIED")
+            self._window(db, time.time_ns(), current=owner.id)
+
+    def sent(self, owner: _Claim) -> None:
+        """Use the HTTP body completion time or later, never pre-handoff time."""
+        if type(owner) is not _Claim:
+            raise ProviderError("REQUEST_DENIED")
+        with self._open() as db:
+            changed = db.execute(
+                """UPDATE reservations SET sent_ns=? WHERE id=? AND proof=?
+                   AND state='pending' AND claimed=2 AND sent_ns IS NULL""",
+                (time.time_ns(), owner.id, owner.proof()),
             )
             if changed.rowcount != 1:
                 raise ProviderError("REQUEST_DENIED")
 
-    def dispatch(self, token: Permit) -> None:
-        """Consume the permit and a rate slot atomically at the body handoff."""
-        with self._open() as db:
-            now = time.time_ns()
-            if not db.execute(
-                """SELECT 1 FROM reservations WHERE id=? AND proof=?
-                   AND state='pending' AND claimed=1 AND sent_ns IS NULL""",
-                (token.id, token.proof()),
-            ).fetchone():
-                raise ProviderError("REQUEST_DENIED")
-            self._window(db, now, current=token.id)
-            db.execute("UPDATE reservations SET sent_ns=? WHERE id=?", (now, token.id))
-
     def settle(
-        self, token: Permit, cost: str | None, *, handed_off: bool = True
+        self, owner: _Claim, cost: str | None, *, handed_off: bool = True
     ) -> None:
-        """Never infer a send or a zero debit from a telemetry dictionary."""
+        if type(owner) is not _Claim or type(handed_off) is not bool:
+            raise ProviderError("REQUEST_DENIED")
         with self._open() as db:
             row = db.execute(
-                "SELECT sent_ns FROM reservations WHERE id=? AND proof=? AND state='pending'",
-                (token.id, token.proof()),
+                """SELECT claimed,sent_ns FROM reservations
+                   WHERE id=? AND proof=? AND state='pending' AND claimed IN (1,2)""",
+                (owner.id, owner.proof()),
             ).fetchone()
             if not row:
                 raise ProviderError("REQUEST_DENIED")
-            sent = row[0] if handed_off else None
-            if sent is None:
+            stage, sent = row
+            if not handed_off:
+                if sent is not None or cost is not None:
+                    raise ProviderError("REQUEST_DENIED")
                 state, cost = "unsent", "0"
-            elif cost is None:
-                state = "unknown"
-            elif Decimal(cost) > 0:
-                state = "billed"
             else:
-                raise ProviderError("REQUEST_DENIED")
+                if stage != 2:
+                    raise ProviderError("REQUEST_DENIED")
+                if sent is None:
+                    # Handoff began but the connection failed before completion.
+                    sent = time.time_ns()
+                if cost is None:
+                    state = "unknown"
+                elif Decimal(cost) > 0:
+                    state = "billed"
+                else:
+                    raise ProviderError("REQUEST_DENIED")
             db.execute(
                 "UPDATE reservations SET state=?,actual_usd=?,sent_ns=? WHERE id=?",
-                (state, cost, sent, token.id),
+                (state, cost, sent, owner.id),
             )
 
     def cancel(self, token: Permit) -> None:
-        """A cancelled owner may withdraw only its own unconsumed reservation."""
+        """An applicant can withdraw only a reservation that nobody has claimed."""
+        if type(token) is not Permit or token.ledger is not self:
+            raise ProviderError("REQUEST_DENIED")
+        self._release(token.id, token.proof(), 0)
+
+    def abandon(self, owner: _Claim) -> None:
+        if type(owner) is not _Claim:
+            raise ProviderError("REQUEST_DENIED")
+        self._release(owner.id, owner.proof(), 1)
+
+    def _release(self, identity: str, proof: str, stage: int) -> None:
         with self._open() as db:
             db.execute(
                 """UPDATE reservations SET state='unsent',actual_usd='0'
-                          WHERE id=? AND proof=? AND state='pending' AND sent_ns IS NULL""",
-                (token.id, token.proof()),
+                   WHERE id=? AND proof=? AND claimed=? AND state='pending' AND sent_ns IS NULL""",
+                (identity, proof, stage),
             )

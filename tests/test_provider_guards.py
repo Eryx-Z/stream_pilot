@@ -195,11 +195,11 @@ def test_utc_crossing_between_claim_and_handoff_blocks_send(monkeypatch, tmp_pat
     )
     ledger = billing.Ledger(path, p.profile)
     permit = ledger.reserve("scope", digest("wire"), digest("body"))
-    ledger.claim(permit, p.profile, "scope", digest("wire"), digest("body"))
+    owner = ledger.claim(permit, p.profile, "scope", digest("wire"), digest("body"))
     clock[0] = edge
     with pytest.raises(ProviderError, match="PRICE_UNKNOWN"):
-        ledger.dispatch(permit)
-    ledger.settle(permit, None)
+        ledger.dispatch(owner)
+    ledger.settle(owner, None, handed_off=False)
     with closing(sqlite3.connect(path)) as db:
         assert db.execute(
             "SELECT state,actual_usd,sent_ns FROM reservations"
@@ -217,11 +217,11 @@ def test_rpm_rechecks_after_clock_rollback_between_claim_and_dispatch(
 
     def reserve():
         permit = ledger.reserve("scope", digest("wire"), digest("body"))
-        ledger.claim(permit, p.profile, "scope", digest("wire"), digest("body"))
-        return permit
+        return ledger.claim(permit, p.profile, "scope", digest("wire"), digest("body"))
 
     a = reserve()
     ledger.dispatch(a)
+    ledger.sent(a)
     with pytest.raises(ProviderError, match="REQUEST_DENIED"):
         ledger.dispatch(a)
     clock[0] += 70_000_000_000
@@ -522,3 +522,423 @@ async def test_cancellation_as_reservation_thread_returns_cannot_strand_a_hold(
                 ):
                     await asyncio.sleep(0.01)
         assert await p.factory().propose(*direct_args()) == PATCH and len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {
+            "type": "reasoning",
+            "content": [{"type": "reasoning_text", "text": "untrusted"}],
+        },
+        {
+            "type": "reasoning",
+            "summary": [{"type": "summary_text", "text": "untrusted"}],
+        },
+        {"type": "reasoning", "encrypted_content": "opaque"},
+        {"type": "reasoning", "text": "untrusted"},
+    ],
+)
+async def test_zero_output_refusal_must_account_for_every_reasoning_item(
+    tmp_path, item
+):
+    async def hidden(writer, body):
+        r = responses()
+        r["usage"].update(
+            output_tokens=0,
+            total_tokens=864,
+            output_tokens_details={"reasoning_tokens": 0},
+        )
+        r["output"] = [
+            item,
+            {**r["output"][-1], "content": [{"type": "refusal", "refusal": "blocked"}]},
+        ]
+        writer.write(encode(r).encode())
+
+    path = tmp_path / "book"
+    async with service(hidden, kind="application/json") as (url, seen):
+        p = mock_api(url, path, suite_max_paid_usd="7")
+        t = Telemetry(monotonic_ns)
+        with pytest.raises(ProviderError, match="USAGE_MISSING"):
+            await p.factory().propose_with_telemetry(*direct_args(), telemetry=t)
+        assert not t.fields.keys() & {"cost_usd", "token_usage"}
+        with pytest.raises(ProviderError, match="BUDGET_EXHAUSTED"):
+            await p.factory().propose(*direct_args())
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(
+                "SELECT state,actual_usd FROM reservations"
+            ).fetchall() == [("unknown", None)]
+        assert len(seen) == 1
+
+
+async def test_rate_window_starts_after_dispatch_worker_has_returned(
+    tmp_path, monkeypatch
+):
+    now = [100_000_000_000]
+    monkeypatch.setattr(billing, "time", SimpleNamespace(time_ns=lambda: now[0]))
+    old = billing.Ledger.dispatch
+
+    def delay(self, authorization):
+        result = old(self, authorization)
+        if now[0] == 100_000_000_000:
+            now[0] += 10_000_000_000
+        return result
+
+    monkeypatch.setattr(billing.Ledger, "dispatch", delay)
+    path = tmp_path / "clock"
+    async with service(respond, kind="application/json") as (url, seen):
+        p = mock_api(url, path, requests_per_minute=1)
+        assert await p.factory().propose(*direct_args()) == PATCH
+        now[0] = 161_000_000_000
+        with pytest.raises(ProviderError, match="RATE_LIMIT"):
+            await p.factory().propose(*direct_args())
+        now[0] = 170_000_000_000
+        assert await p.factory().propose(*direct_args()) == PATCH
+        assert len(seen) == 2
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute("SELECT MIN(sent_ns) FROM reservations").fetchone() == (
+                110_000_000_000,
+            )
+
+
+def own_permit(url, path, **settings):
+    p = mock_api(url, path, **settings)
+    ledger = billing.Ledger(path, p.profile)
+    body = prompts.body(p.profile, *direct_args())
+    t = Telemetry(monotonic_ns)
+    t.billing_scope = "synthetic"
+    permit = ledger.reserve(
+        t.billing_scope, digest(body), sha256(prompts.serialize(body)).hexdigest()
+    )
+    return p, ledger, permit, body, t
+
+
+@pytest.mark.parametrize(
+    "cost,handed_off", [(None, False), ("0.00001", True), (None, True)]
+)
+async def test_original_permit_cannot_rewrite_inflight_settlement(
+    tmp_path, cost, handed_off
+):
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocked(writer, body):
+        entered.set()
+        await release.wait()
+        await respond(writer, body)
+
+    path = tmp_path / "book"
+    async with service(blocked, kind="application/json") as (url, seen):
+        p, ledger, permit, body, t = own_permit(
+            url, path, requests_per_minute=1, suite_max_paid_usd="6.846504"
+        )
+        first = asyncio.create_task(
+            transport.post(url, p.profile, body, t, permit=permit)
+        )
+        try:
+            await asyncio.wait_for(entered.wait(), 2)
+            with pytest.raises(ProviderError, match="REQUEST_DENIED"):
+                ledger.settle(permit, cost, handed_off=handed_off)
+            ledger.cancel(permit)
+            with pytest.raises(ProviderError, match="BUDGET_EXHAUSTED|RATE_LIMIT"):
+                await p.factory().propose(*direct_args())
+        finally:
+            release.set()
+            await asyncio.gather(first, return_exceptions=True)
+        assert first.result() == encode(PATCH) and len(seen) == 1
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(
+                "SELECT state,actual_usd,sent_ns IS NOT NULL FROM reservations"
+            ).fetchall() == [("billed", "0.00370975", 1)]
+
+
+@pytest.mark.parametrize("target", ["model", "rates", "ledger"])
+async def test_mutating_a_supplied_profile_cannot_change_the_active_response(
+    tmp_path, target
+):
+    from copy import deepcopy
+
+    path = tmp_path / "book"
+
+    async def mutate(writer, body):
+        response = responses()
+        if target == "model":
+            profile["model"] = response["model"] = "wrong-model"
+        if target == "rates":
+            profile["rates"]["input_usd"] = "0.00001"
+        if target == "ledger":
+            p.profile["rates"]["input_usd"] = "0.00001"
+            ledger.profile["model"] = "wrong-model"
+        writer.write(encode(response).encode())
+
+    async with service(mutate, kind="application/json") as (url, seen):
+        p, ledger, permit, body, t = own_permit(url, path)
+        profile = deepcopy(p.profile)
+        call = transport.post(url, profile, body, t, permit=permit)
+        if target == "model":
+            with pytest.raises(ProviderError, match="MODEL_MISMATCH"):
+                await call
+            assert "cost_usd" not in t.fields
+        else:
+            assert await call == encode(PATCH)
+            assert t.fields["cost_usd"] == "0.00370975"
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(
+                "SELECT state,actual_usd FROM reservations"
+            ).fetchone() == (
+                ("unknown", None) if target == "model" else ("billed", "0.00370975")
+            )
+        assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "failure", [ProviderError("REQUEST_DENIED"), ValueError("caller failure")]
+)
+async def test_owner_withdraws_unclaimed_reservation_on_all_preflight_errors(
+    tmp_path, monkeypatch, failure
+):
+    path = tmp_path / "book"
+    original = billing.Ledger.claim
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    async with service(respond, kind="application/json") as (url, seen):
+        p = mock_api(url, path, suite_max_paid_usd="6.846504", requests_per_minute=1)
+        monkeypatch.setattr(billing.Ledger, "claim", fail)
+        with pytest.raises(type(failure)):
+            await p.factory().propose(*direct_args())
+        monkeypatch.setattr(billing.Ledger, "claim", original)
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute(
+                "SELECT state,actual_usd FROM reservations"
+            ).fetchone() == ("unsent", "0")
+        assert await p.factory().propose(*direct_args()) == PATCH
+        assert len(seen) == 1
+
+
+async def test_blocked_claim_withdraws_eventually_without_waiting_for_unlock(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "locked"
+    original = transport.post
+    owner = sqlite3.connect(path)
+
+    async def occupy(*args, **kwargs):
+        owner.execute("BEGIN IMMEDIATE")
+        return await original(*args, **kwargs)
+
+    def short_wait(path, **kw):
+        return sqlite3.connect(path, **{**kw, "timeout": 0.05})
+
+    monkeypatch.setattr(
+        billing, "sqlite3", SimpleNamespace(connect=short_wait, Error=sqlite3.Error)
+    )
+    monkeypatch.setattr(transport, "post", occupy)
+    async with service(respond, kind="application/json") as (url, seen):
+        p = mock_api(url, path, suite_max_paid_usd="6.846504", requests_per_minute=1)
+        try:
+            with pytest.raises(ProviderError, match="REQUEST_DENIED"):
+                await asyncio.wait_for(p.factory().propose(*direct_args()), 0.7)
+        finally:
+            owner.rollback()
+            owner.close()
+        assert not seen
+        monkeypatch.setattr(transport, "post", original)
+        with closing(sqlite3.connect(path)) as db:
+            async with asyncio.timeout(1):
+                while db.execute("SELECT state FROM reservations").fetchone() != (
+                    "unsent",
+                ):
+                    await asyncio.sleep(0.01)
+        assert await p.factory().propose(*direct_args()) == PATCH and len(seen) == 1
+
+
+async def test_original_permit_cannot_preempt_the_claimed_transport(
+    tmp_path, monkeypatch
+):
+    from threading import Event
+
+    path = tmp_path / "held"
+    active = asyncio.Event()
+    release = Event()
+    loop = asyncio.get_running_loop()
+    old = billing.Ledger.dispatch
+
+    def pause(self, owner):
+        loop.call_soon_threadsafe(active.set)
+        release.wait(timeout=3)
+        return old(self, owner)
+
+    monkeypatch.setattr(billing.Ledger, "dispatch", pause)
+    async with service(respond, kind="application/json") as (url, seen):
+        p, ledger, permit, body, t = own_permit(url, path, requests_per_minute=1)
+        first = asyncio.create_task(
+            transport.post(url, p.profile, body, t, permit=permit)
+        )
+        try:
+            await asyncio.wait_for(active.wait(), 1)
+            ledger.cancel(permit)
+            with closing(sqlite3.connect(path)) as db:
+                assert db.execute("SELECT state FROM reservations").fetchone() == (
+                    "pending",
+                )
+        finally:
+            release.set()
+            await asyncio.gather(first, return_exceptions=True)
+        assert first.result() == encode(PATCH) and len(seen) == 1
+
+
+async def test_cancel_as_claim_worker_returns_does_not_strand_ownership(
+    tmp_path, monkeypatch
+):
+    from threading import Event
+
+    path = tmp_path / "held"
+    active = asyncio.Event()
+    release = Event()
+    loop = asyncio.get_running_loop()
+    old = billing.Ledger.claim
+
+    def pause(self, *args, **kw):
+        ticket = old(self, *args, **kw)
+        loop.call_soon_threadsafe(active.set)
+        release.wait(timeout=3)
+        return ticket
+
+    monkeypatch.setattr(billing.Ledger, "claim", pause)
+    async with service(respond, kind="application/json") as (url, seen):
+        p = mock_api(url, path, suite_max_paid_usd="6.846504", requests_per_minute=1)
+        first = asyncio.create_task(p.factory().propose(*direct_args()))
+        try:
+            await asyncio.wait_for(active.wait(), 1)
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(first, 1)
+        finally:
+            release.set()
+        monkeypatch.setattr(billing.Ledger, "claim", old)
+        with closing(sqlite3.connect(path)) as db:
+            async with asyncio.timeout(1):
+                while db.execute("SELECT state FROM reservations").fetchone() != (
+                    "unsent",
+                ):
+                    await asyncio.sleep(0.01)
+        assert await p.factory().propose(*direct_args()) == PATCH and len(seen) == 1
+
+
+async def test_claimed_but_unsent_withdrawal_survives_a_second_writer(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "locked"
+    lock = sqlite3.connect(path)
+    t = Telemetry(monotonic_ns)
+    original = billing.Ledger.claim
+    loop = asyncio.get_running_loop()
+
+    def refuse():
+        lock.execute("BEGIN IMMEDIATE")
+        raise ProviderError("REQUEST_DENIED")
+
+    def claimed(*args, **kwargs):
+        owner = original(*args, **kwargs)
+        loop.call_soon_threadsafe(setattr, t, "check_send", refuse)
+        return owner
+
+    def short_wait(path, **kw):
+        return sqlite3.connect(path, **{**kw, "timeout": 0.05})
+
+    monkeypatch.setattr(
+        billing, "sqlite3", SimpleNamespace(connect=short_wait, Error=sqlite3.Error)
+    )
+    monkeypatch.setattr(billing.Ledger, "claim", claimed)
+    async with service(respond, kind="application/json") as (url, seen):
+        p = mock_api(url, path, suite_max_paid_usd="6.846504", requests_per_minute=1)
+        try:
+            with pytest.raises(ProviderError, match="REQUEST_DENIED"):
+                await asyncio.wait_for(
+                    p.factory().propose_with_telemetry(*direct_args(), telemetry=t), 0.7
+                )
+        finally:
+            lock.rollback()
+            lock.close()
+        monkeypatch.setattr(billing.Ledger, "claim", original)
+        assert not seen
+        with closing(sqlite3.connect(path)) as db:
+            async with asyncio.timeout(1):
+                while db.execute("SELECT state FROM reservations").fetchone() != (
+                    "unsent",
+                ):
+                    await asyncio.sleep(0.01)
+        assert await p.factory().propose(*direct_args()) == PATCH and len(seen) == 1
+
+
+async def test_expired_planner_does_not_wait_for_cleanup_workers(tmp_path, monkeypatch):
+    path = tmp_path / "expired"
+    original = asyncio.wait
+    waits = []
+
+    async def record(*args, **kwargs):
+        if asyncio.current_task().cancelling():
+            waits.append(True)
+        return await original(*args, **kwargs)
+
+    async def blocked(*args, **kwargs):
+        await asyncio.Future()
+
+    monkeypatch.setattr(billing.asyncio, "wait", record)
+    monkeypatch.setattr(transport, "post", blocked)
+    p = mock_api("http://127.0.0.1:18999/v1", path)
+    s, r, b = direct_args()
+    with pytest.raises(ProviderError, match="MODEL_TIMEOUT"):
+        await p.factory().propose(s, r, {**b, "timeout_s": 0.15})
+    assert not waits
+    with closing(sqlite3.connect(path)) as db:
+        async with asyncio.timeout(1):
+            while db.execute("SELECT state FROM reservations").fetchone() != (
+                "unsent",
+            ):
+                await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize("action", ["timeout", "cancel"])
+async def test_busy_settlement_after_send_cannot_delay_cancellation(tmp_path, action):
+    path = tmp_path / "sent"
+    locked = asyncio.Event()
+    with closing(sqlite3.connect(path)) as lock:
+
+        async def occupy(writer, body):
+            lock.execute("BEGIN IMMEDIATE")
+            locked.set()
+            await asyncio.Future()
+
+        async with service(occupy, kind="application/json") as (url, seen):
+            p = mock_api(
+                url, path, suite_max_paid_usd="6.846504", requests_per_minute=1
+            )
+            s, r, b = direct_args()
+            if action == "timeout":
+                b["timeout_s"] = 0.2
+            first = asyncio.create_task(p.factory().propose(s, r, b))
+            try:
+                await asyncio.wait_for(locked.wait(), 1)
+                if action == "cancel":
+                    first.cancel()
+                done, _ = await asyncio.wait([first], timeout=0.65)
+                assert first in done
+                if action == "cancel":
+                    assert first.cancelled()
+                else:
+                    with pytest.raises(ProviderError, match="MODEL_TIMEOUT"):
+                        first.result()
+            finally:
+                lock.rollback()
+                await asyncio.gather(first, return_exceptions=True)
+            async with asyncio.timeout(1):
+                while lock.execute(
+                    "SELECT state,actual_usd,sent_ns IS NOT NULL FROM reservations"
+                ).fetchone() != ("unknown", None, 1):
+                    await asyncio.sleep(0.01)
+            with pytest.raises(ProviderError, match="BUDGET_EXHAUSTED"):
+                await p.factory().propose(*direct_args())
+            assert len(seen) == 1
