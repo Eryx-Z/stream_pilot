@@ -36,7 +36,7 @@ class _Read:
     envelope: dict
     start: int
     end: int
-    loop_start: float
+    loop_start: int
     wave: Wave | None
     fault: ReadFault | None
 
@@ -44,6 +44,10 @@ class _Read:
     def deadline(self) -> int:
         run = self.envelope["deadline_ns"]
         return self.end if run is None else min(self.end, run)
+
+    @property
+    def timer_deadline(self) -> int:
+        return self.loop_start + (self.deadline - self.start)
 
     def expired(self, now: int, phase: str, *, timer: bool = False) -> str | None:
         run = self.envelope["deadline_ns"]
@@ -77,6 +81,8 @@ class Session:
         self.run, self.core, self.service = run, core, service
         self.planner, self.clock = planner, clock
         self.checkpoint = checkpoint
+        if isinstance(checkpoint, ReplayProgress):
+            self.service.before_receipt = checkpoint.before_receipt
         self.budget, self.deadline, self.compatible = budget, deadline_ns, compatible
         self.last_accepted = 0
         self.command_ids: set[str] = set()
@@ -232,6 +238,8 @@ class Session:
 
     async def _drive(self, epoch: int) -> None:
         c, run = self.core, self.run
+        if isinstance(self.checkpoint, ReplayProgress):
+            await self.checkpoint.before_action(epoch, "plan.requested")
         state = c.snapshot(run)
         if state["epoch"] != epoch:
             return
@@ -300,8 +308,15 @@ class Session:
             (n, c.issue(run, n["node_id"], deadline_ns=self.deadline)) for n in reads
         ]
         self.queue.update({p["action_id"]: p for _, p in group})
+        progress = (
+            self.checkpoint if isinstance(self.checkpoint, ReplayProgress) else None
+        )
+        if progress:
+            await progress.work_stage("read.issued", len(group))
         for _, permit in group:
             await self.checkpoint("read.ready", dict(permit))
+        if progress:
+            await progress.before_action(state["epoch"], "dispatch.prepared")
         if c.snapshot(run)["epoch"] != state["epoch"] or not self.current(state):
             return
 
@@ -310,8 +325,8 @@ class Session:
 
         def handoff(delivery: dict) -> None:
             nonlocal fault
-            if isinstance(self.checkpoint, ReplayProgress):
-                fault = self.checkpoint.read_fault(delivery)
+            if progress:
+                fault = progress.read_fault(delivery)
                 if fault and fault.phase == "handoff":
                     raise ReadExpired
             self.service.accept(delivery)
@@ -319,7 +334,10 @@ class Session:
         for node, permit in group:
             if not self.queue.pop(permit["action_id"], None):
                 continue
-            sent = c.dispatch(permit, handoff)
+            if progress and progress.reservation_expired(permit):
+                sent = c.dispatch(permit, handoff, reservation_expired=True)
+            else:
+                sent = c.dispatch(permit, handoff)
             if sent["type"] != "tool.sent":
                 if sent.get("reason") == "EXPIRED":
                     self._fail_read(permit["epoch"], "RUN_TIMEOUT")
@@ -365,6 +383,14 @@ class Session:
             ):
                 return
             ready, reads, pending = self._frontier(state, policy)
+            work = next((n for n in ready if n["effect_class"] != "read"), None)
+            if (
+                (work or (reads and pending < 3))
+                and isinstance(self.checkpoint, ReplayProgress)
+                and await self.checkpoint.before_action(epoch)
+            ):
+                # Earlier receipts may have changed this set of eligible work.
+                continue
             if reads and pending < 3:
                 count = min(3 - pending, self.budget.remaining()["remaining_tools"])
                 if not count:
@@ -372,7 +398,6 @@ class Session:
                     return
                 await self._dispatch_reads(state, policy, reads[:count])
                 continue
-            work = next((n for n in ready if n["effect_class"] != "read"), None)
             if not work:
                 if pending:
                     await self.changed.wait()
@@ -410,12 +435,21 @@ class Session:
             return False
         attempt = read.envelope["attempt_id"]
         self.service.pending.pop(attempt, None)
+        elapsed = timer and phase != "delivery"
         event = self.core.cancelled(
             self.run,
             attempt,
             timed_out=phase != "delivery",
             timeout=ReadTimeout(
-                reason, phase, read.start, returned, now, timer and phase == "returned"
+                reason,
+                phase,
+                read.start,
+                returned,
+                now,
+                timer and phase == "returned",
+                read.loop_start if elapsed else None,
+                read.timer_deadline if elapsed else None,
+                round(asyncio.get_running_loop().time() * 1e9) if elapsed else None,
             ),
         )
         if read.wave:
@@ -456,7 +490,15 @@ class Session:
             return
         # A controllable monotonic clock and asyncio's timer can run at different
         # speeds. Charge both from handoff, never subtract one from the other.
-        timer = asyncio.timeout_at(read.loop_start + (read.deadline - read.start) / 1e9)
+        timer = asyncio.timeout_at(read.timer_deadline / 1e9)
+        checked = None
+        cancelled = False
+
+        def verified(result: dict) -> None:
+            nonlocal checked, cancelled
+            cancelled = timer.expired()
+            checked = self.core.verified(self.run, attempt, result)
+
         try:
             async with timer:
                 await self.checkpoint("tool.sent", dict(envelope))
@@ -471,21 +513,22 @@ class Session:
                     self.service.holds[attempt] = lambda: checkpoint.pending_read(
                         attempt, timer, self.planning.driver_timer
                     )
-                result = await self.service.execute(envelope, node, fixture)
+                self.service.verified[attempt] = verified
+                await self.service.execute(envelope, node, fixture)
         except TimeoutError:
             if not timer.expired():
                 raise
-            if attempt not in self.service.pending:
+            if checked is None:
                 await self._expire_read(read, "pending", timer=True)
                 return
-            # The transport completed before cancellation, but the worker
-            # notification was delayed. Audit the actual service receipt.
-            result = self.service.pending[attempt]
-            cancelled = False
-        else:
-            cancelled = timer.expired()
+        finally:
+            self.service.verified.pop(attempt, None)
+        if checked is None:
+            raise ValueError("缺少独立服务核验回执")
+        if attempt not in self.service.pending:
+            return
+        result = self.service.pending[attempt]
         returned = self.service.timestamp(attempt, "tool.verified")
-        checked = self.core.verified(self.run, attempt, result)
         if await self._expire_read(
             read, "returned", returned=returned, timer=cancelled
         ):
@@ -498,7 +541,7 @@ class Session:
         deadline = self.deadline
         bound = None
         if deadline is not None and self.planning.driver_timer is None:
-            bound = read.loop_start + (deadline - read.start) / 1e9
+            bound = (read.loop_start + deadline - read.start) / 1e9
         delivery = asyncio.timeout_at(bound)
         try:
             async with delivery:
@@ -509,6 +552,8 @@ class Session:
                 if attempt not in self.service.pending:
                     return
                 await self.checkpoint("callback.ready", context)
+                if self.service.before_receipt:
+                    await self.service.before_receipt(attempt, "callback.delivered")
         except TimeoutError:
             if not delivery.expired():
                 raise
@@ -532,6 +577,11 @@ class Session:
         )
 
     async def _publish(self, state: dict, permit: dict) -> None:
+        progress = (
+            self.checkpoint if isinstance(self.checkpoint, ReplayProgress) else None
+        )
+        if progress:
+            await progress.work_stage("publish.ready")
         started = self.clock()
         draft = await self._file(
             prepare_draft, state, self.service.catalog(), permit=permit
@@ -544,6 +594,8 @@ class Session:
             elapsed_ms=(self.clock() - started) / 1e6,
             count=len(state["bindings"]),
         )
+        if progress:
+            await progress.work_stage("graph.draft_verified")
         started = self.clock()
         proof = await self._file(
             self.core.stage,
@@ -552,6 +604,8 @@ class Session:
             draft.provenance,
             verify=draft.verify,
         )
+        if progress:
+            await progress.work_stage("draft.stored")
         self.core.record(
             self.run,
             "graph.workbook_verified",
@@ -559,6 +613,8 @@ class Session:
             elapsed_ms=(self.clock() - started) / 1e6,
             artifact_digest=proof["sha256"],
         )
+        if progress:
+            await progress.work_stage("graph.workbook_verified")
         await self.checkpoint("publication.staged", {**permit, **proof})
         if self.core.snapshot(self.run)["epoch"] == state["epoch"]:
             self.current(state)

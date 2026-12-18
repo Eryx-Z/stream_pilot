@@ -38,12 +38,17 @@ class _Names:
         return value
 
 
+class Inactive(ValueError):
+    """The neutral run froze between the last watch and the snapshot."""
+
+
 def _stable(event: dict) -> dict:
     # Keep durable serialization, identities, versions, hashes and causality.
     volatile = {
         "ts_utc",
         "clock_id",
         "mono_ns",
+        "timer_started_ns",
         "t_in",
         "t_accept",
         "t_accept_upper",
@@ -81,7 +86,7 @@ async def capture(
     src = session.service
     snapshot = await runtime.snapshot(run)
     if snapshot["status"] != "RUNNING" or snapshot["dispatch_frozen"]:
-        raise ValueError("前缀尚未进入可验证的活动状态")
+        raise Inactive("前缀尚未进入可验证的活动状态")
     events = await runtime.events(run)
     names = _Names()
     timeline = names.normalize([_stable(e) for e in events])

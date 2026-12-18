@@ -102,8 +102,16 @@ class Coordinator:
         with j.gate(), j.transaction():
             return actions.issue(j, j.run(run_id), node_id, deadline_ns)
 
-    def dispatch(self, permit: dict, handoff: Callable[[dict], object]) -> dict:
-        return actions.dispatch(self._j, permit, handoff)
+    def dispatch(
+        self,
+        permit: dict,
+        handoff: Callable[[dict], object],
+        *,
+        reservation_expired: bool = False,
+    ) -> dict:
+        return actions.dispatch(
+            self._j, permit, handoff, reservation_expired=reservation_expired
+        )
 
     def verified(self, run_id: str, attempt_id: str, result: object) -> dict:
         j = self._j

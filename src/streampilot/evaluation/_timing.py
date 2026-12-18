@@ -13,6 +13,13 @@ def _ordered(*times: int) -> None:
         raise ValueError("同一时钟内的记录缺少时刻或次序不符")
 
 
+def _read_ending(row: dict) -> bool:
+    return row.get("effect_class") == "read" and (
+        row["type"] in {"attempt.timed_out", "cancel.completed"}
+        or (row["type"] == "dispatch.denied" and row.get("reason") == "EXPIRED")
+    )
+
+
 def _observations(run: dict) -> int:
     events = run["events"]
     clock = events[0]["clock_id"]
@@ -44,12 +51,7 @@ def _observations(run: dict) -> int:
         }
 
     receipts = iter(run["service"])
-    endings = iter(
-        e
-        for e in events
-        if e["type"] in {"attempt.timed_out", "cancel.completed"}
-        and e.get("effect_class") == "read"
-    )
+    endings = iter(e for e in events if _read_ending(e))
     for row in run["observations"]:
         if row["type"] == "observation.end":
             if row is not closing or stamps(row) != {
@@ -64,10 +66,7 @@ def _observations(run: dict) -> int:
             continue
         source = events[row["event_seq"] - 1]
         expected = stamps(source)
-        if (
-            row["type"] in {"attempt.timed_out", "cancel.completed"}
-            and row.get("effect_class") == "read"
-        ):
+        if _read_ending(row):
             ending = next(endings, None)
             if (
                 ending is not source
@@ -86,6 +85,9 @@ def _observations(run: dict) -> int:
             if not receipt or not same(row, receipt, tuple(receipt)):
                 raise ValueError("服务计时回执与交付身份不符")
             expected["mono_ns"] = receipt["mono_ns"]
+            if row["type"] == "tool.sent" and "timer_started_ns" in receipt:
+                _ordered(receipt["timer_started_ns"])
+                expected["timer_started_ns"] = receipt["timer_started_ns"]
             _ordered(receipt["mono_ns"], source["mono_ns"])
             if row["type"] == "callback.delivered":
                 expected.pop("ts_utc")
@@ -129,6 +131,8 @@ def _reads(run: dict, replay_of: dict | None) -> None:
     stages = {}
     receipts = iter(run["service"])
     originals = {}
+    handled = set()
+    original_denials = {}
     if replay_of is not None:
         originals = {
             e["attempt_id"]: e
@@ -142,10 +146,35 @@ def _reads(run: dict, replay_of: dict | None) -> None:
             for e in replay_of["events"]
             if e["type"] == "dispatch.prepared" and e["effect_class"] == "read"
         )
+        denied = {
+            e["action_id"]
+            for e in replay_of["events"]
+            if e["type"] == "dispatch.denied"
+            and _read_ending(e)
+            and "attempt_id" not in e
+        }
+        original_denials = {
+            i: e["permit"]
+            for i, e in enumerate(
+                e for e in replay_of["events"] if e["type"] == "action.ready"
+            )
+            if e["action_id"] in denied
+        }
     _ordered(*(row["mono_ns"] for row in run["service"]))
+    _ordered(
+        *(
+            row["timer_started_ns"]
+            for row in run["service"]
+            if "timer_started_ns" in row
+        )
+    )
+    issued = {}
     for e in run["events"]:
         kind, attempt = e["type"], e.get("attempt_id")
         if kind == "action.ready":
+            if e["action_id"] in permits:
+                raise ValueError("动作许可重复登记")
+            issued[e["action_id"]] = len(permits)
             permits[e["action_id"]] = e["permit"]
         if kind == "dispatch.prepared" and e["effect_class"] == "read":
             permit = permits[e["action_id"]]
@@ -156,10 +185,12 @@ def _reads(run: dict, replay_of: dict | None) -> None:
             }
             if (
                 attempt in stages
+                or e["action_id"] in handled
                 or permit["effect_class"] != "read"
                 or not same(e, original, _READ_ID)
             ):
                 raise ValueError("读取尝试重复登记或与原许可不符")
+            handled.add(e["action_id"])
             stages[attempt] = {"prepared": e, "deadline": permit["deadline_ns"]}
             if replay_of is not None:
                 ref = next(previous, {})
@@ -168,11 +199,33 @@ def _reads(run: dict, replay_of: dict | None) -> None:
                 stages[attempt]["original"] = originals.pop(ref["attempt_id"], None)
                 stages[attempt]["outcome"] = replay_of["events"][ref["seq"]]["type"]
             continue
-        if (
-            kind == "dispatch.denied"
-            and e.get("effect_class") == "read"
-            and e["reason"] == "EXPIRED"
-        ):
+        if kind == "dispatch.denied" and e["reason"] == "EXPIRED":
+            action = e["action_id"]
+            permit = permits.get(action, {})
+            if e.get("effect_class") != "read":
+                if permit.get("effect_class") == "read":
+                    raise ValueError("过期读取缺少许可类别")
+                continue
+            if "attempt_id" not in e:
+                if (
+                    action in handled
+                    or permit.get("effect_class") != "read"
+                    or not same(
+                        e, permit, ("node_id", "action_id", "epoch", "plan_version")
+                    )
+                    or permit["epoch"] != e["permit_epoch"]
+                    or (e["mono_ns"] >= permit["deadline_ns"])
+                    == (replay_of is not None)
+                ):
+                    raise ValueError("读取登记前拒绝与原许可或任务时限不符")
+                if replay_of is not None and not same(
+                    permit,
+                    original_denials.pop(issued[action], {}),
+                    ("epoch", "plan_version", *_READ_ID[1:-2]),
+                ):
+                    raise ValueError("登记前拒绝的读取与原件不符")
+                handled.add(action)
+                continue
             prepared = stages.get(attempt, {}).get("prepared", {})
             if (
                 not same(e, prepared, _READ_ID)
@@ -247,6 +300,7 @@ def _reads(run: dict, replay_of: dict | None) -> None:
             if at >= read["deadline"]:
                 raise ValueError("超过任务截止时间仍实际发出读取")
             read["start"] = at
+            read["timer_start"] = row.get("timer_started_ns")
         elif kind == "tool.verified":
             if "verified" in read:
                 raise ValueError("同一读取重复核验")
@@ -266,6 +320,7 @@ def _reads(run: dict, replay_of: dict | None) -> None:
     if (
         next(receipts, None) is not None
         or originals
+        or original_denials
         or (replay_of is not None and next(previous, None) is not None)
     ):
         raise ValueError("读取或重放缺少对应的尝试")
@@ -324,6 +379,20 @@ def _read_timeout(read: dict, duration: float, replay: bool) -> None:
     _ordered(
         read.get("verified", read["sent"])["mono_ns"], completed, closed["mono_ns"]
     )
+    timer = phase == "pending" or closed["returned_after_cancel"]
+    timer_fields = ("timer_started_ns", "timer_deadline_ns", "timer_observed_ns")
+    if timer:
+        entered, due, observed = (closed.get(k) for k in timer_fields)
+        _ordered(entered, due)
+        _ordered(entered, observed)
+        if (
+            entered != read["timer_start"]
+            or due != entered + min(task, end) - start
+            or (observed >= due) == replay
+        ):
+            raise ValueError("读取取消与服务接收、实际计时或任务时限不符")
+    elif any(k in closed for k in timer_fields):
+        raise ValueError("未收到计时取消的读取不能记录取消时刻")
     if phase == "delivery":
         if (
             code != "RUN_TIMEOUT"
@@ -346,7 +415,6 @@ def _read_timeout(read: dict, duration: float, replay: bool) -> None:
             raise ValueError("读取重放超出本地预算或与原件阶段不符")
         return
     # A pending asyncio cancellation need not advance the host monotonic clock.
-    timer = phase == "pending"
     if at >= task or (timer and task <= end):
         expected = "RUN_TIMEOUT"
     elif at >= end or timer:

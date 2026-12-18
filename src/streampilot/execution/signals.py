@@ -31,8 +31,28 @@ class ReplayProgress(ABC):
         """Did the scheduler observe the task cutoff before a pending read?"""
 
     @abstractmethod
+    async def before_action(self, epoch: int, stage: str = "action.ready") -> bool:
+        """Wait for earlier work. If we waited, the frontier must be refreshed."""
+
+    @abstractmethod
+    async def validated(self, revision: int, index: int) -> None:
+        """Wait for concurrent work seen before a validation finished."""
+
+    @abstractmethod
     async def during_validation(self, revision: int, index: int) -> bool:
         """Wait for actual intervening work. Did a held delivery expire first?"""
+
+    @abstractmethod
+    async def work_stage(self, stage: str, count: int = 1) -> None:
+        """Account for an observed operation after leaving its transaction."""
+
+    @abstractmethod
+    def reservation_expired(self, permit: dict) -> bool:
+        """Was this precise permit rejected before registering an attempt?"""
+
+    @abstractmethod
+    async def before_receipt(self, attempt: str, kind: str) -> None:
+        """Order independent receipts and subsequent worker notification on replay."""
 
     @abstractmethod
     def read_fault(self, envelope: dict) -> ReadFault | None:

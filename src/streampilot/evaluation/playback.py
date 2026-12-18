@@ -1,6 +1,7 @@
 """Offline response release and semantic comparison of independently executed runs."""
 
 import asyncio
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -21,14 +22,31 @@ from . import driver
 from ._prefix import _Names
 
 
+def _work_stage(row: dict) -> str | None:
+    kind = row["type"]
+    if kind == "action.ready":
+        return {"publish": "publish.ready", "read": "read.issued"}.get(
+            row["permit"]["effect_class"]
+        )
+    if kind == "publication.staged":
+        # The service has stored the file. The normal barrier bearing the
+        # same name is later, after recording graph.workbook_verified.
+        return "draft.stored"
+    if kind in {
+        "node.adopted",
+        "graph.draft_verified",
+        "graph.workbook_verified",
+        "publication",
+    }:
+        return kind
+    return None
+
+
 class _Timeline(driver.Barriers, ReplayProgress):
     """Count actual callbacks, including work delivered while the model was running."""
 
     def __init__(self, previous: dict):
         super().__init__()
-        self.callbacks = 0
-        self.adopted = 0
-        self.sends = 0
         self.changed = asyncio.Event()
         self.reads = iter(
             e
@@ -36,18 +54,26 @@ class _Timeline(driver.Barriers, ReplayProgress):
             if e["type"] == "tool.sent"
             or (
                 e["type"] == "dispatch.denied"
+                and "attempt_id" in e
                 and e.get("effect_class") == "read"
                 and e["reason"] == "EXPIRED"
             )
         )
         self.read_faults: dict[str, ReadFault] = {}
-        self.pending: dict[str, str] = {}
+        self.refused: dict | None = None
+        self.attempts: dict[str, str] = {}
+        self.receipts: dict[tuple[str, str], dict[str, int]] = {}
+        self.actions: dict[tuple[str, int, int, int], dict[str, int]] = {}
+        self.planner_receipts: dict[tuple[int, int], dict[str, int]] = {}
+        self.compiled: dict[tuple[int, int], dict[str, int]] = {}
+        self.interruptions: dict[tuple[str, int], str] = {}
+        self.closed: set[str] = set()
         self.witness: dict[str, tuple[dict[str, int], dict | None]] = {}
         self.timers: dict[str, asyncio.Timeout] = {}
         self.scheduler_cutoff: dict[str, int] = {}
         self.shared_cutoff: dict[tuple[int, int], str] = {}
         self.expired_epoch: int | None = None
-        self.counts: dict[str, int] = {}
+        self.counts: Counter[str] = Counter()
         self._read_failures(previous)
         self.validation: dict[tuple[int, int], tuple[int, int, dict | None]] = {}
         self.limit: tuple[int, int, int, int] | None = None
@@ -57,7 +83,10 @@ class _Timeline(driver.Barriers, ReplayProgress):
             step
             for step in previous["missing"]
             if step["reason"] == "TIMEOUT"
-            and any(f.reason == "RUN_TIMEOUT" for f in self.read_faults.values())
+            and (
+                self.refused
+                or any(f.reason == "RUN_TIMEOUT" for f in self.read_faults.values())
+            )
         ]
         self.denial: dict | None = None
         self.denial_release: dict | None = None
@@ -125,28 +154,91 @@ class _Timeline(driver.Barriers, ReplayProgress):
                 ):
                     self.previous_first.add(key)
 
+    @property
+    def callbacks(self) -> int:
+        return self.counts["callback.received"]
+
+    @property
+    def adopted(self) -> int:
+        return self.counts["node.adopted"]
+
+    @property
+    def sends(self) -> int:
+        return self.counts["read.sent"]
+
+    def _record_progress(self, row: dict, counts: Counter[str]) -> None:
+        """Index the work that had already finished when each worker resumed."""
+        kind = row["type"]
+        if kind in {"plan.requested", "action.ready"} or (
+            kind == "dispatch.prepared" and row["effect_class"] == "read"
+        ):
+            # A whole read group is issued without yielding.
+            key = kind, row["epoch"], counts["read.sent"], counts["node.adopted"]
+            self.actions.setdefault(key, counts.copy())
+        if kind == "planner.received":
+            self.planner_receipts[row["through_rev"], row["retry_index"]] = (
+                counts.copy()
+            )
+        if kind == "graph.compiled" and "retry_index" in row:
+            self.compiled[row["through_rev"], row["retry_index"]] = counts.copy()
+        if kind == "tool.sent":
+            counts["read.sent"] += 1
+        elif kind == "tool.verified":
+            attempt = row["attempt_id"]
+            self.receipts[attempt, kind] = counts.copy()
+            counts["read.verified"] += 1
+            if attempt not in self.timed:
+                counts["read.available"] += 1
+        elif kind == "result.received" and row["effect_class"] == "read":
+            self.receipts[row["attempt_id"], "callback.delivered"] = counts.copy()
+            counts["callback.received"] += 1
+        elif kind in {
+            "attempt.timed_out",
+            "plan.installed",
+            "planner.received",
+            "plan.rejected",
+        }:
+            counts[kind] += 1
+        elif stage := _work_stage(row):
+            counts[stage] += 1
+
     def _read_failures(self, previous: dict) -> None:
         """Hold only the original unanswered attempts, never a replacement by key."""
-        counts: dict[str, int] = {}
+        counts: Counter[str] = Counter()
         verified = set()
         failed = None
         delivery = None
-        timed = {
+        self.timed = {
             e["attempt_id"]
             for e in previous["events"]
             if e["type"] == "attempt.timed_out"
         }
+        issued = {}
+        unannounced = [
+            gate["match"]
+            for gate in previous["barriers"]
+            if gate["event"] in {"tool.verified", "callback.ready"}
+            and gate["arrived_ns"] is None
+        ]
         other_deadline = any(
             q.get("deadline_error") == "RUN_TIMEOUT" or q.get("run_timeout_phase")
             for q in previous["requests"]
         )
         for row in previous["events"]:
             kind = row["type"]
+            self._record_progress(row, counts)
+            if kind == "action.ready":
+                issued[row["action_id"]] = row["permit"]
+            if kind == "tool.verified":
+                verified.add(row["attempt_id"])
             if (
                 kind == "dispatch.denied"
                 and row.get("effect_class") == "read"
                 and row["reason"] == "EXPIRED"
             ):
+                if "attempt_id" not in row:
+                    self.refused = issued[row["action_id"]]
+                    continue
                 self.read_faults[row["attempt_id"]] = ReadFault(
                     "handoff", "RUN_TIMEOUT"
                 )
@@ -157,10 +249,6 @@ class _Timeline(driver.Barriers, ReplayProgress):
                 and row["run_timeout_phase"] == "planner.completed"
             ):
                 delivery = row["through_rev"], row["retry_index"]
-            if kind == "tool.verified":
-                verified.add(row["attempt_id"])
-                if row["attempt_id"] in timed:
-                    continue
             if kind == "result.quarantined" and row["reason"] == "RUN_TIMEOUT":
                 self.read_faults[row["attempt_id"]] = ReadFault(
                     "receipt", "RUN_TIMEOUT"
@@ -179,14 +267,34 @@ class _Timeline(driver.Barriers, ReplayProgress):
                 elif attempt not in verified:
                     # A task cutoff can interrupt the driver before a read
                     # worker settles, including a second cancellation.
-                    driver_first = failed and not timed and not other_deadline
+                    driver_first = failed and not self.timed and not other_deadline
                     fault = ReadFault(
                         "cancelled", "RUN_TIMEOUT" if driver_first else None
                     )
                 else:
+                    # A peer failure may cancel an already verified value
+                    # before notification or while waiting to deliver it.
+                    if expired := counts["attempt.timed_out"]:
+                        permit = issued[row["action_id"]]
+                        held = any(
+                            all(permit.get(k) == v for k, v in fields.items())
+                            for fields in unannounced
+                        )
+                        boundary = "notification" if held else "callback.delivered"
+                        self.receipts[attempt, boundary] = {
+                            "attempt.timed_out": expired
+                        }
                     continue
                 self.read_faults[attempt] = fault
                 if fault.waits and fault.reason:
+                    stage = _work_stage(previous["events"][row["seq"] - 2])
+                    retired = (
+                        fault.phase == "pending"
+                        and row["permit_epoch"] < row["epoch"]
+                        and fault.reason == "READ_TIMEOUT"
+                    )
+                    if stage and stage != "read.issued" and retired:
+                        self.interruptions[stage, counts[stage]] = attempt
                     if delivery and not failed and fault.phase == "pending":
                         self.shared_cutoff[delivery] = attempt
                     if (
@@ -203,26 +311,68 @@ class _Timeline(driver.Barriers, ReplayProgress):
                         if step["type"] in {"milestone", "release"}
                         and step["mono_ns"] <= row["mono_ns"]
                     ]
+                    # Its own late receipt cannot be a prerequisite of the timer.
                     self.witness[attempt] = (
-                        counts.copy(),
+                        {
+                            k: n
+                            for k, n in counts.items()
+                            if k not in {"read.verified", "attempt.timed_out"}
+                        },
                         steps[-1] if steps else None,
                     )
-            if kind == "result.received" and row["effect_class"] == "read":
-                kind = "callback.received"
-            if kind in {
-                "callback.received",
-                "node.adopted",
-                "plan.installed",
-                "plan.rejected",
-                "publication",
-                "tool.verified",
-            }:
-                counts[kind] = counts.get(kind, 0) + 1
+
+    async def _wait_for_interruption(self, event: str) -> None:
+        # Waking a timer does not mean its worker has closed the attempt.
+        # Keep the next operation behind the actual observed closure.
+        attempt = self.interruptions.get((event, self.counts[event]))
+        while attempt and attempt not in self.closed:
+            self.changed.clear()
+            await self.changed.wait()
+
+    def _advance(self, stage: str, count: int = 1) -> None:
+        self.counts[stage] += count
+        self.changed.set()
+
+    async def work_stage(self, stage: str, count: int = 1) -> None:
+        self._advance(stage, count)
+        await self._wait_for_interruption(stage)
+
+    def reservation_expired(self, permit: dict) -> bool:
+        return self.refused is not None and all(
+            self.refused[name] == permit[name]
+            for name in (
+                "epoch",
+                "plan_version",
+                "node_id",
+                "generation",
+                "resource",
+                "version",
+                "input_hash",
+            )
+        )
+
+    async def _after_work(self, progress: dict[str, int]) -> bool:
+        # A callback can enable pure computation while another read is still
+        # outstanding. Preserve both directions of that observed ordering.
+        waited = False
+        while any(self.counts[k] < n for k, n in progress.items()):
+            self.changed.clear()
+            await self.changed.wait()
+            waited = True
+        return waited
+
+    async def before_receipt(self, attempt: str, kind: str) -> None:
+        prior = self.attempts[attempt]
+        if kind == "notification":
+            # The service receipt is durable even if this notification never
+            # reaches the worker before a different transport expires.
+            self._advance("read.verified")
+            if prior not in self.timed:
+                self._advance("read.available")
+        if progress := self.receipts.get((prior, kind)):
+            await self._after_work(progress)
 
     def read_fault(self, envelope: dict) -> ReadFault | None:
-        if not self.read_faults:
-            self.sends += 1
-            return None
         sent = next(self.reads, {})
         if (
             not sent
@@ -235,25 +385,22 @@ class _Timeline(driver.Barriers, ReplayProgress):
         ):
             raise ProviderError("REPLAY_MISMATCH")
         prior = sent["attempt_id"]
+        self.attempts[envelope["attempt_id"]] = prior
         fault = self.read_faults.get(prior)
         if sent["type"] == "tool.sent":
-            self.sends += 1
-        if fault and fault.waits:
-            self.pending[envelope["attempt_id"]] = prior
+            self._advance("read.sent")
         return fault
 
     async def pending_read(
         self, attempt: str, timer: asyncio.Timeout, driver_timer: asyncio.Timeout | None
     ) -> None:
-        prior = self.pending.pop(attempt)
+        prior = self.attempts[attempt]
         fault = self.read_faults[prior]
         if prior in self.scheduler_cutoff:
             self.expired_epoch = self.scheduler_cutoff[prior]
         if prior in self.witness:
             counts, step = self.witness[prior]
-            while any(self.counts.get(k, 0) < n for k, n in counts.items()):
-                self.changed.clear()
-                await self.changed.wait()
+            await self._after_work(counts)
             if step:
                 await self.observed(step)
             if fault.phase == "cancelled":
@@ -290,6 +437,15 @@ class _Timeline(driver.Barriers, ReplayProgress):
             for step in self.unconsumed
         ):
             await asyncio.Future()
+
+    async def validated(self, revision: int, index: int) -> None:
+        if progress := self.compiled.get((revision, index)):
+            await self._after_work(progress)
+
+    async def before_action(self, epoch: int, stage: str = "action.ready") -> bool:
+        if progress := self.actions.get((stage, epoch, self.sends, self.adopted)):
+            return await self._after_work(progress)
+        return False
 
     async def before_execution(self, epoch: int) -> bool:
         # A superseded reply may validate concurrently with new computations.
@@ -334,16 +490,10 @@ class _Timeline(driver.Barriers, ReplayProgress):
         return (revision, index) in self.previous_first
 
     async def __call__(self, event: str, fields: dict) -> None:
-        if self.read_faults:
-            self.counts[event] = self.counts.get(event, 0) + 1
-            self.changed.set()
-        if event == "callback.received":
-            self.callbacks += 1
-            self.changed.set()
-        elif event == "node.adopted":
-            self.adopted += 1
-            self.changed.set()
-        elif (
+        if event == "attempt.timed_out":
+            self.closed.add(self.attempts[fields["attempt_id"]])
+        self._advance(event)
+        if (
             event == "publication.denied"
             and self.denial
             and self.denial["arrived_ns"] is None
@@ -352,18 +502,21 @@ class _Timeline(driver.Barriers, ReplayProgress):
             # notifying the driver. The durable decision is still audited.
             await asyncio.Future()
         await super().__call__(event, fields)
-        if event == "planner.completed" and self.shared_cutoff:
+        if event in {"node.adopted", "publication"} and self.interruptions:
+            await self._wait_for_interruption(event)
+        if event == "planner.completed":
+            key = fields["through_rev"], fields["retry_index"]
+            if key in self.planner_receipts:
+                await self._after_work(self.planner_receipts[key])
+                self._advance("planner.received")
             # If the held planner and the live read hit the same task limit,
             # arm the observed read timer before the planner wakes the driver.
-            key = fields["through_rev"], fields["retry_index"]
             while self.shared_cutoff.get(key) in self.witness:
                 self.changed.clear()
                 await self.changed.wait()
 
     async def after(self, count: int, adopted: int = 0) -> None:
-        while self.callbacks < count or self.adopted < adopted:
-            self.changed.clear()
-            await self.changed.wait()
+        await self._after_work({"callback.received": count, "node.adopted": adopted})
 
     async def observed(self, step: dict) -> None:
         # A callback may have arrived without the driver ever consuming its
@@ -658,6 +811,9 @@ def _ordered(rows: list[dict]) -> list[dict]:
 
 _TIMES = {
     "ts_utc",
+    "timer_started_ns",
+    "timer_deadline_ns",
+    "timer_observed_ns",
     "mono_ns",
     "clock_id",
     "t_accept",

@@ -28,7 +28,9 @@ class SourceService:
         self.fixture = deepcopy(fixture)
         self.pending: dict[str, dict] = {}
         self.delivered: dict[str, tuple[dict, dict]] = {}
-        self.loop_starts: dict[str, float] = {}
+        self.loop_starts: dict[str, int] = {}
+        self.verified: dict[str, Callable[[dict], None]] = {}
+        self.before_receipt: Callable[[str, str], Awaitable[None]] | None = None
         self.holds: dict[str, Callable[[], Awaitable[None]]] = {}
         self.writes = LocalService(root / "writes.sqlite3")
         self._db = sqlite3.connect(
@@ -214,6 +216,10 @@ class SourceService:
             and at >= envelope["deadline_ns"]
         ):
             raise ReadExpired
+        if kind == "tool.sent":
+            started = round(asyncio.get_running_loop().time() * 1e9)
+            payload["timer_started_ns"] = started
+            self.loop_starts[envelope["attempt_id"]] = started
         self._db.execute(
             "INSERT INTO activity VALUES(?,?,?,?)",
             (kind, envelope["attempt_id"], at, encode(payload)),
@@ -222,17 +228,24 @@ class SourceService:
     def accept(self, envelope: dict) -> None:
         # This is the transport itself. The coordinator holds its serial gate but
         # has closed its transaction. Never call it back from here.
-        started = asyncio.get_running_loop().time()
         self._record("tool.sent", envelope)
-        self.loop_starts[envelope["attempt_id"]] = started
 
     async def execute(self, envelope: dict, node: dict, fixture: dict) -> dict:
         if hold := self.holds.pop(envelope["attempt_id"], None):
             await hold()
         await asyncio.sleep(0)
+        if self.before_receipt:
+            await self.before_receipt(envelope["attempt_id"], "tool.verified")
         result = execute_node(node, {}, fixture, permit=envelope)
         self._record("tool.verified", envelope, artifact_digest=digest(result))
-        self.pending[envelope["attempt_id"]] = result
+        attempt = envelope["attempt_id"]
+        self.pending[attempt] = result
+        # The independent journal is durable and its transaction is closed.
+        # A worker notification may be delayed or overtaken by a peer.
+        if notify := self.verified.pop(attempt, None):
+            notify(result)
+        if self.before_receipt:
+            await self.before_receipt(attempt, "notification")
         return result
 
     def deliver(self, envelope: dict, result: dict) -> None:

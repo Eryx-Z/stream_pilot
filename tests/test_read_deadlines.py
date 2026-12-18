@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from streampilot.core import Coordinator
 from streampilot.evaluation import (
     _timing,
     archive,
@@ -15,6 +16,7 @@ from streampilot.evaluation import (
     manifest,
 )
 from streampilot.execution import service
+from streampilot.execution.scheduler import Session
 from streampilot.providers.replay import ReplayPlanner
 from streampilot.runtime import Runtime
 
@@ -185,10 +187,8 @@ async def test_stale_pending_read_is_cancelled_and_charged_once(
             assert sent[-1]["permit_epoch"] == control["epoch"]
 
 
-async def _fault(root, m, patch, advance, target, phase):
+def _driver_clock(patch):
     loop = asyncio.get_running_loop()
-    affected = []
-    cancelled = []
 
     def clock():
         return int(loop.time() * SECOND)
@@ -196,6 +196,14 @@ async def _fault(root, m, patch, advance, target, phase):
     class Timed(Runtime):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, clock=clock, **kwargs)
+
+    patch.setattr(driver, "Runtime", Timed)
+    patch.setattr(driver, "time", SimpleNamespace(monotonic_ns=clock))
+
+
+async def _fault(root, m, patch, advance, target, phase):
+    affected = []
+    cancelled = []
 
     def matches(envelope, boundary):
         if (
@@ -242,8 +250,7 @@ async def _fault(root, m, patch, advance, target, phase):
         matches(kwargs["permit"], "returned")
         return result
 
-    patch.setattr(driver, "Runtime", Timed)
-    patch.setattr(driver, "time", SimpleNamespace(monotonic_ns=clock))
+    _driver_clock(patch)
     patch.setattr(driver.Barriers, "__call__", held)
     patch.setattr(service.SourceService, "accept", handoff)
     patch.setattr(service.SourceService, "execute", pending)
@@ -532,18 +539,8 @@ async def test_concurrent_pending_attempts_preserve_order_and_real_late_returns(
                 raise
         return await execute(self, envelope, node, fixture)
 
-    loop = asyncio.get_running_loop()
-
-    def clock():
-        return int(loop.time() * SECOND)
-
-    class Timed(Runtime):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, clock=clock, **kwargs)
-
     with monkeypatch.context() as patch:
-        patch.setattr(driver, "Runtime", Timed)
-        patch.setattr(driver, "time", SimpleNamespace(monotonic_ns=clock))
+        _driver_clock(patch)
         patch.setattr(service.SourceService, "execute", pending)
         async with asyncio.timeout(60):
             await experiments.evaluate(tmp_path, m)
@@ -628,8 +625,9 @@ async def test_obsolete_read_does_not_hold_up_a_new_plan_or_become_a_callback(
     assert replayed["digests"] == data["digests"]
 
 
+@pytest.mark.parametrize("return_value", [False, True])
 async def test_verified_value_is_available_even_if_worker_notification_is_delayed(
-    tmp_path, monkeypatch, advance_loop
+    tmp_path, monkeypatch, advance_loop, return_value
 ):
     step = deepcopy(STEPS[0])
     step["goal"]["entities"]["NVDA"]["display_years"] = [2025]
@@ -638,10 +636,14 @@ async def test_verified_value_is_available_even_if_worker_notification_is_delaye
     notified = []
 
     async def slow_notification(self, envelope, node, fixture):
-        await execute(self, envelope, node, fixture)
+        value = await execute(self, envelope, node, fixture)
         advance_loop(16)
         try:
             await asyncio.Future()
+        except asyncio.CancelledError:
+            if return_value:
+                return value
+            raise
         finally:
             notified.append(envelope["attempt_id"])
 
@@ -665,3 +667,373 @@ async def test_verified_value_is_available_even_if_worker_notification_is_delaye
             "tool.verified",
             "callback.delivered",
         ]
+
+
+@pytest.mark.parametrize("mode", ["same_state", "end_to_end"])
+async def test_expiry_at_reservation_never_sends_even_on_replay(
+    tmp_path, monkeypatch, advance_loop, mode
+):
+    m = manifest.build(
+        case_ids=["add-01.C"], policies=["full_batch"], timeout_s=15, mode=mode
+    )
+    (entry,) = m["runs"]
+    dispatch = Coordinator.dispatch
+    affected = []
+
+    def block(self, permit, handoff):
+        if permit["effect_class"] == "read" and not affected:
+            affected.append(permit["action_id"])
+            advance_loop(16)
+        return dispatch(self, permit, handoff)
+
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(Coordinator, "dispatch", block)
+        await experiments.evaluate(tmp_path, m)
+    data = archive.read_run(tmp_path, m, entry)
+    if mode == "same_state":
+        assert data["state"]["status"] == "NOT_STARTED" and not data["events"]
+        run = archive.read_prefix(tmp_path, m, entry)["read_failure"]
+    else:
+        run = data
+    (action,) = affected
+    events = [e for e in run["events"] if e.get("action_id") == action]
+    assert [e["type"] for e in events] == ["action.ready", "dispatch.denied"]
+    assert events[-1]["reason"] == "EXPIRED" and "attempt_id" not in events[-1]
+    assert not run["service"] and not run["state"]["inflight"]
+    for damage in ("observation", "class", "action"):
+        changed = deepcopy(run)
+        for stream in ("observations", "events"):
+            rows = changed[stream]
+            denial = next(
+                e
+                for e in rows
+                if e.get("action_id") == action and e["type"] == "dispatch.denied"
+            )
+            if damage == "class":
+                denial.pop("effect_class")
+            elif damage == "action":
+                denial["action_id"] = "missing"
+            elif stream == "observations":
+                rows.remove(denial)
+        with pytest.raises(ValueError):
+            _timing.check(changed)
+    sent = []
+    accept = service.SourceService.accept
+
+    def observe(self, envelope):
+        sent.append(envelope["action_id"])
+        return accept(self, envelope)
+
+    monkeypatch.setattr(service.SourceService, "accept", observe)
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == data["digests"] and not sent
+
+
+@pytest.mark.parametrize("pending", [False, True])
+async def test_timer_starts_at_physical_service_entry(
+    tmp_path, monkeypatch, advance_loop, pending
+):
+    m = manifest.build(case_ids=["add-01.C"], policies=["patch_async"])
+    (entry,) = m["runs"]
+    record = service.SourceService._record
+    execute = service.SourceService.execute
+    target = []
+
+    def stall(self, name, envelope, **kw):
+        if name == "tool.sent" and not target:
+            target.append(envelope["attempt_id"])
+            advance_loop(16)
+        record(self, name, envelope, **kw)
+
+    async def fetch(self, envelope, *args):
+        if pending and envelope["attempt_id"] in target:
+            advance_loop(16)
+            await asyncio.Future()
+        return await execute(self, envelope, *args)
+
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(service.SourceService, "_record", stall)
+        patch.setattr(service.SourceService, "execute", fetch)
+        await experiments.evaluate(tmp_path, m)
+    data = archive.read_run(tmp_path, m, entry)
+    assert data["score"]["strict_success"] is not pending
+    if pending:
+        (event,) = [e for e in data["events"] if e["type"] == "attempt.timed_out"]
+        start = data["service"][0]["timer_started_ns"]
+        assert event["timer_started_ns"] == start
+        assert event["timer_observed_ns"] >= event["timer_deadline_ns"] == start + READ
+        for key in ("timer_started_ns", "timer_deadline_ns", "timer_observed_ns"):
+            altered = deepcopy(data)
+            for stream in ("events", "observations"):
+                for row in altered[stream]:
+                    if row["type"] == "attempt.timed_out":
+                        row[key] = start - 1
+            with pytest.raises(ValueError):
+                _timing.check(altered)
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == data["digests"]
+
+
+@pytest.mark.parametrize("policy", ["patch_async", "full_batch"])
+@pytest.mark.parametrize("stall", [True, False])
+async def test_independent_verification_survives_crossed_notices(
+    tmp_path, monkeypatch, advance_loop, policy, stall
+):
+    m = manifest.build(case_ids=["add-01.A"], policies=[policy])
+    (entry,) = m["runs"]
+    execute = service.SourceService.execute
+    first, second = asyncio.Event(), asyncio.Event()
+    verified = []
+
+    async def notify(self, envelope, *args):
+        key = envelope["resource"]
+        if key == "AMD-25":
+            value = await execute(self, envelope, *args)
+            verified.append(envelope["attempt_id"])
+            first.set()
+            await second.wait()
+            return value
+        await first.wait()
+        if stall and key == "AMD-24":
+            await asyncio.sleep(0)
+            advance_loop(16)
+            try:
+                await asyncio.Future()
+            finally:
+                second.set()
+        value = await execute(self, envelope, *args)
+        verified.append(envelope["attempt_id"])
+        if len(verified) == 3:
+            second.set()
+        return value
+
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(service.SourceService, "execute", notify)
+        async with asyncio.timeout(60):
+            await experiments.evaluate(tmp_path, m)
+    data = archive.read_run(tmp_path, m, entry)
+    assert data["score"]["strict_success"] is not stall
+    assert not data["state"]["inflight"]
+    for stream in ("events", "service"):
+        assert [
+            e["attempt_id"] for e in data[stream] if e["type"] == "tool.verified"
+        ] == verified
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == data["digests"]
+
+
+@pytest.mark.parametrize("case_id", ["drop-03.B", "global-05.B"])
+@pytest.mark.parametrize("mode", ["same_state", "end_to_end"])
+async def test_verification_can_precede_a_peer_timeout_without_notifying(
+    tmp_path, monkeypatch, advance_loop, case_id, mode
+):
+    m = manifest.build(
+        case_ids=[case_id], split="holdout", mode=mode, policies=["patch_async"]
+    )
+    (entry,) = m["runs"]
+    execute = service.SourceService.execute
+    target = cases.scenario(case_id)["resource"]
+    ready = asyncio.Event()
+    waiting = []
+
+    async def hold(self, envelope, *args):
+        if envelope["through_rev"] != 1:
+            return await execute(self, envelope, *args)
+        if envelope["resource"] == target:
+            await execute(self, envelope, *args)
+            ready.set()
+            await asyncio.Future()
+        await ready.wait()
+        if not waiting:
+            waiting.append(envelope["attempt_id"])
+            advance_loop(16)
+            await asyncio.Future()
+        return await execute(self, envelope, *args)
+
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(service.SourceService, "execute", hold)
+        async with asyncio.timeout(60):
+            await experiments.evaluate(tmp_path, m)
+    run = archive.read_run(tmp_path, m, entry)
+    proof = run
+    if mode == "same_state":
+        assert run["state"]["status"] == "NOT_STARTED"
+        proof = archive.read_prefix(tmp_path, m, entry)["read_failure"]
+    assert waiting and any(
+        e["type"] == "attempt.timed_out" and e["resource"] != target
+        for e in proof["events"]
+    )
+    assert any(
+        r["type"] == "tool.verified" and r["resource"] == target
+        for r in proof["service"]
+    )
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == run["digests"]
+
+
+_NEW_READ = [
+    "plan.installed",
+    "read.ready",
+    "tool.sent",
+    "tool.verified",
+    "callback.ready",
+    "callback.received",
+]
+
+
+@pytest.mark.parametrize(
+    "key,after",
+    [(key, stage) for key in ("global-05.B", "drop-03.B") for stage in _NEW_READ]
+    + [
+        ("global-05.B", stage)
+        for stage in (
+            "parse/NVDA/2024",
+            "revenue/AMD/2025",
+            "render",
+            "action.ready",
+            "graph.draft_verified",
+            "publication.staged",
+            "graph.workbook_verified",
+            "publication",
+        )
+    ],
+)
+async def test_old_transport_expires_at_observed_progress(
+    tmp_path, monkeypatch, advance_loop, key, after
+):
+    m = manifest.build(case_ids=[key], split="holdout", policies=["patch_async"])
+    (entry,) = m["runs"]
+    execute = service.SourceService.execute
+    file = Session._file
+    checkpoint = driver.Barriers.__call__
+    old = {}
+    completed = asyncio.Event()
+    triggered = False
+
+    async def overdue(self, envelope, *args):
+        if (
+            envelope["through_rev"] == 1
+            and envelope["resource"] == cases.scenario(key)["resource"]
+            and not old
+        ):
+            attempt = envelope["attempt_id"]
+            old[attempt] = self.timestamp(attempt, "tool.sent")
+            await asyncio.Future()
+        return await execute(self, envelope, *args)
+
+    async def expire():
+        nonlocal triggered
+        assert old and not triggered
+        triggered = True
+        # Expire only the superseded transport, not the new wave.
+        due = (next(iter(old.values())) + READ) / SECOND
+        advance_loop(due - asyncio.get_running_loop().time() + 0.000001)
+        await asyncio.wait_for(completed.wait(), 3)
+
+    async def stage(self, fn, *args, **kw):
+        if (fn.__name__, after) in {
+            ("prepare_draft", "action.ready"),
+            ("stage", "graph.draft_verified"),
+            ("publish", "graph.workbook_verified"),
+        }:
+            await expire()
+        result = await file(self, fn, *args, **kw)
+        if (fn.__name__, after) in {
+            ("stage", "publication.staged"),
+            ("publish", "publication"),
+        }:
+            await expire()
+        return result
+
+    async def gate(self, name, fields):
+        await checkpoint(self, name, fields)
+        if name == "attempt.timed_out" and fields["attempt_id"] in old:
+            completed.set()
+        if name == "node.adopted" and fields["node_id"] == after:
+            await expire()
+        if not triggered and name == after and fields.get("through_rev", 0) > 1:
+            await expire()
+
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(service.SourceService, "execute", overdue)
+        patch.setattr(Session, "_file", stage)
+        patch.setattr(driver.Barriers, "__call__", gate)
+        async with asyncio.timeout(60):
+            await experiments.evaluate(tmp_path, m)
+    data = archive.read_run(tmp_path, m, entry)
+    assert data["score"]["final_success"] and not data["score"]["strict_success"]
+    (event,) = [e for e in data["events"] if e["type"] == "attempt.timed_out"]
+    previous = data["events"][event["seq"] - 2]
+    assert event["attempt_id"] in old and event["epoch"] > event["permit_epoch"]
+    assert triggered and completed.is_set()
+    if after not in _NEW_READ:
+        assert (
+            previous["node_id"]
+            if previous["type"] == "node.adopted"
+            else previous["type"]
+        ) == after
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == data["digests"]
+
+
+@pytest.mark.parametrize("mode", ["same_state", "end_to_end"])
+async def test_receipts_interleaved_with_ready_computation(tmp_path, monkeypatch, mode):
+    m = manifest.build(case_ids=["add-01.A"], policies=["patch_async"], mode=mode)
+    (entry,) = m["runs"]
+    execute = service.SourceService.execute
+    order = ["AMD-24", "NVDA-25", "AMD-25"]
+    gates = {key: asyncio.Event() for key in order}
+    entered = []
+
+    async def one_at_a_time(self, envelope, *args):
+        resource = envelope["resource"]
+        entered.append(resource)
+        if len(entered) == len(order):
+            gates[order[0]].set()
+        await gates[resource].wait()
+        value = await execute(self, envelope, *args)
+        position = order.index(resource)
+        if position + 1 < len(order):
+            gates[order[position + 1]].set()
+        return value
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service.SourceService, "execute", one_at_a_time)
+        async with asyncio.timeout(15):
+            await experiments.evaluate(tmp_path, m)
+    run = archive.read_run(tmp_path, m, entry)
+    assert run["score"]["strict_success"]
+    received = [e for e in run["events"] if e["type"] == "result.adopted"]
+    assert [e["resource"] for e in received] == order
+    first = next(e for e in run["events"] if e["type"] == "node.adopted")
+    assert received[1]["seq"] < first["seq"] < received[2]["seq"]
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == run["digests"]
+
+
+async def test_replay_does_not_advance_work_before_neutral_checkpoint(tmp_path):
+    m = manifest.build(
+        case_ids=["add-04.B"],
+        split="holdout",
+        mode="same_state",
+        policies=["patch_async"],
+    )
+    (entry,) = m["runs"]
+    await experiments.evaluate(tmp_path, m)
+    run = archive.read_run(tmp_path, m, entry)
+    assert run["score"]["strict_success"]
+    assert "revenue/NVDA/2025" not in run["prefix"]["state"]["bindings"]
+    async with asyncio.timeout(8):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert replayed["digests"] == run["digests"]

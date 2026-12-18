@@ -390,6 +390,8 @@ async def _observe(runtime: Runtime, run_id: str) -> tuple[list[dict], list[dict
                 if callback:
                     callbacks[attempt] = event
             row = records.popleft() if records else None
+            if kind == "tool.sent" and row and type(row.get("timer_started_ns")) is int:
+                required["timer_started_ns"] = row["timer_started_ns"]
             if (
                 row is None
                 or row.keys() - {"mono_ns"} != required.keys()
@@ -854,7 +856,7 @@ async def prepare_prefix(
         try:
             async with asyncio.timeout(timeout_s) as exp.timer:
                 await exp.inject("full_async", freeze=True)
-        except (TimeoutError, _Missing) as exc:
+        except (TimeoutError, _Missing, _prefix.Inactive) as exc:
             if not exp.run:
                 raise
             rt.sessions[exp.run].planning.driver_timer = None
@@ -878,9 +880,10 @@ async def prepare_prefix(
             ):
                 raise
             point = exp.pending
+            missing = reason if isinstance(exc, _prefix.Inactive) else str(exc)
             exp.missing.append(
                 {
-                    "reason": "TIMEOUT" if reason == "RUN_TIMEOUT" else str(exc),
+                    "reason": "TIMEOUT" if reason == "RUN_TIMEOUT" else missing,
                     "event": point.name if point else None,
                     "match": point.match if point else {},
                 }

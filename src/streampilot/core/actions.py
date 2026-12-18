@@ -262,13 +262,25 @@ class ReadExpired(Exception):
     """The local source refused a read before accepting any transmission."""
 
 
-def dispatch(j: Journal, permit: dict, handoff: Callable[[dict], object]) -> dict:
+def dispatch(
+    j: Journal,
+    permit: dict,
+    handoff: Callable[[dict], object],
+    *,
+    reservation_expired: bool = False,
+) -> dict:
     """Keep the serial gate, but release SQLite before crossing the external boundary."""
     permit = json.loads(encode(permit))
     with j.gate():
         with j.transaction():
             run = j.run(permit["run_id"])
-            if reason := _reserve(j, run, permit):
+            reason = _reserve(j, run, permit)
+            if not reason and reservation_expired and permit["effect_class"] == "read":
+                reason = "EXPIRED"
+            if reason:
+                refusal = {}
+                if reason == "EXPIRED" and permit.get("effect_class") == "read":
+                    refusal["effect_class"] = "read"
                 return j.emit(
                     run,
                     "dispatch.denied",
@@ -276,6 +288,7 @@ def dispatch(j: Journal, permit: dict, handoff: Callable[[dict], object]) -> dic
                     action_id=permit.get("action_id"),
                     node_id=permit.get("node_id"),
                     permit_epoch=permit.get("epoch"),
+                    **refusal,
                 )
             if inspect.iscoroutinefunction(handoff):
                 raise CoordinatorError(422, "ASYNC_HANDOFF", "交付动作必须同步", run)
@@ -372,6 +385,9 @@ class ReadTimeout:
     returned_ns: int | None
     completed_ns: int
     returned_after_cancel: bool
+    timer_started_ns: int | None = None
+    timer_deadline_ns: int | None = None
+    timer_observed_ns: int | None = None
 
 
 def cancel(
@@ -411,5 +427,13 @@ def cancel(
         "CANCELLED": "cancel.completed",
         "TIMED_OUT": "attempt.timed_out",
     }
-    fields = asdict(timeout) if timeout is not None else {}
+    fields = (
+        {
+            k: v
+            for k, v in asdict(timeout).items()
+            if not k.startswith("timer_") or v is not None
+        }
+        if timeout is not None
+        else {}
+    )
     return j.emit(run, name[status], **evidence(envelope), **fields)

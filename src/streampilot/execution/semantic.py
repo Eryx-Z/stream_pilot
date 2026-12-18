@@ -583,6 +583,8 @@ class Planning:
                     candidate = await asyncio.to_thread(
                         compile_plan, request, proposal, headers, strategy=method
                     )
+                    if isinstance(self.checkpoint, ReplayProgress):
+                        await self.checkpoint.validated(info["through_rev"], index)
                 except asyncio.CancelledError:
                     self._check_stage(attempt, "validation")
                     raise
