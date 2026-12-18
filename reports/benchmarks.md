@@ -1,5 +1,7 @@
 # 两套外部基准的 Qwen4 试跑
 
+后续的 [Qwen4 外部评测](benchmarks-full.md)覆盖 AsyncTool 全部 712 题和 SWE-Shift F11 全部 90 个单元，另列 F10 受阻原因。下文保留最初的小样本记录。
+
 2026-12-18 在 GB10 上运行 Qwen4-35B-A3B Q4_K_M。两套实验各用自己的上游评分器，无需 Async-RBench 的 judge 包。本次测的是模型和上游代理的基线。StreamPilot 的 `patch_async` 与 `full_async` 仍由财报实验比较。
 
 ## AsyncTool

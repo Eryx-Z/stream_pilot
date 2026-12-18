@@ -1,0 +1,50 @@
+{
+  "all": {
+    "tasks": 712,
+    "immediate": 275,
+    "delayed": 240,
+    "both": 209,
+    "immediate_calls": 5319,
+    "delayed_calls": 7807,
+    "immediate_repeats": 126,
+    "delayed_repeats": 2352
+  },
+  "by_size": {
+    "2": {
+      "tasks": 252,
+      "immediate": 116,
+      "delayed": 104,
+      "both": 90,
+      "immediate_calls": 1420,
+      "delayed_calls": 2146,
+      "immediate_repeats": 35,
+      "delayed_repeats": 687
+    },
+    "3": {
+      "tasks": 460,
+      "immediate": 159,
+      "delayed": 136,
+      "both": 119,
+      "immediate_calls": 3899,
+      "delayed_calls": 5661,
+      "immediate_repeats": 91,
+      "delayed_repeats": 1665
+    }
+  },
+  "immediate": {
+    "turns": 6030,
+    "acc_task": 280,
+    "acc_config": 463,
+    "input_tokens": 12365755,
+    "output_tokens": 210586,
+    "different_tool_response_count": 76
+  },
+  "delayed": {
+    "turns": 8486,
+    "acc_task": 276,
+    "acc_config": 397,
+    "input_tokens": 20673217,
+    "output_tokens": 303293,
+    "different_tool_response_count": 77
+  }
+}

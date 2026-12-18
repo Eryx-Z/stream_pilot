@@ -1,0 +1,19 @@
+{
+  "authority_sha256": null,
+  "canary_files": {},
+  "cases": 120,
+  "cells": 1080,
+  "exposure_artifacts": 30,
+  "exposure_cases": 10,
+  "exposure_cells": 90,
+  "images": 23,
+  "model_calls": 0,
+  "root_kinds": {
+    "swe_shift_real": 60,
+    "swebench_verified": 60
+  },
+  "runtime_canaries": [],
+  "schema_version": "swe-shift.behavior-preflight.v1",
+  "source_manifest_sha256": null,
+  "status": "PASS_STATIC_ONLY"
+}

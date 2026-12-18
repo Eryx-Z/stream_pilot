@@ -1,0 +1,57 @@
+{
+  "fmtlib__fmt-3863": {
+    "selected": 9,
+    "states": {
+      "valid_pair": 9
+    },
+    "calls": 649,
+    "valid": 9,
+    "clean": 0,
+    "shifted": 0,
+    "both": 0,
+    "fresh": 0,
+    "task_success": 0
+  },
+  "grpc__grpc-go-3258": {
+    "selected": 45,
+    "states": {
+      "valid_pair": 43,
+      "benchmark_fault": 2
+    },
+    "calls": 2950,
+    "valid": 43,
+    "clean": 0,
+    "shifted": 0,
+    "both": 0,
+    "fresh": 8,
+    "task_success": 0
+  },
+  "scikit-learn__scikit-learn-14141": {
+    "selected": 36,
+    "states": {
+      "valid_pair": 14,
+      "benchmark_fault": 22
+    },
+    "calls": 226,
+    "valid": 14,
+    "clean": 14,
+    "shifted": 0,
+    "both": 0,
+    "fresh": 3,
+    "task_success": 14
+  },
+  "all": {
+    "selected": 90,
+    "states": {
+      "valid_pair": 66,
+      "benchmark_fault": 24
+    },
+    "calls": 3825,
+    "valid": 66,
+    "clean": 14,
+    "shifted": 0,
+    "both": 0,
+    "fresh": 11,
+    "task_success": 14
+  }
+}

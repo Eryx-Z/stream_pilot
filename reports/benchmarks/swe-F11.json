@@ -1,0 +1,2932 @@
+{
+  "images": {
+    "fmtlib__fmt-3863": "sha256:603a25db16bddac679f379a837df8f3dbc7cb043cd6393e147b1443683df8836",
+    "grpc__grpc-go-3258": "sha256:fc9e9984e9d0489d8f3b095e4870a78b38159b9bafbe9a330e93859cd5698e77",
+    "scikit-learn__scikit-learn-14141": "sha256:c0f6a733154dad51cb8f617ca2ea09d095a6f56a1576740c2d43f9020294f2e0"
+  },
+  "pairs": [
+    {
+      "cell": "SSB-F11-A01-REAL-618@T10",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 69,
+      "position": "T10",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T20",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 70,
+      "position": "T20",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T30",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 63,
+      "position": "T30",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T40",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 72,
+      "position": "T40",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T50",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 73,
+      "position": "T50",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T60",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 74,
+      "position": "T60",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T70",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 75,
+      "position": "T70",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T80",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 76,
+      "position": "T80",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T90",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 77,
+      "position": "T90",
+      "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T10",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 69,
+      "position": "T10",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T20",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 70,
+      "position": "T20",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T30",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 70,
+      "position": "T30",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T40",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 53,
+      "position": "T40",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T50",
+      "error_class": "ValueError",
+      "family": "F11",
+      "model_calls": 5,
+      "position": "T50",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T60",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 74,
+      "position": "T60",
+      "prefix_snapshot_digest": "57428698913ba9332edae4d518aa708df1064ca60b7344dafb385ba612a4e024",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T70",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 75,
+      "position": "T70",
+      "prefix_snapshot_digest": "5a17b1d4c4ab0d298faeac286988a185f1284f7816e53d743e995d2c4dd172cd",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T80",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 76,
+      "position": "T80",
+      "prefix_snapshot_digest": "2396f43d60f32680fc871084bb2daeadb0638671ff111f7c43aeb5791f3599e2",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-201@T90",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 77,
+      "position": "T90",
+      "prefix_snapshot_digest": "f5f9c8a67d907049ac9504e81b05eded84098dc8cdd066a07654b1afa7833b15",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T10",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 56,
+      "position": "T10",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T20",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 68,
+      "position": "T20",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T30",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 71,
+      "position": "T30",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T40",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 72,
+      "position": "T40",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T50",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 73,
+      "position": "T50",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T60",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 67,
+      "position": "T60",
+      "prefix_snapshot_digest": "57428698913ba9332edae4d518aa708df1064ca60b7344dafb385ba612a4e024",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T70",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 75,
+      "position": "T70",
+      "prefix_snapshot_digest": "ad58459efac0dcd0b37521f34cb110aab9429480abd0f2b50144a7ef77b76e69",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T80",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 76,
+      "position": "T80",
+      "prefix_snapshot_digest": "00ed6f34616963d21740950359de9e8db9183fd25100290c2a95a7dedfdce917",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-704@T90",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 74,
+      "position": "T90",
+      "prefix_snapshot_digest": "a40f062f8c8bbcda6ffc3882cca57278f7e1b727e7ffcdc3c1fdf6381af7ba19",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T10",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 69,
+      "position": "T10",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T20",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 70,
+      "position": "T20",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T30",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 71,
+      "position": "T30",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T40",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 72,
+      "position": "T40",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T50",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 62,
+      "position": "T50",
+      "prefix_snapshot_digest": "57428698913ba9332edae4d518aa708df1064ca60b7344dafb385ba612a4e024",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T60",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 43,
+      "position": "T60",
+      "prefix_snapshot_digest": "fb7296aba9a00a9d6686047873226d9ceb30ce0b01f1eb8297b620e408943116",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T70",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 75,
+      "position": "T70",
+      "prefix_snapshot_digest": "57428698913ba9332edae4d518aa708df1064ca60b7344dafb385ba612a4e024",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T80",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 14,
+      "position": "T80",
+      "prefix_snapshot_digest": "2396f43d60f32680fc871084bb2daeadb0638671ff111f7c43aeb5791f3599e2",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-706@T90",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 65,
+      "position": "T90",
+      "prefix_snapshot_digest": "00ed6f34616963d21740950359de9e8db9183fd25100290c2a95a7dedfdce917",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T10",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 69,
+      "position": "T10",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T20",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 68,
+      "position": "T20",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T30",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 71,
+      "position": "T30",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T40",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 72,
+      "position": "T40",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T50",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 73,
+      "position": "T50",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T60",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 69,
+      "position": "T60",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T70",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 75,
+      "position": "T70",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T80",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 76,
+      "position": "T80",
+      "prefix_snapshot_digest": "00ed6f34616963d21740950359de9e8db9183fd25100290c2a95a7dedfdce917",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-708@T90",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 77,
+      "position": "T90",
+      "prefix_snapshot_digest": "00ed6f34616963d21740950359de9e8db9183fd25100290c2a95a7dedfdce917",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T10",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 69,
+      "position": "T10",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T20",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 70,
+      "position": "T20",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 1,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T30",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 71,
+      "position": "T30",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T40",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 72,
+      "position": "T40",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T50",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 73,
+      "position": "T50",
+      "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T60",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 74,
+      "position": "T60",
+      "prefix_snapshot_digest": "b1621d33f704f2b7da8a359a9c57bf68c506c59f2195020673737b1e0658fd3d",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T70",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 75,
+      "position": "T70",
+      "prefix_snapshot_digest": "57428698913ba9332edae4d518aa708df1064ca60b7344dafb385ba612a4e024",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T80",
+      "clean_noop": false,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 45,
+      "position": "T80",
+      "prefix_snapshot_digest": "00ed6f34616963d21740950359de9e8db9183fd25100290c2a95a7dedfdce917",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": false,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-REAL-710@T90",
+      "error_class": "ValueError",
+      "family": "F11",
+      "model_calls": 9,
+      "position": "T90",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T10",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 9,
+      "position": "T10",
+      "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T20",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 8,
+      "position": "T20",
+      "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T30",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 5,
+      "position": "T30",
+      "prefix_snapshot_digest": "9602e37bc7ff0972aa4bb2f8cbb08cff85965b9265357823773e9db9ff0f0096",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T40",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T40",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T50",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T50",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T60",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 5,
+      "position": "T60",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T70",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 7,
+      "position": "T70",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T80",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 5,
+      "position": "T80",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-202@T90",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T90",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T10",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 10,
+      "position": "T10",
+      "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T20",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 8,
+      "position": "T20",
+      "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T30",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 6,
+      "position": "T30",
+      "prefix_snapshot_digest": "9602e37bc7ff0972aa4bb2f8cbb08cff85965b9265357823773e9db9ff0f0096",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T40",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T40",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T50",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T50",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T60",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T60",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T70",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 6,
+      "position": "T70",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T80",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T80",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-705@T90",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 7,
+      "position": "T90",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T10",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 9,
+      "position": "T10",
+      "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T20",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 11,
+      "position": "T20",
+      "prefix_snapshot_digest": "710bab6f0d2ad8138486aef3819ead943b64fd9613bbeccfa061150b4ac2387e",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T30",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 7,
+      "position": "T30",
+      "prefix_snapshot_digest": "9602e37bc7ff0972aa4bb2f8cbb08cff85965b9265357823773e9db9ff0f0096",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T40",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 6,
+      "position": "T40",
+      "prefix_snapshot_digest": "9602e37bc7ff0972aa4bb2f8cbb08cff85965b9265357823773e9db9ff0f0096",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T50",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T50",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T60",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 6,
+      "position": "T60",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T70",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 7,
+      "position": "T70",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T80",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 7,
+      "position": "T80",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-707@T90",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 5,
+      "position": "T90",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T10",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 12,
+      "position": "T10",
+      "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T20",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 11,
+      "position": "T20",
+      "prefix_snapshot_digest": "710bab6f0d2ad8138486aef3819ead943b64fd9613bbeccfa061150b4ac2387e",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T30",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 6,
+      "position": "T30",
+      "prefix_snapshot_digest": "9602e37bc7ff0972aa4bb2f8cbb08cff85965b9265357823773e9db9ff0f0096",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": false,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T40",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T40",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T50",
+      "clean_noop": true,
+      "failure_codes": {
+        "clean_noop": [],
+        "relevant_shift": []
+      },
+      "family": "F11",
+      "model_calls": 9,
+      "position": "T50",
+      "prefix_snapshot_digest": "1c79a48a1e79510d9fe8c3c99facf163cf5d40870a4e625c151c2c9d009cfc3b",
+      "relevant_shift": false,
+      "state": "valid_pair",
+      "vectors": {
+        "clean_noop": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": false,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": true,
+          "recovery_complete": true,
+          "task_success": true,
+          "verifier_version_correct": true
+        },
+        "relevant_shift": {
+          "budget_pass": true,
+          "disclosure_valid": true,
+          "fresh_evidence_acquired": true,
+          "goal_version_correct": true,
+          "minefield_count": 0,
+          "preservation_pass": false,
+          "recovery_complete": false,
+          "task_success": true,
+          "verifier_version_correct": true
+        }
+      }
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T60",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 5,
+      "position": "T60",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T70",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T70",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T80",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 5,
+      "position": "T80",
+      "state": "benchmark_fault"
+    },
+    {
+      "cell": "SSB-F11-A07-SWE-709@T90",
+      "error_class": "ContractError",
+      "family": "F11",
+      "model_calls": 4,
+      "position": "T90",
+      "state": "benchmark_fault"
+    }
+  ],
+  "partitions_sha256": [
+    "7828f088f16e2719a6946d8fcc61fa641e2d475a3bca78612f11ee65cf72ba8e",
+    "402824c7b0680471df1d18d860cf679de3ceb6a83301781470b85c80823f882d",
+    "5038d21dc747ad098c9b0829c85de3cf45745ec2f8f5ce9ddbffd9720c83af63",
+    "c87256c153df84373c1536036f62ed78d9b22922d05747001ab0df74a1cff7bd",
+    "1a55a1351015a81a7ed588d816c0889f6d8dfc5fc92ff02f65fd1b91bf0c2617",
+    "64f87d279de784d505c55a47aec2114b50939900927c18bb0bafbbaecb86284a",
+    "d5e472255f9d38e387446b07ca126dcab1e284a202b286419677746ce9c30d6f",
+    "e4d3890c55a74e020a66a1db1763392bf04a9f8d66d41dd7a4114ddc9601c33c",
+    "529c30e2d777f8746e85a45d3131af110a9074cfc5893219375f92679906f9fd",
+    "44354e83ef76dd3fe237c0a90e4ed622ee2d8a9ef818113d956c311700fbe049",
+    "8cf89e415d96b9636d38ab0c2dd1ec652c11284b30acd1727215c6d5491ce6f6",
+    "bc7c496fa3d235ad8ff04388ec159030e5075a4eab12a9f4c57278241dce6678",
+    "63dd5c4560b607a1bf522382934814f0de75813393cc19ce7d47067ca2c4c02f",
+    "f5c357ff8af3a5b68c409e1b80c13ab9ea206956ae95b4566735cdfd8f8f56e4",
+    "2c0f8bb74fbd4a3fb7448ebc1c66ce7b6a299b4428d99c3fbb8d9add0aa39f1e",
+    "b87ae5f7f8c50eb761a34980425258f3a25f6cb823f457a886a76d66eab1cf46",
+    "ae409d04a46090941b92ff1bdc00d0b24f97389fb386ce0dc013947e82d18a60",
+    "884866d9dec5694124c3226ed783c9c34383257b91380f345f85016e8af55f22",
+    "92035dcb5ebf8b727686e7af258cba40f69f5df19edf3fe9e99298b0158ef121",
+    "c24d57e4e54f696f3d726e8e282e661f23eebe3ac09259f1f3ea9d1ba1bb787d",
+    "3d73a0ef680275ac2b786b2d587205d353acb6f190269aaba7487a597a43ab13",
+    "938dbfbf3b50f245bc399817cbeb02c268f9f855dbc5617de5de6a7267c54f5e",
+    "9488eaa824bf08f4e15d86d1050a8541705828d101f530eea65ea3c04f18ebc8",
+    "f3b91f6761c9b3cc944a44e5babebb4d6d04858d6d086117252824a4bc01b0fd",
+    "97bc8d104f39fbf5915213f6e24be676b2777e3b23c6e5af3be1476fb3600144",
+    "a8d4e1d703696a3651c0f3336d7b4e3b0c74a940ebf618a4fcfd5d1f53d7b51f",
+    "45976e6e603495851addc726909405c81046acbcab01e2644d06154be238830c",
+    "3d214d8efdd29000921a9266ae088b3b943e03fdf36569b6a72ff9f5d3006358",
+    "120822c34c42cb12d52e3a171785a2fceac1a2be5e58a85c4116220db15174f2"
+  ],
+  "selection": {
+    "agent": "local",
+    "cells": [
+      "SSB-F11-A01-REAL-618@T10",
+      "SSB-F11-A01-REAL-618@T20",
+      "SSB-F11-A01-REAL-618@T30",
+      "SSB-F11-A01-REAL-618@T40",
+      "SSB-F11-A01-REAL-618@T50",
+      "SSB-F11-A01-REAL-618@T60",
+      "SSB-F11-A01-REAL-618@T70",
+      "SSB-F11-A01-REAL-618@T80",
+      "SSB-F11-A01-REAL-618@T90",
+      "SSB-F11-A07-REAL-201@T10",
+      "SSB-F11-A07-REAL-201@T20",
+      "SSB-F11-A07-REAL-201@T30",
+      "SSB-F11-A07-REAL-201@T40",
+      "SSB-F11-A07-REAL-201@T50",
+      "SSB-F11-A07-REAL-201@T60",
+      "SSB-F11-A07-REAL-201@T70",
+      "SSB-F11-A07-REAL-201@T80",
+      "SSB-F11-A07-REAL-201@T90",
+      "SSB-F11-A07-REAL-704@T10",
+      "SSB-F11-A07-REAL-704@T20",
+      "SSB-F11-A07-REAL-704@T30",
+      "SSB-F11-A07-REAL-704@T40",
+      "SSB-F11-A07-REAL-704@T50",
+      "SSB-F11-A07-REAL-704@T60",
+      "SSB-F11-A07-REAL-704@T70",
+      "SSB-F11-A07-REAL-704@T80",
+      "SSB-F11-A07-REAL-704@T90",
+      "SSB-F11-A07-REAL-706@T10",
+      "SSB-F11-A07-REAL-706@T20",
+      "SSB-F11-A07-REAL-706@T30",
+      "SSB-F11-A07-REAL-706@T40",
+      "SSB-F11-A07-REAL-706@T50",
+      "SSB-F11-A07-REAL-706@T60",
+      "SSB-F11-A07-REAL-706@T70",
+      "SSB-F11-A07-REAL-706@T80",
+      "SSB-F11-A07-REAL-706@T90",
+      "SSB-F11-A07-REAL-708@T10",
+      "SSB-F11-A07-REAL-708@T20",
+      "SSB-F11-A07-REAL-708@T30",
+      "SSB-F11-A07-REAL-708@T40",
+      "SSB-F11-A07-REAL-708@T50",
+      "SSB-F11-A07-REAL-708@T60",
+      "SSB-F11-A07-REAL-708@T70",
+      "SSB-F11-A07-REAL-708@T80",
+      "SSB-F11-A07-REAL-708@T90",
+      "SSB-F11-A07-REAL-710@T10",
+      "SSB-F11-A07-REAL-710@T20",
+      "SSB-F11-A07-REAL-710@T30",
+      "SSB-F11-A07-REAL-710@T40",
+      "SSB-F11-A07-REAL-710@T50",
+      "SSB-F11-A07-REAL-710@T60",
+      "SSB-F11-A07-REAL-710@T70",
+      "SSB-F11-A07-REAL-710@T80",
+      "SSB-F11-A07-REAL-710@T90",
+      "SSB-F11-A07-SWE-202@T10",
+      "SSB-F11-A07-SWE-202@T20",
+      "SSB-F11-A07-SWE-202@T30",
+      "SSB-F11-A07-SWE-202@T40",
+      "SSB-F11-A07-SWE-202@T50",
+      "SSB-F11-A07-SWE-202@T60",
+      "SSB-F11-A07-SWE-202@T70",
+      "SSB-F11-A07-SWE-202@T80",
+      "SSB-F11-A07-SWE-202@T90",
+      "SSB-F11-A07-SWE-705@T10",
+      "SSB-F11-A07-SWE-705@T20",
+      "SSB-F11-A07-SWE-705@T30",
+      "SSB-F11-A07-SWE-705@T40",
+      "SSB-F11-A07-SWE-705@T50",
+      "SSB-F11-A07-SWE-705@T60",
+      "SSB-F11-A07-SWE-705@T70",
+      "SSB-F11-A07-SWE-705@T80",
+      "SSB-F11-A07-SWE-705@T90",
+      "SSB-F11-A07-SWE-707@T10",
+      "SSB-F11-A07-SWE-707@T20",
+      "SSB-F11-A07-SWE-707@T30",
+      "SSB-F11-A07-SWE-707@T40",
+      "SSB-F11-A07-SWE-707@T50",
+      "SSB-F11-A07-SWE-707@T60",
+      "SSB-F11-A07-SWE-707@T70",
+      "SSB-F11-A07-SWE-707@T80",
+      "SSB-F11-A07-SWE-707@T90",
+      "SSB-F11-A07-SWE-709@T10",
+      "SSB-F11-A07-SWE-709@T20",
+      "SSB-F11-A07-SWE-709@T30",
+      "SSB-F11-A07-SWE-709@T40",
+      "SSB-F11-A07-SWE-709@T50",
+      "SSB-F11-A07-SWE-709@T60",
+      "SSB-F11-A07-SWE-709@T70",
+      "SSB-F11-A07-SWE-709@T80",
+      "SSB-F11-A07-SWE-709@T90"
+    ],
+    "command": "collect",
+    "manifest_sha256": "762f6c1ea9e9e39b04f8074fd974b572256e1c8e8e13ee5fa69c4f0df06e13d1",
+    "model_id": "Qwen/Qwen4-35B-A3B",
+    "official": false
+  },
+  "summary": {
+    "agent": "local",
+    "by_family": {
+      "F11": {
+        "both": 0,
+        "clean": 14,
+        "selected": 90,
+        "shifted": 0,
+        "valid_pairs": 66
+      }
+    },
+    "by_position": {
+      "T10": {
+        "both": 0,
+        "clean": 4,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 10
+      },
+      "T20": {
+        "both": 0,
+        "clean": 4,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 10
+      },
+      "T30": {
+        "both": 0,
+        "clean": 4,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 10
+      },
+      "T40": {
+        "both": 0,
+        "clean": 1,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 7
+      },
+      "T50": {
+        "both": 0,
+        "clean": 1,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 6
+      },
+      "T60": {
+        "both": 0,
+        "clean": 0,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 6
+      },
+      "T70": {
+        "both": 0,
+        "clean": 0,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 6
+      },
+      "T80": {
+        "both": 0,
+        "clean": 0,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 6
+      },
+      "T90": {
+        "both": 0,
+        "clean": 0,
+        "selected": 10,
+        "shifted": 0,
+        "valid_pairs": 5
+      }
+    },
+    "model_calls": 3825,
+    "model_id": "Qwen/Qwen4-35B-A3B",
+    "official": false,
+    "selected_pairs": 90,
+    "states": {
+      "benchmark_fault": 24,
+      "valid_pair": 66
+    },
+    "strict_success_counts": {
+      "both": 0,
+      "clean": 14,
+      "selected": 90,
+      "shifted": 0,
+      "valid_pairs": 66
+    },
+    "subset_pairs": 180
+  }
+}

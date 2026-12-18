@@ -1,0 +1,46 @@
+{
+  "bundle_sha256": "66e8fdab3c9aac3c15982fdaa24309b49329daf05c4da013f3f9e1abe82d943f",
+  "containers": 0,
+  "diagnostic": "First adapter operation through swe_shift.operators.apply._apply_payload",
+  "families": {
+    "F10": {
+      "different_only_in_outer_barrier_id": 9,
+      "identical_adapter_config_id_operation_and_parameters": 90,
+      "identical_first_operation_including_metadata": 81,
+      "materialized_cells": {
+        "APPLY_NONDETERMINISTIC: invalid authority signature": 90
+      },
+      "raw_cases": {
+        "APPLY_NONDETERMINISTIC: invalid authority signature": 10
+      }
+    },
+    "F11": {
+      "different_only_in_outer_barrier_id": 0,
+      "identical_adapter_config_id_operation_and_parameters": 90,
+      "identical_first_operation_including_metadata": 90,
+      "materialized_cells": {
+        "accepted": 90
+      },
+      "raw_cases": {
+        "accepted": 10
+      }
+    }
+  },
+  "installation": {
+    "content_audit": "passed",
+    "exposure_artifact_count": 30,
+    "files": 9896,
+    "installed_bundle_matches": true,
+    "installed_inventory_matches": true,
+    "status": "PASS"
+  },
+  "model_calls": 0,
+  "platform": [
+    "Linux",
+    "x86_64",
+    "3.12.13"
+  ],
+  "scored_pairs": 0,
+  "source_commit": "2f3e555b8db8ed42bb1a4f4da6a83bc13ee6e1b7",
+  "source_files_verified": 523
+}

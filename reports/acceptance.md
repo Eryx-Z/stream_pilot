@@ -113,7 +113,7 @@ uv run --frozen python -m streampilot.evaluation.duplex --out runs/duplex-fixtur
 
 ## 外部接入
 
-[AsyncTool 和 SWE-Shift 的 Qwen4 试跑](benchmarks.md)使用各自的执行器和评分器。前者比较同一批任务中工具结果即时返回和延迟一轮的表现，后者从同一个保存点比较有无干预的两条分支。两项基线独立于财报策略对照。
+[AsyncTool 和 SWE-Shift 的 Qwen4 评测](benchmarks-full.md)使用各自的执行器和评分器。AsyncTool 的 712 题中，即时通过 275 题，延迟一轮通过 240 题。SWE-Shift F11 尝试了 90 对，其中 66 对有效，无干预严格通过 14 对，干预后严格通过 0 对。F10 的 90 对被上游签名校验阻塞。两项基线独立于财报策略对照。[早期试跑](benchmarks.md)单独保留。
 
 [Async-RBench](../docs/async-rbench.md) 的 200 例公开数据已校验。适配器测试 61 项、上游协议子集 29 项，以及两条合成协议轨迹已通过。通用外部任务未运行，缺少匹配的 `command-boundaries-v1` judge 包，未产生官方成功率或 DRS。
 
