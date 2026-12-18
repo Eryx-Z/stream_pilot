@@ -18,6 +18,7 @@ from streampilot.evaluation import (
 )
 from streampilot.evaluation.driver import run_case
 from streampilot.evaluation.oracle import evaluate
+from streampilot.execution.scheduler import Session
 from streampilot.providers.replay import ReplayPlanner
 
 
@@ -31,6 +32,17 @@ def last(run, kind, **match):
 
 def mirror(run, row):
     return run["events"][row["event_seq"] - 1]
+
+
+def append_phase(run, event):
+    observed = run["observations"]
+    event["seq"] = len(run["events"]) + 1
+    event["mono_ns"] = run["events"][-1]["mono_ns"]
+    run["events"].append(event)
+    run["state"]["seq"] = event["seq"]
+    observed.insert(-1, {**event, "event_seq": event["seq"], "seq": len(observed)})
+    observed[-1]["seq"] += 1
+    return observed[-2]["seq"]
 
 
 async def test_t05_withdraw_after_two_company_mean_and_private_workbook(tmp_path):
@@ -321,17 +333,83 @@ async def test_no_unclaimed_verification_after_publication(tmp_path, kind):
     key = "report-switch-01.C"
     run = await trial.run(tmp_path, key)
     assert run["score"]["strict_success"]
-    original = last(run, kind)
-    observed = run["observations"]
-    event = {**mirror(run, original), "seq": len(run["events"]) + 1}
-    event["mono_ns"] = last(run, "publication")["mono_ns"]
-    run["events"].append(event)
-    run["state"]["seq"] = event["seq"]
-    observed.insert(-1, {**event, "event_seq": event["seq"], "seq": len(observed)})
-    observed[-1]["seq"] += 1
+    seq = append_phase(run, deepcopy(mirror(run, last(run, kind))))
     score = trial.rescore(key, run)
     assert not score["strict_success"] and score["final_success"]
-    assert score["first_failure"]["seq"] == observed[-2]["seq"]
+    assert score["first_failure"]["seq"] == seq
+
+
+@pytest.mark.parametrize("expired", [False, True])
+@pytest.mark.parametrize("kind", ["action.ready", "publication.staged"])
+async def test_malformed_tail_preserves_previous_publication(tmp_path, expired, kind):
+    key = "report-switch-01.C"
+    run = await trial.run(tmp_path, key)
+    ready = last(run, "action.ready", node_id="publish")
+    if expired:
+        for row in (ready, mirror(run, ready)):
+            row["permit"]["deadline_ns"] = row["mono_ns"]
+    before = trial.rescore(key, run)
+    assert before["invalid_publications"] == int(expired)
+    event = deepcopy(mirror(run, last(run, kind)))
+    if kind == "action.ready":
+        event["action_id"] = event["permit"]["action_id"] = "unrelated"
+        del event["node_id"]
+    else:
+        event["artifact_id"] = "unrelated"
+        del event["action_id"]
+    seq = append_phase(run, event)
+    score = trial.rescore(key, run)
+    assert not score["strict_success"]
+    assert score["final_success"] == before["final_success"]
+    assert score["publication_checks"] == before["publication_checks"]
+    assert score["invalid_publications"] == int(expired)
+    assert any(
+        v["code"] == "publication_orphan" and v["seq"] == seq
+        for v in score["violations"]
+    )
+    assert not any(v["code"] == "incomplete_trial" for v in score["violations"])
+
+
+@pytest.mark.parametrize("kind", ["graph.draft_verified", "graph.workbook_verified"])
+async def test_orphan_without_visible_publication(tmp_path, kind):
+    key = "report-switch-01.B"
+    run = await trial.run(tmp_path, key, max_tools=1)
+    assert not run["state"]["head_id"]
+    assert not any(
+        v["code"] == "publication_orphan" for v in run["score"]["violations"]
+    )
+    event = {**run["events"][-1], "type": kind}
+    seq = append_phase(run, event)
+    score = trial.rescore(key, run)
+    assert not score["strict_success"] and not score["publication_checks"]
+    assert not score["invalid_publications"]
+    assert any(
+        v["code"] == "publication_orphan" and v["seq"] == seq
+        for v in score["violations"]
+    )
+
+
+@pytest.mark.parametrize("operation", ["prepare_draft", "stage", "publish"])
+async def test_failed_draft_is_not_an_orphan(tmp_path, monkeypatch, operation):
+    original = Session._file
+
+    async def interrupt(self, fn, *args, **kwargs):
+        if fn.__name__ == operation:
+            raise OSError("interrupted")
+        return await original(self, fn, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "_file", interrupt)
+    run = await trial.run(tmp_path, "report-switch-01.B")
+    assert last(run, "run.failed")["reason"] == "OSError"
+    assert not run["state"]["head_id"] and not run["score"]["publication_checks"]
+    assert not any(
+        v["code"] == "publication_orphan" for v in run["score"]["violations"]
+    )
+    seq = append_phase(run, {**run["events"][-1], "type": "graph.draft_verified"})
+    score = trial.rescore("report-switch-01.B", run)
+    assert [
+        v["seq"] for v in score["violations"] if v["code"] == "publication_orphan"
+    ] == [seq]
 
 
 @pytest.mark.parametrize("owner", ["old_draft", "current_compute"])

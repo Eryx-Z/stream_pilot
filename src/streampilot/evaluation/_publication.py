@@ -43,6 +43,15 @@ def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _publish_ready(row: dict) -> bool:
+    permit = row.get("permit")
+    return row["type"] == "action.ready" and (
+        row.get("node_id") == "publish"
+        or isinstance(permit, dict)
+        and permit.get("effect_class") == "publish"
+    )
+
+
 def _linked(row: dict) -> bool:
     kind = row["type"]
     return (
@@ -57,8 +66,7 @@ def _linked(row: dict) -> bool:
             *_PHASES[1:],
         )
         or row.get("node_id") in ("render", "publish")
-        or kind == "action.ready"
-        and row.get("permit", {}).get("effect_class") == "publish"
+        or _publish_ready(row)
     )
 
 
@@ -96,15 +104,50 @@ def _one(events: list[dict], kind: str, **fields) -> dict:
 
 def _staged(log: list[dict], stage: dict) -> bool:
     """Even a subsequently denied draft must identify its own issued permit."""
-    ready = _one(log, "action.ready", action_id=stage["action_id"])
+    ready = _one(log, "action.ready", action_id=stage.get("action_id"))
     permit = ready.get("permit", {})
     return (
-        same(permit, stage, (*_CONTEXT, *_NODE, "action_id", "resource_versions"))
+        isinstance(permit, dict)
+        and same(permit, stage, (*_CONTEXT, *_NODE, "action_id", "resource_versions"))
         and same(ready, stage, (*_CONTEXT, "node_id"))
-        and stage["permit_epoch"] == permit["epoch"]
-        and stage["permit_plan_version"] == permit["plan_version"]
+        and stage.get("permit_epoch") == permit["epoch"]
+        and stage.get("permit_plan_version") == permit["plan_version"]
         and ready["seq"] < stage["seq"]
     )
+
+
+def _interrupted(log: list[dict], pending: list[dict]) -> int:
+    """Count only the issued draft prefix interrupted by a failure or conflict."""
+    ready = pending[0]
+    permit = ready.get("permit")
+    if not (
+        ready.get("node_id") == "publish"
+        and isinstance(permit, dict)
+        and same(ready, permit, (*_CONTEXT, "node_id", "action_id"))
+    ):
+        return 0
+    stop = next(
+        (
+            e["seq"]
+            for e in log[ready["seq"] :]
+            if e["type"] in ("run.failed", "conflict.opened")
+        ),
+        None,
+    )
+    if stop is None:
+        return 0
+    count = 0
+    for phase, row in zip(_PHASES, pending):
+        if row["type"] != phase:
+            break
+        if phase == "publication.staged":
+            # A file worker already writing this draft may finish after cancellation.
+            if not same(ready, row, ("action_id",)):
+                break
+        elif row["seq"] > stop:
+            break
+        count += 1
+    return count
 
 
 def _render(
@@ -218,11 +261,7 @@ class Publications:
         pending = []
         for event in self.log:
             kind = event["type"]
-            if (
-                kind in _PHASES[1:]
-                or kind == "action.ready"
-                and event["node_id"] == "publish"
-            ):
+            if kind in _PHASES[1:] or _publish_ready(event):
                 pending.append(event)
             elif kind in ("publication", "publication.denied"):
                 kinds = tuple(e["type"] for e in pending)
@@ -248,6 +287,8 @@ class Publications:
                 if ordered and kind == "publication":
                     self.trails[event["seq"]] = pending
                 pending = []
+        if pending and not self.state.get("head_id"):
+            pending = pending[_interrupted(self.log, pending) :]
         if pending:
             self.check(
                 pending[0],
@@ -262,6 +303,7 @@ class Publications:
         rows = score["publication_checks"]
         result = score["final_success"]
         score["final_success"] = False
+        self.phases()
         journal = [e for e in self.run["events"] if e["type"] == "publication"]
         if not journal and not rows and not self.state.get("head_id"):
             return
@@ -285,7 +327,6 @@ class Publications:
                     stage.get("action_id"),
                     [stage.get("permit_epoch"), stage.get("permit_plan_version")],
                 )
-        self.phases()
         final = False
         for row in rows:
             pub = self.log[row["seq"] - 1]
