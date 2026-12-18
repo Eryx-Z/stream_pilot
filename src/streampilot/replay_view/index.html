@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>运行回放 · StreamPilot</title>
+  <style><!--view.css--></style>
+</head>
+<body>
+<header>
+  <div class="wrap tools">
+    <a class="skip" href="#current">跳到当前指令</a>
+    <h1>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="#2256C9" d="M1 10 31 1 21 31 14 18l9-9-12 7z"/>
+        <path fill="#007968" d="M11 20 1 30h7l7-7z"/>
+      </svg>
+      <strong lang="en">StreamPilot</strong>运行回放
+    </h1>
+    <div class="picker"><label for="case">案例</label><select id="case"></select></div>
+    <span class="tag" id="state"></span>
+    <button class="link" id="log">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h14M8 12h14M8 19h14M2 5h2m-2 7h2m-2 7h2"/></svg>
+      完整事件记录
+    </button>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>此离线回放需要在本地浏览器中启用 JavaScript。</noscript>
+  <div class="intro">
+    <div>
+      <h2 id="current" tabindex="-1"><span id="rev"></span><span id="quote"></span></h2>
+      <p id="scope"></p>
+    </div>
+    <div class="transport" role="group" aria-label="关键步骤">
+      <button id="prev">上一步</button>
+      <button id="play"></button>
+      <button id="next">下一步</button>
+    </div>
+  </div>
+
+  <section class="trace">
+    <div class="trace-head">
+      <h2>读取轨迹</h2>
+      <div id="steps" role="group" aria-label="跳至关键事件"></div>
+      <span class="key">实线表示读取，虚线连接发布依据</span>
+      <span class="scale">按观察序号排列，间距不代表耗时</span>
+    </div>
+    <div class="grid axis">
+      <span>读取来源</span>
+      <div class="plot" id="marks" aria-hidden="true"></div>
+      <span>当前处置</span>
+    </div>
+    <div id="lanes"></div>
+    <div id="empty">此时还没有发出读取请求。</div>
+    <div class="grid scrub">
+      <label for="seek">观察序号</label>
+      <input id="seek" type="range" min="1" step="1" aria-describedby="where">
+      <span id="count"></span>
+    </div>
+    <div class="line" id="where">
+      <span id="event"></span>
+      <button class="link" id="inspect">事件详情 <span aria-hidden="true">↗</span></button>
+    </div>
+  </section>
+
+  <div class="columns">
+    <section class="decisions">
+      <div class="line"><h2 id="decision"></h2><span id="phase"></span></div>
+      <div id="facts"></div>
+    </section>
+    <section class="sheet">
+      <div class="line">
+        <h2 id="sheet-title">工作簿</h2>
+        <select id="versions" aria-label="工作簿发布版本" hidden></select>
+        <span id="head"></span>
+        <a id="download" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg>
+          下载 XLSX
+        </a>
+      </div>
+      <p id="pending"></p>
+      <div id="published" hidden>
+        <div id="table" class="scroll" tabindex="0" role="region" aria-labelledby="sheet-title"></div>
+        <div class="line totals">
+          <div id="summary"></div>
+          <button class="link" id="sources">计算来源与版本 <span aria-hidden="true">↗</span></button>
+        </div>
+        <p id="evidence"></p>
+      </div>
+    </section>
+  </div>
+  <p class="sr" role="status" id="announce"></p>
+</main>
+<footer class="wrap">
+  <span id="run"></span>
+  <span id="audit"></span>
+</footer>
+<dialog aria-labelledby="title" id="drawer">
+  <div class="line">
+    <h2 id="title"></h2>
+    <button id="close" autofocus>关闭</button>
+  </div>
+  <div id="detail"></div>
+</dialog>
+<script type="application/json" id="records"><!--records--></script>
+<script><!--view.js--></script>
+</body>
+</html>

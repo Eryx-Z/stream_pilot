@@ -225,6 +225,12 @@ def _parser() -> argparse.ArgumentParser:
     replay.add_argument("--case", required=True)
     replay.add_argument("--policy", required=True, choices=cases.POLICIES)
     replay.add_argument("--repeat", type=int, default=1)
+    view = commands.add_parser("view", help="从封存运行生成单文件离线回放")
+    view.add_argument("--run-dir", type=Path, nargs="+", required=True)
+    view.add_argument("--case")
+    view.add_argument("--policy", choices=cases.POLICIES)
+    view.add_argument("--repeat", type=int)
+    view.add_argument("--out", type=Path, required=True)
     audit = commands.add_parser("report", help="离线复评每项证据并生成配对报告")
     audit.add_argument("--run-dir", required=True, type=Path)
     audit.add_argument("--out", required=True, type=Path)
@@ -441,6 +447,14 @@ async def _run(args: argparse.Namespace) -> None:
                 f"已完成 {total['completed']}/{total['planned']}　跳过 {total['skipped']}　"
                 f"触发 {total['triggered']}　终态成功 {total['final_success']}　严格成功 {total['strict_success']}"
             )
+        case "view":
+            from .replay_view import load_runs, write
+
+            runs = load_runs(
+                args.run_dir, case=args.case, policy=args.policy, repeat=args.repeat
+            )
+            write(args.out, runs)
+            print(f"已生成 {len(runs)} 条离线回放　{args.out.resolve()}")
         case "report":
             data = report.generate(args.run_dir, args.out)
             verified = sum(g["verified"] for g in data["summary"].values())
