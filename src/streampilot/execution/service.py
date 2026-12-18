@@ -3,10 +3,11 @@
 import asyncio
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from pathlib import Path
 
+from streampilot.core.actions import ReadExpired
 from streampilot.core.journal import CoordinatorError, digest, encode
 from streampilot.planning import observation
 
@@ -27,6 +28,8 @@ class SourceService:
         self.fixture = deepcopy(fixture)
         self.pending: dict[str, dict] = {}
         self.delivered: dict[str, tuple[dict, dict]] = {}
+        self.loop_starts: dict[str, float] = {}
+        self.holds: dict[str, Callable[[], Awaitable[None]]] = {}
         self.writes = LocalService(root / "writes.sqlite3")
         self._db = sqlite3.connect(
             root / "reads.sqlite3", isolation_level=None, timeout=0
@@ -176,6 +179,14 @@ class SourceService:
             for kind, attempt, at, data in rows
         ]
 
+    def timestamp(self, attempt: str, event: str) -> int:
+        """Use the same physical boundary as the independent service observer."""
+        (row,) = self._db.execute(
+            "SELECT mono_ns FROM activity WHERE attempt_id=? AND event_type=?",
+            (attempt, event),
+        )
+        return row[0]
+
     def _record(self, kind: str, envelope: dict, **fields) -> None:
         payload = {
             k: envelope[k]
@@ -196,17 +207,28 @@ class SourceService:
             permit_plan_version=envelope["plan_version"],
             **fields,
         )
+        at = self.clock()
+        if (
+            kind == "tool.sent"
+            and envelope["deadline_ns"] is not None
+            and at >= envelope["deadline_ns"]
+        ):
+            raise ReadExpired
         self._db.execute(
             "INSERT INTO activity VALUES(?,?,?,?)",
-            (kind, envelope["attempt_id"], self.clock(), encode(payload)),
+            (kind, envelope["attempt_id"], at, encode(payload)),
         )
 
     def accept(self, envelope: dict) -> None:
         # This is the transport itself. The coordinator holds its serial gate but
         # has closed its transaction. Never call it back from here.
+        started = asyncio.get_running_loop().time()
         self._record("tool.sent", envelope)
+        self.loop_starts[envelope["attempt_id"]] = started
 
     async def execute(self, envelope: dict, node: dict, fixture: dict) -> dict:
+        if hold := self.holds.pop(envelope["attempt_id"], None):
+            await hold()
         await asyncio.sleep(0)
         result = execute_node(node, {}, fixture, permit=envelope)
         self._record("tool.verified", envelope, artifact_digest=digest(result))

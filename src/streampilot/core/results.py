@@ -101,7 +101,13 @@ def _decision(j: Journal, run: dict, fields: dict, reason: str | None) -> dict:
     )
 
 
-def complete(j: Journal, run: dict, attempt_id: str, result: object) -> dict:
+def complete(
+    j: Journal,
+    run: dict,
+    attempt_id: str,
+    result: object,
+    delivery_expired: bool = False,
+) -> dict:
     attempt, envelope = actions.lookup(j, run, attempt_id)
     if attempt["effect_class"] == "write":
         raise CoordinatorError(409, "WRONG_EFFECT", "外部写入须回查回执", run)
@@ -120,7 +126,7 @@ def complete(j: Journal, run: dict, attempt_id: str, result: object) -> dict:
         received_seq=run["seq"] + 1,
         artifact_digest=fingerprint,
     )
-    j.emit(run, "result.received", **fields)
+    received = j.emit(run, "result.received", **fields)
     reason = None
     if attempt["result_digest"] or (
         attempt["verified_digest"] and attempt["verified_digest"] != fingerprint
@@ -134,6 +140,14 @@ def complete(j: Journal, run: dict, attempt_id: str, result: object) -> dict:
             reason = "INACTIVE_ATTEMPT"
         elif attempt["effect_class"] == "read" and not attempt["verified_digest"]:
             reason = "UNVERIFIED"
+        elif (
+            attempt["effect_class"] == "read"
+            and envelope["deadline_ns"] is not None
+            and (delivery_expired or received["mono_ns"] >= envelope["deadline_ns"])
+        ):
+            # The service really delivered. Keep that receipt, but do not
+            # admit it to the set of verified artifacts eligible for reuse.
+            reason = "RUN_TIMEOUT"
         elif envelope.get("background") or (n and n.get("background")):
             reason = "EXPORT_FILTERED"
         elif not actions.active(j, run):

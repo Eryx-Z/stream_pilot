@@ -21,6 +21,7 @@ class Barrier:
     def __init__(self, name: str, match: dict, *, hold: bool):
         self.name, self.match = name, match
         self.arrived = asyncio.Event()
+        self.unavailable = asyncio.Event()
         self.consumed = asyncio.Event()
         self.opened = asyncio.Event()
         self.detail: dict | None = None
@@ -94,6 +95,14 @@ class Barriers:
     async def __call__(self, event: str, fields: dict) -> None:
         arrived = []
         for point in self.points:
+            if (
+                event == "attempt.timed_out"
+                and fields["reason"] == "READ_TIMEOUT"
+                and point.name == "callback.received"
+                and point.detail is None
+                and all(fields.get(k) == v for k, v in point.match.items())
+            ):
+                point.unavailable.set()
             if (
                 point.detail is None
                 and point.name == event
@@ -574,9 +583,24 @@ class _Experiment:
         self.pending = point
         stop = asyncio.create_task(self.rt.wait(self.run))
         arrival = asyncio.create_task(point.wait())
+        waiting = [stop, arrival]
+        if point.name == "callback.received":
+            waiting.append(asyncio.create_task(point.unavailable.wait()))
         try:
-            await asyncio.wait((stop, arrival), return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+            if (
+                point.detail is None
+                and point.name == "plan.rejected"
+                and (await self.rt.snapshot(self.run))["freeze_reason"]
+                == "READ_TIMEOUT"
+            ):
+                # This superseded planner has already returned its response
+                # and been released. Let validation and rejection finish even
+                # when a newer, unrelated read exhausts its own shorter limit.
+                await point.wait()
             if point.detail is None:
+                if point.unavailable.is_set():
+                    raise _Missing("READ_TIMEOUT")
                 raise _Missing("EARLY_EXIT")
             await self.barriers.before_consume(point)
             data = point.detail
@@ -593,8 +617,8 @@ class _Experiment:
             point.consumed.set()
             return data
         finally:
-            stop.cancel()
-            arrival.cancel()
+            for task in waiting:
+                task.cancel()
 
     def release(self, point: Barrier) -> None:
         self.schedule.append(
@@ -725,7 +749,21 @@ class _Experiment:
             held.reverse()
         for point, received in held:
             self.release(point)
-            await self.require(received)
+            try:
+                await self.require(received)
+            except _Missing:
+                if not received.unavailable.is_set():
+                    raise
+                # The superseded transport can never deliver. Other held
+                # callbacks still need their own actual release and receipt.
+                self.pending = None
+                self.missing.append(
+                    {
+                        "reason": "READ_TIMEOUT",
+                        "event": received.name,
+                        "match": received.match,
+                    }
+                )
         if repeat:
             self.verify_target(await self.require(duplicate_plan), original, repeat)
             first_result = await self.require(original)
@@ -741,6 +779,47 @@ class _Experiment:
             )
             self.release(before_publish)
 
+    async def collect(self, mode: str, *, drained: bool = False) -> dict:
+        rt = self.rt
+        run = self.run
+        session = rt.sessions[run]
+        if not drained:
+            await session.settle(final=True)
+        requests = rt.requests(run)
+        log, service = await _observe(rt, run)
+        # A revoked worker may settle after the terminal business event.
+        # Close the observation window only after joining and auditing it.
+        events = await rt.events(run)
+        log[-1].update(clock_id=events[-1]["clock_id"], mono_ns=rt.clock())
+        return {
+            "limits": asdict(session.budget.limits),
+            "public_inputs": [
+                {k: r[k] for k in ("snapshot", "revisions", "budget")} for r in requests
+            ],
+            "mode": mode,
+            "prefix": self.prefix,
+            # A timed-out reconstruction has no measured calls, even if the
+            # neutral replay made requests before reaching the prefix barrier.
+            "prefix_requests": len(requests)
+            if session.neutral
+            else self.prefix_requests,
+            "state": await rt.snapshot(run),
+            "events": events,
+            "observations": log,
+            "artifacts": rt.artifact_root(run),
+            "service": service,
+            "barriers": [point.evidence() for point in self.barriers.points],
+            "schedule": self.schedule,
+            "missing": self.missing,
+            "requests": requests,
+        }
+
+
+class _PreparationReadFailure(_Missing):
+    def __init__(self, reason: str, evidence: dict):
+        super().__init__(reason)
+        self.evidence = evidence
+
 
 async def prepare_prefix(
     root: Path,
@@ -752,26 +831,68 @@ async def prepare_prefix(
     read_timeout_s: float = 15,
     max_requests: int = 12,
     max_tools: int = 40,
+    barriers: Barriers | None = None,
 ) -> dict:
     """Execute one neutral full/async reference up to the exact pre-command boundary."""
     if len(scenario["steps"]) < 2:
         raise ValueError("同状态比较必须有实际修改的注入点")
     if (Path(root) / "state.sqlite3").exists():
         raise ValueError("场景须使用独立的新运行目录")
-    barriers, replay = Barriers(), ReplayPlanner()
+    barriers, replay = barriers or Barriers(), ReplayPlanner()
     async with Runtime(
         root,
         fixture,
         planner=replay,
         checkpoint=barriers,
+        deadline_ns=time.monotonic_ns() + int(timeout_s * 1e9),
         model_timeout_s=model_timeout_s,
         read_timeout_s=read_timeout_s,
         max_requests=max_requests,
         max_tools=max_tools,
     ) as rt:
         exp = _Experiment(rt, barriers, scenario, replay)
-        async with asyncio.timeout(timeout_s):
-            await exp.inject("full_async", freeze=True)
+        try:
+            async with asyncio.timeout(timeout_s) as exp.timer:
+                await exp.inject("full_async", freeze=True)
+        except (TimeoutError, _Missing) as exc:
+            if not exp.run:
+                raise
+            rt.sessions[exp.run].planning.driver_timer = None
+            state = await rt.snapshot(exp.run)
+            if state["status"] in {"RUNNING", "REPLANNING"} and isinstance(
+                exc, TimeoutError
+            ):
+                rt.core.fail(state, "RUN_TIMEOUT")
+                state = await rt.snapshot(exp.run)
+            reason = state["freeze_reason"]
+            if reason not in {"READ_TIMEOUT", "RUN_TIMEOUT"} or not (
+                state["inflight"]
+                or any(
+                    e.get("effect_class") == "read"
+                    and (
+                        e["type"] == "attempt.timed_out"
+                        or e.get("reason") in {"RUN_TIMEOUT", "EXPIRED"}
+                    )
+                    for e in await rt.events(exp.run)
+                )
+            ):
+                raise
+            point = exp.pending
+            exp.missing.append(
+                {
+                    "reason": "TIMEOUT" if reason == "RUN_TIMEOUT" else str(exc),
+                    "event": point.name if point else None,
+                    "match": point.match if point else {},
+                }
+            )
+            for point in barriers.points:
+                point.release(cleanup=True)
+            evidence = await exp.collect("same_state")
+            evidence.pop("artifacts")
+            evidence.update(
+                timeout_s=timeout_s, prefix_requests=len(evidence["requests"])
+            )
+            raise _PreparationReadFailure(reason, evidence) from exc
         if exp.prefix is None:
             raise ValueError("未达到中立前缀边界")
         return exp.prefix
@@ -870,35 +991,4 @@ async def run_case(
                 rt.sessions[exp.run].planning.driver_timer = None
             for point in barriers.points:
                 point.release(cleanup=True)
-        run = exp.run
-        session = rt.sessions[run]
-        if not drained:
-            await session.settle(final=True)
-        requests = rt.requests(run)
-        log, service = await _observe(rt, run)
-        # A revoked worker may settle after the terminal business event.
-        # Close the observation window only after joining and auditing it.
-        events = await rt.events(run)
-        log[-1].update(clock_id=events[-1]["clock_id"], mono_ns=rt.clock())
-        return {
-            "limits": asdict(session.budget.limits),
-            "public_inputs": [
-                {k: r[k] for k in ("snapshot", "revisions", "budget")} for r in requests
-            ],
-            "mode": mode,
-            "prefix": exp.prefix,
-            # A timed-out reconstruction has no measured calls, even if the
-            # neutral replay made requests before reaching the prefix barrier.
-            "prefix_requests": len(requests)
-            if session.neutral
-            else exp.prefix_requests,
-            "state": await rt.snapshot(run),
-            "events": events,
-            "observations": log,
-            "artifacts": rt.artifact_root(run),
-            "service": service,
-            "barriers": [point.evidence() for point in barriers.points],
-            "schedule": exp.schedule,
-            "missing": exp.missing,
-            "requests": requests,
-        }
+        return await exp.collect(mode, drained=drained)

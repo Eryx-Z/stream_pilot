@@ -91,6 +91,8 @@ def _issue(score: dict, run: dict) -> dict | None:
                 category, expected = "plan", "提供可验证的提案"
             else:
                 category, expected = "intent", "已知条件足以确定目标"
+        elif kind == "attempt.timed_out" and event.get("effect_class") == "read":
+            category, expected = "budget", "在读取与任务时限内取得来源核验回执"
         elif kind in {"model.failed", "run.failed"}:
             expected = (
                 "模型返回完整提案" if kind == "model.failed" else "在任务预算内完成运行"

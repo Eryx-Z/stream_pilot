@@ -232,14 +232,17 @@ class Planning:
     def _expired(self) -> bool:
         return self._remaining() == 0
 
+    def interrupt_planning(self) -> None:
+        for timer in reversed(self._run_timers):
+            if not timer.expired():
+                timer.reschedule(0)
+
     def _expire_run(self, request_id: str, *, driver_first: bool = False) -> None:
         # A recorded absolute cutoff must interrupt the driver and older
         # deliveries just as the original clock did, without a wall-time delay.
         if not driver_first or self.driver_timer is None:
             self.cancelling_request = request_id
-            for timer in reversed(self._run_timers):
-                if not timer.expired():
-                    timer.reschedule(0)
+            self.interrupt_planning()
         if self.driver_timer is not None and not self.driver_timer.expired():
             self.driver_timer.reschedule(0)
 
@@ -378,7 +381,16 @@ class Planning:
         except asyncio.CancelledError:
             if task.done() and (
                 entry.get("deadline_error") == "RUN_TIMEOUT"
-                or (entry.get("returned_ns") is not None and self._expired())
+                or (
+                    entry.get("returned_ns") is not None
+                    and (
+                        self._expired()
+                        or (
+                            attempt.replay
+                            and attempt.replay.run_timeout_phase == "model.completed"
+                        )
+                    )
+                )
             ):
                 # Shield may still be forwarding an already settled reply.
                 # A later task cutoff cannot cancel a completed transmission.
@@ -562,12 +574,12 @@ class Planning:
                 entry.update(timing)
                 c.record(run, "planner.received", **info, **timing)
                 self._check_stage(attempt, "planner.received")
-                if attempt.replay and attempt.replay.run_timeout_phase:
-                    await self._replay_validation(attempt)
-                if invalid:
-                    raise invalid
-                start = self.clock()
                 try:
+                    if attempt.replay and attempt.replay.run_timeout_phase:
+                        await self._replay_validation(attempt)
+                    if invalid:
+                        raise invalid
+                    start = self.clock()
                     candidate = await asyncio.to_thread(
                         compile_plan, request, proposal, headers, strategy=method
                     )

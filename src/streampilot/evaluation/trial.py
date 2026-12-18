@@ -31,6 +31,7 @@ async def prepare(
     repeat: int = 1,
     reverse: bool = False,
     timeout_s: float = 180,
+    barriers: driver.Barriers | None = None,
     **limits: float,
 ) -> dict:
     """Run once per (case, seed, repeat), before assigning measured policies."""
@@ -40,6 +41,7 @@ async def prepare(
         cases.fixture(case_id),
         cases.scenario(case_id, reverse=reverse),
         timeout_s=timeout_s,
+        barriers=barriers,
         **limits,
     )
     return {**prefix, "pair": pair}

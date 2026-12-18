@@ -3,6 +3,7 @@
 import inspect
 import json
 from collections.abc import Callable
+from dataclasses import asdict, dataclass
 
 from . import effects
 from .journal import CoordinatorError, Journal, digest, encode, uid
@@ -257,6 +258,10 @@ def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
     return None
 
 
+class ReadExpired(Exception):
+    """The local source refused a read before accepting any transmission."""
+
+
 def dispatch(j: Journal, permit: dict, handoff: Callable[[dict], object]) -> dict:
     """Keep the serial gate, but release SQLite before crossing the external boundary."""
     permit = json.loads(encode(permit))
@@ -299,7 +304,17 @@ def dispatch(j: Journal, permit: dict, handoff: Callable[[dict], object]) -> dic
         try:
             delivery = json.loads(encode(envelope))
             j.checkpoint("dispatch.before_handoff")
-            if permit["deadline_ns"] is not None and j.clock() >= permit["deadline_ns"]:
+            expired = (
+                permit["deadline_ns"] is not None and j.clock() >= permit["deadline_ns"]
+            )
+            if not expired:
+                try:
+                    returned = handoff(delivery)
+                except ReadExpired:
+                    if permit["effect_class"] != "read":
+                        raise
+                    expired = True
+            if expired:
                 with j.transaction():
                     j.db.execute(
                         "UPDATE attempts SET status='EXPIRED' WHERE attempt_id=?",
@@ -310,7 +325,6 @@ def dispatch(j: Journal, permit: dict, handoff: Callable[[dict], object]) -> dic
                     return j.emit(
                         run, "dispatch.denied", reason="EXPIRED", **evidence(envelope)
                     )
-            returned = handoff(delivery)
             if inspect.isawaitable(returned):
                 if inspect.iscoroutine(returned):
                     returned.close()
@@ -350,7 +364,23 @@ def lookup(j: Journal, run: dict, attempt_id: str) -> tuple[dict, dict]:
     return dict(row), {**json.loads(row["envelope"]), "attempt_id": attempt_id}
 
 
-def cancel(j: Journal, run: dict, attempt_id: str, status: str) -> dict:
+@dataclass(frozen=True)
+class ReadTimeout:
+    reason: str
+    transport_phase: str
+    started_ns: int
+    returned_ns: int | None
+    completed_ns: int
+    returned_after_cancel: bool
+
+
+def cancel(
+    j: Journal,
+    run: dict,
+    attempt_id: str,
+    status: str,
+    timeout: ReadTimeout | None = None,
+) -> dict:
     attempt, envelope = lookup(j, run, attempt_id)
     if attempt["effect_class"] == "write" or attempt["status"] not in (
         "POSSIBLE",
@@ -358,6 +388,21 @@ def cancel(j: Journal, run: dict, attempt_id: str, status: str) -> dict:
         "CANCELLING",
     ):
         raise CoordinatorError(409, "STATE_CHANGED", "只能取消在途读取或计算", run)
+    if timeout is not None and (
+        attempt["effect_class"] != "read"
+        or type(timeout) is not ReadTimeout
+        or status
+        != ("CANCELLED" if timeout.transport_phase == "delivery" else "TIMED_OUT")
+        or timeout.reason not in {"READ_TIMEOUT", "RUN_TIMEOUT"}
+        or timeout.transport_phase
+        not in {"dispatch", "worker", "tool.sent", "pending", "returned", "delivery"}
+        or (timeout.transport_phase == "delivery" and timeout.reason != "RUN_TIMEOUT")
+        or (timeout.returned_after_cancel and timeout.transport_phase != "returned")
+        or (timeout.returned_ns is not None)
+        != (timeout.transport_phase in {"returned", "delivery"})
+        or (timeout.returned_ns is not None) != bool(attempt["verified_digest"])
+    ):
+        raise CoordinatorError(422, "INVALID_INPUT", "读取超时证明与实际尝试不符", run)
     j.db.execute(
         "UPDATE attempts SET status=? WHERE attempt_id=?", (status, attempt_id)
     )
@@ -366,4 +411,5 @@ def cancel(j: Journal, run: dict, attempt_id: str, status: str) -> dict:
         "CANCELLED": "cancel.completed",
         "TIMED_OUT": "attempt.timed_out",
     }
-    return j.emit(run, name[status], **evidence(envelope))
+    fields = asdict(timeout) if timeout is not None else {}
+    return j.emit(run, name[status], **evidence(envelope), **fields)

@@ -336,6 +336,77 @@ def finish(root: Path, m: dict, entry: dict, folder: Path, result: dict) -> dict
     return verified["score"]
 
 
+def check_read_failure(
+    m: dict,
+    entry: dict,
+    error: dict,
+    proof: dict,
+    *,
+    folder: Path | None = None,
+    replay_of: dict | None = None,
+) -> None:
+    """A failed shared preparation is an actual neutral run, never a measured arm."""
+    try:
+        state = proof["state"]
+        code = state["freeze_reason"]
+        failures = [e for e in proof["events"] if e["type"] == "run.failed"]
+        identity = {
+            "manifest_id": m["manifest_id"],
+            "case_id": entry["case_id"],
+            "repeat": entry["repeat"],
+            "seed": m["seed"],
+            "reverse": m["reverse"],
+            "timeout_s": m["timeout_s"],
+            "limits": m["limits"],
+        }
+        if (
+            code not in {"READ_TIMEOUT", "RUN_TIMEOUT"}
+            or error != {"code": code, "category": "budget"}
+            or digest({k: proof[k] for k in identity}) != digest(identity)
+            or proof["mode"] != m["mode"]
+            or proof["mode"] != "same_state"
+            or state["status"] != "FAILED"
+            or state["inflight"]
+            or state["head_id"]
+            or state["dispatch_frozen"] is not True
+            or state["bindings"]
+            or len(failures) != 1
+            or failures[0]["reason"] != code
+            or failures[0]["epoch"] != state["epoch"]
+            or state["policy"] != "full_async"
+            or proof["prefix"] is not None
+            or not proof["missing"]
+            or len(proof["requests"]) != proof["prefix_requests"]
+            or len(proof["events"]) != state["seq"]
+            or any(
+                e["run_id"] != state["run_id"]
+                or e["seq"] != i
+                or e["type"] in {"publication.staged", "publication"}
+                for i, e in enumerate(proof["events"], 1)
+            )
+            or not any(
+                e.get("effect_class") == "read"
+                and (
+                    e["type"] == "attempt.timed_out"
+                    and e["reason"] == code
+                    or code == "RUN_TIMEOUT"
+                    and (
+                        e["type"] == "cancel.completed"
+                        or (e["type"] == "result.quarantined" and e["reason"] == code)
+                        or (e["type"] == "dispatch.denied" and e["reason"] == "EXPIRED")
+                    )
+                )
+                for e in proof["events"]
+            )
+        ):
+            raise ValueError("中立前缀读取与运行预算、失败原因或尝试不符")
+        if folder is not None:
+            _check_databases(folder, proof)
+        _timing.check(proof, replay_of=replay_of)
+    except (KeyError, IndexError, TypeError, AttributeError, sqlite3.Error) as exc:
+        raise ValueError("中立前缀读取证明不完整") from exc
+
+
 def read_prefix(root: Path, m: dict, entry: dict) -> dict:
     data = _files.read(prefix_path(root, entry))
     if (
@@ -352,6 +423,10 @@ def read_prefix(root: Path, m: dict, entry: dict) -> dict:
         or (p is not None and digest(p["state"]) != p["digest"])
     ):
         raise ValueError("中立前缀内容已改变")
+    if "read_failure" in data:
+        check_read_failure(m, entry, data["error"], data["read_failure"])
+    elif (data["error"] or {}).get("code") == "READ_TIMEOUT":
+        raise ValueError("中立前缀缺少读取超时证明")
     return data
 
 

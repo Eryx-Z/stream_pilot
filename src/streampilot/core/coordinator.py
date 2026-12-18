@@ -110,10 +110,19 @@ class Coordinator:
         with j.gate(), j.transaction():
             return results.verified(j, j.run(run_id), attempt_id, result)
 
-    def complete(self, run_id: str, attempt_id: str, result: object) -> dict:
+    def complete(
+        self,
+        run_id: str,
+        attempt_id: str,
+        result: object,
+        *,
+        delivery_expired: bool = False,
+    ) -> dict:
         j = self._j
         with j.gate(), j.transaction():
-            return results.complete(j, j.run(run_id), attempt_id, result)
+            return results.complete(
+                j, j.run(run_id), attempt_id, result, delivery_expired
+            )
 
     def request_cancel(self, run_id: str, attempt_id: str) -> dict:
         j = self._j
@@ -121,12 +130,21 @@ class Coordinator:
             return actions.cancel(j, j.run(run_id), attempt_id, "CANCELLING")
 
     def cancelled(
-        self, run_id: str, attempt_id: str, *, timed_out: bool = False
+        self,
+        run_id: str,
+        attempt_id: str,
+        *,
+        timed_out: bool = False,
+        timeout: actions.ReadTimeout | None = None,
     ) -> dict:
         j = self._j
         with j.gate(), j.transaction():
             return actions.cancel(
-                j, j.run(run_id), attempt_id, "TIMED_OUT" if timed_out else "CANCELLED"
+                j,
+                j.run(run_id),
+                attempt_id,
+                "TIMED_OUT" if timed_out else "CANCELLED",
+                timeout,
             )
 
     def quiesce(self, run_id: str, *, keys_released: bool) -> dict:

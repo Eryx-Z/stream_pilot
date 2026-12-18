@@ -134,6 +134,30 @@ revision=..., token_usage=..., cost_usd=..., price_version=...)` 报告可用的
 传输记录 `deadline_error=MODEL_TIMEOUT`，请求另记 `run_timeout_phase=model.completed`，
 任务最终以 `RUN_TIMEOUT` 失败。已启动的校验线程可能稍后结束，其结果不能再生效。
 
+## 读取时限
+
+单次读取默认 15 秒。按独立服务同一尝试的 `tool.sent` 到 `tool.verified` 计时。
+发送后的记账、工作者启动和核验都计入。事先等待许可、核验完成后的批量等待和
+回调屏障不占单次读取时间。实际发送才扣一次工具预算。如果已做派发准备，
+服务接收前总时限已到，记录 `dispatch.denied` 和 `EXPIRED`，不扣次数。
+
+读取在截止时刻或之后返回即超时。同步计算阻塞事件循环时，也要核对实际返回时刻。
+同一次检查发现总时限已到时，先判 `RUN_TIMEOUT`。仅单次到期则判 `READ_TIMEOUT`。
+过期尝试释放在途名额和批量等待，不能交付、绑定或恢复。旧控制代数的单次读取
+超时不会终止新计划。新计划仍需要该来源时，可以重新申请许可，另扣一次预算。
+
+| 观察到的边界 | 日志 |
+|---|---|
+| 发送后、核验前超时 | `attempt.timed_out` 保留原因和 `transport_phase`。阶段为 `dispatch`、`worker`、`tool.sent` 或 `pending` |
+| 核验时已超时 | 保留独立核验和 `tool.verified`，再记 `attempt.timed_out`，阶段为 `returned` |
+| 核验及时，交付前总时限已到 | `cancel.completed` 记录 `RUN_TIMEOUT` 和 `delivery` |
+| 服务已交付，协调器接收时总时限已到 | 保留 `callback.delivered` 和 `result.received`，以 `RUN_TIMEOUT` 隔离结果 |
+
+超时记录的 `started_ns` 是独立服务接收时刻，`returned_ns` 是核验完成时刻，
+没有核验则为空。`completed_ns` 是运行器确认超时的时刻。`returned_after_cancel`
+表示计时器发出取消后服务仍交回结果。运行结束时主动取消其余在途读取，
+只记录 `cancel.completed`，不会推断尚未观察到的超时。
+
 ## 策略与屏障
 
 | 策略 | 提案 | 读取与复用 |

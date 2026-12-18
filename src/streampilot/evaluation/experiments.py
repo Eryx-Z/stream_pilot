@@ -31,13 +31,17 @@ def _options(m: dict, entry: dict) -> dict:
     }
 
 
-async def _prepare(m: dict, entry: dict) -> dict:
+async def _prepare(m: dict, entry: dict, *, replay_of: dict | None = None) -> dict:
     started = time.monotonic_ns()
     prefix = error = None
+    evidence = {}
     with TemporaryDirectory() as temp:
         try:
             prefix = await trial.prepare(
-                Path(temp), entry["case_id"], **_options(m, entry)
+                Path(temp),
+                entry["case_id"],
+                barriers=playback._Timeline(replay_of) if replay_of else None,
+                **_options(m, entry),
             )
         except (TimeoutError, driver._Missing) as exc:
             code = "RUN_TIMEOUT" if isinstance(exc, TimeoutError) else str(exc)
@@ -57,6 +61,19 @@ async def _prepare(m: dict, entry: dict) -> dict:
                 if code.endswith(("_BUDGET", "_TIMEOUT"))
                 else "infrastructure",
             }
+            if isinstance(exc, driver._PreparationReadFailure):
+                proof = {
+                    **exc.evidence,
+                    "manifest_id": m["manifest_id"],
+                    "case_id": entry["case_id"],
+                    "repeat": entry["repeat"],
+                    "seed": m["seed"],
+                    "reverse": m["reverse"],
+                }
+                archive.check_read_failure(
+                    m, entry, error, proof, folder=Path(temp), replay_of=replay_of
+                )
+                evidence["read_failure"] = proof
     return {
         "manifest_id": m["manifest_id"],
         "case_id": entry["case_id"],
@@ -64,6 +81,7 @@ async def _prepare(m: dict, entry: dict) -> dict:
         "preparation_ns": time.monotonic_ns() - started,
         "prefix": prefix,
         "error": error,
+        **evidence,
     }
 
 
@@ -180,9 +198,16 @@ async def replay(root: Path, entry: dict) -> dict:
     previous = archive.read_run(root, m, entry)
     with TemporaryDirectory() as tmp:
         if previous.get("preparation_error"):
-            prep = await _prepare(m, entry)
+            proof = archive.read_prefix(root, m, entry).get("read_failure")
+            prep = await _prepare(m, entry, replay_of=proof)
             if prep["error"] != previous["preparation_error"]:
                 raise ValueError("重放与原中立前缀失败记录不一致")
+            if (proof is None) != ("read_failure" not in prep) or (
+                proof
+                and playback.preparation_digest(proof)
+                != playback.preparation_digest(prep["read_failure"])
+            ):
+                raise ValueError("重放的中立前缀读取与原始证据不符")
             current = _not_started(m, entry, Path(tmp), prep["error"])
         elif previous.get("startup_error"):
             # Reconstruct the recorded pre-call failure, never retry a live factory.

@@ -4,15 +4,17 @@ import asyncio
 import sqlite3
 from collections.abc import Callable, Coroutine
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Any
 
 from streampilot.core import Coordinator, CoordinatorError
+from streampilot.core.actions import ReadExpired, ReadTimeout
 from streampilot.planning import ProposalError, read_eligible
 
 from .limits import Budget
 from .semantic import Planner, Planning
 from .service import SourceService
-from .signals import Checkpoint, ReplayProgress
+from .signals import Checkpoint, ReadFault, ReplayProgress
 from .tools import execute_node, prepare_draft
 
 
@@ -27,6 +29,35 @@ class Wave:
         self.waiting.discard(attempt)
         if not self.waiting:
             self.opened.set()
+
+
+@dataclass(frozen=True)
+class _Read:
+    envelope: dict
+    start: int
+    end: int
+    loop_start: float
+    wave: Wave | None
+    fault: ReadFault | None
+
+    @property
+    def deadline(self) -> int:
+        run = self.envelope["deadline_ns"]
+        return self.end if run is None else min(self.end, run)
+
+    def expired(self, now: int, phase: str, *, timer: bool = False) -> str | None:
+        run = self.envelope["deadline_ns"]
+        if run is not None and now >= run:
+            return "RUN_TIMEOUT"
+        if phase != "delivery" and now >= self.end:
+            return "READ_TIMEOUT"
+        if self.fault and phase == self.fault.phase:
+            return self.fault.reason
+        if timer:
+            if phase == "delivery" or (run is not None and run <= self.end):
+                return "RUN_TIMEOUT"
+            return "READ_TIMEOUT"
+        return None
 
 
 class Session:
@@ -130,9 +161,12 @@ class Session:
             self.start()
         return result
 
-    def current(self, state: dict) -> bool:
-        if self.deadline is not None and self.clock() >= self.deadline:
+    def current(self, state: dict, *, replay_cutoff: bool = False) -> bool:
+        if replay_cutoff or (
+            self.deadline is not None and self.clock() >= self.deadline
+        ):
             self.core.fail(state, "RUN_TIMEOUT")
+            self.planning.interrupt_planning()
             return False
         if self.service.observe() != state["observation"]:
             self.observe(state)
@@ -182,7 +216,9 @@ class Session:
             self.queue.clear()
             for attempt in state["inflight"]:
                 if attempt["effect_class"] == "read":
+                    self.service.pending.pop(attempt["attempt_id"], None)
                     self.core.cancelled(self.run, attempt["attempt_id"])
+            self.waves.clear()
 
     async def close(self) -> None:
         await self.settle()
@@ -270,13 +306,23 @@ class Session:
             return
 
         wave = Wave(set()) if policy.endswith("_batch") else None
+        fault = None
+
+        def handoff(delivery: dict) -> None:
+            nonlocal fault
+            if isinstance(self.checkpoint, ReplayProgress):
+                fault = self.checkpoint.read_fault(delivery)
+                if fault and fault.phase == "handoff":
+                    raise ReadExpired
+            self.service.accept(delivery)
+
         for node, permit in group:
             if not self.queue.pop(permit["action_id"], None):
                 continue
-            sent = c.dispatch(permit, self.service.accept)
+            sent = c.dispatch(permit, handoff)
             if sent["type"] != "tool.sent":
                 if sent.get("reason") == "EXPIRED":
-                    c.fail(state, "RUN_TIMEOUT")
+                    self._fail_read(permit["epoch"], "RUN_TIMEOUT")
                     return
                 continue
             self.budget.tools += 1
@@ -290,20 +336,32 @@ class Session:
                 "attempt_id": sent["attempt_id"],
                 "dispatch_seq": sent["seq"],
             }
-            self.launch(self._read(envelope, node, self.service.fixture, wave), permit)
+            start = self.service.timestamp(sent["attempt_id"], "tool.sent")
+            read = _Read(
+                envelope,
+                start,
+                start + int(self.budget.limits.read_timeout_s * 1e9),
+                self.service.loop_starts.pop(sent["attempt_id"]),
+                wave,
+                fault,
+            )
+            if await self._expire_read(read, "dispatch"):
+                return
+            self.launch(self._read(read, node, self.service.fixture), permit)
 
     async def _execute(self, epoch: int, policy: str) -> None:
         c, run = self.core, self.run
         while True:
             await asyncio.sleep(0)
-            if isinstance(self.checkpoint, ReplayProgress):
+            expired = isinstance(self.checkpoint, ReplayProgress) and (
                 await self.checkpoint.before_execution(epoch)
+            )
             self.changed.clear()
             state = c.snapshot(run)
             if (
                 state["epoch"] != epoch
                 or state["dispatch_frozen"]
-                or not self.current(state)
+                or not self.current(state, replay_cutoff=expired)
             ):
                 return
             ready, reads, pending = self._frontier(state, policy)
@@ -337,33 +395,138 @@ class Session:
             )
             self.changed.set()
 
-    async def _read(
-        self, envelope: dict, node: dict, fixture: dict, wave: Wave | None
-    ) -> None:
+    async def _expire_read(
+        self,
+        read: _Read,
+        phase: str,
+        *,
+        returned: int | None = None,
+        timer: bool = False,
+    ) -> bool:
+        now = self.clock()
+        availability = returned if returned is not None and phase == "returned" else now
+        reason = read.expired(availability, phase, timer=timer)
+        if not reason:
+            return False
+        attempt = read.envelope["attempt_id"]
+        self.service.pending.pop(attempt, None)
+        event = self.core.cancelled(
+            self.run,
+            attempt,
+            timed_out=phase != "delivery",
+            timeout=ReadTimeout(
+                reason, phase, read.start, returned, now, timer and phase == "returned"
+            ),
+        )
+        if read.wave:
+            read.wave.verified(attempt)
+            if not read.wave.waiting:
+                self.waves.discard(read.wave)
+        self._fail_read(read.envelope["epoch"], reason)
+        await self.checkpoint(
+            event["type"], {**event, "through_rev": read.envelope["through_rev"]}
+        )
+        return True
+
+    def _fail_read(self, epoch: int, reason: str) -> None:
+        state = self.core.snapshot(self.run)
+        if (
+            state["status"] in {"RUNNING", "REPLANNING"}
+            and (state["epoch"] == epoch or reason == "RUN_TIMEOUT")
+            and self.core.fail(state, reason)["type"] == "run.failed"
+        ):
+            # Already verified peers are outside the transport interval. A
+            # terminal failure cancels their held delivery, not their reads.
+            for other in state["inflight"]:
+                if other["verified_digest"] and other["effect_class"] == "read":
+                    self.service.pending.pop(other["attempt_id"], None)
+                    self.core.cancelled(self.run, other["attempt_id"])
+            self.start()
+        driver = self.planning.driver_timer
+        if reason == "RUN_TIMEOUT":
+            self.planning.interrupt_planning()
+            if driver is not None and not driver.expired():
+                driver.reschedule(0)
+        self.changed.set()
+
+    async def _read(self, read: _Read, node: dict, fixture: dict) -> None:
+        envelope, wave = read.envelope, read.wave
         attempt = envelope["attempt_id"]
+        if await self._expire_read(read, "worker"):
+            return
+        # A controllable monotonic clock and asyncio's timer can run at different
+        # speeds. Charge both from handoff, never subtract one from the other.
+        timer = asyncio.timeout_at(read.loop_start + (read.deadline - read.start) / 1e9)
         try:
-            async with asyncio.timeout(self.budget.limits.read_timeout_s):
+            async with timer:
                 await self.checkpoint("tool.sent", dict(envelope))
+                if await self._expire_read(read, "tool.sent"):
+                    return
+                checkpoint = self.checkpoint
+                if (
+                    read.fault
+                    and read.fault.waits
+                    and isinstance(checkpoint, ReplayProgress)
+                ):
+                    self.service.holds[attempt] = lambda: checkpoint.pending_read(
+                        attempt, timer, self.planning.driver_timer
+                    )
                 result = await self.service.execute(envelope, node, fixture)
         except TimeoutError:
-            self.core.cancelled(self.run, attempt, timed_out=True)
-            if wave:
-                wave.verified(attempt)
-            state = self.core.snapshot(self.run)
-            if state["epoch"] == envelope["epoch"]:
-                self.core.fail(state, "READ_TIMEOUT")
-            return
+            if not timer.expired():
+                raise
+            if attempt not in self.service.pending:
+                await self._expire_read(read, "pending", timer=True)
+                return
+            # The transport completed before cancellation, but the worker
+            # notification was delayed. Audit the actual service receipt.
+            result = self.service.pending[attempt]
+            cancelled = False
+        else:
+            cancelled = timer.expired()
+        returned = self.service.timestamp(attempt, "tool.verified")
         checked = self.core.verified(self.run, attempt, result)
+        if await self._expire_read(
+            read, "returned", returned=returned, timer=cancelled
+        ):
+            return
         context = {**checked, "through_rev": envelope["through_rev"]}
         if wave:
             wave.verified(attempt)
-        await self.checkpoint("tool.verified", context)
-        if wave:
-            await wave.opened.wait()
-            self.waves.discard(wave)
-        await self.checkpoint("callback.ready", context)
+        # Verification ends the per-read interval. The run deadline still
+        # applies to a callback that is held, or waiting for its batch.
+        deadline = self.deadline
+        bound = None
+        if deadline is not None and self.planning.driver_timer is None:
+            bound = read.loop_start + (deadline - read.start) / 1e9
+        delivery = asyncio.timeout_at(bound)
+        try:
+            async with delivery:
+                await self.checkpoint("tool.verified", context)
+                if wave:
+                    await wave.opened.wait()
+                    self.waves.discard(wave)
+                if attempt not in self.service.pending:
+                    return
+                await self.checkpoint("callback.ready", context)
+        except TimeoutError:
+            if not delivery.expired():
+                raise
+        if attempt not in self.service.pending:
+            return
+        if await self._expire_read(
+            read, "delivery", returned=returned, timer=delivery.expired()
+        ):
+            return
         self.service.deliver(envelope, result)
-        decision = self.core.complete(self.run, attempt, result)
+        decision = self.core.complete(
+            self.run,
+            attempt,
+            result,
+            delivery_expired=read.fault is not None and read.fault.phase == "receipt",
+        )
+        if decision["reason"] == "RUN_TIMEOUT":
+            self._fail_read(envelope["epoch"], "RUN_TIMEOUT")
         await self.checkpoint(
             "callback.received", {**decision, "through_rev": envelope["through_rev"]}
         )

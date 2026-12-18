@@ -13,7 +13,7 @@ from streampilot.execution.semantic import (
     RecordedDeadline,
     Telemetry,
 )
-from streampilot.execution.signals import ReplayProgress
+from streampilot.execution.signals import ReadFault, ReplayProgress
 from streampilot.execution.store import relative_path
 from streampilot.providers.replay import RecordedPlanner
 
@@ -28,11 +28,37 @@ class _Timeline(driver.Barriers, ReplayProgress):
         super().__init__()
         self.callbacks = 0
         self.adopted = 0
+        self.sends = 0
         self.changed = asyncio.Event()
+        self.reads = iter(
+            e
+            for e in previous["events"]
+            if e["type"] == "tool.sent"
+            or (
+                e["type"] == "dispatch.denied"
+                and e.get("effect_class") == "read"
+                and e["reason"] == "EXPIRED"
+            )
+        )
+        self.read_faults: dict[str, ReadFault] = {}
+        self.pending: dict[str, str] = {}
+        self.witness: dict[str, tuple[dict[str, int], dict | None]] = {}
+        self.timers: dict[str, asyncio.Timeout] = {}
+        self.scheduler_cutoff: dict[str, int] = {}
+        self.shared_cutoff: dict[tuple[int, int], str] = {}
+        self.expired_epoch: int | None = None
+        self.counts: dict[str, int] = {}
+        self._read_failures(previous)
         self.validation: dict[tuple[int, int], tuple[int, int, dict | None]] = {}
-        self.limit: tuple[int, int, int] | None = None
+        self.limit: tuple[int, int, int, int] | None = None
         self.previous_first: set[tuple[int, int]] = set()
-        self.unconsumed = []
+        self.read_first: set[tuple[int, int]] = set()
+        self.unconsumed = [
+            step
+            for step in previous["missing"]
+            if step["reason"] == "TIMEOUT"
+            and any(f.reason == "RUN_TIMEOUT" for f in self.read_faults.values())
+        ]
         self.denial: dict | None = None
         self.denial_release: dict | None = None
         self.before_entry: set[tuple[int, int]] = set()
@@ -59,12 +85,14 @@ class _Timeline(driver.Barriers, ReplayProgress):
         self.unconsumed = [
             step for step in previous["missing"] if step["reason"] == "TIMEOUT"
         ]
-        callbacks = adopted = 0
+        callbacks = adopted = sends = 0
         for event in previous["events"]:
             if event["type"] == "result.received" and event["effect_class"] == "read":
                 callbacks += 1
             elif event["type"] == "node.adopted":
                 adopted += 1
+            elif event["type"] == "tool.sent":
+                sends += 1
             elif event["type"] == "planner.timeout":
                 consumed = [
                     step
@@ -79,8 +107,16 @@ class _Timeline(driver.Barriers, ReplayProgress):
                     consumed[-1] if consumed else None,
                 )
                 if event["epoch"] > event["request_epoch"]:
-                    self.limit = event["epoch"], callbacks, adopted
+                    self.limit = event["epoch"], callbacks, adopted, sends
                 prior = previous["events"][event["seq"] - 2]
+                if (
+                    event["run_timeout_phase"] == "validation"
+                    and prior["type"] == "run.failed"
+                    and prior["reason"] == "RUN_TIMEOUT"
+                    and previous["events"][event["seq"] - 3].get("effect_class")
+                    == "read"
+                ):
+                    self.read_first.add(key)
                 if (
                     prior["type"] == "failure.denied"
                     and prior["reason"] == "STALE_CONTEXT"
@@ -88,6 +124,160 @@ class _Timeline(driver.Barriers, ReplayProgress):
                     and prior["epoch"] == event["epoch"]
                 ):
                     self.previous_first.add(key)
+
+    def _read_failures(self, previous: dict) -> None:
+        """Hold only the original unanswered attempts, never a replacement by key."""
+        counts: dict[str, int] = {}
+        verified = set()
+        failed = None
+        delivery = None
+        timed = {
+            e["attempt_id"]
+            for e in previous["events"]
+            if e["type"] == "attempt.timed_out"
+        }
+        other_deadline = any(
+            q.get("deadline_error") == "RUN_TIMEOUT" or q.get("run_timeout_phase")
+            for q in previous["requests"]
+        )
+        for row in previous["events"]:
+            kind = row["type"]
+            if (
+                kind == "dispatch.denied"
+                and row.get("effect_class") == "read"
+                and row["reason"] == "EXPIRED"
+            ):
+                self.read_faults[row["attempt_id"]] = ReadFault(
+                    "handoff", "RUN_TIMEOUT"
+                )
+            if kind == "run.failed" and row["reason"] == "RUN_TIMEOUT":
+                failed = row
+            if (
+                kind == "planner.timeout"
+                and row["run_timeout_phase"] == "planner.completed"
+            ):
+                delivery = row["through_rev"], row["retry_index"]
+            if kind == "tool.verified":
+                verified.add(row["attempt_id"])
+                if row["attempt_id"] in timed:
+                    continue
+            if kind == "result.quarantined" and row["reason"] == "RUN_TIMEOUT":
+                self.read_faults[row["attempt_id"]] = ReadFault(
+                    "receipt", "RUN_TIMEOUT"
+                )
+            if kind in {"attempt.timed_out", "cancel.completed"}:
+                attempt = row["attempt_id"]
+                if (
+                    kind == "attempt.timed_out"
+                    or row.get("transport_phase") == "delivery"
+                ):
+                    fault = ReadFault(
+                        row["transport_phase"],
+                        row["reason"],
+                        row["returned_after_cancel"],
+                    )
+                elif attempt not in verified:
+                    # A task cutoff can interrupt the driver before a read
+                    # worker settles, including a second cancellation.
+                    driver_first = failed and not timed and not other_deadline
+                    fault = ReadFault(
+                        "cancelled", "RUN_TIMEOUT" if driver_first else None
+                    )
+                else:
+                    continue
+                self.read_faults[attempt] = fault
+                if fault.waits and fault.reason:
+                    if delivery and not failed and fault.phase == "pending":
+                        self.shared_cutoff[delivery] = attempt
+                    if (
+                        failed
+                        and failed.get("request_id") is None
+                        and fault.reason == "RUN_TIMEOUT"
+                        and fault.phase == "pending"
+                        and len(self.read_faults) == 1
+                    ):
+                        self.scheduler_cutoff[attempt] = failed["epoch"] - 1
+                    steps = [
+                        step
+                        for step in previous["schedule"]
+                        if step["type"] in {"milestone", "release"}
+                        and step["mono_ns"] <= row["mono_ns"]
+                    ]
+                    self.witness[attempt] = (
+                        counts.copy(),
+                        steps[-1] if steps else None,
+                    )
+            if kind == "result.received" and row["effect_class"] == "read":
+                kind = "callback.received"
+            if kind in {
+                "callback.received",
+                "node.adopted",
+                "plan.installed",
+                "plan.rejected",
+                "publication",
+                "tool.verified",
+            }:
+                counts[kind] = counts.get(kind, 0) + 1
+
+    def read_fault(self, envelope: dict) -> ReadFault | None:
+        if not self.read_faults:
+            self.sends += 1
+            return None
+        sent = next(self.reads, {})
+        if (
+            not sent
+            or sent["permit_epoch"] != envelope["epoch"]
+            or sent["permit_plan_version"] != envelope["plan_version"]
+            or any(
+                sent[k] != envelope[k]
+                for k in ("node_id", "generation", "resource", "version", "input_hash")
+            )
+        ):
+            raise ProviderError("REPLAY_MISMATCH")
+        prior = sent["attempt_id"]
+        fault = self.read_faults.get(prior)
+        if sent["type"] == "tool.sent":
+            self.sends += 1
+        if fault and fault.waits:
+            self.pending[envelope["attempt_id"]] = prior
+        return fault
+
+    async def pending_read(
+        self, attempt: str, timer: asyncio.Timeout, driver_timer: asyncio.Timeout | None
+    ) -> None:
+        prior = self.pending.pop(attempt)
+        fault = self.read_faults[prior]
+        if prior in self.scheduler_cutoff:
+            self.expired_epoch = self.scheduler_cutoff[prior]
+        if prior in self.witness:
+            counts, step = self.witness[prior]
+            while any(self.counts.get(k, 0) < n for k, n in counts.items()):
+                self.changed.clear()
+                await self.changed.wait()
+            if step:
+                await self.observed(step)
+            if fault.phase == "cancelled":
+                if driver_timer is None:
+                    raise ProviderError("REPLAY_MISMATCH")
+                self.timers[prior] = driver_timer
+            else:
+                self.timers[prior] = timer
+            # Wake simultaneous transports together, in their observed order.
+            # Serial waits here could let teardown cancel a still-due sibling.
+            while self.witness:
+                first = next(iter(self.witness))
+                if first not in self.timers:
+                    break
+                self.timers.pop(first).reschedule(0)
+                self.witness.pop(first)
+                self.changed.set()
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            # Only a service that really produced a receipt despite its own
+            # timer cancellation may continue to compute a fresh response.
+            if not (fault.returned_after_cancel and timer.expired()):
+                raise
 
     async def before_consume(self, point: driver.Barrier) -> None:
         # Arrival survives, but a verified task deadline interrupted consumption.
@@ -101,11 +291,12 @@ class _Timeline(driver.Barriers, ReplayProgress):
         ):
             await asyncio.Future()
 
-    async def before_execution(self, epoch: int) -> None:
+    async def before_execution(self, epoch: int) -> bool:
         # A superseded reply may validate concurrently with new computations.
         # The driver cancels this worker when the recorded task cutoff fires.
-        if self.limit == (epoch, self.callbacks, self.adopted):
+        if self.limit == (epoch, self.callbacks, self.adopted, self.sends):
             await asyncio.Future()
+        return self.expired_epoch == epoch
 
     async def before_attempt(self, revision: int, index: int) -> None:
         # The old draft can be denied while a prior proposal is validated.
@@ -131,6 +322,10 @@ class _Timeline(driver.Barriers, ReplayProgress):
         raise ProviderError("REPLAY_MISMATCH")
 
     async def during_validation(self, revision: int, index: int) -> bool:
+        if (revision, index) in self.read_first:
+            # This validation was still pending when a read interrupted
+            # planning at the shared cutoff. Await that actual interruption.
+            await asyncio.Future()
         callbacks, adopted, step = self.validation[revision, index]
         await self.after(callbacks, adopted)
         if step:
@@ -139,6 +334,9 @@ class _Timeline(driver.Barriers, ReplayProgress):
         return (revision, index) in self.previous_first
 
     async def __call__(self, event: str, fields: dict) -> None:
+        if self.read_faults:
+            self.counts[event] = self.counts.get(event, 0) + 1
+            self.changed.set()
         if event == "callback.received":
             self.callbacks += 1
             self.changed.set()
@@ -154,6 +352,13 @@ class _Timeline(driver.Barriers, ReplayProgress):
             # notifying the driver. The durable decision is still audited.
             await asyncio.Future()
         await super().__call__(event, fields)
+        if event == "planner.completed" and self.shared_cutoff:
+            # If the held planner and the live read hit the same task limit,
+            # arm the observed read timer before the planner wakes the driver.
+            key = fields["through_rev"], fields["retry_index"]
+            while self.shared_cutoff.get(key) in self.witness:
+                self.changed.clear()
+                await self.changed.wait()
 
     async def after(self, count: int, adopted: int = 0) -> None:
         while self.callbacks < count or self.adopted < adopted:
@@ -517,6 +722,12 @@ class _Canonical:
 
     def hash(self, value: object) -> str:
         return digest(self.names.normalize(self.clean(value)))
+
+
+def preparation_digest(proof: dict) -> str:
+    """A failed neutral preparation has no verdict or published workbook."""
+    canonical = _Canonical(proof)
+    return canonical.hash(proof)
 
 
 def digests(run: dict) -> dict:
