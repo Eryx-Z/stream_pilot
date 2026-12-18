@@ -1,4 +1,4 @@
-"""Opt-in local planner through the public CLI, HTTP stream and offline archive."""
+"""Default local planner through the public CLI, HTTP stream and offline archive."""
 
 import asyncio
 import json
@@ -10,11 +10,12 @@ from pathlib import Path
 
 import pytest
 from test_api import BASE, START, server
-from test_providers import DEV, chat, dev_answer, packet, service
+from test_providers import DEV, chat, dev_answer, direct_args, packet, service
 
 from streampilot import cli
 from streampilot.core.journal import digest
 from streampilot.evaluation import manifest, report
+from streampilot.execution.semantic import ProviderError
 from streampilot.providers import profiles, prompts, transport
 from streampilot.providers.live import local_provider
 
@@ -33,6 +34,82 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "llama-lab.sh"
 def arm(monkeypatch):
     monkeypatch.setattr(profiles.platform, "machine", lambda: "aarch64")
     monkeypatch.setattr(profiles.platform, "system", lambda: "Linux")
+
+
+def test_main_local_presets_match_the_six_slot_lab(arm):
+    expected = local_provider(qwen4=True, parallel=6).profile
+    for p in (
+        local_provider(),
+        local_provider(qwen4=True),
+        cli.provider("local"),
+        cli.provider("qwen4-35b"),
+    ):
+        assert p.profile == expected
+        assert p.factory().model == MODEL == profiles.MAIN
+        assert p.profile_id == digest(expected)
+    for name, model in (("qwen-9b", profiles.LEGACY_9B), ("qwen-2b", profiles.SMALL)):
+        assert cli.provider(name).profile == cli.provider(name, parallel=1).profile
+        assert cli.provider(name).factory().model == model
+    for profile in (manifest.fixture_profile(), cli.provider("responses").profile):
+        assert manifest.build(profile=profile)["execution"]["workers"] == 1
+
+
+def test_without_provider_demo_uses_offline_fixture(tmp_path, monkeypatch):
+    async def forbidden(*args, **kwargs):
+        pytest.fail("default demo attempted HTTP")
+
+    monkeypatch.setattr(transport, "post", forbidden)
+    root = tmp_path / "demo"
+    assert cli.main(["demo", "--out", str(root)]) == 0
+    assert (
+        manifest.load(root / "manifest.json")["profile"] == manifest.fixture_profile()
+    )
+
+
+@pytest.mark.parametrize(
+    "status, error", [(401, "REQUEST_DENIED"), (200, "MODEL_MISMATCH")]
+)
+async def test_local_fails_closed_without_switching_models(status, error, monkeypatch):
+    async def answer(writer, body):
+        if status == 200:
+            for frame in chat({**body, "model": profiles.LEGACY_9B}):
+                await packet(writer, frame)
+
+    async with service(answer, status=status) as (url, seen):
+
+        def endpoint(model):
+            assert model == MODEL
+            return url
+
+        monkeypatch.setattr(profiles, "default_endpoint", endpoint)
+        with pytest.raises(ProviderError, match=error):
+            await cli.provider("local").factory().propose(*direct_args())
+        ((_, headers, body),) = seen
+        assert body["model"] == MODEL and "authorization" not in headers
+
+
+@pytest.mark.parametrize("alias", ["local", "qwen4-35b"])
+async def test_arm_default_cli_freezes_and_runs_the_same_lab(
+    alias, arm, tmp_path, monkeypatch
+):
+    async def answer(writer, body):
+        for frame in chat(body, dev_answer(body)):
+            await packet(writer, frame)
+
+    path, root = tmp_path / "dev.json", tmp_path / "runs"
+    async with service(answer) as (url, seen):
+        monkeypatch.setattr(profiles, "default_endpoint", lambda model: url)
+        options = ["--provider", alias]
+        make = ["manifest", *options, "--cases", DEV, "--out", str(path)]
+        assert await asyncio.to_thread(cli.main, make) == 0
+        m = manifest.load(path)
+        assert not seen and report.is_live_profile(m["profile"])
+        assert m["execution"]["workers"] == m["profile"]["declared_lab"]["slots"] == 6
+        run = ["evaluate", *options, "--manifest", str(path), "--out", str(root)]
+        assert await asyncio.to_thread(cli.main, run) == 0
+        assert len(seen) == 6
+        for _, headers, body in seen:
+            assert "authorization" not in headers and body["model"] == MODEL
 
 
 @pytest.mark.parametrize("slots", (1, 4, 6, 8))
@@ -114,7 +191,7 @@ def test_explicit_loopback_is_always_diagnostic_and_cannot_relabel_weights(arm):
             profiles.validate({**clean, **change})
 
 
-def test_existing_defaults_and_five_slots_keep_the_same_bytes(arm):
+def test_explicit_legacy_defaults_and_five_slots_keep_the_same_bytes(arm):
     assert cli.provider("fixture-replay") is None
     # Ordered profile bytes from af237d7, including the old single-slot declarations.
     for small, width, expected in (
@@ -123,7 +200,7 @@ def test_existing_defaults_and_five_slots_keep_the_same_bytes(arm):
         (False, 5, "a2c34d131413e20e9e5261c10834dc24a4292b659a5daf95207d5513e1c538ac"),
         (True, 5, "ac11ce89929535b6dafa97de4c94b0e67719b2c220ab37442b0c2a468fb93423"),
     ):
-        old = local_provider(small=small, parallel=width).profile
+        old = local_provider(small=small, legacy_9b=not small, parallel=width).profile
         assert sha256(prompts.serialize(old)).hexdigest() == expected
         assert (
             cli.provider("qwen-2b" if small else "qwen-9b", parallel=width).profile
@@ -131,12 +208,22 @@ def test_existing_defaults_and_five_slots_keep_the_same_bytes(arm):
         )
 
 
-def test_candidate_rejects_invalid_combinations_before_use(tmp_path):
+@pytest.mark.parametrize("alias", ["local", "qwen4-35b"])
+def test_main_rejects_invalid_combinations_before_use(tmp_path, alias):
     assert (
         local_provider(qwen4=True, max_output_tokens=8191).profile["max_output_tokens"]
         == 8191
     )
-    for opts in ({"small": True, "qwen4": True}, {"qwen4": 1}, {"qwen4": "false"}):
+    for opts in (
+        {"small": True, "qwen4": True},
+        {"qwen4": 1},
+        {"qwen4": "false"},
+        {"legacy_9b": 1},
+        {"legacy_9b": None},
+        {"small": 0},
+        {"legacy_9b": True, "small": True},
+        {"legacy_9b": True, "qwen4": True},
+    ):
         with pytest.raises(ValueError):
             local_provider(**opts)
     for opts in (
@@ -148,11 +235,12 @@ def test_candidate_rejects_invalid_combinations_before_use(tmp_path):
         {"max_output_tokens": 0},
         {"max_output_tokens": 8192},
         {"parallel": 5},
+        {"parallel": None},
         {"parallel": True},
         {"parallel": 6.0},
     ):
         with pytest.raises(ValueError):
-            cli.provider("qwen4-35b", **opts)
+            cli.provider(alias, **opts)
     with pytest.raises(ValueError):
         cli.provider("qwen4")
     assert (
@@ -160,7 +248,7 @@ def test_candidate_rejects_invalid_combinations_before_use(tmp_path):
             [
                 "manifest",
                 "--provider",
-                "qwen4-35b",
+                alias,
                 "--parallel",
                 "5",
                 "--out",
@@ -179,7 +267,7 @@ def test_serve_sends_identical_bytes_except_model(tmp_path):
         model.settimeout(10)
         model.listen()
         url = f"http://127.0.0.1:{model.getsockname()[1]}/v1"
-        for alias in ("qwen-9b", "qwen4-35b"):
+        for alias in ("qwen-9b", "qwen4-35b", "local"):
             with server(
                 tmp_path / alias, "--provider", alias, "--base-url", url
             ) as http:
@@ -198,28 +286,35 @@ def test_serve_sends_identical_bytes_except_model(tmp_path):
                     path = f"{BASE}/{response.json()['run_id']}/commands"
                     stop = {"kind": "stop", "client_event_id": "end"}
                     assert http.post(path, json=stop).json()["status"] == "STOPPED"
-    old, candidate = requests
+    old, candidate, default = requests
+    assert default == candidate
     assert json.loads(candidate)["model"] == MODEL
     assert old.replace(b"Qwen/Qwen3.5-9B", MODEL.encode(), 1) == candidate
 
 
-async def test_demo_evaluate_and_offline_replay(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(("alias", "slots"), [("local", 6), ("qwen4-35b", 1)])
+async def test_demo_evaluate_and_offline_replay(
+    tmp_path, monkeypatch, capsys, alias, slots
+):
     async def answer(writer, body):
         for frame in chat(body, dev_answer(body)):
             await packet(writer, frame)
 
     demo, root, path = tmp_path / "demo", tmp_path / "study", tmp_path / "plan.json"
     async with service(answer) as (url, seen):
-        opts = ["--provider", "qwen4-35b", "--base-url", url]
+        opts = ["--provider", alias, "--base-url", url]
+        width = [] if slots == 6 else ["--parallel", str(slots)]
         assert (
-            await asyncio.to_thread(cli.main, ["demo", *opts, "--out", str(demo)]) == 0
+            await asyncio.to_thread(
+                cli.main, ["demo", *opts, *width, "--out", str(demo)]
+            )
+            == 0
         )
         assert len(seen) == 3 and "严格验收 通过" in capsys.readouterr().out
         create = [
             "manifest",
             *opts,
-            "--parallel",
-            "6",
+            *width,
             "--cases",
             DEV,
             "--out",
@@ -227,9 +322,9 @@ async def test_demo_evaluate_and_offline_replay(tmp_path, monkeypatch, capsys):
         ]
         assert await asyncio.to_thread(cli.main, create) == 0
         run = ["evaluate", *opts, "--manifest", str(path), "--out", str(root)]
-        assert await asyncio.to_thread(cli.main, run) == 2
+        assert await asyncio.to_thread(cli.main, [*run, "--parallel", "4"]) == 2
         assert len(seen) == 3 and not root.exists()
-        assert await asyncio.to_thread(cli.main, [*run, "--parallel", "6"]) == 0
+        assert await asyncio.to_thread(cli.main, [*run, *width]) == 0
         assert len(seen) == 9
         assert all(body["model"] == MODEL for _, _, body in seen)
 
@@ -238,6 +333,9 @@ async def test_demo_evaluate_and_offline_replay(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(transport, "post", forbidden)
     for archive in (demo, root):
+        archived = manifest.load(archive / "manifest.json")
+        assert archived["execution"]["workers"] == slots
+        assert archived["profile"]["declared_lab"]["slots"] == slots
         assert not report.analyze(archive)["live"]
         replay = [
             "replay",
@@ -304,10 +402,11 @@ def lab(tmp_path):
     return root
 
 
+@pytest.mark.parametrize("action", ["serve", "serve-qwen4"])
 @pytest.mark.parametrize("slots", (1, 4, 6, 8))
-def test_launcher_only_needs_the_pinned_arm_server_and_three_shards(lab, slots):
-    args = [] if slots == 1 else ["--parallel", str(slots)]
-    result = launch(lab, *args)
+def test_launcher_only_needs_the_pinned_arm_server_and_three_shards(lab, slots, action):
+    args = [] if slots == 6 else ["--parallel", str(slots)]
+    result = launch(lab, *args, action=action)
     assert result.returncode == 0, result.stderr
     argv = (lab / "args").read_text().splitlines()
     for option, value in {
@@ -331,10 +430,12 @@ def test_launcher_only_needs_the_pinned_arm_server_and_three_shards(lab, slots):
 
 
 def test_launcher_rejects_wrong_platform_slots_and_links_before_start(lab):
-    assert launch(lab, machine="x86_64").returncode == 2
-    for value in ("5", "0", "6 --host 0.0.0.0"):
-        result = launch(lab, "--parallel", value)
-        assert result.returncode == 2 and "并发" in result.stderr
+    for action in ("serve", "serve-qwen4"):
+        result = launch(lab, machine="x86_64", action=action)
+        assert result.returncode == 2 and "GB10" in result.stderr
+        for value in ("5", "0", "6 --host 0.0.0.0"):
+            result = launch(lab, "--parallel", value, action=action)
+            assert result.returncode == 2 and "并发" in result.stderr
     shard = lab / "models" / next(iter(SHARDS))
     moved = shard.rename(lab.parent / "outside")
     assert launch(lab).returncode == 2 and not shard.exists()
@@ -354,7 +455,7 @@ def test_legacy_verify_and_serve_do_not_require_qwen4(lab):
     (lab / "models").mkdir()
     with (lab / "fixture-digests").open("a") as mapping:
         for small in (False, True):
-            profile = local_provider(small=small).profile
+            profile = local_provider(small=small, legacy_9b=not small).profile
             name = profile["model"].split("/")[1]
             file = lab / "models" / f"{name}-Q4_K_M.gguf"
             file.write_text(name)
@@ -362,13 +463,19 @@ def test_legacy_verify_and_serve_do_not_require_qwen4(lab):
             mapping.write(f"s/^{expected}/{sha256(file.read_bytes()).hexdigest()}/\n")
     assert launch(lab, action="verify").returncode == 0
     assert not (lab / "args").exists()
-    for action, port in (("serve", "18082"), ("serve-small", "18083")):
+    assert launch(lab, action="serve").returncode == 2
+    assert not (lab / "args").exists()
+    for action, port in (("serve-9b", "18082"), ("serve-small", "18083")):
         assert launch(lab, action=action).returncode == 0
         argv = (lab / "args").read_text().splitlines()
         assert argv[argv.index("--port") + 1] == port
         assert argv[argv.index("--batch-size") + 1] == "512"
         assert argv[argv.index("--ubatch-size") + 1] == "256"
         assert "--cont-batching" not in argv
+        assert argv[argv.index("--parallel") + 1] == "1"
+        assert launch(lab, "--parallel", "5", action=action).returncode == 0
+        argv = (lab / "args").read_text().splitlines()
+        assert argv[argv.index("--parallel") + 1] == "5"
 
 
 @pytest.mark.parametrize(

@@ -10,9 +10,9 @@ from uuid import uuid4
 
 from .core.journal import encode
 from .evaluation import _files, archive, cases, experiments, manifest, playback, report
-from .providers.profiles import LOCAL_SLOTS
+from .providers.profiles import LOCAL_SLOTS, SlotDefault
 
-_LOCAL_PROVIDERS = ("qwen-9b", "qwen-2b", "qwen4-35b")
+_LOCAL_PROVIDERS = ("local", "qwen4-35b", "qwen-2b", "qwen-9b")
 
 
 def _pricing(path: Path | None) -> dict:
@@ -43,13 +43,17 @@ def provider(
     *,
     base_url: str | None = None,
     max_output_tokens: int = 1024,
-    parallel: int = 1,
+    parallel: int | SlotDefault = SlotDefault.MODEL,
     ledger: Path | None = None,
     responses_config: Path | None = None,
     allow_paid: bool = False,
 ) -> experiments.Provider | None:
     """Resolve only public configuration. Factories run after all preflight checks."""
-    if name not in _LOCAL_PROVIDERS and (type(parallel) is not int or parallel != 1):
+    if (
+        name not in _LOCAL_PROVIDERS
+        and parallel is not SlotDefault.MODEL
+        and (type(parallel) is not int or parallel != 1)
+    ):
         raise ValueError("仅本地 Qwen 模型支持并发运行")
     if (
         type(allow_paid) is not bool
@@ -78,6 +82,7 @@ def provider(
         return local_provider(
             small=name == "qwen-2b",
             qwen4=name == "qwen4-35b",
+            legacy_9b=name == "qwen-9b",
             base_url=base_url,
             max_output_tokens=max_output_tokens,
             parallel=parallel,
@@ -88,10 +93,11 @@ def provider(
 
 
 def _provider(args: argparse.Namespace) -> experiments.Provider | None:
+    width = args.parallel
     return provider(
         args.provider,
         base_url=args.base_url,
-        parallel=int(getattr(args, "parallel", 1)),
+        parallel=int(width) if isinstance(width, str) else width,
         max_output_tokens=args.max_output_tokens,
         ledger=args.ledger,
         responses_config=args.responses_config,
@@ -166,20 +172,26 @@ def _parser() -> argparse.ArgumentParser:
         "--provider",
         choices=("fixture-replay", *_LOCAL_PROVIDERS),
         default="fixture-replay",
-        help="默认固定回放，只能切换到本机 Qwen",
+        help="默认固定回放，local 和 qwen4-35b 使用本机 Qwen4-35B-A3B",
     )
-    for command in (make, run):
+    serve.set_defaults(ledger=None, responses_config=None, allow_paid=False)
+    for command in (demo, make, run, serve):
         command.add_argument(
             "--parallel",
             choices=tuple(map(str, LOCAL_SLOTS)),
-            default="1",
-            help="本地 Qwen 并发会话上限，须与服务槽数和清单一致，默认 1。Qwen4 不支持 5 槽",
+            default=SlotDefault.MODEL,
+            help=(
+                "本机模型槽数，须与模型服务一致。local 和 qwen4-35b 默认 6 槽，不支持 5 槽，"
+                "其他提供器默认 1。批量运行限制并发会话数，演示和控制 API 不额外发起请求"
+            ),
         )
     for command in (demo, make, run):
         command.add_argument(
             "--provider",
             default="fixture-replay",
-            help="fixture-replay、" + "、".join(_LOCAL_PROVIDERS) + " 或 responses",
+            help="默认 fixture-replay，可选 "
+            + "、".join(_LOCAL_PROVIDERS)
+            + " 或 responses。local 使用 Qwen4-35B-A3B",
         )
         command.add_argument(
             "--responses-config",
@@ -356,9 +368,7 @@ async def _serve(args: argparse.Namespace) -> None:
         raise ValueError("本机端口须在 0 至 65535 之间")
     if args.provider == "fixture-replay" and args.base_url is not None:
         raise ValueError("固定回放不接受模型端点")
-    profile = provider(
-        args.provider, base_url=args.base_url, max_output_tokens=args.max_output_tokens
-    )
+    profile = _provider(args)
     if profile is None:
         from .evaluation.driver import report_switch
         from .providers.replay import ReplayPlanner

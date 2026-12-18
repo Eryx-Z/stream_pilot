@@ -38,10 +38,10 @@ def test_local_width_is_frozen_without_changing_assignment_or_prompt(
     )
     m = manifest.load(path)
     profile = m["profile"]
-    assert profile == local_provider(parallel=width).profile
+    assert profile == local_provider(legacy_9b=True, parallel=width).profile
     assert report.is_live_profile(profile)
     assert m["execution"]["workers"] == width
-    default = local_provider().profile
+    default = local_provider(legacy_9b=True).profile
     assert m["runs"] == manifest.build(profile=default)["runs"]
     assert profile["prompt_version"] == "financial-report-v2"
     assert {k: v for k, v in profile.items() if k != "declared_lab"} == {
@@ -68,7 +68,9 @@ def test_local_width_is_frozen_without_changing_assignment_or_prompt(
     with pytest.raises(ValueError, match="environment"):
         manifest.load(path)
     assert not report.is_live_profile(
-        local_provider(parallel=width, base_url="http://127.0.0.1:18082/v1").profile
+        local_provider(
+            legacy_9b=True, parallel=width, base_url="http://127.0.0.1:18082/v1"
+        ).profile
     )
 
 
@@ -405,7 +407,7 @@ def test_launcher_refuses_invalid_width_and_never_downloads_on_serve(tmp_path):
 
     script = Path(__file__).resolve().parents[1] / "scripts" / "llama-lab.sh"
     for width in ("2", "+6", "6.0", "6 --host 0.0.0.0", "6"):
-        args = ["bash", script, "serve", "--parallel", width]
+        args = ["bash", script, "serve-9b", "--parallel", width]
         result = subprocess.run(
             args,
             env={"STREAMPILOT_LAB": str(tmp_path)},

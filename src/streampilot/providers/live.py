@@ -142,16 +142,23 @@ def local_provider(
     *,
     small: bool = False,
     qwen4: bool = False,
+    legacy_9b: bool = False,
     base_url: str | None = None,
     max_output_tokens: int = 1024,
-    parallel: int = 1,
+    parallel: int | profiles.SlotDefault = profiles.SlotDefault.MODEL,
 ) -> Provider:
-    if type(small) is not bool or type(qwen4) is not bool:
+    """Use the local main planner unless one registered model is selected."""
+    flags = (small, qwen4, legacy_9b)
+    if any(type(flag) is not bool for flag in flags):
         raise ValueError("本机模型规格须用布尔值选择")
-    if small and qwen4:
-        raise ValueError("不能同时选择 Qwen3.5-2B 和 Qwen4-35B-A3B")
-    model = profiles.SMALL if small else profiles.MAIN
-    if qwen4:
+    if sum(flags) > 1:
+        raise ValueError("只能选择一个本机模型")
+    model = profiles.MAIN
+    if small:
+        model = profiles.SMALL
+    elif legacy_9b:
+        model = profiles.LEGACY_9B
+    elif qwen4:
         model = profiles.QWEN4
     base = (
         profiles.default_endpoint(model)
