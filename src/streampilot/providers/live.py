@@ -141,13 +141,18 @@ class _Planner:
 def local_provider(
     *,
     small: bool = False,
+    qwen4: bool = False,
     base_url: str | None = None,
     max_output_tokens: int = 1024,
     parallel: int = 1,
 ) -> Provider:
-    if type(small) is not bool:
+    if type(small) is not bool or type(qwen4) is not bool:
         raise ValueError("本机模型规格须用布尔值选择")
+    if small and qwen4:
+        raise ValueError("不能同时选择 Qwen3.5-2B 和 Qwen4-35B-A3B")
     model = profiles.SMALL if small else profiles.MAIN
+    if qwen4:
+        model = profiles.QWEN4
     base = (
         profiles.default_endpoint(model)
         if base_url is None

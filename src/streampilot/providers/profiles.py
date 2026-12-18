@@ -18,6 +18,22 @@ MOCK = "mock-responses"
 OPENAI = "https://api.openai.com/v1"
 MAIN = "Qwen/Qwen3.5-9B"
 SMALL = "Qwen/Qwen3.5-2B"
+QWEN4 = "Qwen/Qwen4-35B-A3B"
+_PORTS = {MAIN: 18082, SMALL: 18083, QWEN4: 18084}
+_QWEN4_SHARDS = (
+    (
+        "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+        "3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c",
+    ),
+    (
+        "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+        "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634",
+    ),
+    (
+        "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+        "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7",
+    ),
+)
 _WEIGHTS = {
     MAIN: (
         "3885219b6810b007914f3a7950a8d1b469d598a5",
@@ -59,7 +75,9 @@ def loopback(base: str) -> str:
 
 
 def default_endpoint(model: str) -> str:
-    return "http://127.0.0.1:" + ("18083" if model == SMALL else "18082") + "/v1"
+    if model not in _PORTS:
+        raise ValueError("本地模型未登记")
+    return f"http://127.0.0.1:{_PORTS[model]}/v1"
 
 
 def local(
@@ -70,19 +88,36 @@ def local(
     *,
     parallel: int = 1,
 ) -> dict:
-    if type(parallel) is not int or parallel not in LOCAL_SLOTS:
-        raise ValueError("本地模型并发数须为 1、4、5、6 或 8")
+    slots = (1, 4, 6, 8) if model == QWEN4 else LOCAL_SLOTS
+    if type(parallel) is not int or parallel not in slots:
+        raise ValueError("本地模型并发数可选 " + "、".join(map(str, slots)))
     if type(tokens) is not int or not 1 <= tokens < 8192:
         raise ValueError("本地输出上限须为 1–8191 的整数")
     if arch is None:
         arch = platform.machine()
         if arch not in _BUILDS or platform.system() != "Linux":
             arch = "unspecified"
-    revision, weights = _WEIGHTS[model]
+    if model == QWEN4:
+        # Only the original ARM lab can declare this candidate for measurement.
+        if arch != "aarch64":
+            arch = "unspecified"
+        elif endpoint_hash != digest(default_endpoint(model)):
+            raise ValueError("Qwen4 实测配置须使用登记的本机端点")
+        revision = "3491e7cd686ae33d406931faf76db98fc6cb9c06"
+        weights = {
+            "weights_repo": "ggml-org/Qwen4-35B-A3B-GGUF",
+            "weight_shards": [
+                {"file": filename, "sha256": checksum}
+                for filename, checksum in _QWEN4_SHARDS
+            ],
+        }
+    else:
+        revision, checksum = _WEIGHTS[model]
+        weights = {"weights_sha256": checksum}
     gpu, cuda, server = _BUILDS[arch] if arch != "unspecified" else (None, None, None)
-    # Keep single-slot declarations byte-compatible with existing archives.
+    # Qwen3.5 single-slot declarations must stay byte-compatible with old archives.
     batching = {}
-    if parallel > 1:
+    if parallel > 1 or model == QWEN4:
         batching = {
             "total_context": 8192 * parallel,
             "scheduling": "fifo-refill-v1",
@@ -107,7 +142,7 @@ def local(
             "gpu": gpu,
             "cuda": cuda,
             "server_sha256": server,
-            "weights_sha256": weights,
+            **weights,
             "quantization": "Q4_K_M",
             "engine": "b13432",
             "commit": "34100709e7d87e4131c0ba1a641a486540993a85",
