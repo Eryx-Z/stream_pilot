@@ -1,0 +1,31 @@
+name: Offline acceptance
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.3"
+          python-version: "3.12"
+      - name: Prepare locked dependencies and wheel builder
+        run: |
+          uv sync --locked
+          uv build --wheel
+      - name: Check sources, fixtures and installed wheel without model keys
+        env:
+          UV_OFFLINE: "1"
+        run: |
+          uv run --frozen ruff check src tests eval/transfer.py
+          uv run --frozen ruff format --check src tests eval/transfer.py
+          uv run --frozen pytest -q
+          bash scripts/verify_release.sh
