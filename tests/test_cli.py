@@ -128,6 +128,19 @@ def test_spec_cli_installed_away_from_repo(tmp_path):
         "1",
     )
     assert "一致" in result and "工作簿" in result
+    report_args = ["report", "--run-dir", "runs/dev", "--out", "reports/dev"]
+    assert "36" in cli(root, *report_args)
+    report = json.loads((root / "reports/dev/report.json").read_text())
+    assert report["manifest"] == m
+    for policy in (PATCH, "full_async"):
+        summary = report["summary"][policy]
+        assert summary["strict_success"] == summary["planned"] == 18
+        assert summary["earlier"]["superseded"] == 4
+        assert summary["recovery"]["exact"] == 15
+        assert summary["withdrawal"]["exact"] == 3
+        assert summary["reads"]["completed"] == summary["reads"]["reused"] == 28
+        assert summary["reads"]["inflight"] == summary["reads"]["inflight_adopted"] == 7
+    assert "新报告目录" in cli(root, *report_args, success=False)
     assert before == {f: f.stat().st_mtime_ns for f in out.rglob("*") if f.is_file()}
     assert all(b"sk-no-ambient-credential" not in f.read_bytes() for f in before)
     assert "清单" in cli(

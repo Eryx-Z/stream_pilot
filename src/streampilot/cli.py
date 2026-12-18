@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .core.journal import encode
-from .evaluation import _files, archive, cases, experiments, manifest, playback
+from .evaluation import _files, archive, cases, experiments, manifest, playback, report
 
 
 def provider(name: str) -> experiments.Provider | None:
@@ -83,6 +83,9 @@ def _parser() -> argparse.ArgumentParser:
     replay.add_argument("--case", required=True)
     replay.add_argument("--policy", required=True, choices=cases.POLICIES)
     replay.add_argument("--repeat", type=int, default=1)
+    audit = commands.add_parser("report", help="离线复评每项证据并生成配对报告")
+    audit.add_argument("--run-dir", required=True, type=Path)
+    audit.add_argument("--out", required=True, type=Path)
     return parser
 
 
@@ -226,6 +229,12 @@ async def _run(args: argparse.Namespace) -> None:
             print(
                 f"已完成 {total['completed']}/{total['planned']}　跳过 {total['skipped']}　"
                 f"触发 {total['triggered']}　终态成功 {total['final_success']}　严格成功 {total['strict_success']}"
+            )
+        case "report":
+            data = report.generate(args.run_dir, args.out)
+            verified = sum(g["verified"] for g in data["summary"].values())
+            print(
+                f"离线复评　计划 {len(data['runs'])}　封存核验 {verified}　报告 {args.out / 'report.md'}"
             )
         case "replay":
             entry = {"case_id": args.case, "policy": args.policy, "repeat": args.repeat}

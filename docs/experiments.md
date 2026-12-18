@@ -24,12 +24,16 @@ python -m streampilot evaluate --manifest dev.json \
   --provider fixture-replay --out runs/dev
 python -m streampilot replay --run-dir runs/dev --case report-switch-01.B \
   --policy patch_async --repeat 1
+python -m streampilot report --run-dir runs/dev --out reports/dev
 ```
 
 开发集有 18 个场景，这份清单共 36 次运行。默认从头执行，每个场景重复一次。
 `--mode same_state` 单独冻结同状态比较。`--repeats` 改变重复数。
 按种子打乱场景与重复编号组成的配对，再打乱每对内的合格策略，逐项串行执行。
 可用 `--split holdout` 选择留出集。`--cases` 选择的子集标记为诊断实验。
+
+最后一条命令独立复评原件，生成中文报告、两份 CSV 和机器可读的逐项证据。
+每次使用归档以外的新输出目录。参见[报告与分母](./reports.md)。
 
 以下诊断只允许一次规划。预期任务失败，仍可对其离线重放。
 
@@ -39,6 +43,7 @@ python -m streampilot manifest --cases report-switch-01.B --policies patch_async
 python -m streampilot evaluate --manifest limited.json --out runs/limited
 python -m streampilot replay --run-dir runs/limited --case report-switch-01.B \
   --policy patch_async --repeat 1
+python -m streampilot report --run-dir runs/limited --out reports/limited
 ```
 
 演示和清单都可设 `--timeout-s`、`--model-timeout-s`、`--read-timeout-s`、
