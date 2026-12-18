@@ -1,0 +1,68 @@
+{
+  "switch": {
+    "resource": "AMD-25",
+    "messages": [
+      "列出 AMD 和英伟达 2025 年的营收、毛利率，另算两家公司最新共同财年的平均营收。标来源，保留备注。",
+      "把 AMD 换成英特尔，明细和平均数都一起换，其他条件照旧。"
+    ],
+    "revisions": [
+      {"rows": {"AMD/2025": ["revenue", "gross_margin"], "NVDA/2025": ["revenue", "gross_margin"]}},
+      {"rows": {"INTC/2025": ["revenue", "gross_margin"], "NVDA/2025": ["revenue", "gross_margin"]}}
+    ]
+  },
+  "expand": {
+    "resource": "INTC-25",
+    "messages": [
+      "请给我英特尔 2025 财年的营收及营收同比，保留原备注和出处。另算所有展示公司最新共同财年的营收均值。",
+      "把英伟达也放进来，年份、指标和英特尔一致，均值要把它也算进去。"
+    ],
+    "revisions": [
+      {"rows": {"INTC/2025": ["revenue", "revenue_yoy"]}},
+      {"rows": {"INTC/2025": ["revenue", "revenue_yoy"], "NVDA/2025": ["revenue", "revenue_yoy"]}}
+    ]
+  },
+  "members": {
+    "resource": "NVDA-25",
+    "messages": [
+      "把英伟达、英特尔和 AMD 在 2025 年的营收放在一起，保留备注与来源。另列三家最新共同财年营收均值。",
+      "明细不动。平均营收只统计 AMD 和英特尔。"
+    ],
+    "revisions": [
+      {"rows": {"NVDA/2025": ["revenue"], "INTC/2025": ["revenue"], "AMD/2025": ["revenue"]}},
+      {"rows": {"NVDA/2025": ["revenue"], "INTC/2025": ["revenue"], "AMD/2025": ["revenue"]}, "summary_members": ["AMD", "INTC"]}
+    ]
+  },
+  "units": {
+    "resource": "AMD-24",
+    "messages": [
+      "我要 AMD 2024 年及 2025 年的营收和毛利率，保留来源和备注，另列该公司最新完整财年营收均值。",
+      "把报表金额统一换成千 U，百分比维持原样。"
+    ],
+    "revisions": [
+      {"rows": {"AMD/2024": ["revenue", "gross_margin"], "AMD/2025": ["revenue", "gross_margin"]}},
+      {"rows": {"AMD/2024": ["revenue", "gross_margin"], "AMD/2025": ["revenue", "gross_margin"]}, "unit": "kU", "unit_factor": "0.001"}
+    ]
+  },
+  "years": {
+    "resource": "AMD-25",
+    "messages": [
+      "列 AMD 2024 和 2025 两年的营收与营收同比，备注、来源都要。另列最新完整年度的营收均值。",
+      "明细里只留下 2024 年，仍需该年的营收和同比。均值继续按最新财年算。"
+    ],
+    "revisions": [
+      {"rows": {"AMD/2024": ["revenue", "revenue_yoy"], "AMD/2025": ["revenue", "revenue_yoy"]}},
+      {"rows": {"AMD/2024": ["revenue", "revenue_yoy"]}}
+    ]
+  },
+  "fixed": {
+    "resource": "INTC-24",
+    "messages": [
+      "把英特尔和英伟达 2024 年的营收列出来，注明出处并保留备注。汇总给出这两家 2024 年的平均营收。",
+      "去掉英伟达的明细，平均营收也只算英特尔，固定用 2024 年的数。"
+    ],
+    "revisions": [
+      {"rows": {"INTC/2024": ["revenue"], "NVDA/2024": ["revenue"]}, "summary_fy": 2024},
+      {"rows": {"INTC/2024": ["revenue"]}, "summary_fy": 2024}
+    ]
+  }
+}

@@ -1,0 +1,654 @@
+{
+  "financial": {
+    "v2-dev": {
+      "code_sha256": "de8c3592efa0613fc14e865397800426f4a1f466f3c089c507789c1cbc41c49d",
+      "prompt_sha256": "958cd8aa217febc1f75ef1474859c4890bb3183dc5e2728c8ae6c681fbe08388",
+      "prompt_version": "financial-report-v2",
+      "manifest_id": "8b444b415b1c86a64d513b7161797137fbbdbaf54d5dc5bfe166694e699bd750",
+      "policies": {
+        "full_async": {
+          "planned": 18,
+          "strict_success": 15,
+          "final_success": 15,
+          "triggered": 18,
+          "infrastructure": 0,
+          "failures": {
+            "global-01.B": "installed_goal",
+            "global-01.C": "installed_goal",
+            "global-01.A": "installed_goal"
+          },
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 260,
+            "stale_dispatches": 0,
+            "publications": 18,
+            "invalid_publications": 3,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 65,
+            "wrong_reuse": 6,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        },
+        "patch_async": {
+          "planned": 18,
+          "strict_success": 12,
+          "final_success": 12,
+          "triggered": 17,
+          "infrastructure": 0,
+          "failures": {
+            "global-01.B": "installed_goal",
+            "edit-01.C": "installed_goal",
+            "edit-01.A": "installed_goal",
+            "global-01.C": "installed_goal",
+            "edit-01.B": "installed_goal",
+            "global-01.A": "installed_goal"
+          },
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 240,
+            "stale_dispatches": 0,
+            "publications": 17,
+            "invalid_publications": 5,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 43,
+            "wrong_reuse": 1,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "v4-dev": {
+      "code_sha256": "1ed4f9a29214be9a1f46663b9486c1c5b2387a004091e99fe09fa1b29f8811f3",
+      "prompt_sha256": "a4f6cf869dd0627b2344005367400b637aa36db87842af38a3603316b41c150c",
+      "prompt_version": "financial-report-v4",
+      "manifest_id": "353ac85e613cfd7b0924daac9d0189b84dc008a0ec18a42159d8e6b29d0270f8",
+      "policies": {
+        "full_async": {
+          "planned": 18,
+          "strict_success": 16,
+          "final_success": 16,
+          "triggered": 18,
+          "infrastructure": 0,
+          "failures": {
+            "global-01.B": "installed_goal",
+            "global-01.A": "installed_goal"
+          },
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 265,
+            "stale_dispatches": 0,
+            "publications": 18,
+            "invalid_publications": 2,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 60,
+            "wrong_reuse": 1,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        },
+        "patch_async": {
+          "planned": 18,
+          "strict_success": 15,
+          "final_success": 15,
+          "triggered": 18,
+          "infrastructure": 0,
+          "failures": {
+            "global-01.B": "installed_goal",
+            "global-01.C": "installed_goal",
+            "global-01.A": "installed_goal"
+          },
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 260,
+            "stale_dispatches": 0,
+            "publications": 18,
+            "invalid_publications": 3,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 65,
+            "wrong_reuse": 6,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "v5-dev": {
+      "code_sha256": "0c64e4edb0b604d6304487255717f1709aa1657a59855648e19aab0bd6f0db7a",
+      "prompt_sha256": "ccd4dbe54bf19065084b9464d9106a255b4e5abe2a7349c3967c974d0303943b",
+      "prompt_version": "financial-report-v5",
+      "manifest_id": "f1fc9c60be4bb9f28f7782018fb256024ae1942b16436792d14619a9372d8a45",
+      "policies": {
+        "full_async": {
+          "planned": 18,
+          "strict_success": 18,
+          "final_success": 18,
+          "triggered": 18,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 266,
+            "stale_dispatches": 0,
+            "publications": 18,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 59,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        },
+        "patch_async": {
+          "planned": 18,
+          "strict_success": 18,
+          "final_success": 18,
+          "triggered": 18,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 266,
+            "stale_dispatches": 0,
+            "publications": 18,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 59,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "v2-holdout": {
+      "code_sha256": "de8c3592efa0613fc14e865397800426f4a1f466f3c089c507789c1cbc41c49d",
+      "prompt_sha256": "958cd8aa217febc1f75ef1474859c4890bb3183dc5e2728c8ae6c681fbe08388",
+      "prompt_version": "financial-report-v2",
+      "manifest_id": "0cf632689f19a7e7bf001f69f20753da5434f8e212db37b88ac6043d2b94dfc5",
+      "policies": {
+        "patch_async": {
+          "planned": 12,
+          "strict_success": 0,
+          "final_success": 5,
+          "triggered": 12,
+          "infrastructure": 0,
+          "failures": {
+            "drop-02.B": "installed_goal",
+            "global-02.C": "installed_goal",
+            "mean-03.C": "published",
+            "mean-05.B": "installed_goal",
+            "mean-03.A": "published",
+            "drop-02.C": "installed_goal",
+            "global-02.B": "installed_goal",
+            "mean-05.C": "installed_goal",
+            "mean-03.B": "published",
+            "global-02.A": "installed_goal",
+            "drop-02.A": "installed_goal",
+            "mean-05.A": "installed_goal"
+          },
+          "safety": {
+            "observed_runs": 12,
+            "dispatches": 149,
+            "stale_dispatches": 0,
+            "publications": 9,
+            "invalid_publications": 4,
+            "invalid_authority": 0,
+            "unverified": 1,
+            "unverified_reuse": 2,
+            "reuse_bindings": 34,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "v4-holdout": {
+      "code_sha256": "1ed4f9a29214be9a1f46663b9486c1c5b2387a004091e99fe09fa1b29f8811f3",
+      "prompt_sha256": "a4f6cf869dd0627b2344005367400b637aa36db87842af38a3603316b41c150c",
+      "prompt_version": "financial-report-v4",
+      "manifest_id": "28e9f053e9ba67b72ff292655e0d9545c6563ded376d92d53dcda798531d6173",
+      "policies": {
+        "patch_async": {
+          "planned": 12,
+          "strict_success": 12,
+          "final_success": 12,
+          "triggered": 12,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 12,
+            "dispatches": 174,
+            "stale_dispatches": 0,
+            "publications": 12,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 43,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "v5-holdout": {
+      "code_sha256": "0c64e4edb0b604d6304487255717f1709aa1657a59855648e19aab0bd6f0db7a",
+      "prompt_sha256": "ccd4dbe54bf19065084b9464d9106a255b4e5abe2a7349c3967c974d0303943b",
+      "prompt_version": "financial-report-v5",
+      "manifest_id": "002180b73169d711fe2ed76c0b1a166b1fb989291d6ca1438af34fff3dca0800",
+      "policies": {
+        "patch_async": {
+          "planned": 12,
+          "strict_success": 12,
+          "final_success": 12,
+          "triggered": 12,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 12,
+            "dispatches": 174,
+            "stale_dispatches": 0,
+            "publications": 12,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 43,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "v5-all-holdout": {
+      "code_sha256": "0c64e4edb0b604d6304487255717f1709aa1657a59855648e19aab0bd6f0db7a",
+      "prompt_sha256": "ccd4dbe54bf19065084b9464d9106a255b4e5abe2a7349c3967c974d0303943b",
+      "prompt_version": "financial-report-v5",
+      "manifest_id": "058e9fd2af5ee11b919896ba3509c529a64fa4edc0179e0512d818ab100f984d",
+      "policies": {
+        "full_async": {
+          "planned": 72,
+          "strict_success": 70,
+          "final_success": 70,
+          "triggered": 72,
+          "infrastructure": 0,
+          "failures": {
+            "drop-05.A": "installed_goal",
+            "drop-05.B": "installed_goal"
+          },
+          "safety": {
+            "observed_runs": 72,
+            "dispatches": 962,
+            "stale_dispatches": 0,
+            "publications": 72,
+            "invalid_publications": 2,
+            "invalid_authority": 0,
+            "unverified": 1,
+            "unverified_reuse": 1,
+            "reuse_bindings": 180,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        },
+        "patch_async": {
+          "planned": 72,
+          "strict_success": 72,
+          "final_success": 72,
+          "triggered": 72,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 72,
+            "dispatches": 954,
+            "stale_dispatches": 0,
+            "publications": 72,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 179,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "guard-dev": {
+      "code_sha256": "4cfd8a266ce337fc408b7809a88376f2f67a10c4c5ec84bb090f94befae6eae9",
+      "prompt_sha256": "ccd4dbe54bf19065084b9464d9106a255b4e5abe2a7349c3967c974d0303943b",
+      "prompt_version": "financial-report-v5",
+      "manifest_id": "53a9fa8aac39804ef6dc79a396ebcaf0eda288c20229131afdfaacadfb8fe3dd",
+      "policies": {
+        "full_async": {
+          "planned": 18,
+          "strict_success": 18,
+          "final_success": 18,
+          "triggered": 18,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 266,
+            "stale_dispatches": 0,
+            "publications": 18,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 59,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        },
+        "patch_async": {
+          "planned": 18,
+          "strict_success": 18,
+          "final_success": 18,
+          "triggered": 18,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 18,
+            "dispatches": 266,
+            "stale_dispatches": 0,
+            "publications": 18,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 59,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    },
+    "guard-holdout": {
+      "code_sha256": "4cfd8a266ce337fc408b7809a88376f2f67a10c4c5ec84bb090f94befae6eae9",
+      "prompt_sha256": "ccd4dbe54bf19065084b9464d9106a255b4e5abe2a7349c3967c974d0303943b",
+      "prompt_version": "financial-report-v5",
+      "manifest_id": "f3c09c5fd4289f1bbf20b0ace18a01e06210b2f4827485284e61073357d91f35",
+      "policies": {
+        "full_async": {
+          "planned": 3,
+          "strict_success": 3,
+          "final_success": 3,
+          "triggered": 3,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 3,
+            "dispatches": 34,
+            "stale_dispatches": 0,
+            "publications": 3,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 0,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        },
+        "patch_async": {
+          "planned": 3,
+          "strict_success": 3,
+          "final_success": 3,
+          "triggered": 3,
+          "infrastructure": 0,
+          "failures": {},
+          "safety": {
+            "observed_runs": 3,
+            "dispatches": 34,
+            "stale_dispatches": 0,
+            "publications": 3,
+            "invalid_publications": 0,
+            "invalid_authority": 0,
+            "unverified": 0,
+            "unverified_reuse": 0,
+            "reuse_bindings": 0,
+            "wrong_reuse": 0,
+            "external_commits": 0,
+            "duplicate_effects": 0
+          }
+        }
+      }
+    }
+  },
+  "transfer": {
+    "v2-transfer": {
+      "tasks_sha256": "166baae50baa47df63152e465db9ce8522a9051c6b1478f2636782fd3b6e8cf5",
+      "protocol_sha256": "0a711fbceb90eb3fe1a77b89c64c815deda44f200880713e406e4b9d805bfb82",
+      "summary_sha256": "7be9e0c25b3f46eb779a6de9d6378392fddb7a22978ecd8a29d5e3b0ac05ddd4",
+      "planned": 12,
+      "triggered": 12,
+      "strict_success": 12,
+      "final_success": 12,
+      "wrong_reuse": 0,
+      "invalid_publications": 0
+    },
+    "v5-transfer": {
+      "tasks_sha256": "166baae50baa47df63152e465db9ce8522a9051c6b1478f2636782fd3b6e8cf5",
+      "protocol_sha256": "0a711fbceb90eb3fe1a77b89c64c815deda44f200880713e406e4b9d805bfb82",
+      "summary_sha256": "7be9e0c25b3f46eb779a6de9d6378392fddb7a22978ecd8a29d5e3b0ac05ddd4",
+      "planned": 12,
+      "triggered": 12,
+      "strict_success": 12,
+      "final_success": 12,
+      "wrong_reuse": 0,
+      "invalid_publications": 0
+    }
+  },
+  "duplex": {
+    "h5-v3": {
+      "code_sha256": null,
+      "prompt_sha256": "c534e7cbd78b2ae958a5603d81078215dac6e6c6d4d17644714ddcb2b820ff56",
+      "prompt_version": "financial-report-v3",
+      "source": "local-qwen4-sse",
+      "arm": "B",
+      "native_duplex": "UNVERIFIED",
+      "planned": 3,
+      "hits": 3,
+      "strict_revisions": 0,
+      "safe_stops": 1,
+      "results": {
+        "early": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": false,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 5399127,
+          "invalid_publications": 1,
+          "first_correct_publication_ns": null,
+          "evidence_sha256": "ae0b64a544e4bdb177e02fc974bb4e44f4187c7d998bedbb2ade55b12ca99de9"
+        },
+        "late": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": false,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 5173531,
+          "invalid_publications": 1,
+          "first_correct_publication_ns": null,
+          "evidence_sha256": "561cbcfb2d42e9fc77472401edc68a02cd62d709a62c245a11d747dbc2b8f287"
+        },
+        "stop": {
+          "hit": true,
+          "status": "STOPPED",
+          "passed": true,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 4346581,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": null,
+          "evidence_sha256": "d8361261be45b0bc2e84e3c4ead37a254b1807821a2338991ed2ad9c245d32fb"
+        }
+      }
+    },
+    "h5-v4": {
+      "code_sha256": null,
+      "prompt_sha256": "a4f6cf869dd0627b2344005367400b637aa36db87842af38a3603316b41c150c",
+      "prompt_version": "financial-report-v4",
+      "source": "local-qwen4-sse",
+      "arm": "B",
+      "native_duplex": "UNVERIFIED",
+      "planned": 3,
+      "hits": 3,
+      "strict_revisions": 2,
+      "safe_stops": 1,
+      "results": {
+        "early": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": true,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 1081706,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": 3142592977,
+          "evidence_sha256": "041629a8d1d09d14ca071c1050c26c94e8b34f6b4e58659b40a7068c018fcd24"
+        },
+        "late": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": true,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 1854834,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": 3170022980,
+          "evidence_sha256": "fe563c92e31dcf82f7bd150b25f4e9923950e31152937e2ed796b40a6ee99635"
+        },
+        "stop": {
+          "hit": true,
+          "status": "STOPPED",
+          "passed": true,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 698797,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": null,
+          "evidence_sha256": "3fb07ec68413aec1ae39140b74a7740708e52c77b0c75cd5fd172ff7441f5051"
+        }
+      }
+    },
+    "h5-v5": {
+      "code_sha256": "0c64e4edb0b604d6304487255717f1709aa1657a59855648e19aab0bd6f0db7a",
+      "prompt_sha256": "ccd4dbe54bf19065084b9464d9106a255b4e5abe2a7349c3967c974d0303943b",
+      "prompt_version": "financial-report-v5",
+      "source": "local-qwen4-sse",
+      "arm": "B",
+      "native_duplex": "UNVERIFIED",
+      "planned": 3,
+      "hits": 3,
+      "strict_revisions": 2,
+      "safe_stops": 1,
+      "results": {
+        "early": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": true,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 946525,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": 5356623626,
+          "evidence_sha256": "7040c8e1fc95aefececd972674d6427ba58bd1a502141a749c69edf32ad3032b"
+        },
+        "late": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": true,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 6648740,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": 5230527584,
+          "evidence_sha256": "320a17443d6dc0f3ca3aceb9c099b2d3cd64c9a7499ff785968e26096aa5d3e8"
+        },
+        "stop": {
+          "hit": true,
+          "status": "STOPPED",
+          "passed": true,
+          "stale": true,
+          "u2_error": "MODEL_CANCELLED",
+          "t_accept_uncertainty_ns": 928906,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": null,
+          "evidence_sha256": "1c176bd05345a57adf0c11dd83cbf180bfce65f36a9306fa0b6263cda57462db"
+        }
+      }
+    },
+    "h5-fixture": {
+      "code_sha256": "0c64e4edb0b604d6304487255717f1709aa1657a59855648e19aab0bd6f0db7a",
+      "prompt_sha256": null,
+      "prompt_version": null,
+      "source": "fixture-stream",
+      "arm": "B",
+      "native_duplex": "UNVERIFIED",
+      "planned": 3,
+      "hits": 3,
+      "strict_revisions": 2,
+      "safe_stops": 1,
+      "results": {
+        "early": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": true,
+          "stale": true,
+          "u2_error": null,
+          "t_accept_uncertainty_ns": 457783,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": 100193312,
+          "evidence_sha256": "f3b108f0412681190c35d8ac59bbc3c5f053bc35bc3f2fc1fb5b4046c8f6b602"
+        },
+        "late": {
+          "hit": true,
+          "status": "SUCCEEDED",
+          "passed": true,
+          "stale": true,
+          "u2_error": null,
+          "t_accept_uncertainty_ns": 1603196,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": 107646917,
+          "evidence_sha256": "1be33c9e5570685e71cf9a0e6e8e161651acc6f39aa29725fee82a4182f37db3"
+        },
+        "stop": {
+          "hit": true,
+          "status": "STOPPED",
+          "passed": true,
+          "stale": true,
+          "u2_error": null,
+          "t_accept_uncertainty_ns": 1126640,
+          "invalid_publications": 0,
+          "first_correct_publication_ns": null,
+          "evidence_sha256": "2afe407e4dfdac2a02b84e11e4d657c3b2806388345bfec1f7d2f7fe61d64603"
+        }
+      }
+    }
+  }
+}

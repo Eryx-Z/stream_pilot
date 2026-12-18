@@ -1,0 +1,207 @@
+{
+  "mode": "same_state",
+  "provider": "fixture-replay",
+  "seed": 20261218,
+  "delays_ms": {
+    "control": {
+      "default": 0
+    },
+    "slow": {
+      "default": 100
+    },
+    "tail": {
+      "INTC-25": 250,
+      "NVDA-25": 250,
+      "default": 20
+    }
+  },
+  "code": {
+    "commit": null,
+    "config_sha256": "da02f025d09dd0ce59cea81ce425e508b4314710f5cb3fbe3272bc4dab9cb663",
+    "dirty": null,
+    "origin": "source",
+    "sha256": "0c64e4edb0b604d6304487255717f1709aa1657a59855648e19aab0bd6f0db7a",
+    "version": "1.0.0"
+  },
+  "repeats": 3,
+  "manifest_sha256": "60e2053b8c80385b13be9a6d4a9252d9e02d97c253056cdd13c0d1e6cfbb8e58",
+  "summary": {
+    "control": {
+      "matched_pairs": 54,
+      "planned_pairs": 54,
+      "publication": {
+        "async_minus_batch": {
+          "p50_ms": 1.764,
+          "p95_ms": 110.897
+        },
+        "eligible": 54,
+        "paired": 54,
+        "patch_async": {
+          "p50_ms": 73.919,
+          "p95_ms": 261.946
+        },
+        "patch_batch": {
+          "p50_ms": 71.444,
+          "p95_ms": 171.322
+        }
+      },
+      "recovery": {
+        "async_minus_batch": {
+          "p50_ms": -0.019,
+          "p95_ms": 28.379
+        },
+        "eligible": 45,
+        "paired": 45,
+        "patch_async": {
+          "p50_ms": 16.56,
+          "p95_ms": 78.457
+        },
+        "patch_batch": {
+          "p50_ms": 15.696,
+          "p95_ms": 75.486
+        }
+      },
+      "strict_success": {
+        "patch_async": 54,
+        "patch_batch": 54
+      },
+      "with_multiple_reads": 36,
+      "with_new_reads": 36,
+      "with_tail": 0,
+      "withdrawal": {
+        "async_minus_batch": {
+          "p50_ms": -0.672,
+          "p95_ms": 29.077
+        },
+        "eligible": 9,
+        "paired": 9,
+        "patch_async": {
+          "p50_ms": 10.211,
+          "p95_ms": 76.191
+        },
+        "patch_batch": {
+          "p50_ms": 10.791,
+          "p95_ms": 48.403
+        }
+      }
+    },
+    "slow": {
+      "matched_pairs": 54,
+      "planned_pairs": 54,
+      "publication": {
+        "async_minus_batch": {
+          "p50_ms": 1.777,
+          "p95_ms": 96.76
+        },
+        "eligible": 54,
+        "paired": 54,
+        "patch_async": {
+          "p50_ms": 167.944,
+          "p95_ms": 746.269
+        },
+        "patch_batch": {
+          "p50_ms": 167.065,
+          "p95_ms": 665.466
+        }
+      },
+      "recovery": {
+        "async_minus_batch": {
+          "p50_ms": 0.371,
+          "p95_ms": 31.806
+        },
+        "eligible": 45,
+        "paired": 45,
+        "patch_async": {
+          "p50_ms": 18.101,
+          "p95_ms": 167.283
+        },
+        "patch_batch": {
+          "p50_ms": 19.235,
+          "p95_ms": 156.739
+        }
+      },
+      "strict_success": {
+        "patch_async": 54,
+        "patch_batch": 54
+      },
+      "with_multiple_reads": 36,
+      "with_new_reads": 36,
+      "with_tail": 0,
+      "withdrawal": {
+        "async_minus_batch": {
+          "p50_ms": -0.701,
+          "p95_ms": 4.734
+        },
+        "eligible": 9,
+        "paired": 9,
+        "patch_async": {
+          "p50_ms": 10.216,
+          "p95_ms": 13.9
+        },
+        "patch_batch": {
+          "p50_ms": 10.657,
+          "p95_ms": 20.823
+        }
+      }
+    },
+    "tail": {
+      "matched_pairs": 54,
+      "planned_pairs": 54,
+      "publication": {
+        "async_minus_batch": {
+          "p50_ms": -2.384,
+          "p95_ms": 15.157
+        },
+        "eligible": 54,
+        "paired": 54,
+        "patch_async": {
+          "p50_ms": 93.592,
+          "p95_ms": 387.434
+        },
+        "patch_batch": {
+          "p50_ms": 124.599,
+          "p95_ms": 416.825
+        }
+      },
+      "recovery": {
+        "async_minus_batch": {
+          "p50_ms": 0.219,
+          "p95_ms": 10.628
+        },
+        "eligible": 45,
+        "paired": 45,
+        "patch_async": {
+          "p50_ms": 14.735,
+          "p95_ms": 251.741
+        },
+        "patch_batch": {
+          "p50_ms": 14.383,
+          "p95_ms": 262.391
+        }
+      },
+      "strict_success": {
+        "patch_async": 54,
+        "patch_batch": 54
+      },
+      "with_multiple_reads": 36,
+      "with_new_reads": 36,
+      "with_tail": 24,
+      "withdrawal": {
+        "async_minus_batch": {
+          "p50_ms": -0.292,
+          "p95_ms": 16.908
+        },
+        "eligible": 9,
+        "paired": 9,
+        "patch_async": {
+          "p50_ms": 13.995,
+          "p95_ms": 76.325
+        },
+        "patch_batch": {
+          "p50_ms": 10.041,
+          "p95_ms": 72.402
+        }
+      }
+    }
+  }
+}

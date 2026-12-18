@@ -67,6 +67,8 @@ PY
 
 ## 规划器和预算
 
+现有流式接口支持首字和用量记录，未定义生成途中追加输入。四组对照见 [H5 全双工实验设计](./h4-full-duplex.md)。
+
 适配器实现 `async def propose(self, snapshot, revisions, budget)`，返回完整 JSON 对象、
 字符串或字节。[提案格式](./planning.md)允许在当前基线上按顺序给出多个待应用修订的前缀。
 `snapshot` 含协议版本、计划版本、接受和应用的修订号、已安装目标、固定日期、单位、
@@ -133,6 +135,10 @@ revision=..., token_usage=..., cost_usd=..., price_version=...)` 报告可用的
 例如单次时限为 30 秒，总时限为 31 秒。答复在第 30.1 秒返回，收尾落盘又用了 1 秒。
 传输记录 `deadline_error=MODEL_TIMEOUT`，请求另记 `run_timeout_phase=model.completed`，
 任务最终以 `RUN_TIMEOUT` 失败。已启动的校验线程可能稍后结束，其结果不能再生效。
+
+### 停止时如何核对外部请求
+
+停止回执中的 `control.quiesced.inflight_external` 列出已交给工具或模型传输层、此刻仍未结清的请求。模型项另在 `inflight_models` 中提供逻辑请求与调用 ID。回执记录停止时的快照，断开 HTTP 连接不能证明远端已停止生成。停止后关闭或重开时，已确认取消的本地读取会结清。未决写入仍需按操作 ID 对账。
 
 ## 读取时限
 
