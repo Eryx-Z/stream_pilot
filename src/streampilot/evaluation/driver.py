@@ -88,6 +88,9 @@ class Barriers:
         self.points.append(point)
         return point
 
+    async def before_consume(self, point: Barrier) -> None:
+        """Replay can defer a watch after arrival and before driver consumption."""
+
     async def __call__(self, event: str, fields: dict) -> None:
         arrived = []
         for point in self.points:
@@ -575,6 +578,7 @@ class _Experiment:
             await asyncio.wait((stop, arrival), return_when=asyncio.FIRST_COMPLETED)
             if point.detail is None:
                 raise _Missing("EARLY_EXIT")
+            await self.barriers.before_consume(point)
             data = point.detail
             self.schedule.append(
                 {
@@ -715,6 +719,7 @@ class _Experiment:
             # A planner can already be waiting for the user. Its terminal
             # signal does not imply that the old file worker has drained.
             await denial.wait()
+            await b.before_consume(denial)
             self.release(execute)
         if self.case.get("reverse"):
             held.reverse()

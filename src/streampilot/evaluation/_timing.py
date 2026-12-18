@@ -58,6 +58,11 @@ def _observations(run: dict) -> int:
             continue
         source = events[row["event_seq"] - 1]
         expected = stamps(source)
+        if "call_id" in source:
+            fields = {"error_code", "deadline_error", "run_timeout_phase"}
+            fields &= source.keys() | row.keys()
+            if not same(source, row, ("type", "call_id", "request_id", *fields)):
+                raise ValueError("观察中的模型阶段与调用证据不符")
         # The independent service measures its own handoff before journal ACK.
         if row["type"] in {"tool.sent", "tool.verified", "callback.delivered"}:
             receipt = next(receipts, {})
@@ -89,7 +94,7 @@ def _deadline(run: dict) -> None:
             raise ValueError("模型请求与动作许可须共用同一任务截止时间")
 
 
-def _transport(run: dict, request: dict, call: dict) -> None:
+def _transport(run: dict, request: dict, call: dict, original: dict | None) -> None:
     end = call["model.completed"]
     required = (
         "started_ns",
@@ -129,18 +134,48 @@ def _transport(run: dict, request: dict, call: dict) -> None:
             raise ValueError("未进入提供器却出现答复、计量或缺少超时原因")
     elif entered >= min(model_end, deadline):
         raise ValueError("超过时限后仍进入提供器")
-    if returned is not None:
-        if returned >= deadline and reason != "RUN_TIMEOUT":
-            raise ValueError("超出任务时限的答复缺少失败记录")
-        if returned >= model_end and reason not in {"MODEL_TIMEOUT", "RUN_TIMEOUT"}:
-            raise ValueError("超出推理时限的答复缺少失败记录")
-    if failure == "MODEL_CANCELLED" and reason == "RUN_TIMEOUT":
-        if returned is not None or call["model.cancelled"]["error_code"] != failure:
-            raise ValueError("等待答复超时的请求缺少取消证明")
+    if original is not None:
+        # Only an already audited original, passed separately by replay(), can
+        # account for a simulated cutoff. A new local overrun remains a failure.
+        if (
+            original["prompt_hash"] != request["prompt_hash"]
+            or original.get("deadline_error") != reason
+            or original.get("run_timeout_phase") != request.get("run_timeout_phase")
+            or (original["invoked_ns"] is None) != (entered is None)
+            or (original["returned_ns"] is None) != (returned is None)
+            or (returned if returned is not None else end["completed_ns"])
+            >= min(deadline, model_end)
+        ):
+            raise ValueError("重放超出本地预算或阶段与原件不符")
+    elif returned is not None:
+        expected = None
+        if returned >= deadline:
+            expected = "RUN_TIMEOUT"
+        elif returned >= model_end:
+            expected = "MODEL_TIMEOUT"
+        if reason != expected:
+            raise ValueError("模型返回时间与传输超时原因不符")
+    elif reason == "MODEL_TIMEOUT" and deadline <= model_end:
+        raise ValueError("任务截止早于或等于单次截止，不能判为单次超时")
+    elif entered is None:
+        cutoff = deadline if reason == "RUN_TIMEOUT" else model_end
+        _ordered(cutoff, end["completed_ns"])
+    # Once entered, pending cancellation runs on asyncio's timer. The host
+    # completion sample cannot stand in for a nonexistent provider return.
+    if entered is not None and returned is None and reason in (None, "RUN_TIMEOUT"):
+        if (
+            failure != "MODEL_CANCELLED"
+            or call.get("model.cancelled", {}).get("error_code") != failure
+            or "model.failed" in call
+        ):
+            raise ValueError("等待答复的请求缺少取消证明")
     elif reason is not None and (
         reason not in {"MODEL_TIMEOUT", "RUN_TIMEOUT"}
         or failure not in {reason, "RUN_TIMEOUT"}
-        or call["model.failed"]["error_code"] != failure
+        or (
+            request.get("run_timeout_phase") != "model.completed"
+            and call.get("model.failed", {}).get("error_code") != failure
+        )
     ):
         raise ValueError("超时原因与模型失败事件不符")
     if (returned is None or reason is not None) and (
@@ -153,7 +188,56 @@ def _transport(run: dict, request: dict, call: dict) -> None:
         raise ValueError("未返回或已超时的答复不能交付、校验或安装")
 
 
-def _model(run: dict, until: int) -> None:
+def _post_timeout(request: dict, call: dict, original: dict | None) -> None:
+    phase = request.get("run_timeout_phase")
+    if phase is None and "planner.timeout" not in call:
+        if request.get("error_code") == "RUN_TIMEOUT" and "model.failed" not in call:
+            raise ValueError("任务超时缺少模型失败或规划阶段证明")
+        return
+    event = call.get("planner.timeout", {})
+    # Every durable post-transport stage is causally bound to this call.
+    stages = {
+        "model.completed": (),
+        "model.failed": ("model.failed",),
+        "parse": (),
+        "planner.completed": (),
+        "planner.received": ("planner.received",),
+        "validation": ("planner.received",),
+        "planner.invalid": ("planner.received", "planner.invalid"),
+        "planner.clarify": ("planner.received", "planner.clarify"),
+        "graph.compiled": ("planner.received", "graph.compiled"),
+    }
+    kinds = list(call)
+    after = kinds[kinds.index("model.completed") + 1 :]
+    prior = {"planner.clarify", "planner.invalid", "model.failed"}
+    if (
+        phase not in stages
+        or not same(
+            request,
+            event,
+            ("through_rev", "request_epoch", "retry_index", "prompt_hash"),
+        )
+        or event.get("error_code") != "RUN_TIMEOUT"
+        or event.get("run_timeout_phase") != phase
+        or after != [*stages[phase], "planner.timeout"]
+        or request.get("error_code")
+        != (call[phase]["error_code"] if phase in prior else "RUN_TIMEOUT")
+        or request.get("deadline_error") == "RUN_TIMEOUT"
+        or (phase in {"model.failed", "model.completed"} and "structured_ns" in request)
+        or (phase == "validation" and "structured_ns" not in request)
+        or ("proposal" in request) != (phase in {"graph.compiled", "planner.clarify"})
+        or ("errors" in request) != (phase == "planner.invalid")
+        or (
+            phase == "planner.invalid"
+            and request["errors"] != call[phase]["validation_errors"]
+        )
+    ):
+        raise ValueError("任务超时与实际完成的规划阶段不符")
+    if (original is None) != (event["mono_ns"] >= request["deadline_ns"]):
+        raise ValueError("规划收尾时间与任务截止不符")
+
+
+def _model(run: dict, until: int, replay_of: dict | None) -> None:
     calls = {}
     for event in run["events"]:
         if "call_id" in event:
@@ -164,13 +248,15 @@ def _model(run: dict, until: int) -> None:
             call[kind] = event
     if list(calls) != [r["call_id"] for r in run["requests"]]:
         raise ValueError("调用记录与模型事件顺序不符")
-    for request in run["requests"]:
+    for index, request in enumerate(run["requests"]):
         call = calls[request["call_id"]]
         start = call["model.started"]
         end = call["model.completed"]
         if any(e["request_id"] != request["request_id"] for e in call.values()):
             raise ValueError("模型阶段的请求标识不一致")
-        _transport(run, request, call)
+        original = replay_of["requests"][index] if replay_of is not None else None
+        _transport(run, request, call, original)
+        _post_timeout(request, call, original)
         times = [request["started_ns"], start["mono_ns"]]
         if request["invoked_ns"] is not None:
             times.append(request["invoked_ns"])
@@ -209,6 +295,8 @@ def _model(run: dict, until: int) -> None:
             if request["structured_ns"] != compiled["structured_ns"]:
                 raise ValueError("结构化提案时刻不符")
             times.extend((request["validated_ns"], compiled["mono_ns"]))
+        if "planner.timeout" in call:
+            times.append(call["planner.timeout"]["mono_ns"])
         _ordered(*times, until)
 
 
@@ -458,9 +546,16 @@ def _draft_gate(run: dict) -> None:
         _ordered(max(gate["arrived_ns"], gate["released_ns"]), actions[0]["mono_ns"])
 
 
-def check(run: dict) -> None:
+def check(run: dict, *, replay_of: dict | None = None) -> None:
+    if replay_of is not None:
+        # A virtual receipt never serves as its own original timing witness.
+        check(replay_of)
+        if not same(run, replay_of, ("limits", "timeout_s", "prefix_requests")) or len(
+            run["requests"]
+        ) != len(replay_of["requests"]):
+            raise ValueError("重放预算、前缀或调用数与原件不符")
     until = _observations(run)
     _deadline(run)
-    _model(run, until)
+    _model(run, until, replay_of)
     _barriers(run, until)
     _draft_gate(run)

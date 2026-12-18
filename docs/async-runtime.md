@@ -108,8 +108,26 @@ revision=..., token_usage=..., cost_usd=..., price_version=...)` 报告可用的
 
 驱动器默认总时限 180 秒，包含等待、修复、回退和校验。总时限优先，同时到期按
 `RUN_TIMEOUT` 进入 `FAILED`。此时还在等待的传输另记 `MODEL_CANCELLED`。
+如果适配器已返回，转交结果时才到总时限，保留 `returned_ns`，不再把传输记为取消。
+挂起时由事件循环的计时器中断等待。此时没有返回时刻。核对实际取消或失败事件，
+不使用主机单调时钟的 `completed_ns` 推算缺失的返回时刻。两种时钟可能以不同速度推进。
 内核在实际交付和发布时再次检查截止时间。
 交互运行可显式传入同一单调时钟域的 `deadline_ns`。提供器应使用异步传输，在取消时释放资源。
+
+传输结束后才触及总时限时，请求和 `planner.timeout` 事件用 `run_timeout_phase` 记录
+发现超时的阶段。该事件的 `error_code` 是 `RUN_TIMEOUT`，请求保留此前已登记的错误。
+
+| `run_timeout_phase` | 已经观察到的进度 |
+|---|---|
+| `model.completed` | 传输已收尾，尚未开始解析 |
+| `parse`、`planner.completed` | 解析结束或交付屏障已通过，尚未登记交付 |
+| `planner.received`、`validation` | 已登记交付，尚未开始校验或校验被中断 |
+| `graph.compiled` | 校验完成，保留提案和校验记录，禁止安装 |
+| `model.failed`、`planner.invalid`、`planner.clarify` | 已记录服务失败、校验错误或澄清请求，停止修复和回退 |
+
+例如单次时限为 30 秒，总时限为 31 秒。答复在第 30.1 秒返回，收尾落盘又用了 1 秒。
+传输记录 `deadline_error=MODEL_TIMEOUT`，请求另记 `run_timeout_phase=model.completed`，
+任务最终以 `RUN_TIMEOUT` 失败。已启动的校验线程可能稍后结束，其结果不能再生效。
 
 ## 策略与屏障
 

@@ -20,7 +20,7 @@ from streampilot.planning import (
 from streampilot.planning.catalog import Catalog
 
 from .limits import Budget
-from .signals import Checkpoint
+from .signals import Checkpoint, ReplayProgress
 
 
 @dataclass(frozen=True)
@@ -36,9 +36,18 @@ class InvalidOutput:
 class RecordedDeadline:
     """A non-executable offline timeout, after matching the recorded input."""
 
-    code: str
-    phase: Literal["entry", "pending", "return"]
+    code: str | None
+    phase: Literal["entry", "pending", "return"] | None
     driver_first: bool = False
+    run_timeout_phase: str | None = None
+
+
+@dataclass
+class _Attempt:
+    run: str
+    info: dict
+    entry: dict
+    replay: RecordedDeadline | None = None
 
 
 class OfflineDeadlines(ABC):
@@ -184,6 +193,10 @@ _REOBSERVE = {
 }
 
 
+class _RunExpired(Exception):
+    """A run deadline observed after the provider has settled."""
+
+
 class Planning:
     def __init__(
         self,
@@ -199,7 +212,7 @@ class Planning:
         self.budget, self.deadline = budget, deadline_ns
         self.requests: list[dict] = []
         self.transports: set[asyncio.Task] = set()
-        self._run_timers: list[asyncio.Timeout] = []
+        self._run_timers: dict[asyncio.Timeout, asyncio.Event] = {}
         self.driver_timer: asyncio.Timeout | None = None
         self.cancelling_request: str | None = None
 
@@ -224,7 +237,7 @@ class Planning:
         # deliveries just as the original clock did, without a wall-time delay.
         if not driver_first or self.driver_timer is None:
             self.cancelling_request = request_id
-            for timer in self._run_timers:
+            for timer in reversed(self._run_timers):
                 if not timer.expired():
                     timer.reschedule(0)
         if self.driver_timer is not None and not self.driver_timer.expired():
@@ -251,13 +264,12 @@ class Planning:
 
     async def _invoke(
         self,
-        fields: dict,
-        info: dict,
+        attempt: _Attempt,
         telemetry: Telemetry,
-        run: str,
         start: int,
         timer: asyncio.Timeout,
     ) -> object:
+        run, info, fields = attempt.run, attempt.info, attempt.entry
         args = deepcopy((fields["snapshot"], fields["revisions"], fields["budget"]))
         streaming = getattr(self.planner, "propose_with_telemetry", None)
         method = streaming if streaming is not None else self.planner.propose
@@ -277,7 +289,7 @@ class Planning:
         fields.update(started_ns=start, invoked_ns=None, returned_ns=None)
         self.requests.append(fields)
         self.budget.requests += 1
-        replay = (
+        replay = attempt.replay = (
             self.planner.recorded_deadline(*args)
             if isinstance(self.planner, OfflineDeadlines)
             else None
@@ -306,12 +318,13 @@ class Planning:
             returned = self.clock()
             telemetry.close()
             if "completed_ns" not in fields and not timer.expired():
-                if replay is None or replay.phase == "return":
+                if replay is None or replay.phase in (None, "return"):
                     fields["returned_ns"] = returned
                 timer.reschedule(None)
                 self._check_time(fields, returned, replay.code if replay else None)
 
-    async def _transport(self, entry: dict, info: dict, run: str) -> object:
+    async def _transport(self, attempt: _Attempt) -> object:
+        run, info, entry = attempt.run, attempt.info, attempt.entry
         clock = self.clock
         telemetry = Telemetry(clock)
 
@@ -335,9 +348,7 @@ class Planning:
         if run_limited:
             end = self.deadline
         timer = asyncio.timeout(max(0, end - start) / 1e9)
-        task = asyncio.create_task(
-            self._invoke(entry, info, telemetry, run, start, timer)
-        )
+        task = asyncio.create_task(self._invoke(attempt, telemetry, start, timer))
         self.transports.add(task)
         task.add_done_callback(self._detach)
         try:
@@ -356,9 +367,12 @@ class Planning:
                 entry["deadline_error"] = "MODEL_TIMEOUT"
             raise ProviderError("MODEL_TIMEOUT") from None
         except asyncio.CancelledError:
-            if task.done() and entry.get("deadline_error") == "RUN_TIMEOUT":
-                # A resumed provider can return past the deadline one event
-                # loop turn before shield forwards its already settled result.
+            if task.done() and (
+                entry.get("deadline_error") == "RUN_TIMEOUT"
+                or (entry.get("returned_ns") is not None and self._expired())
+            ):
+                # Shield may still be forwarding an already settled reply.
+                # A later task cutoff cannot cancel a completed transmission.
                 raise ProviderError("RUN_TIMEOUT") from None
             if task.cancelled() and not asyncio.current_task().cancelling():
                 raise ProviderError("MODEL_CANCELLED") from None
@@ -387,20 +401,60 @@ class Planning:
                 entry.update(metrics)
                 self.core.record(run, "model.completed", **{**info, **metrics})
 
+    def _check_stage(self, attempt: _Attempt, phase: str) -> None:
+        """A task cutoff after transport cannot rewrite the transport outcome."""
+        entry, replay = attempt.entry, attempt.replay
+        if (
+            "completed_ns" not in entry
+            or entry.get("deadline_error") == "RUN_TIMEOUT"
+            or not (self._expired() or (replay and replay.run_timeout_phase == phase))
+        ):
+            return
+        entry["run_timeout_phase"] = phase
+        entry.setdefault("error_code", "RUN_TIMEOUT")
+        self.core.record(
+            attempt.run,
+            "planner.timeout",
+            **attempt.info,
+            error_code="RUN_TIMEOUT",
+            run_timeout_phase=phase,
+        )
+        # A stale request cannot own the global failure. Its driver will
+        # close the current generation on the same absolute task deadline.
+        stale = self.core.snapshot(attempt.run)["epoch"] != entry["request_epoch"]
+        self._expire_run(entry["request_id"], driver_first=stale)
+        raise _RunExpired
+
+    async def _replay_validation(self, attempt: _Attempt) -> None:
+        if isinstance(self.checkpoint, ReplayProgress):
+            previous_first = await self.checkpoint.during_validation(
+                attempt.info["through_rev"], attempt.info["retry_index"]
+            )
+            if previous_first:
+                # An older held delivery observed this same cutoff first.
+                # Await its real cancellation and stale-context decision.
+                if len(self._run_timers) != 2:
+                    raise ProviderError("REPLAY_MISMATCH")
+                timer, done = next(iter(self._run_timers.items()))
+                if not timer.expired():
+                    timer.reschedule(0)
+                await done.wait()
+        self._check_stage(attempt, "validation")
+
     async def run(self, request: dict, headers: dict, policy: str) -> dict:
         # Only the transport has a per-call timeout. The absolute run limit also
         # bounds held delivery, repairs and validation, without changing the prompt.
         timer = asyncio.timeout(self._remaining())
         # Wake planners before their supervising driver. Otherwise the driver
         # can tear down an older delivery before its own timeout is observed.
-        self._run_timers.insert(0, timer)
+        self._run_timers[timer] = asyncio.Event()
         try:
             async with timer:
                 return await self._plan(request, headers, policy)
-        except TimeoutError:
+        except (TimeoutError, _RunExpired):
             return self.core.fail(request, "RUN_TIMEOUT")
         finally:
-            self._run_timers.remove(timer)
+            self._run_timers.pop(timer).set()
             if self.cancelling_request == request["request_id"]:
                 self.cancelling_request = None
 
@@ -463,10 +517,10 @@ class Planning:
                 "retry_index": index,
             }
             entry = {**info, **inputs}
+            attempt = _Attempt(run, info, entry)
             try:
-                raw = await self._transport(entry, info, run)
-                if self._expired():
-                    raise ProviderError("RUN_TIMEOUT")
+                raw = await self._transport(attempt)
+                self._check_stage(attempt, "model.completed")
                 invalid = None
                 try:
                     if isinstance(raw, InvalidOutput):
@@ -479,6 +533,7 @@ class Planning:
                     entry["structured_ns"] = self.clock()
                 except ProposalError as problem:
                     invalid = problem
+                self._check_stage(attempt, "parse")
                 try:
                     await self.checkpoint("planner.completed", {**info, "run_id": run})
                 except asyncio.CancelledError:
@@ -491,8 +546,7 @@ class Planning:
                     raise
                 if invalid and invalid.code == "DELIVERY_CANCELLED":
                     raise ProviderError("REPLAY_MISMATCH")
-                if self._expired():
-                    raise ProviderError("RUN_TIMEOUT")
+                self._check_stage(attempt, "planner.completed")
                 received = self.clock()
                 timing = {
                     "delivered_ns": received,
@@ -500,12 +554,20 @@ class Planning:
                 }
                 entry.update(timing)
                 c.record(run, "planner.received", **info, **timing)
+                self._check_stage(attempt, "planner.received")
+                if attempt.replay and attempt.replay.run_timeout_phase:
+                    await self._replay_validation(attempt)
                 if invalid:
                     raise invalid
                 start = self.clock()
-                candidate = await asyncio.to_thread(
-                    compile_plan, request, proposal, headers, strategy=method
-                )
+                try:
+                    candidate = await asyncio.to_thread(
+                        compile_plan, request, proposal, headers, strategy=method
+                    )
+                except asyncio.CancelledError:
+                    self._check_stage(attempt, "validation")
+                    raise
+                self._check_stage(attempt, "validation")
                 end = self.clock()
                 entry.update(proposal=proposal, validated_ns=end)
                 c.record(
@@ -516,31 +578,33 @@ class Planning:
                     elapsed_ms=(end - start) / 1e6,
                     count=len(candidate["nodes"]),
                 )
-                if self._expired():
-                    raise ProviderError("RUN_TIMEOUT")
+                self._check_stage(attempt, "graph.compiled")
                 return c.install(
                     request, **candidate, retain_reads=policy == "filter_only"
                 )
             except Clarification as exc:
-                if self._expired():
-                    return c.fail(request, "RUN_TIMEOUT")
+                self._check_stage(attempt, "validation")
                 entry["proposal"] = proposal
                 entry["error_code"] = "CLARIFY"
                 c.record(run, "planner.clarify", **info, error_code="CLARIFY")
+                self._check_stage(attempt, "planner.clarify")
                 return c.wait_for_user(request, "CLARIFY", question=exc.question)
             except ProviderError as exc:
-                code = "RUN_TIMEOUT" if self._expired() else exc.code
+                self._check_stage(attempt, "model.completed")
+                code = exc.code
                 if "started_ns" in entry:
                     entry["error_code"] = code
                     c.record(run, "model.failed", **info, error_code=code)
+                    self._check_stage(attempt, "model.failed")
+                elif self._expired():
+                    code = "RUN_TIMEOUT"
                 if code == "RUN_TIMEOUT":
                     return c.fail(request, code)
                 return c.wait_for_user(
                     request, code, question="规划服务不可用，请确认后重试。"
                 )
             except ProposalError as exc:
-                if self._expired():
-                    return c.fail(request, "RUN_TIMEOUT")
+                self._check_stage(attempt, "validation")
                 errors = [{"code": exc.code, "path": exc.path}]
                 entry.update(error_code=exc.code, errors=errors)
                 c.record(
@@ -548,6 +612,7 @@ class Planning:
                     "planner.invalid",
                     **{**info, "validation_errors": errors, "error_code": exc.code},
                 )
+                self._check_stage(attempt, "planner.invalid")
                 if (
                     exc.code in _REOBSERVE
                     or index + 1 == len(strategies)

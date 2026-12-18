@@ -206,7 +206,9 @@ async def replay(root: Path, entry: dict) -> dict:
             if planner.remaining:
                 raise ValueError("重放未消费全部模型调用记录")
         try:
-            current = archive.verify_execution(Path(tmp), m, entry, current)
+            current = archive.verify_execution(
+                Path(tmp), m, entry, current, replay_of=previous
+            )
         except ValueError as exc:
             raise ValueError(f"重放证据无效，{exc}") from exc
         digests = current["digests"]

@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
 
 from streampilot.core import Coordinator
 from streampilot.evaluation import archive, cases, driver, experiments, manifest
+from streampilot.execution import semantic
 from streampilot.execution.semantic import ProviderError
 from streampilot.providers.replay import ReplayPlanner
 from streampilot.runtime import Runtime
@@ -22,6 +24,40 @@ START = {
     "fixture_id": FIXTURE["fixture"],
 }
 SECOND = 10**9
+
+
+def _driver_clock(patch):
+    loop = asyncio.get_running_loop()
+
+    def clock():
+        return int(loop.time() * SECOND)
+
+    class TimedRuntime(Runtime):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **{**kwargs, "clock": clock})
+
+    patch.setattr(driver, "Runtime", TimedRuntime)
+    patch.setattr(driver, "time", SimpleNamespace(monotonic_ns=clock))
+
+
+def _experiment(client, key, mode, **limits):
+    profile = {
+        "provider": client.provider,
+        "model": client.model,
+        "revision": "v1",
+        "prompt_hash": "a" * 64,
+    }
+    provider = experiments.Provider(
+        profile, lambda: client(cases.scenario(key)["steps"])
+    )
+    m = manifest.build(
+        policies=["patch_async"],
+        case_ids=[key],
+        mode=mode,
+        profile=profile,
+        **limits,
+    )
+    return m, provider
 
 
 @pytest.mark.parametrize("index", [0, 1, 2])
@@ -182,13 +218,6 @@ async def test_timeout_archive_reexecutes_at_the_observed_boundary(
     pending = when in {"pending", "deferred"}
     milestone = asyncio.Event()
 
-    def clock():
-        return int(loop.time() * SECOND)
-
-    class TimedRuntime(Runtime):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **{**kwargs, "clock": clock})
-
     class Client(ReplayPlanner):
         model = "bounds"
         provider = "sim"
@@ -243,27 +272,16 @@ async def test_timeout_archive_reexecutes_at_the_observed_boundary(
             milestone.set()
         return details
 
-    profile = {
-        "provider": Client.provider,
-        "model": Client.model,
-        "revision": "v1",
-        "prompt_hash": "a" * 64,
-    }
-    provider = experiments.Provider(
-        profile, lambda: Client(cases.scenario(key)["steps"])
-    )
-    m = manifest.build(
-        policies=["patch_async"],
-        case_ids=[key],
-        mode=mode,
-        profile=profile,
+    m, provider = _experiment(
+        Client,
+        key,
+        mode,
         timeout_s=30 if total else 180,
         model_timeout_s=60 if total else 30,
     )
     (entry,) = m["runs"]
     with monkeypatch.context() as patch:
-        patch.setattr(driver, "Runtime", TimedRuntime)
-        patch.setattr(driver, "time", SimpleNamespace(monotonic_ns=clock))
+        _driver_clock(patch)
         patch.setattr(Coordinator, "record", record)
         patch.setattr(driver._Experiment, "inject", observe_injection)
         patch.setattr(driver._Experiment, "require", observe_milestone)
@@ -304,7 +322,7 @@ async def test_timeout_archive_reexecutes_at_the_observed_boundary(
 
 
 @pytest.mark.parametrize(
-    "damage", ["before_start", "after_end", "reversed", "no_entry", "pending"]
+    "damage", ["before_start", "after_end", "reversed", "no_entry", "pending", "timer"]
 )
 @pytest.mark.parametrize("joint", [False, True])
 async def test_check_transport_receipts_against_durable_phases(tmp_path, damage, joint):
@@ -319,8 +337,11 @@ async def test_check_transport_receipts_against_durable_phases(tmp_path, damage,
         "reversed": {"returned_ns": call["invoked_ns"] - 1},
         "no_entry": {"invoked_ns": None, "returned_ns": None},
         "pending": {"returned_ns": None},
+        "timer": {"returned_ns": None, "deadline_error": "MODEL_TIMEOUT"},
     }[damage]
     call.update(changes)
+    if damage == "timer":
+        call["error_code"] = "MODEL_TIMEOUT"
     if joint:
         for events in (r["events"], r["observations"]):
             for row in events:
@@ -412,3 +433,262 @@ async def test_only_offline_records_may_supply_a_timeout_and_inputs_must_match(
         run = (await rt.create(START))["run_id"]
         assert (await rt.wait(run))["freeze_reason"] == "REPLAY_MISMATCH"
         assert replay.remaining == 1
+
+
+@pytest.mark.parametrize(
+    "key,revision,index,mode,stage,reply",
+    [
+        (KEY, 1, 0, "end_to_end", "shield", "valid"),
+        (KEY, 1, 0, "end_to_end", "parse", "valid"),
+        (KEY, 1, 0, "end_to_end", "parse", "garbled"),
+        (KEY, 1, 0, "end_to_end", "planner.completed", "valid"),
+        (KEY, 3, 2, "end_to_end", "validation", "valid"),
+        ("race-01.C", 3, 0, "end_to_end", "validation", "clarify"),
+        ("edit-01.C", 2, 2, "end_to_end", "graph.compiled", "not_observed"),
+        ("edit-01.C", 2, 2, "end_to_end", "graph.compiled", "observed"),
+        (KEY, 1, 0, "end_to_end", "double", "valid"),
+        (KEY, 1, 0, "end_to_end", "model.completed", "broken"),
+        (KEY, 1, 0, "end_to_end", "planner.received", "garbled"),
+        (KEY, 1, 0, "end_to_end", "planner.received", "valid"),
+        (KEY, 1, 0, "end_to_end", "graph.compiled", "valid"),
+        (KEY, 1, 0, "end_to_end", "model.failed", "broken"),
+        (KEY, 1, 0, "end_to_end", "planner.clarify", "clarify"),
+        ("edit-01.C", 2, 2, "end_to_end", "planner.invalid", "garbled"),
+        ("edit-01.C", 2, 2, "end_to_end", "model.completed", "valid"),
+        ("add-01.A", 2, 1, "same_state", "double", "broken"),
+        ("race-01.B", 2, 0, "same_state", "shield", "garbled"),
+        ("race-01.B", 2, 0, "same_state", "planner.received", "valid"),
+        ("race-01.B", 2, 0, "same_state", "graph.compiled", "valid"),
+        ("race-01.C", 3, 0, "end_to_end", "model.completed", "valid"),
+        ("race-01.C", 3, 0, "same_state", "graph.compiled", "valid"),
+        (KEY, 3, 0, "same_state", "shield", "broken"),
+        (KEY, 3, 1, "same_state", "planner.invalid", "garbled"),
+        (KEY, 3, 2, "end_to_end", "graph.compiled", "valid"),
+    ],
+)
+async def test_run_deadline_after_real_return(
+    tmp_path, advance_loop, monkeypatch, key, revision, index, mode, stage, reply
+):
+    from streampilot.evaluation import _timing
+
+    loop = asyncio.get_running_loop()
+    target = revision, index
+    entered = []
+    phase = "model.completed" if stage in {"shield", "double"} else stage
+
+    class Client(ReplayPlanner):
+        model = "tail"
+        provider = "sim"
+
+        async def propose(self, snapshot, revisions, budget):
+            point = snapshot["accepted_rev"], budget["retry_index"]
+            entered.append(point)
+            if point == target:
+                if stage == "shield":
+                    # Forward the reply to shield on the same turn as a blocked
+                    # callback. The parent still awaits the already finished task.
+                    loop.call_later(0, advance_loop, 61)
+                    await asyncio.sleep(0)
+                if stage == "double":
+                    advance_loop(31)
+                if reply == "broken":
+                    raise ProviderError("MODEL_UNAVAILABLE")
+                if reply == "garbled":
+                    return "{"
+                if reply == "clarify":
+                    return await ReplayPlanner().propose(snapshot, revisions, budget)
+            elif point[0] == revision:
+                return "{"
+            return await super().propose(snapshot, revisions, budget)
+
+    original = Coordinator.record
+    parse = semantic.parse_proposal
+    compile_plan = semantic.compile_plan
+    observe = driver.Barriers.__call__
+    release = threading.Event()
+
+    def record(self, run, name, **kw):
+        result = original(self, run, name, **kw)
+        if name == "planner.timeout":
+            release.set()
+        if (
+            stage != "shield"
+            and name == phase
+            and (kw["through_rev"], kw["retry_index"]) == target
+        ):
+            advance_loop(61)
+        return result
+
+    def delayed_parse(raw):
+        try:
+            return parse(raw)
+        finally:
+            if entered and entered[-1] == target:
+                advance_loop(61)
+
+    def delayed_validation(*args, **kwargs):
+        if entered and entered[-1] == target:
+            if stage == "validation":
+                loop.call_soon_threadsafe(advance_loop, 61)
+            assert release.wait(15)
+        return compile_plan(*args, **kwargs)
+
+    async def checkpoint(self, event, fields):
+        if event == "publication.denied" and reply == "not_observed":
+            await asyncio.Future()
+        await observe(self, event, fields)
+        if event == "publication.denied" and reply == "observed":
+            release.set()
+        if event == stage == "planner.completed":
+            advance_loop(61)
+
+    async def hold_denial(self, point):
+        if point.name == "publication.denied":
+            await asyncio.Future()
+
+    m, provider = _experiment(Client, key, mode, timeout_s=60, model_timeout_s=30)
+    (entry,) = m["runs"]
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        patch.setattr(Coordinator, "record", record)
+        if stage == "parse":
+            patch.setattr(semantic, "parse_proposal", delayed_parse)
+        if stage == "validation" or reply == "observed":
+            patch.setattr(semantic, "compile_plan", delayed_validation)
+        if stage == "planner.completed" or reply in {"observed", "not_observed"}:
+            patch.setattr(driver.Barriers, "__call__", checkpoint)
+        if reply == "observed":
+            patch.setattr(driver.Barriers, "before_consume", hold_denial)
+        try:
+            async with asyncio.timeout(180):
+                await experiments.evaluate(tmp_path, m, provider=provider)
+        finally:
+            release.set()
+    r = archive.read_run(tmp_path, m, entry)
+    assert r["state"]["status"] == "FAILED"
+    assert r["state"]["freeze_reason"] == "RUN_TIMEOUT" and not r["state"]["head_id"]
+    assert bool(r["prefix_requests"]) == (mode == "same_state")
+    assert entered.count(target) == 1
+    q = next(q for q in r["requests"] if (q["through_rev"], q["retry_index"]) == target)
+    assert q["returned_ns"] < q["deadline_ns"]
+    if stage == "shield":
+        assert q["completed_ns"] >= q["deadline_ns"]
+    assert not {"first_token_ns", "cost_usd", "token_usage"} & q.keys()
+    assert q.get("deadline_error") == ("MODEL_TIMEOUT" if stage == "double" else None)
+    assert q["run_timeout_phase"] == phase
+    if phase not in {"model.failed", "planner.invalid", "planner.clarify"}:
+        assert q["error_code"] == "RUN_TIMEOUT"
+    assert ("validated_ns" in q) == (stage == "graph.compiled")
+    assert ("proposal" in q) == (stage in {"graph.compiled", "planner.clarify"})
+    events = [e for e in r["events"] if e.get("call_id") == q["call_id"]]
+    assert not any(e["type"] == "model.cancelled" for e in events)
+    assert events[-1]["type"] == "planner.timeout"
+    assert events[-1]["run_timeout_phase"] == phase
+    assert events[-1]["mono_ns"] >= q["deadline_ns"]
+    assert not [
+        e
+        for e in r["events"]
+        if e["mono_ns"] >= q["deadline_ns"]
+        and e["type"]
+        in {
+            "plan.installed",
+            "action.ready",
+            "model.started",
+            "tool.sent",
+            "publication",
+        }
+    ]
+    if reply in {"observed", "not_observed"}:
+        denial = next(b for b in r["barriers"] if b["event"] == "publication.denied")
+        assert bool(denial["arrived_ns"]) == (reply == "observed")
+        assert not any(
+            s.get("event") == "plan.installed" and s["type"] == "release"
+            for s in r["schedule"]
+        )
+    if key == "race-01.B" and stage in {"graph.compiled", "planner.received"}:
+        assert any(
+            e["type"] == "plan.installed"
+            and e["through_rev"] == 3
+            and e["mono_ns"] <= q["delivered_ns"]
+            for e in r["events"]
+        )
+        assert any(e["type"] == "failure.denied" for e in r["events"])
+    async with asyncio.timeout(15):
+        assert (await experiments.replay(tmp_path, entry))["digests"] == r["digests"]
+    assert entered.count(target) == 1
+    if stage == "double":
+        for row in [q, *r["events"], *r["observations"]]:
+            if row.get("call_id") == q["call_id"] and "returned_ns" in row:
+                row["returned_ns"] = q["invoked_ns"]
+        with pytest.raises(ValueError):
+            _timing.check(r)
+
+
+@pytest.mark.parametrize("total", [True, False])
+async def test_timeout_must_match_original_clock_even_on_replay(
+    tmp_path, advance_loop, monkeypatch, total
+):
+    from copy import deepcopy
+
+    from streampilot.evaluation import _timing, trial
+
+    class Late(ReplayPlanner):
+        async def propose(self, *args):
+            advance_loop(61 if total else 31)
+            return await super().propose(*args)
+
+    with monkeypatch.context() as patch:
+        _driver_clock(patch)
+        original = await trial.run(
+            tmp_path, KEY, planner=Late(STEPS), model_timeout_s=30, timeout_s=60
+        )
+    _timing.check(original)
+    (q,) = original["requests"]
+    assert q["deadline_error"] == ("RUN_TIMEOUT" if total else "MODEL_TIMEOUT")
+    assert "first_token_ns" not in q and "run_timeout_phase" not in q
+    early = deepcopy(original)
+    for stream in ("requests", "events", "observations"):
+        for row in early[stream]:
+            if "returned_ns" in row:
+                row["returned_ns"] = row["invoked_ns"]
+    with pytest.raises(ValueError, match="返回时间"):
+        _timing.check(early)
+    with pytest.raises(ValueError, match="返回时间"):
+        _timing.check(early, replay_of=early)
+    # A fresh local overrun cannot be evidence of a fast, simulated cutoff.
+    with pytest.raises(ValueError, match="本地预算"):
+        _timing.check(original, replay_of=original)
+
+
+@pytest.mark.parametrize("total", [True, False])
+async def test_pending_timer_has_no_provider_return_timestamp(
+    tmp_path, advance_loop, total
+):
+    class Pending(ReplayPlanner):
+        model = "pending"
+        provider = "sim"
+
+        async def propose(self, *args):
+            # Advance asyncio's cancellation timer only. The host clock still
+            # measures real receipts, and the adapter never returns a reply.
+            asyncio.get_running_loop().call_soon(advance_loop, 61)
+            await asyncio.Future()
+
+    m, provider = _experiment(
+        Pending,
+        KEY,
+        "end_to_end",
+        timeout_s=60 if total else 180,
+        model_timeout_s=90 if total else 30,
+    )
+    (entry,) = m["runs"]
+    async with asyncio.timeout(180):
+        await experiments.evaluate(tmp_path, m, provider=provider)
+    run = archive.read_run(tmp_path, m, entry)
+    (call,) = run["requests"]
+    assert call["invoked_ns"] is not None and call["returned_ns"] is None
+    assert call["deadline_error"] == ("RUN_TIMEOUT" if total else "MODEL_TIMEOUT")
+    assert call["error_code"] == ("MODEL_CANCELLED" if total else "MODEL_TIMEOUT")
+    assert "run_timeout_phase" not in call
+    async with asyncio.timeout(15):
+        assert (await experiments.replay(tmp_path, entry))["digests"] == run["digests"]

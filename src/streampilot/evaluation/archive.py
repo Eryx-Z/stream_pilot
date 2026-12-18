@@ -355,13 +355,15 @@ def read_prefix(root: Path, m: dict, entry: dict) -> dict:
     return data
 
 
-def verify_execution(folder: Path, m: dict, entry: dict, data: dict) -> dict:
+def verify_execution(
+    folder: Path, m: dict, entry: dict, data: dict, *, replay_of: dict | None = None
+) -> dict:
     """One audit for a freshly exported stage, a sealed run or offline re-execution."""
     try:
         _identity(m, entry, data)
         _check_databases(folder, data)
         if data["events"]:
-            _timing.check(data)
+            _timing.check(data, replay_of=replay_of)
         artifacts = _safe(folder / "artifacts" / data["state"].get("run_id", ""))
         data = {**data, "artifacts": artifacts}
         data["score"] = diagnosis.score(data, diagnosis.replay_command(entry))

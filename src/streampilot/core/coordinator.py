@@ -243,6 +243,7 @@ class Coordinator:
             "returned_ns",
             "deadline_ns",
             "deadline_error",
+            "run_timeout_phase",
             "completed_ns",
             "delivered_ns",
             "structured_ns",

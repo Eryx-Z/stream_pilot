@@ -13,6 +13,7 @@ from streampilot.execution.semantic import (
     RecordedDeadline,
     Telemetry,
 )
+from streampilot.execution.signals import ReplayProgress
 from streampilot.execution.store import relative_path
 from streampilot.providers.replay import RecordedPlanner
 
@@ -20,22 +21,108 @@ from . import driver
 from ._prefix import _Names
 
 
-class _Timeline(driver.Barriers):
+class _Timeline(driver.Barriers, ReplayProgress):
     """Count actual callbacks, including work delivered while the model was running."""
 
-    def __init__(self):
+    def __init__(self, previous: dict):
         super().__init__()
         self.callbacks = 0
+        self.adopted = 0
         self.changed = asyncio.Event()
+        self.validation: dict[tuple[int, int], tuple[int, int, dict | None]] = {}
+        self.limit: tuple[int, int, int] | None = None
+        self.previous_first: set[tuple[int, int]] = set()
+        self.unconsumed = []
+        self.hold_denial = False
+        self.denial_arrived: bool | None = None
+        if not any(q.get("run_timeout_phase") for q in previous["requests"]):
+            return
+        self.unconsumed = [
+            step for step in previous["missing"] if step["reason"] == "TIMEOUT"
+        ]
+        self.hold_denial = any(
+            gate["event"] == "plan.installed" and gate["hold"] and gate["cleanup"]
+            for gate in previous["barriers"]
+        )
+        if self.hold_denial:
+            for gate in previous["barriers"]:
+                if gate["event"] == "publication.denied":
+                    self.denial_arrived = gate["arrived_ns"] is not None
+        callbacks = adopted = 0
+        for event in previous["events"]:
+            if event["type"] == "result.received" and event["effect_class"] == "read":
+                callbacks += 1
+            elif event["type"] == "node.adopted":
+                adopted += 1
+            elif event["type"] == "planner.timeout":
+                consumed = [
+                    step
+                    for step in previous["schedule"]
+                    if step["type"] in {"milestone", "release"}
+                    and step["mono_ns"] <= event["mono_ns"]
+                ]
+                key = event["through_rev"], event["retry_index"]
+                self.validation[key] = (
+                    callbacks,
+                    adopted,
+                    consumed[-1] if consumed else None,
+                )
+                if event["epoch"] > event["request_epoch"]:
+                    self.limit = event["epoch"], callbacks, adopted
+                prior = previous["events"][event["seq"] - 2]
+                if (
+                    prior["type"] == "failure.denied"
+                    and prior["reason"] == "STALE_CONTEXT"
+                    and prior["failure"] == "RUN_TIMEOUT"
+                    and prior["epoch"] == event["epoch"]
+                ):
+                    self.previous_first.add(key)
+
+    async def before_consume(self, point: driver.Barrier) -> None:
+        # Arrival survives, but a verified task deadline interrupted consumption.
+        if (point.name == "publication.denied" and self.hold_denial) or any(
+            step["event"] == point.name and step["match"] == point.match
+            for step in self.unconsumed
+        ):
+            await asyncio.Future()
+
+    async def before_execution(self, epoch: int) -> None:
+        # A superseded reply may validate concurrently with new computations.
+        # The driver cancels this worker when the recorded task cutoff fires.
+        if self.limit == (epoch, self.callbacks, self.adopted):
+            await asyncio.Future()
+
+    async def observe_denial(self) -> None:
+        if self.denial_arrived:
+            for point in self.points:
+                if point.name == "publication.denied":
+                    await point.arrived.wait()
+                    return
+            raise ProviderError("REPLAY_MISMATCH")
+
+    async def during_validation(self, revision: int, index: int) -> bool:
+        callbacks, adopted, step = self.validation[revision, index]
+        await self.after(callbacks, adopted)
+        if step:
+            await self.observed(step)
+        await self.observe_denial()
+        return (revision, index) in self.previous_first
 
     async def __call__(self, event: str, fields: dict) -> None:
         if event == "callback.received":
             self.callbacks += 1
             self.changed.set()
+        elif event == "node.adopted":
+            self.adopted += 1
+            self.changed.set()
+        elif event == "publication.denied" and self.denial_arrived is False:
+            # The file worker committed the denial but was cancelled before
+            # notifying the driver. The durable decision is still audited.
+            await asyncio.Future()
         await super().__call__(event, fields)
 
-    async def after(self, count: int) -> None:
-        while self.callbacks < count:
+    async def after(self, count: int, adopted: int = 0) -> None:
+        while self.callbacks < count or self.adopted < adopted:
             self.changed.clear()
             await self.changed.wait()
 
@@ -59,11 +146,12 @@ class Playback(RecordedPlanner):
         start = previous["prefix_requests"]
         self.records = previous["requests"][start:]
         super().__init__(self.records)
-        self.timeline = _Timeline()
+        self.timeline = _Timeline(previous)
         callbacks = 0
         self.release = {}
         self.progress: dict[str, dict] = {}
         self.driver_first: set[str] = set()
+        late = {r["call_id"] for r in self.records if r.get("run_timeout_phase")}
         expired = False
         for event in previous["events"]:
             if event["type"] == "result.received" and event["effect_class"] == "read":
@@ -76,7 +164,9 @@ class Playback(RecordedPlanner):
                 self.release[event["call_id"], event["type"]] = callbacks
                 if event["type"] == "model.cancelled" and expired:
                     self.driver_first.add(event["call_id"])
-                if event.get("deadline_error") == "RUN_TIMEOUT":
+                if event.get("deadline_error") == "RUN_TIMEOUT" or (
+                    event["type"] == "model.completed" and event["call_id"] in late
+                ):
                     # Recreate only actual, verified progress during this call.
                     for step in previous["schedule"]:
                         if (
@@ -122,6 +212,14 @@ class Playback(RecordedPlanner):
         await self.timeline.after(self.release[call, "model.completed"])
         if step := self.progress.get(call):
             await self.timeline.observed(step)
+        if row.get("run_timeout_phase") in {
+            "model.completed",
+            "model.failed",
+            "parse",
+            "planner.completed",
+            "planner.received",
+        }:
+            await self.timeline.observe_denial()
         # Telemetry accepts only the public measurement fields. These new timing
         # samples are never written over, or billed as, the original interaction.
         telemetry.usage(**row)

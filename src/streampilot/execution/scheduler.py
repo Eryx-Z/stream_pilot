@@ -12,7 +12,7 @@ from streampilot.planning import ProposalError, read_eligible
 from .limits import Budget
 from .semantic import Planner, Planning
 from .service import SourceService
-from .signals import Checkpoint
+from .signals import Checkpoint, ReplayProgress
 from .tools import execute_node, prepare_draft
 
 
@@ -296,6 +296,8 @@ class Session:
         c, run = self.core, self.run
         while True:
             await asyncio.sleep(0)
+            if isinstance(self.checkpoint, ReplayProgress):
+                await self.checkpoint.before_execution(epoch)
             self.changed.clear()
             state = c.snapshot(run)
             if (

@@ -99,18 +99,24 @@ class RecordedPlanner(OfflineDeadlines):
         if not self.remaining:
             return None
         record = self._records[self._next]
-        if not (reason := record.get("deadline_error")):
+        reason = record.get("deadline_error")
+        after = record.get("run_timeout_phase")
+        if not reason and not after:
             return None
         self._match(snapshot, revisions, budget)
+        if not reason:
+            return RecordedDeadline(None, None, run_timeout_phase=after)
         if reason not in {"RUN_TIMEOUT", "MODEL_TIMEOUT"}:
             raise ProviderError("REPLAY_MISMATCH")
         if record["invoked_ns"] is None:
             # No provider received this input. Verify and consume the logical
             # attempt here, without calling even the simulated transport.
             self._next += 1
-            return RecordedDeadline(reason, "entry")
+            return RecordedDeadline(reason, "entry", run_timeout_phase=after)
         return RecordedDeadline(
-            reason, "pending" if record["returned_ns"] is None else "return"
+            reason,
+            "pending" if record["returned_ns"] is None else "return",
+            run_timeout_phase=after,
         )
 
     async def propose(
@@ -126,4 +132,12 @@ class RecordedPlanner(OfflineDeadlines):
             return InvalidOutput(
                 errors[0]["code"], errors[0]["path"], "structured_ns" in record
             )
+        if record.get("run_timeout_phase") in {
+            "parse",
+            "planner.completed",
+            "planner.received",
+            "validation",
+        }:
+            # The interrupted stage never yielded an approved proposal.
+            return InvalidOutput("RUN_TIMEOUT", "$", "structured_ns" in record)
         raise ProviderError(record.get("error_code", "REPLAY_MISMATCH"))
