@@ -420,3 +420,85 @@ async def test_cancellation_drains_submitted_seal_under_all_writer_locks(
             await job
     assert len(list(root.rglob("seal.json"))) == 1
     assert matrix.analyze(root)["admitted"] == 1
+
+
+async def test_cancel_second_queued_admission_keeps_auditable_fifo_prefix(
+    tmp_path, monkeypatch
+):
+    import threading
+
+    root = tmp_path / "new"
+    adapters = providers(monkeypatch)
+    sample = [r["case_id"] for r in cases.cases("dev")[:3]]
+    matrix.register(root, **adapters, split="dev", mode="end_to_end", case_ids=sample)
+    queued = asyncio.Event()
+    release = threading.Event()
+    workers = []
+
+    def blocked(*args):
+        assert release.wait(timeout=5)
+        return matrix._admit(*args)
+
+    class PausedWriter(matrix.ThreadPoolExecutor):
+        def submit(self, operation, *args):
+            if operation is matrix._admit:
+                workers.append(asyncio.current_task())
+                if len(workers) == 6:
+                    queued.set()
+                operation = blocked
+            return super().submit(operation, *args)
+
+    monkeypatch.setattr(matrix, "ThreadPoolExecutor", PausedWriter)
+    job = asyncio.create_task(matrix.evaluate(root, **adapters))
+    try:
+        await asyncio.wait_for(queued.wait(), 5)
+        for _ in range(2):
+            workers[1].cancel()
+            await asyncio.sleep(0)
+            assert not workers[1].done()
+        with pytest.raises(ValueError, match="写入"):
+            matrix.analyze(root)
+    finally:
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(job, 5)
+    data = matrix.analyze(root)
+    assert data["admitted"] == 6 and data["planned"] == 9
+    assert all(
+        g["evidence"] == {"interrupted": 2, "missing": 1}
+        for g in data["summary"].values()
+    )
+    assert len(workers) == 6 and all(task.done() for task in workers)
+    with pytest.raises(ValueError, match="重复启动"):
+        await matrix.evaluate(root, **adapters)
+    assert len(list(root.rglob("start.json"))) == 6
+
+
+async def test_cancel_one_session_stops_blocked_siblings_without_refill(
+    tmp_path, monkeypatch
+):
+    root = tmp_path / "new"
+    adapters = providers(monkeypatch)
+    sample = [r["case_id"] for r in cases.cases("dev")[:3]]
+    matrix.register(root, **adapters, split="dev", mode="end_to_end", case_ids=sample)
+    running = asyncio.Event()
+    workers = []
+
+    async def blocked(*args):
+        workers.append(asyncio.current_task())
+        if len(workers) == 6:
+            running.set()
+        await asyncio.Future()
+
+    monkeypatch.setattr(experiments, "_execute", blocked)
+    job = asyncio.create_task(matrix.evaluate(root, **adapters))
+    try:
+        await asyncio.wait_for(running.wait(), 5)
+        workers[1].cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(job, 5)
+    finally:
+        job.cancel()
+        await asyncio.gather(job, return_exceptions=True)
+    assert len(workers) == 6 and all(task.cancelled() for task in workers)
+    assert matrix.analyze(root)["admitted"] == 6

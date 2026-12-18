@@ -235,48 +235,58 @@ async def evaluate(
             "final_success": 0,
         }
 
-        async def persist[T](operation: Callable[..., T], *args: object) -> T:
-            write = io.submit(operation, *args)
-            done = asyncio.wrap_future(write)
-            try:
-                return await asyncio.shield(done)
-            except asyncio.CancelledError:
-                if operation is _admit:
-                    write.cancel()
-                # Keep all archive locks until submitted seals have drained.
-                while not done.done():
-                    with suppress(asyncio.CancelledError):
-                        await asyncio.shield(done)
-                raise
+        workers: list[asyncio.Task[None]] = []
 
         async def worker(number: int) -> None:
             previous = None
-            for slot in pending:
-                # No await between taking a slot and queuing the durable start.
-                arm = slot["arm"]
-                m = studies[arm]
-                index = (slot["ordinal"] - 1) // len(_ARMS)
-                entry = m["runs"][index]
-                stage = await persist(
-                    _admit, root, plan, slot, number, previous, m, entry
-                )
-                result = await experiments._execute(
-                    stage, m, entry, providers[arm], prepared.get((arm, index))
-                )
-                score = await persist(
-                    archive.finish, root / arm, m, entry, stage, result
-                )
-                previous = stage.parent / "seal.json"
-                summary["completed"] += 1
-                for field in ("triggered", "strict_success", "final_success"):
-                    summary[field] += int(score[field])
-                if progress:
-                    progress(slot.copy(), score)
+            write: asyncio.Future | None = None
+
+            async def persist[T](operation: Callable[..., T], *args: object) -> T:
+                nonlocal write
+                write = asyncio.wrap_future(io.submit(operation, *args))
+                return await asyncio.shield(write)
+
+            try:
+                for slot in pending:
+                    # Also catch cancellation before a sibling's first turn.
+                    if any(task.cancelling() for task in workers):
+                        raise asyncio.CancelledError
+                    # No await between taking a slot and queuing the durable start.
+                    arm = slot["arm"]
+                    m = studies[arm]
+                    index = (slot["ordinal"] - 1) // len(_ARMS)
+                    entry = m["runs"][index]
+                    stage = await persist(
+                        _admit, root, plan, slot, number, previous, m, entry
+                    )
+                    result = await experiments._execute(
+                        stage, m, entry, providers[arm], prepared.get((arm, index))
+                    )
+                    score = await persist(
+                        archive.finish, root / arm, m, entry, stage, result
+                    )
+                    previous = stage.parent / "seal.json"
+                    summary["completed"] += 1
+                    for field in ("triggered", "strict_success", "final_success"):
+                        summary[field] += int(score[field])
+                    if progress:
+                        progress(slot.copy(), score)
+            except asyncio.CancelledError:
+                # TaskGroup alone lets siblings continue after a child cancellation.
+                for task in workers:
+                    if task is not asyncio.current_task() and not task.cancelling():
+                        task.cancel()
+                # Never withdraw an assigned ordinal. Drain starts and seals
+                # under the archive locks, even after repeated cancellation.
+                while write is not None and not write.done():
+                    with suppress(asyncio.CancelledError):
+                        await asyncio.shield(write)
+                raise
 
         with ThreadPoolExecutor(max_workers=1) as io:
             async with asyncio.TaskGroup() as group:
                 for number in range(1, plan["workers"] + 1):
-                    group.create_task(worker(number))
+                    workers.append(group.create_task(worker(number)))
         if summary["completed"] != summary["planned"]:
             # TaskGroup treats an independently cancelled child as successful.
             raise asyncio.CancelledError("H3 会话中断，已保留原始证据")
