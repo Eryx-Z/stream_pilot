@@ -324,6 +324,17 @@ class Computations:
                 "publish",
             ):
                 permit = event["permit"]
+                if permit["effect_class"] == "compute" and node not in self.supported:
+                    self.check(
+                        event,
+                        "compute_inputs",
+                        False,
+                        "计算许可须对应当前修订中来源、参数和依赖均匹配的节点",
+                        sorted(self.supported),
+                        {"node_id": node, "inputs": permit.get("inputs")},
+                        "dependency",
+                    )
+                    continue
                 deps = (
                     ["render"]
                     if permit["effect_class"] == "publish"
