@@ -7,6 +7,7 @@ from hashlib import sha256
 import pytest
 
 from streampilot.evaluation import cases, trial
+from streampilot.evaluation._measurements import Trace
 from streampilot.providers.replay import ReplayPlanner
 
 
@@ -31,6 +32,69 @@ def reject(key, run):
     assert score["final_success"] and not score["strict_success"]
     assert score["first_failure"]
     return score
+
+
+async def wrong_plan(tmp_path, key, steps, extra):
+    run = await trial.run(
+        tmp_path, key, policy="full_async", planner=ReplayPlanner(steps)
+    )
+    score = run["score"]
+    assert score["triggered"] and not score["strict_success"]
+    failures = score["violations"]
+    assert {"installed_goal", "compute_dependencies"} <= {c["code"] for c in failures}
+    assert not [c for c in failures if c["category"] == "infrastructure"]
+    for kind, code in (
+        ("action.ready", "compute_inputs"),
+        ("node.adopted", "compute_adoption"),
+    ):
+        seq = observed(run, kind, node_id=extra)["seq"]
+        assert any(
+            c["seq"] == seq and c["code"] == code and c["category"] == "dependency"
+            for c in failures
+        )
+    return run
+
+
+async def test_extra_metric_does_not_hide_or_prove_later_mean(tmp_path):
+    key = "mean-01.C"
+    steps = cases.scenario(key)["steps"]
+    for step in steps:
+        step["goal"]["entities"]["AMD"]["metrics"].append("gross_margin")
+    extra = "margin/AMD/2025"
+    run = await wrong_plan(tmp_path, key, steps, extra)
+    statuses = {r["node_id"]: r["status"] for r in run["score"]["compute_reuse"]}
+    assert statuses[extra] == "unverified"
+    assert statuses["parse/NVDA/2025"] == "verified"
+    mean = observed(run, "node.adopted", node_id="mean_latest", epoch=2)
+    (change,) = Trace(key, run, "end_to_end").interventions()
+    assert change["status"] == "exact" and change["action"]["seq"] == mean["seq"]
+
+    # The mean still has the right value and digest, but one input has lost its proof.
+    reused = observed(run, "artifact.reused", node_id="parse/NVDA/2025")
+    reused["artifact_digest"] = "spoofed"
+    run["score"] = trial.rescore(key, run)
+    assert any(
+        c["seq"] == mean["seq"] and c["code"] == "compute_adoption"
+        for c in run["score"]["violations"]
+    )
+    (change,) = Trace(key, run, "end_to_end").interventions()
+    assert change["status"] == "unresolved" and change["action"] is None
+
+
+async def test_extra_company_does_not_hide_later_withdrawal(tmp_path):
+    key = "edit-01.C"
+    steps = cases.scenario(key)["steps"]
+    goal = steps[0]["goal"]
+    goal["entities"]["AMD"] = {"display_years": [2025], "metrics": ["revenue"]}
+    goal["summary"] = {"members": ["NVDA"]}
+    run = await wrong_plan(tmp_path, key, steps, "parse/AMD/2025")
+    assert run["score"]["final_success"]
+    (change,) = Trace(key, run, "end_to_end").interventions()
+    assert change["kind"] == "withdrawal" and change["status"] == "exact"
+    assert (
+        change["action"]["seq"]
+        == observed(run, "sources.active", plan_version=2)["seq"]
+    )
 
 
 @pytest.mark.parametrize("policy", ["full_async", "patch_batch"])
