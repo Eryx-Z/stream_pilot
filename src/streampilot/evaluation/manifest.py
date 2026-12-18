@@ -190,7 +190,7 @@ def _public(profile: dict) -> None:
             expected["model"] = "fixture-clarify"
         if digest(profile) != digest(expected):
             raise ValueError("固定回放仅接受登记的公开配置")
-    elif profile.keys() != required:
+    elif profile["provider"] == profiles.ROUTED or profile.keys() != required:
         profiles.validate(profile)
 
 
@@ -268,6 +268,13 @@ def build(
         raise ValueError("交换次序只适用于贯穿 B 的诊断复验")
     config = fixture_profile() if profile is None else deepcopy(profile)
     _public(config)
+    if config["provider"] == profiles.ROUTED and (
+        arms != ["patch_async"]
+        or seed != 20261218
+        or timeout_s != 180
+        or Limits(**limits) != Limits()
+    ):
+        raise ValueError("H3 仅支持 patch_async、种子 20261218 和既定本地预算")
     m = {
         "schema_version": 1,
         "spec_version": "1.0",
