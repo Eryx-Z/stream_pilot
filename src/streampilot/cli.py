@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from .core.journal import encode
 from .evaluation import _files, archive, cases, experiments, manifest, playback, report
+from .providers.profiles import LOCAL_SLOTS
 
 
 def _pricing(path: Path | None) -> dict:
@@ -40,11 +41,16 @@ def provider(
     *,
     base_url: str | None = None,
     max_output_tokens: int = 1024,
+    parallel: int = 1,
     ledger: Path | None = None,
     responses_config: Path | None = None,
     allow_paid: bool = False,
 ) -> experiments.Provider | None:
     """Resolve only public configuration. Factories run after all preflight checks."""
+    if name not in ("qwen-9b", "qwen-2b") and (
+        type(parallel) is not int or parallel != 1
+    ):
+        raise ValueError("仅本地 Qwen 模型支持并发运行")
     if (
         type(allow_paid) is not bool
         or allow_paid
@@ -73,6 +79,7 @@ def provider(
             small=name == "qwen-2b",
             base_url=base_url,
             max_output_tokens=max_output_tokens,
+            parallel=parallel,
         )
     if name != "fixture-replay":
         raise ValueError("未登记的提供器，固定回放请用 fixture-replay")
@@ -83,6 +90,7 @@ def _provider(args: argparse.Namespace) -> experiments.Provider | None:
     return provider(
         args.provider,
         base_url=args.base_url,
+        parallel=int(getattr(args, "parallel", 1)),
         max_output_tokens=args.max_output_tokens,
         ledger=args.ledger,
         responses_config=args.responses_config,
@@ -148,6 +156,13 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="保留已启动但未封存的回合，只运行尚未启动的回合",
     )
+    for command in (make, run):
+        command.add_argument(
+            "--parallel",
+            choices=tuple(map(str, LOCAL_SLOTS)),
+            default="1",
+            help="本地 Qwen 并发会话上限，须与服务槽数和清单一致，默认 1",
+        )
     for command in (demo, make, run):
         command.add_argument(
             "--provider",

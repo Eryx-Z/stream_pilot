@@ -1,11 +1,17 @@
 #!/bin/bash
-# Opt-in x86_64 Linux lab. No download on install, startup, verify, or replay.
+# Opt-in Linux lab. ARM64 uses an existing verified build. No download on install, startup, verify, or replay.
 set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin
 root="${STREAMPILOT_LAB:-$HOME/.cache/streampilot-lab}"
 fail() { printf '%s\n' "$1" >&2; exit 2; }
 
+parallel=1
+if [[ $# == 3 && ( "$1" == serve || "$1" == serve-small ) && "$2" == --parallel ]]; then
+    parallel=$3
+    [[ "$parallel" =~ ^[14568]$ ]] || fail "并发数须为 1、4、5、6 或 8。"
+    set -- "$1"
+fi
 [[ $# == 1 && "$root" = /* && "$root" != / && "$root" != *:* && "$root" != *$'\n'* &&
    "$root" == "$(realpath -m -- "$root")" ]] || fail "缓存须为独立绝对路径，不可经过符号链接。"
 
@@ -25,6 +31,14 @@ asset() {
 }
 
 action=$1
+platform="$(uname -s)-$(uname -m)"
+case "$platform" in
+    Linux-x86_64) ;;
+    Linux-aarch64)
+        [[ "$action" != prepare ]] || fail "ARM64 请先备好已核验的本机构建与模型缓存。"
+        ;;
+    *) fail "模型缓存仅适用于 Linux x86_64 或 ARM64。" ;;
+esac
 case "$action" in
     prepare)
         [[ ! -e "$root" && ! -L "$root" ]] || fail "缓存目录已存在。请先 verify 或指定新目录。"
@@ -37,38 +51,47 @@ case "$action" in
         [[ -d "$root" ]] || fail "缓存不存在。请先运行 prepare。"
         cd -- "$root"
         ;;
-    *) fail "用法　llama-lab.sh prepare | verify | serve | serve-small" ;;
+    *) fail "用法　llama-lab.sh prepare | verify | serve | serve-small [--parallel N]" ;;
 esac
 
-[[ "$(uname -s)-$(uname -m)" == Linux-x86_64 ]] || fail "此预编译缓存只适用于 Linux x86_64。"
 release=https://github.com/ggml-org/llama.cpp/releases/download/b13432
 weights=https://huggingface.co/unsloth
 llama="llama-b13432-bin-ubuntu-cuda-12.8-x64.tar.gz"
 cuda=cudart-$llama
 main=Qwen3.5-9B-Q4_K_M.gguf
 small=Qwen3.5-2B-Q4_K_M.gguf
-asset 5ce71bfe70523d0ffce3c2df0481ec067d277c8911296e2ceb18839ee8ddc1ee \
-    "download/$llama" "$release/$llama"
-asset b7b74dce48bd496cfb6fa8c4ef2bae029f774346cd860d404528433e9c40f8ef \
-    "download/$cuda" "$release/$cuda"
-asset 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8 \
-    "models/$main" "$weights/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/$main"
-asset aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223 \
-    "models/$small" "$weights/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$small"
-
-if [[ "$action" == prepare ]]; then
-    for section in llama cuda; do
-        tar --extract --gzip --file "download/${!section}" --directory "runtime/$section" \
-            --no-same-owner --no-same-permissions --strip-components=1 --keep-old-files
-    done
+if [[ "$platform" == Linux-x86_64 ]]; then
+    asset 5ce71bfe70523d0ffce3c2df0481ec067d277c8911296e2ceb18839ee8ddc1ee \
+        "download/$llama" "$release/$llama"
+    asset b7b74dce48bd496cfb6fa8c4ef2bae029f774346cd860d404528433e9c40f8ef \
+        "download/$cuda" "$release/$cuda"
+fi
+if [[ "$platform" == Linux-x86_64 || "$action" != serve-small ]]; then
+    asset 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8 \
+        "models/$main" "$weights/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/$main"
+fi
+if [[ "$platform" == Linux-x86_64 || "$action" != serve ]]; then
+    asset aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223 \
+        "models/$small" "$weights/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$small"
 fi
 
-check_file ac14777ad9b2a6c0ce716f14866042e13c4bc3b3f5b188df2f09057c150274ff runtime/llama/llama-server
-check_file 68506b6ce3abb1e22eb6e406b44cde21b0de5c1efc2b71ce421da3c37e3f6fe3 runtime/llama/libggml-cuda.so
-check_file aa570b23c1179da319594325880347a40ab292334a3d4e674dbe6e282f8937ab runtime/llama/libllama-server-impl.so
-check_file 18a5df540d156e9aff0363776fefab7884b614f122847b51c3eb1da772048e5c runtime/cuda/libcublas.so.12
-check_file 974927b9af78cadc0412ea3ab296da791af02c2dd0de5a35b5f0fbb8dc5d0a4d runtime/cuda/libcublasLt.so.12
-check_file c3a75b33af334a3486d197dbd1584a2985183ba4688d237a2be5f2f679329920 runtime/cuda/libcudart.so.12
+if [[ "$platform" == Linux-aarch64 ]]; then
+    check_file bd122b7c9983b1cdc1f12d44b8dfe20778ba3a7f78b4410ecb1ef62657ef6e99 runtime/llama/llama-server
+else
+    if [[ "$action" == prepare ]]; then
+        for section in llama cuda; do
+            tar --extract --gzip --file "download/${!section}" --directory "runtime/$section" \
+                --no-same-owner --no-same-permissions --strip-components=1 --keep-old-files
+        done
+    fi
+
+    check_file ac14777ad9b2a6c0ce716f14866042e13c4bc3b3f5b188df2f09057c150274ff runtime/llama/llama-server
+    check_file 68506b6ce3abb1e22eb6e406b44cde21b0de5c1efc2b71ce421da3c37e3f6fe3 runtime/llama/libggml-cuda.so
+    check_file aa570b23c1179da319594325880347a40ab292334a3d4e674dbe6e282f8937ab runtime/llama/libllama-server-impl.so
+    check_file 18a5df540d156e9aff0363776fefab7884b614f122847b51c3eb1da772048e5c runtime/cuda/libcublas.so.12
+    check_file 974927b9af78cadc0412ea3ab296da791af02c2dd0de5a35b5f0fbb8dc5d0a4d runtime/cuda/libcublasLt.so.12
+    check_file c3a75b33af334a3486d197dbd1584a2985183ba4688d237a2be5f2f679329920 runtime/cuda/libcudart.so.12
+fi
 
 case "$action" in
     serve) file=$main; name=Qwen/Qwen3.5-9B; port=18082 ;;
@@ -78,12 +101,16 @@ esac
 for folder in tmp cache/{home,CUDA,huggingface}; do
     [[ -d "$folder" && "$(realpath -e -- "$folder")" == "$root/$folder" ]] || fail "缓存路径越界。"
 done
+batch=(--batch-size 512 --ubatch-size 256)
+if ((parallel > 1)); then
+    batch=(--cont-batching --batch-size 1024 --ubatch-size 512)
+fi
 exec env -i PATH="$PATH" LANG=C.UTF-8 HOME="$PWD/cache/home" TMPDIR="$PWD/tmp" TMP="$PWD/tmp" TEMP="$PWD/tmp" \
     XDG_CACHE_HOME="$PWD/cache" CUDA_CACHE_PATH="$PWD/cache/CUDA" HF_HOME="$PWD/cache/huggingface" \
     CUDA_VISIBLE_DEVICES=0 LD_LIBRARY_PATH="$PWD/runtime/llama:$PWD/runtime/cuda" \
     "$PWD/runtime/llama/llama-server" --model "$PWD/models/$file" \
     --alias "$name" --offline --host 127.0.0.1 --port "$port" --cors-origins localhost \
-    --no-ui --no-agent --no-slots --no-mmproj --parallel 1 --ctx-size 8192 --threads 6 \
-    --batch-size 512 --ubatch-size 256 --gpu-layers all --fit off --flash-attn on \
+    --no-ui --no-agent --no-slots --no-mmproj --parallel "$parallel" --ctx-size "$((8192 * parallel))" --threads 6 \
+    "${batch[@]}" --gpu-layers all --fit off --flash-attn on \
     --no-context-shift --no-cache-prompt --cache-ram 0 --no-cache-idle-slots --slot-prompt-similarity 0 --ctx-checkpoints 0 \
     --jinja --reasoning off --temp 0 --seed 20261218 --log-timestamps --verbosity 3

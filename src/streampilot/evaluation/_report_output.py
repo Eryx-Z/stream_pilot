@@ -201,6 +201,13 @@ def markdown(data: dict) -> str:
             lines.append("费用表中的模拟金额只用于核对预算，不表示实际支出。")
     if profile.get("transport") == "chat-completions-sse":
         lines.append("本机配置声明需另行核验设备、模型权重和服务器构建。")
+        lab = profile["declared_lab"]
+        if lab["slots"] > 1:
+            lines.append(
+                f"声明负载为 {lab['gpu'] or '诊断端点'}，单进程 {lab['slots']} 槽，"
+                f"每槽上下文 {lab['context']}，总上下文 {lab['total_context']}。"
+                "按清单顺序空槽补位，实际在途数随任务进度变化。时延仅适用于该负载。"
+            )
     results = []
     timing = []
     access = []
@@ -431,6 +438,12 @@ def markdown(data: dict) -> str:
 def write(target: Path, data: dict) -> None:
     target.mkdir(parents=True, exist_ok=False)
     m = data["manifest"]
+    load = {}
+    if m["execution"]["workers"] > 1:
+        load = {
+            "workers": m["execution"]["workers"],
+            "scheduling": m["profile"]["declared_lab"]["scheduling"],
+        }
     summary = [
         {
             "policy": policy,
@@ -441,6 +454,7 @@ def write(target: Path, data: dict) -> None:
             "model": m["profile"]["model"],
             "manifest_id": m["manifest_id"],
             "scorer": m["scorer"]["sha256"],
+            **load,
             **row,
         }
         for policy, row in data["summary"].items()
@@ -462,7 +476,7 @@ def write(target: Path, data: dict) -> None:
     )
     _csv(
         target / "comparisons.csv",
-        data["comparisons"],
+        [{**load, **row} for row in data["comparisons"]],
         ["hypothesis", "candidate", "reference", "subset", "tasks", "positions"],
     )
     with (target / "report.json").open("x", encoding="utf-8") as stream:

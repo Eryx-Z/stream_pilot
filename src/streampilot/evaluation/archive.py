@@ -134,11 +134,15 @@ def started(root: Path, m: dict, entry: dict) -> bool:
     return bool(_history(root, m, entry))
 
 
-def begin(root: Path, m: dict, entry: dict) -> Path:
-    attempts = _history(root, m, entry)
+def _next_attempt(attempts: list[Path]) -> int:
     number = len(attempts) + 1
     if number > MAX_ATTEMPTS:
         raise ValueError(f"已达重试上限 {MAX_ATTEMPTS}，请检查中断原因并新建实验")
+    return number
+
+
+def begin(root: Path, m: dict, entry: dict) -> Path:
+    number = _next_attempt(_history(root, m, entry))
     path = _attempts(root, entry) / str(number)
     path.mkdir(parents=True, exist_ok=True)
     _files.put(
@@ -181,14 +185,18 @@ def _check_seal(folder: Path, attempts: list[Path]) -> None:
         raise ValueError(f"证据或启动记录缺失或已改变 {folder} {' '.join(missing)}")
 
 
-def restore(root: Path, m: dict, entry: dict) -> bool:
+def restore(root: Path, m: dict, entry: dict, *, check_retry: bool = False) -> bool:
     target = run_path(root, entry)
     attempts = _history(root, m, entry)
     if attempts and (attempts[-1] / "seal.json").exists() and not target.exists():
         stage = _safe(attempts[-1] / "stage")
         _check_seal(stage, attempts)
         _move(stage, target)
-    return target.exists()
+    if target.exists():
+        return True
+    if check_retry:
+        _next_attempt(attempts)
+    return False
 
 
 def _inputs(m: dict, entry: dict) -> dict:
@@ -423,17 +431,32 @@ def check_read_failure(
 def read_prefix(root: Path, m: dict, entry: dict) -> dict:
     data = _files.read(prefix_path(root, entry))
     if (
-        data["manifest_id"] != m["manifest_id"]
-        or data["case_id"] != entry["case_id"]
-        or data["repeat"] != entry["repeat"]
+        data.get("manifest_id") != m["manifest_id"]
+        or data.get("case_id") != entry["case_id"]
+        or data.get("repeat") != entry["repeat"]
+        or not {"prefix", "error", "preparation_ns"} <= data.keys()
     ):
         raise ValueError("中立前缀属于其他实验")
     p = data["prefix"]
+    pair = {
+        "case_id": entry["case_id"],
+        "repeat": entry["repeat"],
+        **{k: m[k] for k in ("seed", "reverse", "timeout_s")},
+    }
     if (
         (p is None) != (data["error"] is not None)
         or type(data["preparation_ns"]) is not int
         or data["preparation_ns"] < 0
-        or (p is not None and digest(p["state"]) != p["digest"])
+        or (
+            p is not None
+            and (
+                not isinstance(p, dict)
+                or p.get("schema_version") != 1
+                or digest(p.get("pair")) != digest(pair)
+                or not isinstance(p.get("state"), dict)
+                or digest(p["state"]) != p.get("digest")
+            )
+        )
     ):
         raise ValueError("中立前缀内容已改变")
     if "read_failure" in data:

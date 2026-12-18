@@ -289,7 +289,7 @@ def build(
             "max_foreground_actions": 1,
             "max_repair_calls": 1,
             "max_full_fallbacks": 1,
-            "workers": 1,
+            "workers": config.get("declared_lab", {}).get("slots", 1),
         },
         "data": cases.hashes(),
         "scorer": scorer_identity(),

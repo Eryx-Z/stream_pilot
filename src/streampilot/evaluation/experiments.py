@@ -1,8 +1,11 @@
-"""Serial matched experiments. No participant is constructed during archive inspection."""
+"""Matched experiments. No participant is constructed during archive inspection."""
 
+import asyncio
 import sqlite3
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -109,11 +112,11 @@ async def _execute(
     if provider and (
         planner is None
         or (
-            "transport" in provider.profile
+            "transport" in m["profile"]
             and getattr(planner, "profile_id", None) != digest(m["profile"])
         )
         or any(
-            getattr(planner, key, None) != provider.profile[key]
+            getattr(planner, key, None) != m["profile"][key]
             for key in ("provider", "model")
         )
     ):
@@ -129,6 +132,69 @@ async def _execute(
     )
 
 
+async def _parallel(
+    root: Path,
+    m: dict,
+    provider: Provider,
+    pending: list[int],
+    account: Callable[[int, dict], None],
+) -> None:
+    """One session per slot. The parent owns the archive lock through shutdown."""
+    prepared: dict[Path, dict] = {}
+    prefixes = {}
+    if m["mode"] == "same_state":
+        # Prepare every pair before starting the first measured session.
+        for index in pending:
+            entry = m["runs"][index]
+            path = archive.prefix_path(root, entry)
+            if path not in prepared:
+                if not path.exists():
+                    _files.put(path, await _prepare(m, entry))
+                prepared[path] = archive.read_prefix(root, m, entry)
+            prefixes[index] = prepared[path]
+
+    remaining = iter(pending)
+
+    async def persist[T](operation: Callable[..., T], *args: object) -> T:
+        write = io.submit(operation, *args)
+        done = asyncio.wrap_future(write)
+        try:
+            return await asyncio.shield(done)
+        except asyncio.CancelledError:
+            # Withdraw queued admissions. Let started writes and completed
+            # sessions' seals drain without blocking the event loop.
+            if operation is archive.begin:
+                write.cancel()
+            await done
+            raise
+
+    async def worker() -> None:
+        # No await between taking the next FIFO entry and submitting its start.
+        for index in remaining:
+            entry = m["runs"][index]
+            stage = await persist(archive.begin, root, m, entry)
+            result = await _execute(
+                stage, m, entry, provider, deepcopy(prefixes.get(index))
+            )
+            score = await persist(archive.finish, root, m, entry, stage, result)
+            account(index, score)
+
+    # Serialize durable starts, audits and seals outside the sessions' event loop.
+    # Join a write already in progress before the outer writer can release its lock.
+    width = min(len(pending), m["execution"]["workers"])
+    with ThreadPoolExecutor(max_workers=1) as io:
+        tasks = [asyncio.create_task(worker()) for _ in range(width)]
+        try:
+            await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:
+                # A cancelled gather has already signalled every sibling.
+                # A second cancellation would interrupt their cleanup.
+                if not task.cancelling():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def evaluate(
     root: Path,
     m: dict,
@@ -141,8 +207,12 @@ async def evaluate(
         raise ValueError("保留中断回合选项须为布尔值")
     manifest.validate(m)
     profile = provider.profile if provider else manifest.fixture_profile()
-    if digest(profile) != digest(m["profile"]):
+    identity = digest(m["profile"])
+    if digest(profile) != identity or (provider and provider.profile_id != identity):
         raise ValueError("提供器、模型或配置版本与清单不符")
+    parallel = m["execution"]["workers"] > 1
+    if parallel:
+        m = deepcopy(m)
     summary = {
         "planned": len(m["runs"]),
         "completed": 0,
@@ -154,25 +224,48 @@ async def evaluate(
     if preserve_interrupted:
         summary["interrupted"] = 0
 
-    def account(entry: dict, score: dict) -> None:
-        summary["completed"] += 1
-        for key in ("triggered", "strict_success", "final_success"):
-            summary[key] += int(score[key])
-        if progress:
-            progress(entry, score)
+    cursor = 0
+    scores: dict[int, dict | None] = {}
+
+    def account(index: int, score: dict | None) -> None:
+        nonlocal cursor
+        if score is not None:
+            summary["completed"] += 1
+            for key in ("triggered", "strict_success", "final_success"):
+                summary[key] += int(score[key])
+        if not progress:
+            return
+        if not parallel:
+            if score is not None:
+                progress(m["runs"][index], score)
+            return
+        # Only progress waits for earlier entries. Seals and refill never do.
+        scores[index] = score
+        while cursor in scores:
+            ready = scores.pop(cursor)
+            if ready is not None:
+                progress(m["runs"][cursor].copy(), ready)
+            cursor += 1
 
     with archive.writer(root, m):
         pending = []
         # Validate every existing archive before making even the first new call.
-        for entry in m["runs"]:
-            if archive.restore(root, m, entry):
-                account(entry, archive.read_run(root, m, entry)["score"])
+        for index, entry in enumerate(m["runs"]):
+            if archive.restore(
+                root, m, entry, check_retry=parallel and not preserve_interrupted
+            ):
+                account(index, archive.read_run(root, m, entry)["score"])
                 summary["skipped"] += 1
             elif preserve_interrupted and archive.started(root, m, entry):
                 summary["interrupted"] += 1
+                account(index, None)
             else:
-                pending.append(entry)
-        for entry in pending:
+                pending.append(index)
+        if parallel and provider:
+            await _parallel(root, m, provider, pending, account)
+            return summary
+        for index in pending:
+            entry = m["runs"][index]
             preparation = None
             if m["mode"] == "same_state":
                 path = archive.prefix_path(root, entry)
@@ -181,7 +274,7 @@ async def evaluate(
                 preparation = archive.read_prefix(root, m, entry)
             stage = archive.begin(root, m, entry)
             result = await _execute(stage, m, entry, provider, preparation)
-            account(entry, archive.finish(root, m, entry, stage, result))
+            account(index, archive.finish(root, m, entry, stage, result))
     return summary
 
 

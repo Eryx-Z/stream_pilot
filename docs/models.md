@@ -22,7 +22,7 @@ scripts/llama-lab.sh verify
 scripts/llama-lab.sh serve
 ```
 
-`serve-small` 启动 2B，`serve` 启动 9B。两者各一槽。脚本会先核对文件，再用隔离的环境启动服务，禁用下载、界面、思考和请求间缓存。首次启动后先用语料之外的虚构请求检查协议。端口无鉴权，只在可信主机使用。
+`serve-small` 启动 2B，`serve` 启动 9B。默认均为一槽。脚本会先核对文件，再用隔离的环境启动服务，禁用下载、界面、思考和请求间缓存。首次启动后先用语料之外的虚构请求检查协议。端口无鉴权，只在可信主机使用。
 
 另一终端可以执行以下开发集配对。清单会锁定两臂共用的模型配置，包括提示、模式、序列化方式、采样与预算。两种策略看到同一类公开事实，分别返回变更数组或完整目标。`--cases` 选择诊断子集，去掉该选项才覆盖开发集的 18 个场景。新实验使用新路径。
 
@@ -42,6 +42,32 @@ uv run --frozen python -m streampilot report --run-dir runs/dev-pair --out repor
 `manifest` 不连接模型。`evaluate` 校验清单与全部已有记录后，按清单顺序逐项创建独立规划器。`--preserve-interrupted` 恢复已封存但未完成归档的结果，跳过已启动且未封存的回合，单列中断数，不补分、不替换。未登记启动的槽位可继续执行。日常调试默认仍允许受限重试。Python 接口为 `experiments.evaluate(..., preserve_interrupted=True)`，返回值的 `interrupted` 与 `completed` 分列，`skipped` 只计已封存的跳过项。
 
 `replay` 和 `report` 可在模型服务关闭后运行。重放只使用已经校验的提案或公开的失败记录，复现原有的交付顺序和超时阶段，不再访问端点、读取凭据或写费用账本。重放时间不计入原推理时延。参见[归档约定](./experiments.md)与[报告分母](./reports.md)。
+
+## 在 GB10 上并发试跑
+
+本地 Qwen 可选 `--parallel 1`、`4`、`5`、`6` 或 `8`。服务、清单和执行须使用同一槽数。默认仍用单槽，批容量为 512 和 256。固定回放和 Responses 只接受单工作器。Python 用 `p = local_provider(parallel=6)` 创建提供器，传入 `manifest.build(profile=p.profile, ...)` 和 `await experiments.evaluate(root, m, provider=p, ...)`。并发数只从已校验的登记配置读取。
+
+Linux ARM64 直接使用已核验的本机静态构建。脚本不安装软件，在 ARM64 上禁用 `prepare`。先把文末列出的服务器和选定模型放到受信任的缓存目录。9B 需要 `runtime/llama/llama-server` 和 `models/Qwen3.5-9B-Q4_K_M.gguf`。启动时脚本核验两者的 SHA-256。单独执行 `verify` 还要求存在 2B 权重。下面的服务只监听 `127.0.0.1:18082`。
+
+```bash
+export STREAMPILOT_LAB="$HOME/.cache/streampilot-lab"
+mkdir -p "$STREAMPILOT_LAB"/{tmp,cache/{home,CUDA,huggingface}}
+scripts/llama-lab.sh serve --parallel 6
+```
+
+在另一终端冻结并执行 36 个开发回合。若改用诊断端口，两个命令都必须加相同的 `--base-url`，结果只用于诊断。
+
+```bash
+uv run --frozen python -m streampilot manifest --split dev --mode end_to_end \
+  --policies patch_async full_async --seed 20261218 --provider qwen-9b \
+  --parallel 6 --out dev-6.json
+uv run --frozen python -m streampilot evaluate --manifest dev-6.json \
+  --provider qwen-9b --parallel 6 --preserve-interrupted --out runs/dev-6
+```
+
+- 服务器启动参数包含 `--parallel 6 --ctx-size 49152 --cont-batching --batch-size 1024 --ubatch-size 512 --threads 6`。每槽上下文为 8192，总上下文等于槽数乘 8192。仅加载一份模型，不启用推测解码、思考和请求间缓存。单次请求仍用 `financial-report-v2`、严格 JSON 模式、温度 0、种子 20261218，默认输出上限 1024。
+- `execution.workers` 与 `profile.declared_lab.slots` 相同。调度版本 `fifo-refill-v1` 按既定配对顺序取下一项，某槽封存完成就补位，无需等待其他槽。进度按清单顺序显示，实际开始、完成及重叠情况以原记录为准。每个会话独立使用规划器、运行目录、数据库、工具、预算和时限。排队等待空槽不消耗任务时限。并发时先核验全部旧记录，在启动待测会话前制备同状态配对的中立前缀，各臂独立重建。
+- 清单和回放不探测服务器。采集前后要独立核实设备、构建、权重、启动参数、槽数和可用 KV 容量，确保每槽实际有 8192 个上下文位置。报告时延只代表所登记的并发负载，启动、收尾或中断后实际在途数可能低于上限。同一清单内禁止换档。
 
 ## 提案边界和回执
 
@@ -76,7 +102,17 @@ uv run --frozen python -m streampilot manifest --provider responses \
 
 ## 本地实测安排
 
-以下为单槽实验的原始预案。用户已在正式采集前指定 GB10 并发，实际运行以随后冻结的并发预案为准。
+### 正式采集前选定的 GB10 六槽方案
+
+用户在正式采集前指定 GB10 并发。2026-12-18 05:25 UTC 选定以下安排，替代[预登记设计](./local-design.md)和下方原案中的单工作器及设备分配。配对、干预、样本和分析门槛不变。
+
+1. 先核验 750 个离线对照。H1 和 H2 分时独占同一台 NVIDIA GB10，使用同一个 Qwen3.5-9B Q4_K_M、CUDA 13.0、llama.cpp b13432 静态构建和上面的六槽配置。ARM64 保持默认 CPU 亲和性，每 30 秒采样主机和 GPU。每次推理限 30 秒，单任务限 180 秒。零 API 账单不代表零设备成本。
+2. H1 先跑 36 个端到端开发回合。留出集分别做端到端、同状态各 144 回合。H2 四策略另立两份清单。按下方原案第 2 项的开发墙钟估算与截止时间，两模式统一取一轮或三轮。第一条留出运行前冻结 H1、H2 全部四份清单。中断保留，不按结果补样。H3 的 2B、9B 和路由另行登记，同机分时采集，单独报告。
+3. 选型使用固定顺序的 40 次非语料 HTTP 请求。六槽两轮用时 56.181 和 55.769 秒，合计输出速率分别为 136.20 和 137.21 token/s。两轮原始输出均逐字匹配单槽，最长单次 18.93 秒。八槽两轮用时 50.067 和 49.465 秒，首轮有 3 条原文改变，解析后 40 条一致，最长单次 19.22 秒。八槽可获得更高吞吐，单次延迟也可能增加。综合原文一致性、超时余量和批量耗时选六槽。短提示在诊断中出现退步，未采用。这些请求不计入正式样本，也不代表完整任务的速度或质量。
+
+### 已替代的单槽原案
+
+以下保留最初的分组和决策记录。实际采集使用上方六槽方案。
 
 以下为采集前的分组和决策规则。统计口径见[预登记设计](./local-design.md)。只研究固定设备和合成数据上的表现，不推算其他设备的功耗、电价或通用收益。
 

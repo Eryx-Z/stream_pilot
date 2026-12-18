@@ -139,7 +139,11 @@ class _Planner:
 
 
 def local_provider(
-    *, small: bool = False, base_url: str | None = None, max_output_tokens: int = 1024
+    *,
+    small: bool = False,
+    base_url: str | None = None,
+    max_output_tokens: int = 1024,
+    parallel: int = 1,
 ) -> Provider:
     if type(small) is not bool:
         raise ValueError("本机模型规格须用布尔值选择")
@@ -150,8 +154,10 @@ def local_provider(
         else profiles.loopback(base_url)
     )
     arch = None if base_url is None else "unspecified"
-    profile = profiles.local(model, digest(base), max_output_tokens, arch)
-    return Provider(deepcopy(profile), lambda: _Planner(profile, base))
+    profile = profiles.local(
+        model, digest(base), max_output_tokens, arch, parallel=parallel
+    )
+    return Provider(deepcopy(profile), lambda: _Planner(deepcopy(profile), base))
 
 
 def responses_provider(

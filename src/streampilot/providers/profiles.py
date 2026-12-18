@@ -12,6 +12,7 @@ from . import prompts
 from .billing import Rates, amount, usd
 
 LOCAL = "llama.cpp"
+LOCAL_SLOTS = (1, 4, 5, 6, 8)
 API = "openai-responses"
 MOCK = "mock-responses"
 OPENAI = "https://api.openai.com/v1"
@@ -61,7 +62,16 @@ def default_endpoint(model: str) -> str:
     return "http://127.0.0.1:" + ("18083" if model == SMALL else "18082") + "/v1"
 
 
-def local(model: str, endpoint_hash: str, tokens: int, arch: str | None = None) -> dict:
+def local(
+    model: str,
+    endpoint_hash: str,
+    tokens: int,
+    arch: str | None = None,
+    *,
+    parallel: int = 1,
+) -> dict:
+    if type(parallel) is not int or parallel not in LOCAL_SLOTS:
+        raise ValueError("本地模型并发数须为 1、4、5、6 或 8")
     if type(tokens) is not int or not 1 <= tokens < 8192:
         raise ValueError("本地输出上限须为 1–8191 的整数")
     if arch is None:
@@ -70,6 +80,18 @@ def local(model: str, endpoint_hash: str, tokens: int, arch: str | None = None) 
             arch = "unspecified"
     revision, weights = _WEIGHTS[model]
     gpu, cuda, server = _BUILDS[arch] if arch != "unspecified" else (None, None, None)
+    # Keep single-slot declarations byte-compatible with existing archives.
+    batching = {}
+    if parallel > 1:
+        batching = {
+            "total_context": 8192 * parallel,
+            "scheduling": "fifo-refill-v1",
+            "continuous_batching": True,
+            "threads": 6,
+            "batch_size": 1024,
+            "ubatch_size": 512,
+            "speculation": False,
+        }
     return {
         "provider": LOCAL,
         "model": model,
@@ -90,9 +112,10 @@ def local(model: str, endpoint_hash: str, tokens: int, arch: str | None = None) 
             "engine": "b13432",
             "commit": "34100709e7d87e4131c0ba1a641a486540993a85",
             "context": 8192,
-            "slots": 1,
+            "slots": parallel,
             "thinking": False,
             "cache_prompt": False,
+            **batching,
         },
         **prompts.identity(),
     }
@@ -155,7 +178,11 @@ def validate(profile: dict) -> None:
             if not isinstance(arch, str):
                 raise ValueError
             expected = local(
-                profile["model"], endpoint, profile["max_output_tokens"], arch
+                profile["model"],
+                endpoint,
+                profile["max_output_tokens"],
+                arch,
+                parallel=profile["declared_lab"]["slots"],
             )
         else:
             expected = responses(
