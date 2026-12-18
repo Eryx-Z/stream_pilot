@@ -27,6 +27,12 @@ class Attachment(NamedTuple):
     replay_digest: str | None
 
 
+class Acceptance(NamedTuple):
+    receipt: dict
+    registered: bool
+    released: bool
+
+
 def _validate(command: dict, run_id: str | None) -> str:
     if not isinstance(command, dict):
         raise CoordinatorError(422, "INVALID_INPUT", "控制事件必须是对象")
@@ -159,8 +165,6 @@ def _accept(
     attachment: Attachment | None,
 ) -> dict:
     key = command["client_event_id"]
-    if prior := _prior(j, run_id, key, payload_hash):
-        return prior
     if run_id is None:
         run_id = uid()
         j.db.execute(
@@ -284,6 +288,7 @@ def _fault_marker(
 class _ControlWrite:
     # Set only after the authority check has conclusively rejected an observation.
     denied_at_seq: int | None = None
+    released: bool = False
 
 
 @contextmanager
@@ -326,6 +331,7 @@ def _control_transaction(
             with suppress(OSError):
                 _fault_marker(j, run_id, j.faults[run_id], clear=True)
             del j.faults[run_id]
+            write.released = True
 
 
 def accept(
@@ -335,15 +341,17 @@ def accept(
     observed: dict | None,
     *,
     attachment: Attachment | None = None,
-) -> dict:
+) -> Acceptance:
     t_in = j.clock()
     kind = _validate(command, run_id)
     command = dict(command)
     payload_hash = digest(command)
-    with _control_transaction(j, run_id, kind, payload_hash):
-        return _accept(
+    with _control_transaction(j, run_id, kind, payload_hash) as write:
+        prior = _prior(j, run_id, command["client_event_id"], payload_hash)
+        result = prior or _accept(
             j, run_id, command, kind, payload_hash, observed, t_in, attachment
         )
+    return Acceptance(result, prior is None, write.released)
 
 
 def recover(j: Journal) -> None:

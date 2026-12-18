@@ -1063,3 +1063,155 @@ async def test_creation_and_first_binding_marker_commit_together(tmp_path):
             assert rt.core.run_ids() == []
             db.execute("DROP TRIGGER no_marker")
         posted(await http.post(BASE, json=START), 201)
+
+
+@pytest.mark.parametrize("kind", ["pause", "stop"])
+async def test_live_receipt_read_failure_freezes_dispatch(tmp_path, kind):
+    barriers = Barriers()
+    sent = barriers.hold("tool.sent")
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), checkpoint=barriers)
+    async with api(rt) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        path = f"{BASE}/{run}/commands"
+        await asyncio.wait_for(sent.wait(), 5)
+        command = {"client_event_id": "control", "kind": kind}
+
+        def deny(action, table, *_):
+            if action == sqlite3.SQLITE_READ and table == "commands":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        rt.core._j.db.set_authorizer(deny)
+        try:
+            failure = await http.post(path, json=command)
+        finally:
+            rt.core._j.db.set_authorizer(None)
+        error(failure, 503, "CONTROL_FAILED", run=run)
+        state = await rt.snapshot(run)
+        assert state["dispatch_frozen"] and state["freeze_reason"] == "CONTROL_FAILED"
+        assert state["bindings"] == {}
+        retry = posted(await http.post(path, json=command))
+        assert retry["status"] == ("PAUSED" if kind == "pause" else "STOPPED")
+        assert not list(tmp_path.glob(".frozen-*"))
+
+
+@pytest.mark.parametrize("kind", ["pause", "resume"])
+async def test_committed_retry_clears_recovered_interlock_once(
+    tmp_path, monkeypatch, kind
+):
+    barriers = Barriers()
+    ready = barriers.hold("plan.installed")
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), checkpoint=barriers)
+    async with api(rt) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        path = f"{BASE}/{run}/commands"
+        await asyncio.wait_for(ready.wait(), 5)
+        if kind == "resume":
+            barriers.hold("plan.installed")
+            posted(
+                await http.post(
+                    path, json={"kind": "pause", "client_event_id": "first"}
+                )
+            )
+        command = {"kind": kind, "client_event_id": "interrupted"}
+
+        def failed_write(point):
+            if point == "control.before_commit":
+                raise sqlite3.OperationalError("disk unavailable")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(rt.core._j, "checkpoint", failed_write)
+            error(await http.post(path, json=command), 503, "CONTROL_FAILED", run=run)
+        (marker,) = tmp_path.glob(".frozen-*")
+        # Preserve the exact disk state after commit but before unlink.
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                "streampilot.core.control._fault_marker", lambda *args, **kwargs: None
+            )
+            original = posted(await http.post(path, json=command))
+        accepted = [e for e in await rt.events(run) if e["type"] == "control.accepted"]
+        assert marker.exists()
+    restored = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(restored) as http:
+        assert (await restored.snapshot(run))["freeze_reason"] == "CONTROL_FAILED"
+        other = {"client_event_id": "other", "kind": "takeover"}
+        error(await http.post(path, json=other), 503, "CONTROL_FAILED", run=run)
+        assert posted(await http.post(path, json=command)) == original
+        assert not marker.exists()
+        assert (await restored.snapshot(run))["freeze_reason"] != "CONTROL_FAILED"
+        assert posted(await http.post(path, json=command)) == original
+        state = await asyncio.wait_for(restored.wait(run), 5)
+        assert state["status"] == ("PAUSED" if kind == "pause" else "SUCCEEDED")
+        history = await restored.events(run)
+        assert [e for e in history if e["type"] == "control.accepted"] == accepted
+        recovered = max(e["seq"] for e in history if e["type"] == "run.recovered")
+        # Resume reuses the applied revision. Only a plan request is needed.
+        after = [e["type"] for e in history if e["seq"] > recovered]
+        assert after.count("plan.requested") == int(kind == "resume")
+        assert "model.started" not in after
+
+
+async def test_pending_http_attachment_stays_frozen_in_plain_runtime(tmp_path):
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(rt) as http:
+        with closing(
+            sqlite3.connect(tmp_path / "state.sqlite3", isolation_level=None)
+        ) as db:
+            db.execute("""CREATE TRIGGER no_activation BEFORE DELETE ON pending_attachments
+                          BEGIN SELECT RAISE(ABORT,'activation failed'); END""")
+            run = error(await http.post(BASE, json=START), 503)["run_id"]
+            db.execute("DROP TRIGGER no_activation")
+        (original,) = await rt.events(run)
+    async with Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS)) as plain:
+        assert run not in plain.sessions
+        assert (await plain.wait(run))["freeze_reason"] == "SERVICE_UNAVAILABLE"
+        assert (await plain.create(START))["run_id"] == run
+        assert run not in plain.sessions
+        await plain.drain(run)
+        assert (await plain.events(run))[0] == original
+        assert not any(e["type"] == "model.started" for e in await plain.events(run))
+    repaired = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(repaired) as http:
+        assert run not in repaired.sessions
+        assert posted(await http.post(BASE, json=START), 201)["run_id"] == run
+        assert (await asyncio.wait_for(repaired.wait(run), 5))["status"] == "SUCCEEDED"
+
+
+async def test_repeated_command_cannot_replace_lost_upper_sample(tmp_path, monkeypatch):
+    barriers = Barriers()
+    ready = barriers.hold("plan.installed")
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), checkpoint=barriers)
+
+    def no_sample(*_):
+        raise sqlite3.OperationalError("no timing sample")
+
+    async with api(rt) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        path = f"{BASE}/{run}/commands"
+        await asyncio.wait_for(ready.wait(), 5)
+        command = {"kind": "pause", "client_event_id": "first"}
+        with monkeypatch.context() as patch:
+            patch.setattr(rt.sessions[run].service, "accepted", no_sample)
+            with closing(
+                sqlite3.connect(tmp_path / "state.sqlite3", isolation_level=None)
+            ) as db:
+                db.execute("""CREATE TRIGGER no_sample BEFORE INSERT ON control_times
+                              BEGIN SELECT RAISE(ABORT,'no timing sample'); END""")
+                receipt = posted(await http.post(path, json=command))
+                db.execute("DROP TRIGGER no_sample")
+        original = (await rt.events(run))[receipt["accepted_seq"] - 1]
+        assert "t_accept_upper" not in original
+        assert posted(await http.post(path, json=command)) == receipt
+        assert (await rt.events(run))[receipt["accepted_seq"] - 1] == original
+
+
+async def test_plain_runtime_recovery_does_not_create_http_tables(tmp_path):
+    async with Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS)) as rt:
+        run = (await rt.create(START))["run_id"]
+        await rt.submit(run, {"client_event_id": "pause", "kind": "pause"})
+    async with Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS)) as rt:
+        assert (await rt.snapshot(run))["status"] == "PAUSED"
+        with closing(sqlite3.connect(tmp_path / "state.sqlite3")) as db:
+            assert not db.execute(
+                "SELECT name FROM sqlite_master WHERE name IN ('pending_attachments','control_times')"
+            ).fetchall()

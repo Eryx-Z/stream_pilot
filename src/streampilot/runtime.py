@@ -85,6 +85,7 @@ class Runtime:
         self.core = Coordinator(self.root, clock=clock)
         self.sessions: dict[str, Session] = {}
         self._pending = self.core.run_ids()
+        self._pending_http = self.core.pending_attachments() if self._pending else {}
         self._serving = False
         self._retiring: dict[str, asyncio.Task] = {}
         self._unattached: dict[str, _Unattached] = {}
@@ -107,17 +108,20 @@ class Runtime:
         finally:
             await self.close()
 
+    def _http_run(self, run: str) -> bool:
+        return self._serving or run in self._pending_http
+
     def _startup(self) -> None:
         while self._pending:
             run = self._pending.pop()
-            if self._serving:
+            if self._http_run(run):
                 status = self.core.snapshot(run)["status"]
                 if status in TERMINAL:
                     if status == "STOPPED":
                         self._confirm_stop(run)
                     continue
-                if initial := self.core.pending_attachment(run):
-                    # Only an exact retry of the committed creation can bind it.
+                if initial := self._pending_http.get(run):
+                    # Only an exact HTTP retry of the committed creation can bind it.
                     self._unattached[run] = _Unattached(initial, recovery=True)
                     continue
             try:
@@ -241,15 +245,17 @@ class Runtime:
                 e["type"] == "control.quiesced" for e in events
             ):
                 self.core.quiesce(run, keys_released=True)
-            if (
-                state["status"] not in TERMINAL
-                and state["freeze_reason"] != "CONTROL_FAILED"
-            ):
-                if compatible and state["observation"] != service.observe():
-                    session.observe(state)
-                else:
-                    session.start()
+            self._restore(session, state)
         return session
+
+    @staticmethod
+    def _restore(session: Session, state: dict) -> None:
+        if state["status"] in TERMINAL or state["freeze_reason"] == "CONTROL_FAILED":
+            return
+        if session.compatible and state["observation"] != session.service.observe():
+            session.observe(state)
+        else:
+            session.start()
 
     async def close(self) -> None:
         if self._retiring:
@@ -343,7 +349,7 @@ class Runtime:
             self.core.record_accept_upper(receipt, upper)
             self._unattached[run] = _Unattached(initial, recovery=False)
             self._attach_registered(run)
-        elif run not in self.sessions:
+        elif run not in self.sessions and run not in self._pending_http:
             session = self._attach(run, recovery=False)
             self._accepted(session, receipt, upper, revision=True)
         return receipt
@@ -354,29 +360,40 @@ class Runtime:
 
     def _submit(self, run_id: str, command: dict) -> dict:
         session = self.sessions.get(run_id)
-        if self._serving and (prior := self.core.receipt(run_id, command)):
-            if session is None and prior["status"] == "STOPPED":
-                self._confirm_stop(run_id)
-                self._unattached.pop(run_id, None)
-            return prior
+        # Only an unavailable service may reject a new command before ingress.
+        # A surviving control interlock still requires a transaction on retry.
         if run_id in self._unattached and not (
             isinstance(command, dict) and command.get("kind") == "stop"
         ):
-            raise self._unavailable(run_id)
+            prior = self.core.receipt(run_id, command)
+            if prior is None:
+                raise self._unavailable(run_id)
+            if self.core.snapshot(run_id)["freeze_reason"] != "CONTROL_FAILED":
+                return prior
         fresh = isinstance(command, dict) and command.get("kind") in (
             "revise",
             "resume",
             "resolve",
         )
         observed = session.service.observe() if session and fresh else None
-        receipt = self.core.submit(run_id, command, observation=observed)
-        upper = self.clock()
-        if self._serving:
-            self.core.record_accept_upper(receipt, upper)
+        receipt, registered, released = self.core.submit_control(
+            run_id, command, observation=observed
+        )
+        if registered:
+            upper = self.clock()
+            if self._http_run(run_id):
+                self.core.record_accept_upper(receipt, upper)
         if session is None:
             if receipt["status"] == "STOPPED":
                 self._confirm_stop(run_id)
                 self._unattached.pop(run_id, None)
+            return receipt
+        if not registered:
+            # Recovery deferred the session while the marker was present.
+            # Use current authority. The receipt can predate later controls.
+            if released and not session.tasks:
+                self._restore(session, self.core.snapshot(run_id))
+                self._watch(session)
             return receipt
         self._accepted(
             session,
@@ -446,7 +463,7 @@ class Runtime:
             except (OSError, sqlite3.Error):
                 # Missing ancillary timestamps never hide the durable event log.
                 times = {}
-        if self._serving:
+        if self._http_run(run_id):
             times = {**times, **self.core.accept_times(run_id, after_seq)}
         for event in events:
             if event["seq"] in times:
@@ -455,13 +472,13 @@ class Runtime:
 
     async def wait(self, run_id: str) -> dict:
         self._startup()
-        if self._serving and run_id not in self.sessions:
+        if self._http_run(run_id) and run_id not in self.sessions:
             return await self.snapshot(run_id)
         return await self.sessions[run_id].wait()
 
     async def drain(self, run_id: str) -> None:
         self._startup()
-        if self._serving and run_id not in self.sessions:
+        if self._http_run(run_id) and run_id not in self.sessions:
             return
         tasks = self.sessions[run_id].tasks
         while tasks:

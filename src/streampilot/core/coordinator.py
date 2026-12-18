@@ -56,14 +56,20 @@ class Coordinator:
                 );
             """)
 
-    def pending_attachment(self, run_id: str) -> control.Attachment | None:
+    def pending_attachments(self) -> dict[str, control.Attachment]:
+        """A trial may reopen an HTTP directory. Never add tables to trial stores."""
         j = self._j
         with j.gate():
-            row = j.db.execute(
-                "SELECT profile,replay_digest FROM pending_attachments WHERE run_id=?",
-                (run_id,),
-            ).fetchone()
-            return control.Attachment(*row) if row else None
+            if not j.db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_attachments'"
+            ).fetchone():
+                return {}
+            return {
+                run: control.Attachment(profile, replay)
+                for run, profile, replay in j.db.execute(
+                    "SELECT run_id,profile,replay_digest FROM pending_attachments"
+                )
+            }
 
     def finish_attachment(self, run_id: str, attachment: control.Attachment) -> bool:
         """Only an untouched creation can complete its first service binding."""
@@ -121,11 +127,16 @@ class Coordinator:
     ) -> dict:
         return control.accept(
             self._j, None, request, observation, attachment=attachment
-        )
+        ).receipt
 
     def submit(
         self, run_id: str, command: dict, *, observation: dict | None = None
     ) -> dict:
+        return self.submit_control(run_id, command, observation=observation).receipt
+
+    def submit_control(
+        self, run_id: str, command: dict, *, observation: dict | None = None
+    ) -> control.Acceptance:
         return control.accept(self._j, run_id, command, observation)
 
     def events(self, run_id: str, after_seq: int = 0) -> list[dict]:
