@@ -189,9 +189,14 @@ async def test_stale_pending_read_is_cancelled_and_charged_once(
 
 def _driver_clock(patch):
     loop = asyncio.get_running_loop()
+    offset = 0
+
+    def advance_clock(ns):
+        nonlocal offset
+        offset += ns
 
     def clock():
-        return int(loop.time() * SECOND)
+        return int(loop.time() * SECOND) + offset
 
     class Timed(Runtime):
         def __init__(self, *args, **kwargs):
@@ -199,6 +204,7 @@ def _driver_clock(patch):
 
     patch.setattr(driver, "Runtime", Timed)
     patch.setattr(driver, "time", SimpleNamespace(monotonic_ns=clock))
+    return advance_clock
 
 
 async def _fault(root, m, patch, advance, target, phase):
@@ -890,10 +896,14 @@ _NEW_READ = [
 
 
 @pytest.mark.parametrize(
-    "key,after",
-    [(key, stage) for key in ("global-05.B", "drop-03.B") for stage in _NEW_READ]
+    "key,after,outcome",
+    [
+        (key, stage, "pending")
+        for key in ("global-05.B", "drop-03.B")
+        for stage in _NEW_READ
+    ]
     + [
-        ("global-05.B", stage)
+        ("global-05.B", stage, "pending")
         for stage in (
             "parse/NVDA/2024",
             "revenue/AMD/2025",
@@ -904,10 +914,15 @@ _NEW_READ = [
             "graph.workbook_verified",
             "publication",
         )
+    ]
+    + [
+        ("global-05.B", stage, outcome)
+        for stage in ("publication.staged", "graph.workbook_verified")
+        for outcome in ("returned", "returned_after_cancel")
     ],
 )
 async def test_old_transport_expires_at_observed_progress(
-    tmp_path, monkeypatch, advance_loop, key, after
+    tmp_path, monkeypatch, advance_loop, key, after, outcome
 ):
     m = manifest.build(case_ids=[key], split="holdout", policies=["patch_async"])
     (entry,) = m["runs"]
@@ -915,6 +930,7 @@ async def test_old_transport_expires_at_observed_progress(
     file = Session._file
     checkpoint = driver.Barriers.__call__
     old = {}
+    release = asyncio.Event()
     completed = asyncio.Event()
     triggered = False
 
@@ -926,16 +942,25 @@ async def test_old_transport_expires_at_observed_progress(
         ):
             attempt = envelope["attempt_id"]
             old[attempt] = self.timestamp(attempt, "tool.sent")
-            await asyncio.Future()
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                if outcome != "returned_after_cancel":
+                    raise
         return await execute(self, envelope, *args)
 
     async def expire():
         nonlocal triggered
         assert old and not triggered
         triggered = True
-        # Expire only the superseded transport, not the new wave.
-        due = (next(iter(old.values())) + READ) / SECOND
-        advance_loop(due - asyncio.get_running_loop().time() + 0.000001)
+        if outcome == "returned":
+            # A synchronous overrun can return before the loop timer runs.
+            advance_clock(READ)
+            release.set()
+        else:
+            # Expire only the superseded transport, not the new wave.
+            due = (next(iter(old.values())) + READ) / SECOND
+            advance_loop(due - asyncio.get_running_loop().time() + 0.000001)
         await asyncio.wait_for(completed.wait(), 3)
 
     async def stage(self, fn, *args, **kw):
@@ -963,7 +988,7 @@ async def test_old_transport_expires_at_observed_progress(
             await expire()
 
     with monkeypatch.context() as patch:
-        _driver_clock(patch)
+        advance_clock = _driver_clock(patch)
         patch.setattr(service.SourceService, "execute", overdue)
         patch.setattr(Session, "_file", stage)
         patch.setattr(driver.Barriers, "__call__", gate)
@@ -975,6 +1000,16 @@ async def test_old_transport_expires_at_observed_progress(
     previous = data["events"][event["seq"] - 2]
     assert event["attempt_id"] in old and event["epoch"] > event["permit_epoch"]
     assert triggered and completed.is_set()
+    if outcome != "pending":
+        assert previous["type"] == "tool.verified" and previous["attempt_id"] in old
+        assert event["transport_phase"] == "returned"
+        assert event["returned_ns"] >= event["started_ns"] + READ
+        assert event["returned_after_cancel"] == (outcome == "returned_after_cancel")
+        assert not any(
+            row["type"] == "result.adopted" and row["attempt_id"] in old
+            for row in data["events"]
+        )
+        previous = data["events"][event["seq"] - 3]
     if after not in _NEW_READ:
         assert (
             previous["node_id"]

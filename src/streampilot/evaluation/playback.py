@@ -42,6 +42,25 @@ def _work_stage(row: dict) -> str | None:
     return None
 
 
+def _interrupted_work(events: list[dict], expired: dict) -> str | None:
+    """Find the boundary before an obsolete read's receipt and closure."""
+    if (
+        expired["reason"] != "READ_TIMEOUT"
+        or expired["permit_epoch"] >= expired["epoch"]
+        or expired["transport_phase"] not in {"pending", "returned"}
+    ):
+        return None
+    before = events[expired["seq"] - 2]
+    # A late answer has its own durable verification, including when the
+    # timer never ran. Never skip a different attempt's receipt.
+    if (
+        before["type"] == "tool.verified"
+        and before["attempt_id"] == expired["attempt_id"]
+    ):
+        before = events[before["seq"] - 2]
+    return _work_stage(before)
+
+
 class _Timeline(driver.Barriers, ReplayProgress):
     """Count actual callbacks, including work delivered while the model was running."""
 
@@ -286,15 +305,11 @@ class _Timeline(driver.Barriers, ReplayProgress):
                         }
                     continue
                 self.read_faults[attempt] = fault
-                if fault.waits and fault.reason:
-                    stage = _work_stage(previous["events"][row["seq"] - 2])
-                    retired = (
-                        fault.phase == "pending"
-                        and row["permit_epoch"] < row["epoch"]
-                        and fault.reason == "READ_TIMEOUT"
-                    )
-                    if stage and stage != "read.issued" and retired:
+                if kind == "attempt.timed_out":
+                    stage = _interrupted_work(previous["events"], row)
+                    if stage and stage != "read.issued":
                         self.interruptions[stage, counts[stage]] = attempt
+                if fault.waits and fault.reason:
                     if delivery and not failed and fault.phase == "pending":
                         self.shared_cutoff[delivery] = attempt
                     if (
