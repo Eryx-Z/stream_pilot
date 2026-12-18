@@ -156,6 +156,17 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="保留已启动但未封存的回合，只运行尚未启动的回合",
     )
+    serve = commands.add_parser("serve", help="启动仅监听 127.0.0.1 的控制 API")
+    serve.add_argument(
+        "--root", type=Path, default=Path("runs/api"), help="运行目录，默认 runs/api"
+    )
+    serve.add_argument("--port", type=int, default=18081, help="本机端口，默认 18081")
+    serve.add_argument(
+        "--provider",
+        choices=("fixture-replay", "qwen-9b", "qwen-2b"),
+        default="fixture-replay",
+        help="默认固定回放，只能切换到本机 Qwen",
+    )
     for command in (make, run):
         command.add_argument(
             "--parallel",
@@ -168,13 +179,6 @@ def _parser() -> argparse.ArgumentParser:
             "--provider",
             default="fixture-replay",
             help="fixture-replay、qwen-9b、qwen-2b 或 responses",
-        )
-        command.add_argument("--base-url", help="诊断用本机回环地址，须以 /v1 结尾")
-        command.add_argument(
-            "--max-output-tokens",
-            type=int,
-            default=1024,
-            help="模型单次输出上限，默认 1024",
         )
         command.add_argument(
             "--responses-config",
@@ -189,7 +193,15 @@ def _parser() -> argparse.ArgumentParser:
             action="store_true",
             help="显式允许已配置预算的远程请求，默认禁用",
         )
-    for command in (demo, make):
+    for command in (demo, make, run, serve):
+        command.add_argument("--base-url", help="诊断用本机回环地址，须以 /v1 结尾")
+        command.add_argument(
+            "--max-output-tokens",
+            type=int,
+            default=1024,
+            help="模型单次输出上限，默认 1024",
+        )
+    for command in (demo, make, serve):
         command.add_argument("--timeout-s", type=float, default=180)
         command.add_argument("--model-timeout-s", type=float, default=30)
         command.add_argument("--read-timeout-s", type=float, default=15)
@@ -335,8 +347,41 @@ async def _demo(args: argparse.Namespace) -> None:
     _show(archive.read_run(root, m, m["runs"][0]))
 
 
+async def _serve(args: argparse.Namespace) -> None:
+    from .api import serve
+    from .runtime import Runtime
+
+    if not 0 <= args.port <= 65535:
+        raise ValueError("本机端口须在 0 至 65535 之间")
+    if args.provider == "fixture-replay" and args.base_url is not None:
+        raise ValueError("固定回放不接受模型端点")
+    profile = provider(
+        args.provider, base_url=args.base_url, max_output_tokens=args.max_output_tokens
+    )
+    if profile is None:
+        from .evaluation.driver import report_switch
+        from .providers.replay import ReplayPlanner
+
+        planner = ReplayPlanner(report_switch()["steps"])
+    else:
+        planner = profile.factory()
+    runtime = Runtime(
+        args.root,
+        cases.fixture("report-switch-01.B"),
+        planner=planner,
+        max_wall_s=args.timeout_s,
+        model_timeout_s=float(args.model_timeout_s),
+        read_timeout_s=float(args.read_timeout_s),
+        max_requests=args.max_requests,
+        max_tools=args.max_tools,
+    )
+    await serve(runtime, args.port)
+
+
 async def _run(args: argparse.Namespace) -> None:
     match args.command:
+        case "serve":
+            await _serve(args)
         case "demo":
             await _demo(args)
         case "manifest":

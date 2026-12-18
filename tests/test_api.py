@@ -1,0 +1,704 @@
+"""Public HTTP contracts against the real coordinator and its durable history."""
+
+import asyncio
+import json
+import os
+import signal
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+from contextlib import asynccontextmanager, contextmanager
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+
+import httpx
+import pytest
+from openpyxl import load_workbook
+
+from streampilot.api import create_app
+from streampilot.evaluation import cases
+from streampilot.evaluation.driver import Barriers, report_switch
+from streampilot.providers.replay import ReplayPlanner
+from streampilot.runtime import Runtime
+
+FIXTURE = cases.fixture("report-switch-01.B")
+STEPS = report_switch()["steps"]
+START = {
+    "client_event_id": "start",
+    "goal_text": STEPS[0]["text"],
+    "fixture_id": "report-switch-01",
+    "policy": "patch_async",
+}
+BASE = "/v1/runs"
+ORIGIN = "http://127.0.0.1:18081"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@asynccontextmanager
+async def api(runtime, peer="127.0.0.1"):
+    app = create_app(runtime)
+    transport = httpx.ASGITransport(app=app, client=(peer, 1234))
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=transport, base_url=ORIGIN, trust_env=False
+        ) as http,
+    ):
+        yield http
+
+
+def error(response, status, code=None, *, run=None, seq=None):
+    assert response.status_code == status, response.text
+    body = response.json()
+    assert {"code", "message", "retryable", "run_id", "current_seq"} <= body.keys()
+    assert body["code"] and body["message"]
+    assert body["retryable"] is (status == 503)
+    assert type(body["current_seq"]) is int
+    if code:
+        assert body["code"] == code
+    if run:
+        assert body["run_id"] == run
+    if seq is not None:
+        assert body["current_seq"] == seq
+    return body
+
+
+def posted(response, status=202):
+    assert response.status_code == status, response.text
+    body = response.json()
+    assert set(body) == {
+        "run_id",
+        "client_event_id",
+        "accepted_seq",
+        "accepted_rev",
+        "applied_rev",
+        "epoch",
+        "plan_version",
+        "status",
+        "dispatch_frozen",
+    }
+    assert body["dispatch_frozen"] is True
+    return body
+
+
+async def test_create_snapshot_cursor_and_published_head(tmp_path):
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(rt) as http:
+        receipt = posted(await http.post(BASE, json=START), 201)
+        run = receipt["run_id"]
+        path = f"{BASE}/{run}"
+        assert receipt["status"] == "REPLANNING" and receipt["accepted_rev"] == 1
+        state = await asyncio.wait_for(rt.wait(run), 10)
+        view = (await http.get(path)).json()
+        assert view["status"] == "SUCCEEDED"
+        assert view["goal"] == state["goal"] and view["goal"]["entities"].keys() == {
+            "NVDA"
+        }
+        assert view["nodes"] and all(n["status"] for n in view["nodes"])
+        assert view["pending_writes"] == view["conflicts"] == []
+        assert (
+            not {"metadata", "observation", "bindings", "verified_bindings"}
+            & view.keys()
+        )
+        assert view["head_id"] == state["head_id"]
+        assert view["accepted_rev"] == view["applied_rev"] == view["plan_version"] == 1
+        assert posted(await http.post(BASE, json=START), 201) == receipt
+        error(
+            await http.post(BASE, json={**START, "goal_text": "改口"}),
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            run=run,
+            seq=view["seq"],
+        )
+        revised = {"kind": "revise", "client_event_id": "new", "text": "改口"}
+        terminal = error(
+            await http.post(path + "/commands", json=revised),
+            409,
+            "TERMINAL",
+            run=run,
+            seq=view["seq"],
+        )
+        assert (
+            terminal["new_run"]["path"] == BASE
+            and terminal["new_run"]["method"] == "POST"
+        )
+        assert terminal["new_run"]["head_id"] == view["head_id"]
+        stream = (await http.get(path + "/events")).json()
+        assert [e["seq"] for e in stream] == list(range(1, view["seq"] + 1))
+        assert stream[0]["t_in"] <= stream[0]["t_accept"] <= stream[0]["t_accept_upper"]
+        assert all(e["clock_id"] and e["mono_ns"] and e["ts_utc"] for e in stream)
+        assert (await http.get(path + "/events?after_seq=1")).json() == stream[1:]
+        assert (await http.get(path + f"/events?after_seq={view['seq']}")).json() == []
+
+        artifact = path + "/artifacts/" + view["head_id"]
+        meta = (await http.get(artifact)).json()
+        assert meta["filename"] == "report.xlsx" and meta["run_id"] == run
+        assert meta["through_rev"] == meta["plan_version"] == 1
+        assert meta["read_versions"] == {"NVDA-24": "1", "NVDA-25": "1"}
+        assert meta["provenance"]["sources"]["NVDA/2025/revenue"] == {"NVDA-25": "1"}
+        assert meta["head_id"] == view["head_id"]
+        for secret in (str(tmp_path), "objects/", '"path":', STEPS[1]["text"]):
+            assert secret not in json.dumps([view, stream, meta], ensure_ascii=False)
+        result = await http.get(artifact, headers={"accept": XLSX})
+        assert result.headers["content-type"] == XLSX
+        assert (
+            result.headers["content-disposition"]
+            == 'attachment; filename="report.xlsx"'
+        )
+        assert sha256(result.content).hexdigest() == meta["sha256"]
+        book = load_workbook(BytesIO(result.content))
+        assert book["summary"]["C2"].value == 120
+        book.close()
+
+        other = posted(
+            await http.post(BASE, json={**START, "client_event_id": "Start"}), 201
+        )
+        assert other["run_id"] != run
+        await asyncio.wait_for(rt.wait(other["run_id"]), 10)
+        for invalid in (
+            artifact.replace(run, other["run_id"]),
+            artifact.replace(run, run.upper()),
+            artifact.replace(view["head_id"], view["head_id"].upper()),
+            path + "/artifacts/" + meta["sha256"],
+            path + "/artifacts/%2E%2E%2Fstate.sqlite3",
+            path + "/artifacts/%252e%252e%252fstate.sqlite3",
+            path + "/artifacts/objects/" + meta["sha256"] + "/report.xlsx",
+        ):
+            error(await http.get(invalid, headers={"accept": XLSX}), 404)
+        published = rt.core.publications(run)[0]
+        (rt.artifact_root(run) / published["path"]).unlink()
+        for accept in ("application/json", XLSX):
+            error(
+                await http.get(artifact, headers={"accept": accept}),
+                503,
+                "DAMAGED_ARTIFACT",
+                run=run,
+            )
+
+
+async def test_pause_revision_resume_and_no_access_to_private_drafts(tmp_path):
+    barriers = Barriers()
+    staged = barriers.hold("publication.staged")
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), checkpoint=barriers)
+    async with api(rt) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        path = f"{BASE}/{run}"
+        proof = await asyncio.wait_for(staged.wait(), 10)
+        view = (await http.get(path)).json()
+        assert view["status"] == "RUNNING" and view["head_id"] is None
+        assert not view["dispatch_frozen"]
+        for key in ("artifact_id", "sha256", "action_id"):
+            error(await http.get(path + "/artifacts/" + proof[key]), 404, run=run)
+        for kind in ("pause", "takeover"):
+            command = {"client_event_id": kind, "kind": kind}
+            response = posted(await http.post(path + "/commands", json=command))
+            assert response["status"] == "PAUSED"
+        await rt.edit(run, {"user_notes": {"NVDA/2025": "手改"}, "notes_etag": "2"})
+        revise = {
+            "kind": "revise",
+            "text": STEPS[1]["text"],
+            "client_event_id": "add",
+            "observed_seq": 1,
+        }
+        receipt = posted(await http.post(path + "/commands", json=revise))
+        assert receipt["status"] == "PAUSED" and receipt["accepted_rev"] == 2
+        assert receipt["applied_rev"] == 1
+        staged.release()
+        await asyncio.wait_for(rt.drain(run), 10)
+        after = (
+            await http.get(path + f"/events?after_seq={receipt['accepted_seq']}")
+        ).json()
+        assert [e["type"] for e in after] == ["publication.denied"]
+        assert (await http.get(path)).json()["head_id"] is None
+        resume = {"kind": "resume", "client_event_id": "resume"}
+        assert (
+            posted(await http.post(path + "/commands", json=resume))["status"]
+            == "REPLANNING"
+        )
+        state = await asyncio.wait_for(rt.wait(run), 10)
+        assert state["status"] == "SUCCEEDED" and state["applied_rev"] == 2
+        assert posted(await http.post(path + "/commands", json=revise)) == receipt
+        meta = (await http.get(path + "/artifacts/" + state["head_id"])).json()
+        assert meta["notes_etag"] == "2" and set(meta["provenance"]["members"]) == {
+            "NVDA",
+            "AMD",
+        }
+        error(await http.get(path + "/artifacts/" + proof["artifact_id"]), 404)
+
+
+async def test_hung_model_stop_duplicate_and_late_result(tmp_path):
+    started, release = asyncio.Event(), asyncio.Event()
+
+    class Held(ReplayPlanner):
+        async def propose(self, snapshot, revisions, budget):
+            started.set()
+            await release.wait()
+            return await super().propose(snapshot, revisions, budget)
+
+    rt = Runtime(tmp_path, FIXTURE, planner=Held(STEPS))
+    async with api(rt) as http:
+        first = posted(await http.post(BASE, json=START), 201)
+        run = first["run_id"]
+        path = f"{BASE}/{run}"
+        await asyncio.wait_for(started.wait(), 5)
+        stop = {"client_event_id": "s", "kind": "stop"}
+        result = await asyncio.wait_for(http.post(path + "/commands", json=stop), 2)
+        receipt = posted(result)
+        assert receipt["status"] == "STOPPED" and not release.is_set()
+        assert posted(await http.post(path + "/commands", json=stop)) == receipt
+        assert posted(await http.post(BASE, json=START), 201) == first
+        error(
+            await http.post(path + "/commands", json={**stop, "kind": "pause"}),
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            run=run,
+        )
+        error(
+            await http.post(path + "/commands", json={**stop, "client_event_id": "S"}),
+            409,
+            "TERMINAL",
+            run=run,
+        )
+        events = (await http.get(path + "/events")).json()
+        assert [e["type"] for e in events[-2:]] == [
+            "control.accepted",
+            "control.quiesced",
+        ]
+        assert events[-1]["inflight_external"] == []
+        release.set()
+        await asyncio.wait_for(rt.drain(run), 5)
+        stream = (await http.get(path + "/events")).json()
+        assert sum(e["type"] == "control.quiesced" for e in stream) == 1
+        assert not {"tool.sent", "plan.installed", "publication"} & {
+            e["type"] for e in stream
+        }
+        assert (await http.get(path)).json()["status"] == "STOPPED"
+
+
+async def test_resolve_observes_conflict_version_without_automatic_resume(tmp_path):
+    rt = Runtime(tmp_path, FIXTURE)
+    async with api(rt) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        await asyncio.wait_for(rt.wait(run), 5)
+        path = f"{BASE}/{run}"
+        view = (await http.get(path)).json()
+        assert view["status"] == "WAITING_USER" and view["freeze_reason"]
+        conflict = view["conflicts"][0]
+        assert conflict["proposed"] and "replan" in conflict["choices"]
+        resolve = {
+            "kind": "resolve",
+            "client_event_id": "solve",
+            "decision": "replan",
+            "conflict_id": conflict["conflict_id"],
+            "resource_version": conflict["resource_version"],
+        }
+        for key in ("resource_version", "conflict_id"):
+            error(
+                await http.post(path + "/commands", json={**resolve, key: "stale"}),
+                409,
+                "STALE_CONFLICT",
+                run=run,
+            )
+        resume = {"kind": "resume", "client_event_id": "go"}
+        error(await http.post(path + "/commands", json=resume), 409, "UNRESOLVED")
+        error(
+            await http.post(path + "/commands", json={**resolve, "decision": "grant"}),
+            422,
+            "INVALID_DECISION",
+        )
+        assert (
+            posted(await http.post(path + "/commands", json=resolve))["status"]
+            == "WAITING_USER"
+        )
+        assert (await http.get(path)).json()["conflicts"] == []
+        assert (
+            posted(await http.post(path + "/commands", json=resume))["status"]
+            == "REPLANNING"
+        )
+
+
+async def test_interlock_survives_restart_and_recovers_only_by_exact_retry(tmp_path):
+    barriers = Barriers()
+    sent = barriers.hold("tool.sent")
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), checkpoint=barriers)
+    pause = {"client_event_id": "pause", "kind": "pause"}
+    async with api(rt) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        path = f"{BASE}/{run}"
+        await asyncio.wait_for(sent.wait(), 5)
+        state = (await http.get(path)).json()
+        assert state["inflight"] and any(n["status"] == "SENT" for n in state["nodes"])
+        assert "inputs" not in state["inflight"][0]
+
+        def fail(point):
+            if point == "control.before_commit":
+                raise sqlite3.OperationalError("sensitive disk path")
+
+        rt.core._j.checkpoint = fail
+        failure = await http.post(path + "/commands", json=pause)
+        error(failure, 503, "CONTROL_FAILED", run=run)
+        assert "sensitive" not in failure.text
+        assert (await http.get(path)).json()["dispatch_frozen"]
+    restarted = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(restarted) as http:
+        view = (await http.get(path)).json()
+        assert view["freeze_reason"] == "CONTROL_FAILED" and view["dispatch_frozen"]
+        error(
+            await http.post(
+                path + "/commands", json={**pause, "client_event_id": "other"}
+            ),
+            503,
+            "CONTROL_FAILED",
+            run=run,
+        )
+        assert (
+            posted(await http.post(path + "/commands", json=pause))["status"]
+            == "PAUSED"
+        )
+        assert (await http.get(path)).json()["freeze_reason"] == "pause"
+
+
+async def test_bad_json_unknown_fields_cursor_and_resources(tmp_path):
+    rt = Runtime(tmp_path, FIXTURE)
+    async with api(rt) as http:
+        for change in (
+            {"extra": 1},
+            {"goal_text": ""},
+            {"client_event_id": 1},
+            {"fixture_id": "REPORT-SWITCH-01"},
+            {"policy": "other"},
+        ):
+            error(await http.post(BASE, json={**START, **change}), 422)
+        for invalid in (
+            b"{",
+            b"null",
+            b"[]",
+            b'{"a":1,"a":2}',
+            rb'{"x":"\udc00"}',
+            b"\xff",
+            b" " * 65537,
+        ):
+            error(
+                await http.post(
+                    BASE, content=invalid, headers={"content-type": "application/json"}
+                ),
+                422,
+            )
+        error(
+            await http.post(
+                BASE, content=json.dumps(START), headers={"content-type": "text/plain"}
+            ),
+            422,
+        )
+        assert rt.core.run_ids() == []
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        state = await asyncio.wait_for(rt.wait(run), 5)
+        path = f"{BASE}/{run}"
+        command = {"kind": "stop", "client_event_id": "stop"}
+        for change in (
+            {"kind": "STOP"},
+            {"kind": "resolve"},
+            {"kind": "revise"},
+            {"text": "extra"},
+            {"observed_seq": True},
+            {"observed_seq": "1"},
+            {"observed_seq": -1},
+            {"kind": []},
+        ):
+            error(
+                await http.post(path + "/commands", json={**command, **change}),
+                422,
+                run=run,
+                seq=state["seq"],
+            )
+        duplicate = b'{"kind":"pause","kind":"stop","client_event_id":"stop"}'
+        error(
+            await http.post(
+                path + "/commands",
+                content=duplicate,
+                headers={"content-type": "application/json"},
+            ),
+            422,
+            run=run,
+            seq=state["seq"],
+        )
+        for args in (
+            "after_seq=-1",
+            "after_seq=1.0",
+            "after_seq=1&after_seq=2",
+            "after_seq=9223372036854775808",
+            "after_seq=",
+            "id=1",
+        ):
+            error(
+                await http.get(path + "/events?" + args), 422, run=run, seq=state["seq"]
+            )
+        error(await http.get(path + "?grant=1"), 422, run=run)
+        error(await http.post(path + "/commands?test=1", json=command), 422, run=run)
+        assert (await http.get(path)).json()["seq"] == state["seq"]
+        missing = BASE + "/" + "0" * 32
+        for url in (missing, missing + "/events", missing + "/artifacts/no-such-head"):
+            error(await http.get(url), 404, run="0" * 32)
+        error(await http.post(missing + "/commands", json=command), 404)
+        error(await http.get(path + "/commands"), 405)
+        error(await http.get(path + "/"), 404)
+        error(await http.get("/openapi.json"), 404)
+
+
+async def test_untrusted_host_origin_and_peer_never_reach_runtime(tmp_path):
+    rt = Runtime(tmp_path, FIXTURE)
+    async with api(rt) as http:
+        for headers in (
+            {"host": "unrelated.test"},
+            {"host": "localhost.example.org:18081"},
+            {"host": "127.0.0.1:18081@evil.test"},
+            {"host": "[::]"},
+            {"origin": "null"},
+            {"origin": "http://127.0.0.1:18082"},
+            {"origin": "http://localhost:18081"},
+            {"origin": "https://unrelated.test"},
+            {"sec-fetch-site": "cross-site"},
+            [("origin", ORIGIN), ("origin", "null")],
+            {"authorization": "Bearer unused"},
+            {"cookie": "private=value"},
+        ):
+            error(await http.post(BASE, json=START, headers=headers), 403)
+        assert rt.core.run_ids() == []
+        receipt = posted(
+            await http.post(BASE, json=START, headers={"origin": ORIGIN}), 201
+        )
+        path = f"{BASE}/{receipt['run_id']}"
+        error(await http.get(path, headers={"host": "unrelated.test"}), 403)
+        assert (
+            await http.get(path, headers={"host": "localhost:18081"})
+        ).status_code == 200
+    async with api(Runtime(tmp_path, FIXTURE), peer="192.0.2.66") as http:
+        error(
+            await http.post(BASE, json=START, headers={"x-forwarded-for": "127.0.0.1"}),
+            403,
+        )
+
+
+async def test_older_heads_and_pending_writes_survive_restart(tmp_path):
+    from test_coordinator import begin, command
+    from test_recovery import PUBLISH, stage, write
+
+    from streampilot.core import Coordinator
+
+    with Coordinator(tmp_path) as c:
+        run = begin(c, PUBLISH)
+        old = c.publish(*stage(c, run, b"first"), final=False)
+        new = c.publish(*stage(c, run, b"second"))
+        pending = c.create(
+            {**START, "client_event_id": "pending"},
+            observation={"resource_versions": {"field": "1"}},
+        )["run_id"]
+        c.install(c.planning_snapshot(pending), {}, [write()])
+        sent = c.dispatch(c.issue(pending, "save"), lambda _: None)
+        c.submit(pending, command("stop", "stop"))
+    async with api(Runtime(tmp_path, FIXTURE)) as http:
+        for publication, content in ((old, b"first"), (new, b"second")):
+            path = f"{BASE}/{run}/artifacts/{publication['head_id']}"
+            assert (await http.get(path, headers={"accept": XLSX})).content == content
+            assert (await http.get(path)).json()["sha256"] == sha256(
+                content
+            ).hexdigest()
+        view = (await http.get(f"{BASE}/{pending}")).json()
+        assert view["status"] == "STOPPED"
+        assert view["pending_writes"][0]["attempt_id"] == sent["attempt_id"]
+        events = (await http.get(f"{BASE}/{pending}/events")).json()
+        assert events[-1]["inflight_external"] == [sent["attempt_id"]]
+
+
+@pytest.mark.parametrize("expired", [False, True])
+async def test_lifespan_recovers_active_only_and_charges_downtime(
+    tmp_path, monkeypatch, expired
+):
+    barriers = Barriers()
+    installed = barriers.hold("plan.installed")
+    rt = Runtime(
+        tmp_path,
+        FIXTURE,
+        planner=ReplayPlanner(STEPS),
+        max_wall_s=180,
+        checkpoint=barriers,
+    )
+    async with api(rt) as http:
+        first = posted(await http.post(BASE, json=START), 201)
+        await asyncio.wait_for(installed.wait(), 5)
+        for kind in ("pause", "stop"):
+            run = (await rt.create({**START, "client_event_id": kind}))["run_id"]
+            await rt.submit(run, {"kind": kind, "client_event_id": "control"})
+            if kind == "pause":
+                paused = run
+            else:
+                stopped = run
+
+    class Later(datetime):
+        @classmethod
+        def now(cls, tz=UTC):
+            return super().now(tz) + timedelta(minutes=4)
+
+    if expired:
+        monkeypatch.setattr("streampilot.runtime.datetime", Later)
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), max_wall_s=180)
+    async with api(rt) as http:
+        # No HTTP commands are needed to wake the interrupted run.
+        state = await asyncio.wait_for(rt.wait(first["run_id"]), 10)
+        assert state["epoch"] > first["epoch"]
+        assert state["status"] == ("FAILED" if expired else "SUCCEEDED")
+        if expired:
+            assert state["freeze_reason"] == "RUN_TIMEOUT" and state["head_id"] is None
+        assert (await http.get(f"{BASE}/{paused}")).json()["status"] == "PAUSED"
+        assert (await http.get(f"{BASE}/{stopped}")).json()["status"] == "STOPPED"
+        trace = (await http.get(f"{BASE}/{stopped}/events")).json()
+        assert not {"run.recovered", "model.started", "publication"} & {
+            e["type"] for e in trace
+        }
+        assert posted(await http.post(BASE, json=START), 201) == first
+        other = posted(
+            await http.post(BASE, json={**START, "client_event_id": "next"}), 201
+        )
+        assert (await asyncio.wait_for(rt.wait(other["run_id"]), 10))[
+            "status"
+        ] == "SUCCEEDED"
+
+
+@contextmanager
+def server(root, *args):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    program = [
+        "uv",
+        "run",
+        "--frozen",
+        "--offline",
+        "python",
+        "-m",
+        "streampilot",
+        "serve",
+        "--port",
+        str(port),
+        "--root",
+        str(root),
+        *args,
+    ]
+    process = subprocess.Popen(
+        program,
+        cwd=Path(__file__).resolve().parents[1],
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env={
+            **os.environ,
+            "UV_PYTHON": sys.executable,
+            "STREAMPILOT_OPENAI_API_KEY": "unused-sentinel",
+            "FASTAPI_OTEL_AUTO_CONFIGURE": "true",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "bad",
+        },
+    )
+    try:
+        with httpx.Client(
+            base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=5
+        ) as client:
+            until = time.monotonic() + 20
+            while process.poll() is None and time.monotonic() < until:
+                try:
+                    if client.get(BASE + "/unknown").status_code == 404:
+                        break
+                except httpx.ConnectError:
+                    time.sleep(0.03)
+            else:
+                pytest.fail("服务未能启动")
+            yield client
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+        try:
+            output = process.communicate(timeout=10)[0]
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            pytest.fail("服务未能释放资源")
+        assert "Traceback" not in output and "unused-sentinel" not in output, output
+        assert "Application shutdown complete" in output, output
+
+
+def test_uv_cli_server_and_offline_restart(tmp_path):
+    with server(tmp_path) as http:
+        error(
+            http.post(BASE, json=START, headers={"origin": "https://unrelated.test"}),
+            403,
+        )
+        receipt = posted(http.post(BASE, json=START), 201)
+        path = f"{BASE}/{receipt['run_id']}"
+        until = time.monotonic() + 10
+        while time.monotonic() < until:
+            view = http.get(path).json()
+            if view["status"] == "SUCCEEDED":
+                break
+        assert view["status"] == "SUCCEEDED"
+        events = http.get(path + "/events").json()
+    with server(tmp_path) as http:
+        assert posted(http.post(BASE, json=START), 201) == receipt
+        assert http.get(path + "/events").json() == events
+        assert http.get(path + "/artifacts/" + view["head_id"]).json()["sha256"]
+
+
+def test_uv_cli_live_request_and_shutdown_while_model_stalls(tmp_path):
+    with socket.socket() as model:
+        model.bind(("127.0.0.1", 0))
+        model.settimeout(10)
+        model.listen()
+        url = f"http://127.0.0.1:{model.getsockname()[1]}/v1"
+        with server(tmp_path, "--provider", "qwen-9b", "--base-url", url) as http:
+            receipt = posted(http.post(BASE, json=START), 201)
+            peer, _ = model.accept()
+            peer.settimeout(5)
+            request = peer.makefile("rb")
+            assert request.readline().startswith(b"POST /v1/chat/completions ")
+            headers = b""
+            while (line := request.readline()) and line != b"\r\n":
+                headers += line.lower()
+            assert b"authorization" not in headers and b"unused-sentinel" not in headers
+            size = int(headers.split(b"content-length:")[1].splitlines()[0])
+            assert json.loads(request.read(size))["model"] == "Qwen/Qwen3.5-9B"
+            path = f"{BASE}/{receipt['run_id']}"
+            command = {"kind": "stop", "client_event_id": "halt"}
+            assert (
+                posted(http.post(path + "/commands", json=command))["status"]
+                == "STOPPED"
+            )
+            assert http.get(path + "/events").json()[-1]["type"] == "control.quiesced"
+        with peer, request:
+            assert request.read() == b""
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--host", "0.0.0.0"],
+        ["--provider", "responses"],
+        ["--port", "65536"],
+        ["--provider", "qwen-9b", "--base-url", "http://example.org/v1"],
+        ["--provider", "qwen-9b", "--base-url", "http://localhost:18082/v1"],
+        ["--timeout-s", "nan"],
+    ],
+)
+def test_cli_invalid_configuration_fails_before_serving(tmp_path, args):
+    response = subprocess.run(
+        [sys.executable, "-I", "-m", "streampilot", "serve", *args],
+        check=False,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert response.returncode == 2 and "Traceback" not in response.stderr
+    assert not (tmp_path / "runs").exists()

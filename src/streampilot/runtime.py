@@ -1,11 +1,13 @@
 """Async public control surface for the single-writer report coordinator."""
 
 import asyncio
+import math
 import sqlite3
 import time
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Self
 
@@ -35,12 +37,24 @@ class Runtime:
         max_requests: int = 12,
         max_tools: int = 40,
         deadline_ns: int | None = None,
+        max_wall_s: float | None = None,
         neutral: Planner | None = None,
     ):
         self.root, self.clock = Path(root), clock
         self.neutral = neutral
         self.checkpoint, self.deadline_ns = checkpoint, deadline_ns
         self.limits = Limits(max_requests, max_tools, model_timeout_s, read_timeout_s)
+        budget = asdict(self.limits)
+        self.max_wall_s = max_wall_s
+        if max_wall_s is not None:
+            if (
+                deadline_ns is not None
+                or type(max_wall_s) not in (int, float)
+                or not math.isfinite(max_wall_s)
+                or not 0 < max_wall_s < (2**63 - self.clock()) / 1e9
+            ):
+                raise ValueError("每次运行的总时限须为正数，不能与绝对截止时间同时指定")
+            budget["max_wall_s"] = float(max_wall_s)
         self.fixture = deepcopy(fixture)
         self.planner = planner if planner is not None else ReplayPlanner()
         # Only the default script digest is replaced by per-revision bindings.
@@ -57,7 +71,7 @@ class Runtime:
                 else getattr(self.planner, "profile_id", None),
                 "provider": getattr(self.planner, "provider", None),
                 "model": getattr(self.planner, "model", None),
-                "limits": asdict(self.limits),
+                "limits": budget,
                 "origin": self.fixture,
             }
         )
@@ -75,6 +89,21 @@ class Runtime:
     def _startup(self) -> None:
         while self._pending:
             self._attach(self._pending.pop(), recovery=True)
+
+    def _deadline(self, created: dict, recovery: bool) -> int | None:
+        if self.max_wall_s is None:
+            return self.deadline_ns
+        if not recovery:
+            return created["mono_ns"] + int(self.max_wall_s * 1e9)
+        # Different process clocks cannot be subtracted. Charge pauses and
+        # downtime from the durable UTC receipt, then use a local monotonic cut.
+        now = self.clock()
+        elapsed = (
+            datetime.now(UTC) - datetime.fromisoformat(created["ts_utc"])
+        ).total_seconds()
+        if elapsed < 0 or elapsed >= self.max_wall_s:
+            return now
+        return now + int((self.max_wall_s - elapsed) * 1e9)
 
     def _attach(self, run: str, *, recovery: bool) -> Session:
         service = SourceService(self.root / "services" / run, self.fixture, self.clock)
@@ -101,7 +130,7 @@ class Runtime:
             self.clock,
             self.checkpoint,
             Budget(self.limits, events, actual),
-            self.deadline_ns,
+            self._deadline(events[0], recovery),
             compatible,
             self.neutral,
         )
@@ -276,6 +305,27 @@ class Runtime:
 
     async def read_published(self, run_id: str, head_id: str) -> bytes:
         return await asyncio.to_thread(self.core.read_published, run_id, head_id)
+
+    async def publication(self, run_id: str, head_id: str) -> tuple[dict, bytes]:
+        """Return a verified published object and its public, immutable manifest."""
+        content = await self.read_published(run_id, head_id)
+        history = self.core.publications(run_id)
+        record = next(row for row in history if row["head_id"] == head_id)
+        fields = (
+            "run_id",
+            "head_id",
+            "previous_head",
+            "plan_version",
+            "through_rev",
+            "permit_epoch",
+            "seq",
+            "sha256",
+            "goal_hash",
+            "notes_etag",
+            "read_versions",
+            "provenance",
+        )
+        return {key: record[key] for key in fields}, content
 
     def artifact_root(self, run_id: str) -> Path:
         return self.core.artifact_root(run_id)

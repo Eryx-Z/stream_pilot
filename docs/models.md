@@ -9,6 +9,73 @@
 | `qwen-2b` | `Qwen/Qwen3.5-2B`，端口 18083 | 本机流式，API 费用为零 |
 | `responses` | `gpt-6.1-terra`，默认禁止付费 | 非流式。首字时刻缺测，保留返回、校验和生效时刻 |
 
+## 本机控制 API
+
+在一个终端启动服务。下面两条命令任选一条。第一条只用第 2 节的固定回放。第二条需要已在回环地址启动的 9B 服务，端口可替换。2B 用 `--provider qwen-2b` 和对应端口。
+
+```bash
+uv run --offline --frozen python -m streampilot serve --root runs/api --port 18081
+uv run --offline --frozen python -m streampilot serve --root runs/api-9b --port 18081 \
+  --provider qwen-9b --base-url http://127.0.0.1:18082/v1 --model-timeout-s 30
+```
+
+服务只绑定 `127.0.0.1`。它核对连接对端、Host、端口和浏览器来源，拒绝跨源、Cookie 或授权头，不采信转发头。服务关闭了遥测、访问日志和重定向。控制接口没有账户隔离。仅在可信的本机使用合成文本，运行目录由服务独占，勿映射为静态文件目录。服务不接受付费配置。
+
+另一终端用以下脚本创建运行，等到停止工作后核对下载摘要。固定回放需要第 2 节原文，其他文字会要求澄清。用同一目录重复执行脚本可得到原回执。新任务须更换 `client_event_id`。
+
+```bash
+uv run --offline --frozen python - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+from time import sleep
+import httpx
+
+with httpx.Client(base_url="http://127.0.0.1:18081", trust_env=False) as client:
+    receipt = client.post("/v1/runs", json={
+        "client_event_id": "demo-1", "policy": "patch_async",
+        "fixture_id": "report-switch-01",
+        "goal_text": "整理英伟达最近两个财年的营收、毛利率和出处，另列各公司最新年度营收的算术平均值。",
+    }).raise_for_status().json()
+    path = "/v1/runs/" + receipt["run_id"]
+    print(path, receipt, flush=True)
+    while True:
+        state = client.get(path).raise_for_status().json()
+        if state["status"] not in ("RUNNING", "REPLANNING") or state["freeze_reason"] == "CONTROL_FAILED":
+            break
+        sleep(0.1)
+    print(state)
+    if state["head_id"]:
+        url = path + "/artifacts/" + state["head_id"]
+        manifest = client.get(url).raise_for_status().json()
+        mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        content = client.get(url, headers={"Accept": mime}).raise_for_status().content
+        assert sha256(content).hexdigest() == manifest["sha256"]
+        output = Path("runs") / f'{manifest["head_id"]}-report.xlsx'
+        if not output.exists():
+            output.write_bytes(content)
+        print(output, manifest["read_versions"], manifest["provenance"])
+PY
+```
+
+### 发送控制和恢复连接
+
+用 `POST /v1/runs` 发送上面的四个字段，成功返回 201。策略可选 `patch_async`、`full_async`、`patch_batch`、`full_batch` 或 `filter_only`。将下表的 `path` 替换为脚本打印的运行路径。POST 需要完整的 UTF-8 JSON 对象，最多 64 KiB，不接受重复键和未声明字段。
+
+| 请求 | 用法 |
+|---|---|
+| `POST path/commands` | 例如 `{"client_event_id":"add","kind":"revise","text":"加上 AMD，要求一样。","observed_seq":1}`。202 只表示已登记，按 `accepted_seq` 查后续事件。 |
+| `GET path` | 查看 `seq`、状态、冻结原因、已登记和已生效修订号、当前生效的 `goal`、节点摘要、在途尝试、未决写入、冲突与可见版本。 |
+| `GET path/events?after_seq=0` | 返回严格大于游标的有序数组。断线后使用最后处理完的序号。保留事件原时钟和控制受理时间。 |
+| `GET path/artifacts/{head_id}` | 返回该运行指定发布版本的摘要、来源和版本清单。用上例的 Accept 取工作簿，两种读取均重验 SHA-256。草稿 ID、路径和其他运行的版本均不可用。 |
+
+每条命令都要有区分大小写的 `client_event_id` 和 `kind`。可附非负整数 `observed_seq`。暂停用 `pause`，接管用 `takeover`，恢复用 `resume`，永久停止用 `stop`。修订用 `revise` 并附 `text`。暂停时的修订只入队。裁决用 `resolve`，附当前冲突的 `conflict_id`、`resource_version` 和从 `choices` 选出的 `decision`，解决后仍要显式恢复。停止后检查 `control.quiesced` 及 `inflight_external`，已发出的请求仍可能完成。
+
+错误返回 `code`、`message`、`retryable`、`run_id` 和 `current_seq`。404 表示资源不可用，422 表示输入错误。409 时先核对命令 ID、运行状态和冲突版本。终态错误的 `new_run` 提供创建入口和旧版本参考，先读旧版本，再用新 ID 和完整目标创建，原运行保持只读。相同 ID 和内容重投始终返回原回执，当前状态另查快照。收到 503 `CONTROL_FAILED` 后保持冻结，须用相同 ID 和原正文重试，或明确停止。
+
+服务在启动时恢复未完成运行。暂停和等待任务继续阻塞，终态不自动启动。保持原目录、模型端点和预算一致。默认每次运行限 180 秒、模型 12 次、工具 40 次，每次推理 30 秒、每次读取 15 秒。对应参数为 `--timeout-s`、`--max-requests`、`--max-tools`、`--model-timeout-s` 和 `--read-timeout-s`。暂停和停机计入总时限。进程内使用单调时钟，重启时按首条受理记录的 UTC 时间折算剩余时间，系统时间早于该记录时按已超时处理。若仍处于暂停状态，恢复后才能观察到超时终态。
+
+运行 `uv run --offline --frozen pytest -q tests/test_api.py` 可在无外网、密钥和 GPU 的环境复验。测试使用真实本机 HTTP 服务和阻塞的回环模型替身。
+
 ## 在本机试跑
 
 [scripts/llama-lab.sh](../scripts/llama-lab.sh) 固定了 Linux x86_64、CUDA 12.8 运行包与两份 GGUF 的 HTTPS 下载地址、提交版本、SHA-256 和启动参数。`prepare` 是可选的联网步骤，下载约 7.6 GB，另需解压空间。使用自己的受信任缓存目录，避免共享写入目录。已有缓存直接用 `verify`，首次准备才用 `prepare`。若准备中断，保留原目录并另选空路径。脚本拒绝符号链接、非绝对路径和覆盖已有目录。
