@@ -1,0 +1,24 @@
+Looking in links: ../wheelhouse
+Processing <UPSTREAM_TMP>/check/wheelhouse/attrs-26.1.0-py3-none-any.whl (from -r ../requirements.lock (line 2))
+Processing <UPSTREAM_TMP>/check/wheelhouse/certifi-2026.11.20-py3-none-any.whl (from -r ../requirements.lock (line 3))
+Processing <UPSTREAM_TMP>/check/wheelhouse/charset_normalizer-3.5.3-cp312-cp312-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_28_x86_64.whl (from -r ../requirements.lock (line 4))
+Processing <UPSTREAM_TMP>/check/wheelhouse/filelock-4.6.1-py3-none-any.whl (from -r ../requirements.lock (line 5))
+Processing <UPSTREAM_TMP>/check/wheelhouse/idna-3.22-py3-none-any.whl (from -r ../requirements.lock (line 6))
+Processing <UPSTREAM_TMP>/check/wheelhouse/iniconfig-2.3.1-py3-none-any.whl (from -r ../requirements.lock (line 7))
+Processing <UPSTREAM_TMP>/check/wheelhouse/jsonschema-4.26.0-py3-none-any.whl (from -r ../requirements.lock (line 8))
+Processing <UPSTREAM_TMP>/check/wheelhouse/jsonschema_specifications-2025.9.1-py3-none-any.whl (from -r ../requirements.lock (line 9))
+Processing <UPSTREAM_TMP>/check/wheelhouse/packaging-26.4-py3-none-any.whl (from -r ../requirements.lock (line 10))
+Requirement already satisfied: pip==26.3.1 in <UPSTREAM_TMP>/check/.venv/lib/python3.12/site-packages (from -r ../requirements.lock (line 11)) (26.3.1)
+Processing <UPSTREAM_TMP>/check/wheelhouse/pluggy-1.7.0-py3-none-any.whl (from -r ../requirements.lock (line 12))
+Processing <UPSTREAM_TMP>/check/wheelhouse/pygments-2.21.0-py3-none-any.whl (from -r ../requirements.lock (line 13))
+Processing <UPSTREAM_TMP>/check/wheelhouse/pytest-9.2.0-py3-none-any.whl (from -r ../requirements.lock (line 14))
+Processing <UPSTREAM_TMP>/check/wheelhouse/pyyaml-6.0.5-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl (from -r ../requirements.lock (line 15))
+Processing <UPSTREAM_TMP>/check/wheelhouse/referencing-0.37.0-py3-none-any.whl (from -r ../requirements.lock (line 16))
+Processing <UPSTREAM_TMP>/check/wheelhouse/requests-2.34.2-py3-none-any.whl (from -r ../requirements.lock (line 17))
+Processing <UPSTREAM_TMP>/check/wheelhouse/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r ../requirements.lock (line 18))
+Processing <UPSTREAM_TMP>/check/wheelhouse/setuptools-84.2.1-py3-none-any.whl (from -r ../requirements.lock (line 19))
+Processing <UPSTREAM_TMP>/check/wheelhouse/typing_extensions-4.16.0-py3-none-any.whl (from -r ../requirements.lock (line 20))
+Processing <UPSTREAM_TMP>/check/wheelhouse/urllib3-2.8.1-py3-none-any.whl (from -r ../requirements.lock (line 21))
+Installing collected packages: urllib3, typing-extensions, setuptools, rpds-py, pyyaml, pygments, pluggy, packaging, iniconfig, idna, filelock, charset-normalizer, certifi, attrs, requests, referencing, pytest, jsonschema-specifications, jsonschema
+
+Successfully installed attrs-26.1.0 certifi-2026.11.20 charset-normalizer-3.5.3 filelock-4.6.1 idna-3.22 iniconfig-2.3.1 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 packaging-26.4 pluggy-1.7.0 pygments-2.21.0 pytest-9.2.0 pyyaml-6.0.5 referencing-0.37.0 requests-2.34.2 rpds-py-2026.9.1 setuptools-84.2.1 typing-extensions-4.16.0 urllib3-2.8.1

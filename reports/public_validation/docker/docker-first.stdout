@@ -1,0 +1,3 @@
+PASSED tests/test_private_eval_docker.py::test_hidden_verifier_bundle_exists_only_in_private_clone
+FAILED tests/test_task_runtime_fixtures.py::test_packaging_task_has_every_declared_input_in_linux_image
+=================== 1 failed, 1 passed in 105.99s (0:01:45) ====================

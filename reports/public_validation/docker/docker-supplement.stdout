@@ -1,0 +1,5 @@
+tests/test_task_runtime_fixtures.py::test_packaging_task_has_every_declared_input_in_linux_image PASSED [ 50%]
+tests/test_private_eval_docker.py::test_hidden_verifier_bundle_exists_only_in_private_clone PASSED [100%]
+PASSED tests/test_task_runtime_fixtures.py::test_packaging_task_has_every_declared_input_in_linux_image
+PASSED tests/test_private_eval_docker.py::test_hidden_verifier_bundle_exists_only_in_private_clone
+============================== 2 passed in 4.84s ===============================

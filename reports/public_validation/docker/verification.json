@@ -1,0 +1,48 @@
+{
+  "commands": {
+    "buildx": "0.39.1",
+    "docker": "29.10.0",
+    "pytest": "ASYNC_RBENCH_RUN_DOCKER_TESTS=1 python -IB -m pytest -p no:cacheprovider -vv -rA tests/test_task_runtime_fixtures.py::test_packaging_task_has_every_declared_input_in_linux_image tests/test_private_eval_docker.py::test_hidden_verifier_bundle_exists_only_in_private_clone",
+    "pytest_version": "9.2.0",
+    "python": "3.12.13"
+  },
+  "commit": "526773fa96604f613f91ef397272979e8f86f0e2",
+  "first": {
+    "detail": "The build returned nonzero. An independent container probe of PyPI reported errno 101. No test assertions changed.",
+    "elapsed_s": 105.99,
+    "failed": 1,
+    "passed": 1,
+    "start_utc": "2026-12-17T23:47:39Z"
+  },
+  "judge_available": false,
+  "kind": "public_validation",
+  "official_score": null,
+  "offline_supplement": {
+    "elapsed_s": 4.84,
+    "end_utc": "2026-12-17T23:50:43Z",
+    "environment": "Python base supplemented by local, pinned wheelhouse via buildx named context. Disconnected build and container runs. Both unmodified test files, task Dockerfile and bootstrap verified against the commit. Private evaluation test uses a temporary synthetic sentinel only.",
+    "failed": 0,
+    "passed": 2,
+    "start_utc": "2026-12-17T23:50:38Z"
+  },
+  "original_input_changed": false,
+  "original_log_sha256": {
+    "build-public.log": "cd05a7c10cc0d2127c002e28b7e4f5388d81ad59ca107804dc1373974890d7e1",
+    "docker-tests.log": "434fb059d1e214b33a22541d864651f34c0af7791d2781e07d716ab4938c93b5",
+    "offline-tests.log": "580676e82d54ccbf8cfe8e3b2bf64da918a452fb43f8ba6c042ea906caa95c8f",
+    "pypi.log": "d8000469c6450c5d147d3150843d1cbdd80bb0641d21893739100da6cff384c4"
+  },
+  "passed": [
+    "tests/test_task_runtime_fixtures.py::test_packaging_task_has_every_declared_input_in_linux_image",
+    "tests/test_private_eval_docker.py::test_hidden_verifier_bundle_exists_only_in_private_clone"
+  ],
+  "scope": "2 opt-in Docker tests only",
+  "source_sha256": {
+    "data/async-rbench/cases/mab-conflicting-specialist-results-5f19377089/task/Dockerfile": "0573a4f9372ae17efd4b152f9cc7e4659a36c07d5ffe35ebcdc6356fe57b5543",
+    "data/async-rbench/cases/mab-conflicting-specialist-results-5f19377089/task/bootstrap_fixtures.py": "69e9a835cce22183bc2f602e4b0352901bafdb3956be0a4b1c4583a6a83dada6",
+    "tests/test_private_eval_docker.py": "ccaefb3d94c698b25de0bc904af9c7fb0a93e3ed9152d63569ea110718bfe1b4",
+    "tests/test_task_runtime_fixtures.py": "ef0e6f1ab03a472548e25060d835dd607e86c61af2753c3c2cecc2c8cf771151"
+  },
+  "test_assertions_changed": false,
+  "upstream_default_run_unchanged": true
+}

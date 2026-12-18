@@ -1,0 +1,19 @@
+usage: python -m async_rbench.eval_cli conformance [-h] --output OUTPUT
+                                                   --judge-root JUDGE_ROOT
+                                                   [--cases [CASES ...]]
+                                                   [--profile PROFILE]
+                                                   [--adapter-command ADAPTER_COMMAND]
+                                                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --output OUTPUT
+  --judge-root JUDGE_ROOT
+                        Explicit external judge for task protocol bindings
+  --cases [CASES ...]   Case ids to run conformance against (default: all
+                        discovered cases)
+  --profile PROFILE     Adapter profile name or YAML path to run conformance
+                        against
+  --adapter-command ADAPTER_COMMAND
+                        Explicit adapter command (overrides --profile)
+  --config CONFIG       YAML config path passed to the adapter as --config

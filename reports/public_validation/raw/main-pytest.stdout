@@ -1,0 +1,87 @@
+........................................................................ [ 12%]
+...............................F........................................ [ 24%]
+..ssss...........s..........................sss................s..sssss. [ 36%]
+........................................................................ [ 49%]
+.............................s.......................................... [ 61%]
+...................................................s.................... [ 73%]
+...................................................F.................... [ 86%]
+..........s.s........................................................... [ 98%]
+........                                                                 [100%]
+=================================== FAILURES ===================================
+________________________ test_paper_bytes_are_unchanged ________________________
+
+local_service = <http.server.ThreadingHTTPServer object at 0x7c640abc7a40>
+
+    def test_paper_bytes_are_unchanged(local_service):
+        root = Path(__file__).resolve().parents[1]
+        published = root / "docs/site/published"
+        before = (published / "benchmark/index.html").read_bytes()
+        assert Client(local_service).call("/benchmark/")[0] == 200
+        assert (published / "benchmark/index.html").read_bytes() == before
+        for name, fingerprint in json.loads((root / "docs/site/publication-integrity.json").read_text())["protected"].items():
+>           assert hashlib.sha256((published / name).read_bytes()).hexdigest() == fingerprint
+E           AssertionError: assert '51109fd34983...3f912a8fb2256' == 'a715e6f55535...5c2db626458d9'
+E
+E             - a715e6f55535b2f8e50dc3c4c8d9284e745e214fc17f6f1cd535c2db626458d9
+E             + 51109fd34983731b75306e762b9e005031149b23e857d8d71f63f912a8fb2256
+
+tests/test_github_submission_server.py:76: AssertionError
+______ test_existing_share_link_enters_local_flow_without_modifying_site _______
+
+server = <http.server.ThreadingHTTPServer object at 0x7c640a835250>
+
+    def test_existing_share_link_enters_local_flow_without_modifying_site(server):
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.targets = []
+                self.ids = []
+                self.main_depth = 0
+                self.section_in_main = False
+                self.assets = []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == "main":
+                    self.main_depth += 1
+                if "id" in attrs:
+                    self.ids.append(attrs["id"])
+                if attrs.get("id") == "participate":
+                    self.section_in_main = self.main_depth == 1
+                if tag == "a":
+                    self.targets.append(attrs.get("href"))
+                if tag == "script" and attrs.get("src", "").startswith("/participate/"):
+                    self.assets.append(attrs["src"])
+                if tag == "link" and attrs.get("href", "").startswith("/participate/"):
+                    self.assets.append(attrs["href"])
+            def handle_endtag(self, tag):
+                if tag == "main":
+                    self.main_depth -= 1
+        root = Path(__file__).resolve().parents[1]
+        file = root / "docs/site/published/benchmark/index.html"
+        before = file.read_bytes()
+        parser = Links()
+        client = Client(server)
+        parser.feed(client.call("/benchmark/")[1])
+        assert "#participate" in parser.targets
+        assert parser.section_in_main
+        assert parser.ids.count("main") == 1
+        assert len(parser.ids) == len(set(parser.ids))
+        assert client.call('/benchmark/')[1].count('data-paper-record=') == 9
+        assert client.call('/data/community.json')[1]['entries'] == []
+        assert len(parser.assets) == 2
+        for asset in parser.assets:
+            assert client.call(asset)[0] == 200
+        assert file.read_bytes() == before
+        protected = json.loads((root / "docs/site/publication-integrity.json").read_text())["protected"]
+        for name, expected in protected.items():
+>           assert hashlib.sha256((root / "docs/site/published" / name).read_bytes()).hexdigest() == expected
+E           AssertionError: assert '51109fd34983...3f912a8fb2256' == 'a715e6f55535...5c2db626458d9'
+E
+E             - a715e6f55535b2f8e50dc3c4c8d9284e745e214fc17f6f1cd535c2db626458d9
+E             + 51109fd34983731b75306e762b9e005031149b23e857d8d71f63f912a8fb2256
+
+tests/test_submission_server.py:157: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_github_submission_server.py::test_paper_bytes_are_unchanged
+FAILED tests/test_submission_server.py::test_existing_share_link_enters_local_flow_without_modifying_site
+2 failed, 564 passed, 18 skipped in 11.15s

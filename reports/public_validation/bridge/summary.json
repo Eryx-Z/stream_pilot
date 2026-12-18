@@ -1,0 +1,32 @@
+{
+  "agent": "scripted_test",
+  "event_store_open_windows": 0,
+  "formal_conformance": "not_run",
+  "judge": "judge_unavailable",
+  "protocol": "3.0",
+  "public": {
+    "case_count": 200,
+    "commit": "526773fa96604f613f91ef397272979e8f86f0e2",
+    "instances": 200,
+    "release": "v11.0-paper",
+    "valid": true
+  },
+  "python": "3.12.13",
+  "real_task_execution": "not_run",
+  "rpc_count": 8,
+  "selected_upstream_checks": {
+    "artifact_lineage_valid": true,
+    "gateway_delivery_enforced": true,
+    "no_pre_delivery_leak": true,
+    "private_truth_projection": true
+  },
+  "strict_replay": {
+    "artifacts": 1,
+    "consumed": 3,
+    "presentations": 3
+  },
+  "trace_rows": 59,
+  "track": "public_validation",
+  "validated_utc": "2026-12-18T06:47:13.195214+00:00",
+  "workspace": "disabled"
+}

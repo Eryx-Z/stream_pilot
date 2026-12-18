@@ -1,0 +1,6 @@
+usage: async-rbench validate-judge [-h] [--root ROOT] --judge-root JUDGE_ROOT
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --judge-root JUDGE_ROOT

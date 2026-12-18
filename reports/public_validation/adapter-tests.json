@@ -1,0 +1,19 @@
+{
+  "track": "public_validation",
+  "scope": "StreamPilot synthetic adapter and offline evidence tests",
+  "argv": [
+    "uv",
+    "run",
+    "--frozen",
+    "pytest",
+    "-q",
+    "tests/test_async_rbench.py"
+  ],
+  "start_utc": "2026-12-18T06:48:32.759655+00:00",
+  "end_utc": "2026-12-18T06:48:34.601470+00:00",
+  "exit_code": 0,
+  "stdout": "...................................................                      [100%]\n51 passed in 1.44s\n",
+  "stderr": "",
+  "test_sha256": "fd91a6eae98e95a2464fb41595a0f18e8e9d4efc5bfd1081127eae1de8d2227e",
+  "bridge_sources": "bridge/sources.sha256"
+}

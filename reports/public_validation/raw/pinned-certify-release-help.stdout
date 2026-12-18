@@ -1,0 +1,8 @@
+usage: async-rbench certify-release [-h] [--root ROOT] --judge-root JUDGE_ROOT
+                                    [--write-manifests]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --judge-root JUDGE_ROOT
+  --write-manifests
