@@ -7,9 +7,13 @@ root="${STREAMPILOT_LAB:-$HOME/.cache/streampilot-lab}"
 fail() { printf '%s\n' "$1" >&2; exit 2; }
 
 parallel=1
-if [[ $# == 3 && ( "$1" == serve || "$1" == serve-small ) && "$2" == --parallel ]]; then
+if [[ $# == 3 && ( "$1" == serve || "$1" == serve-small || "$1" == serve-qwen4 ) && "$2" == --parallel ]]; then
     parallel=$3
-    [[ "$parallel" =~ ^[14568]$ ]] || fail "并发数须为 1、4、5、6 或 8。"
+    if [[ "$1" == serve-qwen4 ]]; then
+        [[ "$parallel" =~ ^[1468]$ ]] || fail "Qwen4 并发数须为 1、4、6 或 8。"
+    else
+        [[ "$parallel" =~ ^[14568]$ ]] || fail "并发数须为 1、4、5、6 或 8。"
+    fi
     set -- "$1"
 fi
 [[ $# == 1 && "$root" = /* && "$root" != / && "$root" != *:* && "$root" != *$'\n'* &&
@@ -17,6 +21,7 @@ fi
 
 check_file() {
     [[ -f "$2" && "$(realpath -e -- "$2")" == "$root/$2" ]] || fail "缓存中文件缺失或路径越界。"
+    [[ "$action" != serve-qwen4 || -O "$2" ]] || fail "Qwen4 缓存文件须归当前用户所有。"
     printf '%s  %s\n' "$1" "$2" | sha256sum --check
 }
 
@@ -51,7 +56,18 @@ case "$action" in
         [[ -d "$root" ]] || fail "缓存不存在。请先运行 prepare。"
         cd -- "$root"
         ;;
-    *) fail "用法　llama-lab.sh prepare | verify | serve | serve-small [--parallel N]" ;;
+    serve-qwen4)
+        [[ "$platform" == Linux-aarch64 ]] || fail "Qwen4 仅支持 Linux ARM64 上的 GB10 实验环境。"
+        cd -- "$root"
+        folders=(. runtime runtime/llama models tmp cache cache/{home,CUDA,huggingface})
+        # The static ARM build may have no runtime/cuda, but it is on LD_LIBRARY_PATH.
+        if [[ -e runtime/cuda || -L runtime/cuda ]]; then folders+=(runtime/cuda); fi
+        for folder in "${folders[@]}"; do
+            [[ -d "$folder" && -O "$folder" && ! -L "$folder" ]] || fail "Qwen4 须使用当前用户的真实缓存目录。"
+        done
+        [[ -x runtime/llama/llama-server ]] || fail "Qwen4 本机服务器缺失或不可执行。"
+        ;;
+    *) fail "用法　llama-lab.sh prepare | verify | serve | serve-small | serve-qwen4 [--parallel N]" ;;
 esac
 
 release=https://github.com/ggml-org/llama.cpp/releases/download/b13432
@@ -66,13 +82,20 @@ if [[ "$platform" == Linux-x86_64 ]]; then
     asset b7b74dce48bd496cfb6fa8c4ef2bae029f774346cd860d404528433e9c40f8ef \
         "download/$cuda" "$release/$cuda"
 fi
-if [[ "$platform" == Linux-x86_64 || "$action" != serve-small ]]; then
-    asset 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8 \
-        "models/$main" "$weights/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/$main"
-fi
-if [[ "$platform" == Linux-x86_64 || "$action" != serve ]]; then
-    asset aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223 \
-        "models/$small" "$weights/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$small"
+if [[ "$action" == serve-qwen4 ]]; then
+    qwen4=Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf
+    check_file 3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c "models/$qwen4"
+    check_file 5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634 models/Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf
+    check_file 70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7 models/Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf
+else
+    if [[ "$platform" == Linux-x86_64 || "$action" != serve-small ]]; then
+        asset 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8 \
+            "models/$main" "$weights/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/$main"
+    fi
+    if [[ "$platform" == Linux-x86_64 || "$action" != serve ]]; then
+        asset aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223 \
+            "models/$small" "$weights/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$small"
+    fi
 fi
 
 if [[ "$platform" == Linux-aarch64 ]]; then
@@ -96,13 +119,14 @@ fi
 case "$action" in
     serve) file=$main; name=Qwen/Qwen3.5-9B; port=18082 ;;
     serve-small) file=$small; name=Qwen/Qwen3.5-2B; port=18083 ;;
+    serve-qwen4) file=$qwen4; name=Qwen/Qwen4-35B-A3B; port=18084 ;;
     *) exit 0 ;;
 esac
 for folder in tmp cache/{home,CUDA,huggingface}; do
     [[ -d "$folder" && "$(realpath -e -- "$folder")" == "$root/$folder" ]] || fail "缓存路径越界。"
 done
 batch=(--batch-size 512 --ubatch-size 256)
-if ((parallel > 1)); then
+if ((parallel > 1)) || [[ "$action" == serve-qwen4 ]]; then
     batch=(--cont-batching --batch-size 1024 --ubatch-size 512)
 fi
 exec env -i PATH="$PATH" LANG=C.UTF-8 HOME="$PWD/cache/home" TMPDIR="$PWD/tmp" TMP="$PWD/tmp" TEMP="$PWD/tmp" \

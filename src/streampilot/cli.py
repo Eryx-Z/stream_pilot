@@ -12,6 +12,8 @@ from .core.journal import encode
 from .evaluation import _files, archive, cases, experiments, manifest, playback, report
 from .providers.profiles import LOCAL_SLOTS
 
+_LOCAL_PROVIDERS = ("qwen-9b", "qwen-2b", "qwen4-35b")
+
 
 def _pricing(path: Path | None) -> dict:
     from .providers.live import Rates
@@ -47,9 +49,7 @@ def provider(
     allow_paid: bool = False,
 ) -> experiments.Provider | None:
     """Resolve only public configuration. Factories run after all preflight checks."""
-    if name not in ("qwen-9b", "qwen-2b") and (
-        type(parallel) is not int or parallel != 1
-    ):
+    if name not in _LOCAL_PROVIDERS and (type(parallel) is not int or parallel != 1):
         raise ValueError("仅本地 Qwen 模型支持并发运行")
     if (
         type(allow_paid) is not bool
@@ -72,11 +72,12 @@ def provider(
         )
     if ledger is not None or responses_config is not None:
         raise ValueError("本机模型和固定回放不会使用付费配置")
-    if name in ("qwen-9b", "qwen-2b"):
+    if name in _LOCAL_PROVIDERS:
         from .providers.live import local_provider
 
         return local_provider(
             small=name == "qwen-2b",
+            qwen4=name == "qwen4-35b",
             base_url=base_url,
             max_output_tokens=max_output_tokens,
             parallel=parallel,
@@ -163,7 +164,7 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=18081, help="本机端口，默认 18081")
     serve.add_argument(
         "--provider",
-        choices=("fixture-replay", "qwen-9b", "qwen-2b"),
+        choices=("fixture-replay", *_LOCAL_PROVIDERS),
         default="fixture-replay",
         help="默认固定回放，只能切换到本机 Qwen",
     )
@@ -172,13 +173,13 @@ def _parser() -> argparse.ArgumentParser:
             "--parallel",
             choices=tuple(map(str, LOCAL_SLOTS)),
             default="1",
-            help="本地 Qwen 并发会话上限，须与服务槽数和清单一致，默认 1",
+            help="本地 Qwen 并发会话上限，须与服务槽数和清单一致，默认 1。Qwen4 不支持 5 槽",
         )
     for command in (demo, make, run):
         command.add_argument(
             "--provider",
             default="fixture-replay",
-            help="fixture-replay、qwen-9b、qwen-2b 或 responses",
+            help="fixture-replay、" + "、".join(_LOCAL_PROVIDERS) + " 或 responses",
         )
         command.add_argument(
             "--responses-config",
