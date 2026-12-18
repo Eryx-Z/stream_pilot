@@ -1,0 +1,126 @@
+{
+  "track": "public_validation",
+  "repository": "https://github.com/pope8zdt/Async-RBench",
+  "package": "async-rbench==11.0.0",
+  "verified_utc": {
+    "first_command": "2026-12-17T18:35:07.831097198+00:00",
+    "last_command": "2026-12-17T18:39:08.568080426+00:00"
+  },
+  "platform": {
+    "uv": "uv 0.12.3 (x86_64-unknown-linux-gnu)",
+    "python": "CPython 3.12.13",
+    "system": "Linux x86_64",
+    "pip": "26.3.1",
+    "pytest": "9.2.0",
+    "hash_seed": 0,
+    "timezone": "UTC",
+    "locale": "C.UTF-8",
+    "pytest_network": "isolated loopback only",
+    "judge_configured": false,
+    "model_configured": false
+  },
+  "pinned": {
+    "commit": "526773fa96604f613f91ef397272979e8f86f0e2",
+    "tree": "b963b342bce5533fa0bb38dbb605c2cd2cc949aa",
+    "tracked_changes": false,
+    "listed_unique_cases": 200,
+    "validate_public": {
+      "valid": true,
+      "case_count": 200,
+      "instances": 200
+    },
+    "pytest": {
+      "failed": 0,
+      "passed": 566,
+      "skipped": 18,
+      "summary": "566 passed, 18 skipped in 11.11s"
+    }
+  },
+  "pinned_public_release": {
+    "release_id": "v11.0-paper",
+    "equal": true,
+    "cases": 200,
+    "release_json_sha256": "8287625f2c96a35e827d8e662ed1d7f901db497a2247a2033f1c17ed1663e1ae"
+  },
+  "pinned_skips": {
+    "author_local_resource": 16,
+    "opt_in_docker": 2
+  },
+  "pinned_protocol_tests": {
+    "scope": "upstream SDK, EventStore, PresentationQueue",
+    "passed": 29,
+    "subset_of_full_suite": true
+  },
+  "comparison_main": {
+    "commit": "56c25554768a7eeb9b493361f4243ef330dbff8b",
+    "tree": "d7b134d0be0bda371ac51b180fbb478b0f896790",
+    "tracked_changes": false,
+    "listed_unique_cases": 200,
+    "validate_public": {
+      "valid": true,
+      "case_count": 200,
+      "instances": 200
+    },
+    "pytest": {
+      "failed": 2,
+      "passed": 564,
+      "skipped": 18,
+      "summary": "2 failed, 564 passed, 18 skipped in 11.15s"
+    }
+  },
+  "comparison_diff": "M\tdocs/site/published/paper/async-rbench.pdf",
+  "comparison_publication_integrity": {
+    "count": 9,
+    "mismatches": {
+      "paper/async-rbench.pdf": {
+        "expected": "a715e6f55535b2f8e50dc3c4c8d9284e745e214fc17f6f1cd535c2db626458d9",
+        "actual": "51109fd34983731b75306e762b9e005031149b23e857d8d71f63f912a8fb2256"
+      }
+    }
+  },
+  "locked_reproduction": {
+    "commit": "526773fa96604f613f91ef397272979e8f86f0e2",
+    "tree": "b963b342bce5533fa0bb38dbb605c2cd2cc949aa",
+    "tracked_changes": false,
+    "listed_unique_cases": 200,
+    "validate_public": {
+      "valid": true,
+      "case_count": 200,
+      "instances": 200
+    },
+    "pytest": {
+      "failed": 0,
+      "passed": 566,
+      "skipped": 18,
+      "summary": "566 passed, 18 skipped in 11.20s"
+    }
+  },
+  "formal_conformance": "not_run",
+  "real_task_execution": "not_run",
+  "judge": {
+    "status": "judge_unavailable",
+    "required_bundle": "command-boundaries-v1",
+    "policy": "async-rbench-runtime-boundaries-1",
+    "sha256": null,
+    "access": "https://github.com/pope8zdt/Async-RBench/blob/526773fa96604f613f91ef397272979e8f86f0e2/docs/judge-bundle.md"
+  },
+  "upstream_sha256": {
+    "pyproject.toml": "b888a6672871ec04418edfe247840d1432db894369321cbb84172ee61a43ee30",
+    "data/async-rbench/release.json": "8287625f2c96a35e827d8e662ed1d7f901db497a2247a2033f1c17ed1663e1ae",
+    "data/async-rbench/registry.json": "7314f2153f5499c0c65b4be71d5ab88f14d06d381415134ecbe6845c8080389c",
+    "configs/dataset-policy.json": "aea85b17a98febade50b7cb611ef0b7d555dc9c20590781b43d28eddd5bc4857",
+    "configs/evaluation-contract.json": "890d3bc9da57e2702a5d6b177d154129760bddf34847ee01e4e7daa1260137d0",
+    "docs/protocol.md": "180eddc2cd13e8ba12afcd543e997f3e8940c182e595cc0116e8d0ed0c0b4a17",
+    "docs/cli.md": "3dffbd38393a5f558784b68fe0e47d9625264435e5be0d066d3993c238e3e66c",
+    "docs/adapter-contract.md": "ee964b4fef880711649917e6fc18d4a3f2d68cd3ee1cc2af41db8986e4a79cb2",
+    "docs/adapter-protocol.md": "b55ee0871ba984a9f0106eba9ea6ae7d795438751469ab1b89fb1d26436cbe2f",
+    "docs/judge-bundle.md": "d2ff9e9585c287c587eabfda9ffdcb7a0c57caf1d9fc8032134df8d174509c27",
+    "src/async_rbench/evaluation/protocol.py": "54acd9f0739ee0384415f4794c6c8c6455f3d624c56a0a6f524f2eb1537b29d9",
+    "src/async_rbench/evaluation/runner.py": "da2e7d878d59943275f0d49eb081d73f730b248b6aadef254ddc1ebd3a928b10",
+    "src/async_rbench/evaluation/event_store.py": "62b657e4005da68643497bbec47518ead1dc67d1edca7f0d7d2806ca998c10b2",
+    "src/async_rbench/protocol_sdk/capability.py": "cac332f7a2fff3678c17cde013c3b6d76cee55881f6bb15c20d27bfc49b59d64",
+    "src/async_rbench/profiles/reference_scaffold_api/runtime.py": "94ffa4581b69b7a785a2ce1f6a4494e569d4e9c0d06a554a2c7294d1e77739a3"
+  },
+  "records": "commands.jsonl",
+  "dependencies": "requirements.lock"
+}

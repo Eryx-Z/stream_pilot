@@ -1,0 +1,29 @@
+........................................................................ [ 12%]
+........................................................................ [ 24%]
+..ssss...........s..........................sss................s..sssss. [ 36%]
+........................................................................ [ 49%]
+.............................s.......................................... [ 61%]
+...................................................s.................... [ 73%]
+........................................................................ [ 86%]
+..........s.s........................................................... [ 98%]
+........                                                                 [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_mab_coding006_resource_pressure.py:30: author-local resource is not part of the repository checkout: candidate_cases/mab-dependency-unblock-895f0a4354
+SKIPPED [1] tests/test_mab_coding006_resource_pressure.py:45: author-local resource is not part of the repository checkout: candidate_cases/mab-dependency-unblock-895f0a4354
+SKIPPED [1] tests/test_mab_database017_state_reconciliation.py:30: author-local resource is not part of the repository checkout: candidate_cases/mab-state-reconciliation-bda6dda56f
+SKIPPED [1] tests/test_mab_database017_state_reconciliation.py:51: author-local resource is not part of the repository checkout: candidate_cases/mab-state-reconciliation-bda6dda56f
+SKIPPED [1] tests/test_native_runtime_artifact_consistency.py:28: author-local resource is not part of the repository checkout: artifacts/source-native-v4/native_manifest.jsonl
+SKIPPED [1] tests/test_osworld_dart_cleanup_safety.py:52: author-local resource is not part of the repository checkout: upstream/osworld/scripts/python/run_multienv_dart_gui.py
+SKIPPED [1] tests/test_osworld_dart_cleanup_safety.py:65: author-local resource is not part of the repository checkout: upstream/osworld/scripts/python/run_multienv_dart_gui.py
+SKIPPED [1] tests/test_osworld_dart_cleanup_safety.py:87: author-local resource is not part of the repository checkout: upstream/osworld/scripts/python/run_multienv_dart_gui.py
+SKIPPED [1] tests/test_osworld_runtime.py:67: author-local source-native manifest is not part of the repository checkout
+SKIPPED [1] tests/test_osworld_runtime.py:125: author-local source-native manifest is not part of the repository checkout
+SKIPPED [1] tests/test_osworld_runtime.py:152: author-local source-native manifest is not part of the repository checkout
+SKIPPED [1] tests/test_osworld_runtime.py:169: author-local source-native manifest is not part of the repository checkout
+SKIPPED [1] tests/test_osworld_runtime.py:188: author-local source-native manifest is not part of the repository checkout
+SKIPPED [1] tests/test_osworld_runtime.py:215: author-local source-native manifest is not part of the repository checkout
+SKIPPED [1] tests/test_private_eval_docker.py:17: opt-in Docker mutation test
+SKIPPED [1] tests/test_scenario_construction.py:352: author-local resource is not part of the repository checkout: candidate_instances/gaia2-stockholm-moveout/gaia2-zip-revision-sim-001/public/case.yaml
+SKIPPED [1] tests/test_swe_harness_windows_lf.py:25: author-local resource is not part of the repository checkout: upstream/swe-bench-harness/swebench/harness/run_evaluation.py
+SKIPPED [1] tests/test_task_runtime_fixtures.py:19: opt-in Docker fixture test
+566 passed, 18 skipped in 10.85s

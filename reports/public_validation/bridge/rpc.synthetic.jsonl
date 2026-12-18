@@ -1,0 +1,8 @@
+{"args":{"child_id":"child-1"},"capability":"create_child","request_id":"rpc-1","result":"disabled:child-1"}
+{"args":{"child_id":"child-2"},"capability":"create_child","request_id":"rpc-2","result":"disabled:child-2"}
+{"args":{"child_id":"child-3"},"capability":"create_child","request_id":"rpc-3","result":"disabled:child-3"}
+{"args":{"delivery_occurrence_id":"occ-1","turn_id":"t1"},"capability":"prepare_result_presentation","request_id":"rpc-4","result":{"prepared":true}}
+{"args":{"delivery_occurrence_id":"occ-2","turn_id":"t2"},"capability":"prepare_result_presentation","request_id":"rpc-5","result":{"prepared":true}}
+{"args":{"delivery_occurrence_id":"occ-3","turn_id":"t3"},"capability":"prepare_result_presentation","request_id":"rpc-6","result":{"prepared":true}}
+{"args":{"artifact_id":"total"},"capability":"observe_artifact","request_id":"rpc-7","result":{"observed_digest":"2694f306196ed0a6206007298fdb18f33a4b62885910b109f5849a4752481b88","observed_path":"/app/total.txt"}}
+{"args":{},"capability":"cleanup","request_id":"rpc-8","result":null}
