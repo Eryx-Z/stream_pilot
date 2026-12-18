@@ -274,6 +274,7 @@ async def test_real_loopback_archive_and_offline_replay(
         with pytest.raises(ValueError):
             receipts.check(m["profile"], run)
         return
+    _check_upgrade_corruption(m["profile"], run)
     for section, field, bad in [
         ("requests", "route", "small"),
         ("requests", "upgrade", False),
@@ -286,6 +287,43 @@ async def test_real_loopback_archive_and_offline_replay(
         record[field] = bad
         with pytest.raises(ValueError):
             receipts.check(m["profile"], altered)
+
+
+def _check_upgrade_corruption(profile, run):
+    small, upgrade = run["requests"][-2:]
+    assert small["route"] == "small" and upgrade["upgrade"]
+    kind = "planner.invalid" if "errors" in small else "model.failed"
+    for stream in ("observations", "events"):
+        rows = run[stream]
+        [failure] = [
+            i
+            for i, row in enumerate(rows)
+            if row.get("call_id") == small["call_id"] and row["type"] == kind
+        ]
+        [start, retry] = [
+            i
+            for i, row in enumerate(rows)
+            if row["type"] == "model.started"
+            and row["call_id"] in (small["call_id"], upgrade["call_id"])
+        ]
+        assert start < failure < retry
+        for fault in ("missing", "duplicate", "early", "late", "code", "type", "call"):
+            changed = rows.copy()
+            proof = changed.pop(failure)
+            if fault == "duplicate":
+                changed[failure:failure] = [proof, proof]
+            elif fault == "early":
+                changed.insert(start, proof)
+            elif fault == "late":
+                changed.insert(retry, proof)
+            elif fault == "code":
+                changed.insert(failure, {**proof, "error_code": "MODEL_TIMEOUT"})
+            elif fault == "type":
+                changed.insert(failure, {**proof, "type": "planner.clarify"})
+            elif fault == "call":
+                changed.insert(failure, {**proof, "call_id": "unrelated"})
+            with pytest.raises(ValueError, match="用量凭据"):
+                receipts.check(profile, {**run, stream: changed})
 
 
 @pytest.mark.parametrize("late", ["approved", "wrong", "error"])

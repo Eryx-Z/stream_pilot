@@ -145,6 +145,7 @@ def _routes(data: dict) -> None:
     if len(by_id) != len(calls):
         raise ValueError
     expected = {}
+    upgrades = {}
     for i, r in enumerate(calls[n:], n):
         prior = history.get(r["request_id"])
         index = 0 if prior is None else prior["retry_index"] + 1
@@ -163,6 +164,10 @@ def _routes(data: dict) -> None:
             if len(errors) != 1 or errors[0]["code"] != code:
                 raise ValueError
         hop = routing.assignment(r["snapshot"], r["revisions"], index)
+        if hop["upgrade"] != bool(prior and prior["route"] == "small"):
+            raise ValueError
+        if hop["upgrade"]:
+            upgrades[prior["call_id"]] = r["call_id"]
         if (
             r["budget"]["retry_index"] != index
             or r["strategy"] != ("replace" if index == 2 else "patch")
@@ -187,6 +192,7 @@ def _routes(data: dict) -> None:
 
     for rows in (calls, data["events"], data["observations"]):
         starts = []
+        rejected = set()
         for row in rows:
             if rows is calls or row["type"] == "model.started":
                 starts.append(row["call_id"])
@@ -195,22 +201,34 @@ def _routes(data: dict) -> None:
                 request = by_id[row["call_id"]]
                 if digest(hop) != digest({k: row[k] for k in hop}):
                     raise ValueError
-                if (
-                    row.get("type")
-                    in (
-                        "model.failed",
-                        "planner.invalid",
-                        "planner.clarify",
-                    )
-                    and row["error_code"] != request["error_code"]
-                ):
+                kind = row.get("type")
+                if kind not in ("model.failed", "planner.invalid", "planner.clarify"):
+                    continue
+                if row["error_code"] != request["error_code"]:
                     raise ValueError
                 if (
-                    row.get("type") == "planner.invalid"
+                    kind == "planner.invalid"
                     and row["validation_errors"] != request["errors"]
                 ):
                     raise ValueError
+                # Both event streams must independently establish exactly one
+                # rejection of the small call before its upgrade is started.
+                call = row["call_id"]
+                if call in upgrades:
+                    failure = (
+                        "planner.invalid" if "errors" in request else "model.failed"
+                    )
+                    if (
+                        kind != failure
+                        or call in rejected
+                        or call not in starts
+                        or upgrades[call] in starts
+                    ):
+                        raise ValueError
+                    rejected.add(call)
         if starts != [r["call_id"] for r in calls]:
+            raise ValueError
+        if rows is not calls and rejected != upgrades.keys():
             raise ValueError
 
 
