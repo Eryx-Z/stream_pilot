@@ -5,6 +5,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from streampilot.providers import profiles
+
 from . import _prefix, cases
 from ._evidence import digest, same
 from ._publication import _ENRICHMENT
@@ -77,6 +79,8 @@ def _participation(run: dict, m: dict) -> None:
             if i >= expected
             else {"provider": "fixture-replay", "model": "fixture-replay"}
         )
+        if profile["provider"] == profiles.ROUTED:
+            profile = profile[request["route"]]
         if not same(start, profile, ("provider", "model")) or not same(
             start,
             request,

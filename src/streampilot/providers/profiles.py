@@ -2,6 +2,7 @@
 
 import platform
 import re
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
@@ -13,6 +14,7 @@ from . import prompts
 from .billing import Rates, amount, usd
 
 LOCAL = "llama.cpp"
+ROUTED = "llama.cpp-route"
 LOCAL_SLOTS = (1, 4, 5, 6, 8)
 API = "openai-responses"
 MOCK = "mock-responses"
@@ -166,6 +168,46 @@ def local(
     }
 
 
+def routed(small: dict, main: dict) -> dict:
+    """Pin both local contracts, including their separate immutable weight identities."""
+    for child, model in ((small, SMALL), (main, QWEN4)):
+        if not isinstance(child, dict) or (
+            child.get("provider") != LOCAL or child.get("model") != model
+        ):
+            raise ValueError("H3 只支持本地 Qwen3.5-2B 和 Qwen4-35B-A3B")
+        validate(child)
+    slots = small["declared_lab"]["slots"]
+    if any(p["declared_lab"]["arch"] == "aarch64" for p in (small, main)) and (
+        slots != 6
+        or not all(
+            p["declared_lab"]["arch"] == "aarch64"
+            and p["endpoint_hash"] == digest(default_endpoint(p["model"]))
+            for p in (small, main)
+        )
+    ):
+        raise ValueError("H3 实测须同时使用登记的 GB10 六槽本机端点")
+    if (
+        slots not in (1, 6)
+        or slots != main["declared_lab"]["slots"]
+        or any(p["max_output_tokens"] != 1024 for p in (small, main))
+    ):
+        raise ValueError("H3 须共享 6 槽或使用单槽模拟，输出上限 1024")
+    return {
+        "provider": ROUTED,
+        "model": "H3",
+        "revision": "single-display-edit-v1",
+        "small": deepcopy(small),
+        "main": deepcopy(main),
+        "declared_lab": {"slots": slots, "scheduling": "fifo-refill-v1"},
+        "transport": "routed-chat-completions-sse",
+        "sampling": deepcopy(main["sampling"]),
+        "price_version": "local-zero",
+        "max_paid_usd": 0,
+        "max_output_tokens": 1024,
+        **prompts.identity(),
+    }
+
+
 def responses(
     provider: str,
     endpoint: str,
@@ -215,6 +257,10 @@ def responses(
 def validate(profile: dict) -> None:
     """Rebuild the closed public contract, using the original host declaration."""
     try:
+        if profile["provider"] == ROUTED:
+            if digest(profile) != digest(routed(profile["small"], profile["main"])):
+                raise ValueError
+            return
         endpoint = profile["endpoint_hash"]
         if not re.fullmatch("[0-9a-f]{64}", endpoint):
             raise ValueError
@@ -251,6 +297,13 @@ def measured(profile: dict) -> bool:
         validate(profile)
     except ValueError:
         return False
+    if profile["provider"] == ROUTED:
+        return (
+            profile["declared_lab"]["slots"] == 6
+            and profile["small"]["declared_lab"]["arch"] == "aarch64"
+            and measured(profile["small"])
+            and measured(profile["main"])
+        )
     if profile["provider"] != LOCAL:
         return (
             profile["provider"] == API

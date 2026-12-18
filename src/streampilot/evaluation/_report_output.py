@@ -199,6 +199,12 @@ def markdown(data: dict) -> str:
         lines.append("Responses 非流式返回，首字时刻为 N/A。完整答复和校验分别计时。")
         if profile["provider"] == "mock-responses":
             lines.append("费用表中的模拟金额只用于核对预算，不表示实际支出。")
+    routed = profile.get("transport") == "routed-chat-completions-sse"
+    if routed:
+        lines.append(
+            f"本机模型 {profile['small']['model']} 和 {profile['main']['model']} "
+            f"共用 {profile['declared_lab']['slots']} 个会话。每次升级占用一次修复机会。"
+        )
     if profile.get("transport") == "chat-completions-sse":
         lines.append("本机配置声明需另行核验设备、模型权重和服务器构建。")
         lab = profile["declared_lab"]
@@ -312,6 +318,7 @@ def markdown(data: dict) -> str:
                 u["invocations"],
                 u["wire_sends"] if u["wire_sends"] is not None else "N/A",
                 u["repairs"],
+                *([u.get("upgrades", 0)] if routed else []),
                 _rate(u["fallbacks"], u["proposals"]),
                 u["total_tokens"] if u["total_tokens"] is not None else "N/A",
                 u["unknown_attempts"],
@@ -412,7 +419,9 @@ def markdown(data: dict) -> str:
     ]
     lines += _table(
         "模型调用与费用（美元）",
-        "策略 | 登记 | 前缀 | 待测 | 进入 | 发送 | 修复 | 回退率 | Token | 缺价尝试 | 缺证运行 | 已知小计 | 总额 | 每严格成功",
+        "策略 | 登记 | 前缀 | 待测 | 进入 | 发送 | 修复 | "
+        + ("升级 | " if routed else "")
+        + "回退率 | Token | 缺价尝试 | 缺证运行 | 已知小计 | 总额 | 每严格成功",
         costs,
     )
     lines += [

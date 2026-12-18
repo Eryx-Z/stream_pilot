@@ -78,6 +78,7 @@ class RecordedPlanner(OfflineDeadlines):
     def __init__(self, records: Iterable[dict]):
         self._records = deepcopy(list(records))
         self.profile_id = digest(self._records)
+        self.routed = any("route" in row for row in self._records)
         self._next = 0
 
     @property

@@ -573,6 +573,12 @@ class Planning:
                 "prompt_hash": digest(inputs),
                 "retry_index": index,
             }
+            if getattr(self.planner, "routed", False):
+                # Compute the hop before the durable reservation. Offline replay
+                # repeats this decision without constructing a live adapter.
+                from streampilot.providers import routing
+
+                info.update(routing.assignment(snapshot, revisions, index))
             entry = {**info, **inputs}
             attempt = _Attempt(run, info, entry)
             try:
@@ -657,6 +663,15 @@ class Planning:
                     code = "RUN_TIMEOUT"
                 if code == "RUN_TIMEOUT":
                     return c.fail(request, code)
+                if (
+                    info.get("route") == "small"
+                    and routing.recoverable(code, transport=True)
+                    and c.snapshot(run)["epoch"] == request["epoch"]
+                ):
+                    # One normal correction slot. The next iteration rechecks
+                    # quota, current authority and deadlines before any send.
+                    errors = [{"code": code, "path": "$"}]
+                    continue
                 return c.wait_for_user(
                     request, code, question="规划服务不可用，请确认后重试。"
                 )

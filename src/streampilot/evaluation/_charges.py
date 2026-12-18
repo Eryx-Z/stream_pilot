@@ -143,6 +143,7 @@ def calls(run: dict, profile: dict) -> list[dict]:
         items.append(
             {
                 **{k: r.get(k) for k in (*_IDENTIFIERS, *_TIMES)},
+                **{k: r[k] for k in ("route", "route_reason", "upgrade") if k in r},
                 "prefix": prefix,
                 "wire_sends": 0 if free else sends,
                 "cost_usd": price,
@@ -188,6 +189,8 @@ def usage(items: list[dict], successes: int, unknown_runs: int) -> dict:
         totals[key] = subtotal if None not in values and not unknown_runs else None
     proposals = sum(r["retry_index"] == 0 for r in measured)
     fallbacks = sum(bool(r["fallback"]) for r in measured)
+    if any("upgrade" in r for r in measured):
+        totals["upgrades"] = sum(bool(r.get("upgrade")) for r in measured)
     return {
         "attempts": len(items),
         "prefix_attempts": len(items) - len(measured),
@@ -195,7 +198,10 @@ def usage(items: list[dict], successes: int, unknown_runs: int) -> dict:
         "invocations": sum(r["invoked_ns"] is not None for r in measured),
         "returns": sum(r["returned_ns"] is not None for r in measured),
         "failed_attempts": sum(r["error_code"] is not None for r in measured),
-        "repairs": sum(r["retry_index"] == 1 and not r["fallback"] for r in measured),
+        "repairs": sum(
+            r["retry_index"] == 1 and not r["fallback"] and not r.get("upgrade")
+            for r in measured
+        ),
         "fallbacks": fallbacks,
         "fallback_rate": fallbacks / proposals if proposals else None,
         "retries": sum(r["retry_index"] > 0 for r in measured),
