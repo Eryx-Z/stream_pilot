@@ -200,6 +200,10 @@ class _Timeline(driver.Barriers, ReplayProgress):
             )
         if kind == "graph.compiled" and "retry_index" in row:
             self.compiled[row["through_rev"], row["retry_index"]] = counts.copy()
+        if kind == "attempt.timed_out" and row["transport_phase"] == "tool.sent":
+            # The worker can resume long after handoff. Include earlier
+            # closures and peer receipts, never the cutoff itself.
+            self.receipts[row["attempt_id"], "tool.sent"] = counts.copy()
         if kind == "tool.sent":
             counts["read.sent"] += 1
         elif kind == "tool.verified":
@@ -441,16 +445,19 @@ class _Timeline(driver.Barriers, ReplayProgress):
             if not (fault.returned_after_cancel and timer.expired()):
                 raise
 
+    def interrupted(self, point: driver.Barrier) -> bool:
+        return any(
+            step["event"] == point.name and step["match"] == point.match
+            for step in self.unconsumed
+        )
+
     async def before_consume(self, point: driver.Barrier) -> None:
         # Arrival survives, but a verified task deadline interrupted consumption.
         if (
             point.name == "publication.denied"
             and self.denial
             and not self.denial_release
-        ) or any(
-            step["event"] == point.name and step["match"] == point.match
-            for step in self.unconsumed
-        ):
+        ) or self.interrupted(point):
             await asyncio.Future()
 
     async def validated(self, revision: int, index: int) -> None:
@@ -517,6 +524,8 @@ class _Timeline(driver.Barriers, ReplayProgress):
             # notifying the driver. The durable decision is still audited.
             await asyncio.Future()
         await super().__call__(event, fields)
+        if event == "tool.sent":
+            await self.before_receipt(fields["attempt_id"], event)
         if event in {"node.adopted", "publication"} and self.interruptions:
             await self._wait_for_interruption(event)
         if event == "planner.completed":

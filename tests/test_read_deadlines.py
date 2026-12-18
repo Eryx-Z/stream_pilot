@@ -1021,6 +1021,141 @@ async def test_old_transport_expires_at_observed_progress(
     assert replayed["digests"] == data["digests"]
 
 
+@pytest.mark.parametrize(
+    "policy,mode,older,reason",
+    [
+        ("patch_async", "end_to_end", "returned", "READ_TIMEOUT"),
+        ("full_batch", "end_to_end", "pending", "RUN_TIMEOUT"),
+        ("full_async", "same_state", None, "RUN_TIMEOUT"),
+        ("patch_batch", "end_to_end", None, "READ_TIMEOUT"),
+    ],
+)
+async def test_delayed_send_notice_expires_after_concurrent_work(
+    tmp_path, monkeypatch, advance_loop, policy, mode, older, reason
+):
+    key = "global-05.B" if older else "add-01.A"
+    target = cases.scenario(key)["resource"]
+    m = manifest.build(
+        case_ids=[key],
+        split="holdout" if older else "dev",
+        mode=mode,
+        policies=[policy],
+    )
+    (entry,) = m["runs"]
+    checkpoint = driver.Barriers.__call__
+    execute = service.SourceService.execute
+    close = Session.close
+    outcomes = []
+    old = {}
+    cancelled = []
+    progress = asyncio.Event()
+
+    async def observe(self):
+        state = self.core.snapshot(self.run)
+        if state["status"] == "FAILED":
+            outcomes.append((self.budget.tools, state["freeze_reason"]))
+        await close(self)
+
+    async def retire(self, envelope, *args):
+        if older and envelope["through_rev"] == 1 and envelope["resource"] == target:
+            attempt = envelope["attempt_id"]
+            old[attempt] = self.timestamp(attempt, "tool.sent")
+            try:
+                await asyncio.Future()
+            except asyncio.CancelledError:
+                cancelled.append(attempt)
+                if older == "pending":
+                    raise
+        return await execute(self, envelope, *args)
+
+    async def delay(self, event, fields):
+        await checkpoint(self, event, fields)
+        if event == "attempt.timed_out" and fields["attempt_id"] in old:
+            progress.set()
+        if fields.get("through_rev") != 2:
+            return
+        if older and event == "plan.installed":
+            # Separate the two timer deadlines independently of disk speed.
+            advance_loop(1)
+        if not older and event == "tool.verified" and fields["resource"] != target:
+            progress.set()
+        if event == "tool.sent" and fields["resource"] == target:
+            due = driver.time.monotonic_ns() + READ
+            if older:
+                (start,) = old.values()
+                first_due = (start + READ) / SECOND
+                advance_loop(first_due - asyncio.get_running_loop().time() + 0.000001)
+            await asyncio.wait_for(progress.wait(), 3)
+            remaining = max(0, due - driver.time.monotonic_ns())
+            advance_clock(remaining if reason == "READ_TIMEOUT" else 180 * SECOND)
+
+    monkeypatch.setattr(Session, "close", observe)
+    with monkeypatch.context() as patch:
+        advance_clock = _driver_clock(patch)
+        patch.setattr(service.SourceService, "execute", retire)
+        patch.setattr(driver.Barriers, "__call__", delay)
+        async with asyncio.timeout(60):
+            await experiments.evaluate(tmp_path, m)
+    data = archive.read_run(tmp_path, m, entry)
+    assert data["state"]["freeze_reason"] == reason
+    assert not data["state"]["inflight"] and not data["state"]["head_id"]
+    assert not data["score"]["strict_success"]
+    events = data["events"]
+    timed = [e for e in events if e["type"] == "attempt.timed_out"]
+    (current,) = [e for e in timed if e["transport_phase"] == "tool.sent"]
+    assert current["reason"] == reason
+    assert current["resource"] == target and current["permit_epoch"] == current["epoch"]
+    (sent,) = [
+        e
+        for e in events
+        if e["type"] == "tool.sent" and e["attempt_id"] == current["attempt_id"]
+    ]
+    intervening = events[sent["seq"] : current["seq"] - 1]
+    if older:
+        first = timed[0]
+        assert first in intervening and cancelled == [first["attempt_id"]]
+        assert first["transport_phase"] == older and first["reason"] == "READ_TIMEOUT"
+        assert first["returned_after_cancel"] == (older == "returned")
+        assert first["permit_epoch"] < current["permit_epoch"]
+        assert first["version"] != current["version"]
+        (missing,) = data["missing"]
+        assert missing["event"] == "callback.received"
+        assert missing["reason"] == ("TIMEOUT" if reason == "RUN_TIMEOUT" else reason)
+    else:
+        assert any(e["type"] == "tool.verified" for e in intervening)
+    expired = {t["attempt_id"] for t in timed}
+    assert not any(
+        e["type"] == "result.adopted" and e["attempt_id"] in expired for e in events
+    )
+    sends = sum(e["type"] == "tool.sent" for e in data["service"])
+    assert outcomes == [(sends, reason)]
+    async with asyncio.timeout(5):
+        replayed = await experiments.replay(tmp_path, entry)
+    assert outcomes == [(sends, reason)] * 2
+    assert replayed["digests"] == data["digests"]
+
+    if older and reason == "RUN_TIMEOUT":
+        # If the replacement really expires locally first, the recorded task
+        # interruption will never come. Stop on the actual failure instead.
+        expire = Session._expire_read
+
+        async def late(self, read, phase, **kwargs):
+            if (
+                phase == "tool.sent"
+                and read.envelope["epoch"] == current["epoch"]
+                and read.envelope["resource"] == target
+            ):
+                advance_clock(READ)
+            return await expire(self, read, phase, **kwargs)
+
+        advance_clock = _driver_clock(monkeypatch)
+        monkeypatch.setattr(Session, "_expire_read", late)
+        with pytest.raises(ValueError, match="重放"):
+            async with asyncio.timeout(3):
+                await experiments.replay(tmp_path, entry)
+        assert outcomes[-1][1] == "READ_TIMEOUT"
+
+
 @pytest.mark.parametrize("mode", ["same_state", "end_to_end"])
 async def test_receipts_interleaved_with_ready_computation(tmp_path, monkeypatch, mode):
     m = manifest.build(case_ids=["add-01.A"], policies=["patch_async"], mode=mode)

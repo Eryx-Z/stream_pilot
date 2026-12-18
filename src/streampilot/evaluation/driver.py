@@ -92,6 +92,10 @@ class Barriers:
     async def before_consume(self, point: Barrier) -> None:
         """Replay can defer a watch after arrival and before driver consumption."""
 
+    def interrupted(self, point: Barrier) -> bool:
+        """Did a recorded task cutoff interrupt consumption of this watch?"""
+        return False
+
     async def __call__(self, event: str, fields: dict) -> None:
         arrived = []
         for point in self.points:
@@ -602,7 +606,11 @@ class _Experiment:
                 await point.wait()
             if point.detail is None:
                 if point.unavailable.is_set():
-                    raise _Missing("READ_TIMEOUT")
+                    if not self.barriers.interrupted(point):
+                        raise _Missing("READ_TIMEOUT")
+                    # The retired read cannot call back. Wait only for the
+                    # actual run to end, including a new local failure.
+                    await stop
                 raise _Missing("EARLY_EXIT")
             await self.barriers.before_consume(point)
             data = point.detail
@@ -753,8 +761,8 @@ class _Experiment:
             self.release(point)
             try:
                 await self.require(received)
-            except _Missing:
-                if not received.unavailable.is_set():
+            except _Missing as exc:
+                if str(exc) != "READ_TIMEOUT" or not received.unavailable.is_set():
                     raise
                 # The superseded transport can never deliver. Other held
                 # callbacks still need their own actual release and receipt.
