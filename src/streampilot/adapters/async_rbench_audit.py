@@ -1,5 +1,6 @@
 """Offline audit of complete synthetic kernel traces. Never feed these to a participant."""
 
+import argparse
 import sys
 from collections import deque
 from collections.abc import Iterable
@@ -32,6 +33,9 @@ class Deliveries:
 
     def __init__(self, start: Message):
         self.units = set(start["allowed_work_units"])
+        self.targets = {
+            job["workstream_id"]: set(job["targets"]) for job in start["initial_wave"]
+        }
         self.children: dict[str, str] = {}
         self.started: set[str] = set()
         self.submissions: dict[str, tuple[str, str]] = {}
@@ -45,6 +49,10 @@ class Deliveries:
         self.window: tuple[str, str, int] | None = None
         self.seen: set[str] = set()
         self.presentations = 0
+
+    def targets_artifact(self, completion: str, artifact: str) -> bool:
+        child, _ = self.submissions[completion]
+        return artifact in self.targets[self.children[child]]
 
     def bind(self, event: Message) -> None:
         child = event["child_id"]
@@ -230,12 +238,18 @@ class Actions:
                     "acknowledging unrelated result",
                 )
         elif kind == "commit_artifact":
-            require(
-                ids(event["lineage_completion_ids"]) <= self.consumed,
-                "unconsumed action lineage",
-            )
-            require(event["artifact_id"] in self.artifacts, "unassigned artifact")
+            artifact = event["artifact_id"]
+            require(artifact in self.artifacts, "unassigned artifact")
+            lineage = ids(event["lineage_completion_ids"])
+            require(lineage <= self.consumed, "unconsumed action lineage")
+            eligible = {
+                cid
+                for cid in self.consumed
+                if deliveries.targets_artifact(cid, artifact)
+            }
+            require(lineage <= eligible, "source workstream does not target artifact")
             if request_hash:
+                require(lineage and lineage == eligible, "incomplete bridge lineage")
                 expected = {
                     "instruction": self.instruction,
                     "artifact_id": event["artifact_id"],
@@ -300,7 +314,8 @@ class Actions:
         self.tools += 1
 
 
-def replay(events: Iterable[Message]) -> dict[str, int]:
+def replay(events: Iterable[Message], *, reference: bool = False) -> dict[str, int]:
+    """By default verify every bridge request. Only the caller selects the reference profile."""
     iterator = iter(events)
     start = next(iterator, None)
     require(start is not None, "empty trace")
@@ -310,9 +325,11 @@ def replay(events: Iterable[Message]) -> dict[str, int]:
     turn = 0
     phase = "idle"
     request_hash = None
-    ended = ready = scripted = False
-    model = None
+    ended = ready = False
+    model = "scripted-test" if reference else "streampilot-count"
+    expected_action = None
     last_ms = 0
+    registered = False
     for index, e in enumerate(chain([start], iterator), 1):
         kind = e["type"]
         require(
@@ -337,14 +354,14 @@ def replay(events: Iterable[Message]) -> dict[str, int]:
                 require(
                     index == 2
                     and e["workspace_mode"] == "disabled"
-                    and e["backend"] == "scripted_test",
+                    and e["backend"] == "scripted_test"
+                    and e["main_model"] == model,
                     "unexpected participant metadata",
                 )
-                model = e["main_model"]
-                scripted = model == "streampilot-count"
+                registered = True
             case "ready":
                 require(
-                    index == 3 and identifier(model),
+                    index == 3 and registered,
                     "ready without participant metadata",
                 )
                 ready = True
@@ -371,11 +388,20 @@ def replay(events: Iterable[Message]) -> dict[str, int]:
                     )
                     turn += 1
                     phase = "calling"
-                    request_hash = e.get("request_sha256")
-                    require(
-                        not scripted or identifier(request_hash),
-                        "missing request digest",
-                    )
+                    if not reference:
+                        request_hash = e.get("request_sha256")
+                        require(identifier(request_hash), "missing request digest")
+                        require(deliveries.window is None, "prior window is still open")
+                        if deliveries.prepared:
+                            expected_action = "acknowledge_result"
+                        else:
+                            require(
+                                not deliveries.queue
+                                and not deliveries.waiting
+                                and not deliveries.unqueued,
+                                "commit request before queued results",
+                            )
+                            expected_action = "commit_artifact"
                 else:
                     require(
                         phase == "calling"
@@ -390,9 +416,14 @@ def replay(events: Iterable[Message]) -> dict[str, int]:
                     phase == "acting" and e["turn_id"] == f"t{turn}",
                     "action outside returned turn",
                 )
+                if not reference:
+                    require(
+                        actions.tools == 0 and e["kind"] == expected_action,
+                        "request must acknowledge its presentation or commit an artifact",
+                    )
                 actions.begin(e)
             case "main_action":
-                actions.declare(e, deliveries, request_hash if scripted else None)
+                actions.declare(e, deliveries, request_hash)
             case "result_consumed" | "artifact_committed":
                 actions.observe(e)
             case "main_action_finished":
@@ -403,7 +434,8 @@ def replay(events: Iterable[Message]) -> dict[str, int]:
                     and not actions.active
                     and e["turn_id"] == f"t{turn}"
                     and type(e["tool_count"]) is int
-                    and e["tool_count"] == actions.tools,
+                    and e["tool_count"] == actions.tools
+                    and (reference or actions.tools == 1),
                     "unfinished main action or wrong turn",
                 )
                 phase, actions.tools = "idle", 0
@@ -416,7 +448,7 @@ def replay(events: Iterable[Message]) -> dict[str, int]:
                 | "token_usage_snapshot"
                 | "participant_runtime_metadata"
             ):
-                pass
+                require(reference, "unexpected reference-only event in bridge trace")
             case _:
                 raise ProtocolError("unexpected event in synthetic trace")
     require(
@@ -441,8 +473,19 @@ def replay(events: Iterable[Message]) -> dict[str, int]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument(
+        "--reference",
+        action="store_true",
+        help="read the pinned scripted reference trace without StreamPilot request digests",
+    )
+    args = parser.parse_args()
     try:
-        print(encode(replay(decode(line) for line in sys.stdin)))
+        print(
+            encode(
+                replay((decode(line) for line in sys.stdin), reference=args.reference)
+            )
+        )
     except ProtocolError as exc:
         print(f"protocol error: {exc}", file=sys.stderr)
         return 1

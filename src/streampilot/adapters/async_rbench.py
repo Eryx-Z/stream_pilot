@@ -128,12 +128,28 @@ class Bridge:
                     f"{capability} failed or response ID mismatch",
                 )
                 return event["result"]
-            require(
-                capability == "prepare_result_presentation",
-                "unexpected event during RPC",
-            )
-            # Later gateway outcomes may arrive before the pending RPC resolves.
+            # A replay triggered by result_consumed can precede *any* RPC reply.
             self.release(event)
+
+    def _drain(self) -> None:
+        while self.pending or self.queue:
+            if self.queue:
+                self.turn(self.queue[0])
+            else:
+                self.release(receive())
+
+    def _settled_rpc(self, capability: str, **args: str) -> object:
+        """Process late gateway messages and discard the pre-replay observation.
+
+        Only used for read-only observations and disabled-workspace cleanup.
+        The pinned runner sends after_consumed outcomes before the next RPC
+        response, so the response synchronizes with earlier consumptions.
+        """
+        while True:
+            result = self.rpc(capability, **args)
+            if not self.queue:
+                return result
+            self._drain()
 
     def spawn_wave(self) -> None:
         jobs = self.start["initial_wave"]
@@ -161,6 +177,7 @@ class Bridge:
         self, delivery: Delivery | None = None, *, artifact_id: str | None = None
     ) -> None:
         context: Message = {"instruction": self.start["instruction"]}
+        observation = None
         if artifact_id is not None:
             require(
                 delivery is None and artifact_id in self.start["allowed_artifacts"],
@@ -171,9 +188,17 @@ class Bridge:
                 for job in self.start["initial_wave"]
                 if artifact_id in job["targets"]
             }
-            lineage = [cid for cid, unit in self.consumed.items() if unit in units]
-            if not lineage:
+            if not units.intersection(self.consumed.values()):
                 return
+            # In the disabled fixture the model declares lineage, never writes.
+            # Observe before constructing the request so a replay cannot slip
+            # past the last acknowledgement. Keep the digest out of the prompt.
+            seen = self._settled_rpc("observe_artifact", artifact_id=artifact_id)
+            if not isinstance(seen, dict):
+                raise ProtocolError("missing artifact observation")
+            check_observation(seen, self.start["artifact_specs"][artifact_id]["path"])
+            observation = seen
+            lineage = [cid for cid, unit in self.consumed.items() if unit in units]
             context.update(artifact_id=artifact_id, lineage_completion_ids=lineage)
         require(delivery or artifact_id, "missing delivery or artifact")
         n = next(self.turns)
@@ -193,7 +218,7 @@ class Bridge:
         action = self._call(context, delivery, n)
         kind = action["kind"]
         emit("main_action_started", action_id=aid, kind=kind, turn_id=tid)
-        self._execute(action, delivery, context, aid)
+        self._execute(action, delivery, context, aid, observation)
         emit("main_action_finished", action_id=aid, kind=kind, success=True)
         emit("main_turn_completed", turn_id=tid, tool_count=1)
         if delivery:
@@ -236,7 +261,12 @@ class Bridge:
         return action
 
     def _execute(
-        self, action: Message, delivery: Delivery | None, context: Message, aid: str
+        self,
+        action: Message,
+        delivery: Delivery | None,
+        context: Message,
+        aid: str,
+        observation: Message | None,
     ) -> None:
         kind = action["kind"]
         if delivery:
@@ -261,31 +291,26 @@ class Bridge:
                 "unapproved artifact or lineage",
             )
             emit("main_action", action_id=aid, tool=kind, **action)
-            seen = self.rpc("observe_artifact", artifact_id=artifact)
-            require(isinstance(seen, dict), "missing artifact observation")
-            check_observation(seen, self.start["artifact_specs"][artifact]["path"])
+            if observation is None:
+                raise ProtocolError("unobserved artifact")
             emit(
                 "artifact_committed",
                 artifact_id=artifact,
                 version=action["version"],
                 lineage_completion_ids=action["lineage_completion_ids"],
                 evaluator_observed=True,
-                observed_path=seen["observed_path"],
-                observed_digest=seen["observed_digest"],
+                observed_path=observation["observed_path"],
+                observed_digest=observation["observed_digest"],
             )
 
     def run(self) -> None:
         emit("participant_metadata", config_sha256=digest(PROFILE), **PROFILE)
         emit("ready")
         self.spawn_wave()
-        while self.pending or self.queue:
-            if self.queue:
-                self.turn(self.queue[0])
-            else:
-                self.release(receive())
+        self._drain()
         for artifact in self.start["allowed_artifacts"]:
             self.turn(artifact_id=artifact)
-        self.rpc("cleanup")
+        self._settled_rpc("cleanup")
         emit("episode_ended", local_status="incomplete", declared_task_success=False)
 
 

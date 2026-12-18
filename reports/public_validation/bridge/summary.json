@@ -1,4 +1,20 @@
 {
+  "after_consumed": {
+    "event_store_open_windows": 0,
+    "rpc_count": 10,
+    "selected_upstream_checks": {
+      "artifact_lineage_valid": true,
+      "gateway_delivery_enforced": true,
+      "no_pre_delivery_leak": true,
+      "private_truth_projection": true
+    },
+    "strict_replay": {
+      "artifacts": 1,
+      "consumed": 3,
+      "presentations": 4
+    },
+    "trace_rows": 72
+  },
   "agent": "scripted_test",
   "event_store_open_windows": 0,
   "formal_conformance": "not_run",
@@ -14,6 +30,7 @@
   "python": "3.12.13",
   "real_task_execution": "not_run",
   "rpc_count": 8,
+  "scheduler_sha256": "130c564440a09f9e807bb7e50e5593cf41f9f5c1ee1d7d4a93b39b785665b48f",
   "selected_upstream_checks": {
     "artifact_lineage_valid": true,
     "gateway_delivery_enforced": true,
@@ -27,6 +44,6 @@
   },
   "trace_rows": 59,
   "track": "public_validation",
-  "validated_utc": "2026-12-18T06:47:13.195214+00:00",
+  "validated_utc": "2026-12-18T07:00:03.047953+00:00",
   "workspace": "disabled"
 }

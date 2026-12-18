@@ -41,9 +41,9 @@ def episode():
     }
 
 
-def invoke(module, rows):
+def invoke(module, rows, *args):
     return subprocess.run(
-        [sys.executable, "-m", module],
+        [sys.executable, "-m", module, *args],
         input="".join(json.dumps(r) + "\n" for r in rows),
         capture_output=True,
         check=False,
@@ -61,7 +61,7 @@ def digest(value):
     return hashlib.sha256(data.encode()).hexdigest()
 
 
-async def exercise(*, repeat=False, fault=None):
+async def exercise(*, repeat=False, fault=None, replay_at=None, start=None):
     proc = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
@@ -83,8 +83,10 @@ async def exercise(*, repeat=False, fault=None):
             dict(message, source=source, seq=len(events) + 1, episode_id="offline")
         )
 
+    start = episode() if start is None else start
+
     async def exchange():
-        start = episode()
+        replay_sent = False
         send(start)
         record("kernel", start)
         while line := await proc.stdout.readline():
@@ -119,7 +121,17 @@ async def exercise(*, repeat=False, fault=None):
                         }
                         if fault == "path":
                             reply["observed_path"] = "/app/elsewhere"
+                        if (
+                            replay_at == "last_consumed"
+                            and len(select(events, "result_presented")) == 2
+                        ):
+                            # This observation is already stale when the RPC returns.
+                            reply["observed_digest"] = "b" * 64
                     case "cleanup":
+                        if replay_at == "cleanup" and not replay_sent:
+                            replay_sent = True
+                            send(releases[0])
+                            record("gateway", releases[0])
                         reply = None
                     case other:
                         pytest.fail(f"unexpected capability {other}")
@@ -168,6 +180,17 @@ async def exercise(*, repeat=False, fault=None):
                     for msg in pending:
                         send(msg)
                         record("gateway", msg)
+            if (
+                replay_at == "last_consumed"
+                and kind == "result_consumed"
+                and not replay_sent
+                and event["completion_id"] == releases[0]["completion_id"]
+            ):
+                # The pinned scheduler emits replay only upon first acceptance.
+                assert len(select(events, "result_consumed")) == 2
+                replay_sent = True
+                send(releases[0])
+                record("gateway", releases[0])
             if kind == "episode_ended":
                 proc.stdin.close()
         return await proc.wait()
@@ -232,6 +255,47 @@ def test_represent_same_completion_jsonl(trace):
     result = invoke(AUDITOR, trace)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["presentations"] == 3
+
+
+@pytest.mark.parametrize("when", ["last_consumed", "cleanup"])
+def test_kernel_replay_after_last_consumption(when):
+    rows = asyncio.run(exercise(replay_at=when))
+    _, original, repeated = select(rows, "result_presented")
+    _, accepted, reaccepted = select(rows, "result_consumed")
+    release = select(rows, "result_delivered")[-1]
+    assert accepted["seq"] < release["seq"] < repeated["seq"] < reaccepted["seq"]
+    assert (
+        original["completion_id"]
+        == release["completion_id"]
+        == repeated["completion_id"]
+    )
+    assert original["delivery_occurrence_id"] != repeated["delivery_occurrence_id"]
+    assert original["window_id"] != repeated["window_id"]
+    (commit,) = select(rows, "artifact_committed")
+    assert len(commit["lineage_completion_ids"]) == 2
+    if when == "last_consumed":
+        assert reaccepted["seq"] < commit["seq"]
+        assert commit["observed_digest"] == "a" * 64
+    assert select(rows, "response_window_closed")[-1]["seq"] < rows[-1]["seq"]
+    result = invoke(AUDITOR, rows)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "presentations": 3,
+        "consumed": 2,
+        "artifacts": 1,
+    }
+
+
+def test_only_targeted_consumptions_are_sources():
+    start = episode()
+    start["initial_wave"][0]["targets"] = []
+    rows = asyncio.run(exercise(start=start))
+    (commit,) = select(rows, "artifact_committed")
+    assert len(select(rows, "result_consumed")) == 2
+    assert commit["lineage_completion_ids"] == [
+        select(rows, "child_completed")[1]["completion_id"]
+    ]
+    assert invoke(AUDITOR, rows).returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -349,6 +413,39 @@ def tamper(trace, change):
             rows[rows.index(first("result_presented")) - 1]["request_sha256"] = "0" * 64
         case "commit request":
             select(rows, "agent_progress")[-2]["request_sha256"] = "0" * 64
+        case "wrong target":
+            first("episode_started")["initial_wave"][0]["targets"] = []
+        case "orphan request" | "old request with wait":
+            start, finish, *_ = select(rows, "agent_progress")
+            n = select(rows, "agent_progress")[-1]["turn"] + 1
+            extra = [dict(start, turn=n), dict(finish, turn=n)]
+            wait = change == "old request with wait"
+            if wait:
+                for kind in (
+                    "main_action_started",
+                    "main_action",
+                    "main_action_finished",
+                ):
+                    e = dict(first(kind), action_id="wait", kind="wait_for_results")
+                    if kind == "main_action":
+                        e["tool"] = "wait_for_results"
+                        e.pop("completion_id")
+                        e.pop("decision")
+                    elif kind == "main_action_started":
+                        e["turn_id"] = f"t{n}"
+                    extra.append(e)
+            extra.append(
+                dict(
+                    first("main_turn_completed"), turn_id=f"t{n}", tool_count=int(wait)
+                )
+            )
+            rows[-1:-1] = extra
+        case "profile downgrade":
+            first("participant_metadata")["main_model"] = "scripted-test"
+            for e in select(rows, "agent_progress"):
+                if e["phase"] == "model_call_started":
+                    e["model"] = "scripted-test"
+                    e.pop("request_sha256")
         case "unknown action":
             for e in rows:
                 if e.get("kind") == "acknowledge_result":
@@ -412,6 +509,10 @@ def tamper(trace, change):
         "request digest",
         "commit request",
         "unknown action",
+        "orphan request",
+        "old request with wait",
+        "profile downgrade",
+        "wrong target",
         "duplicate queue",
         "duplicate close",
         "unknown job",
@@ -423,6 +524,13 @@ def test_illegal_event_orders_jsonl(trace, change):
     result = invoke(AUDITOR, tamper(trace, change))
     assert result.returncode != 0 and not result.stdout
     assert "protocol" in result.stderr.lower() and "Traceback" not in result.stderr
+
+
+def test_reference_profile_requires_explicit_selection(trace):
+    reference = tamper(trace, "profile downgrade")
+    assert invoke(AUDITOR, reference).returncode != 0
+    assert invoke(AUDITOR, reference, "--reference").returncode == 0
+    assert invoke(AUDITOR, trace, "--reference").returncode != 0
 
 
 def test_no_presentation_if_backend_does_not_start(monkeypatch):
@@ -454,20 +562,29 @@ def test_offline_public_evidence():
             data = (root / stream["path"]).read_bytes() if stream["path"] else b""
             assert hashlib.sha256(data).hexdigest() == stream["sha256"]
             assert len(data) == stream["bytes"]
-    summary = json.loads((root / "bridge/summary.json").read_text())
-    event_lines = (root / "bridge/audit.synthetic.jsonl").read_text().splitlines()
+
+
+@pytest.mark.parametrize(("prefix", "count"), [("", 3), ("after-consumed.", 4)])
+def test_saved_kernel_traces(prefix, count):
+    root = Path(__file__).resolve().parents[1] / "reports/public_validation/bridge"
+    summary = json.loads((root / "summary.json").read_text())
+    if prefix:
+        summary = summary["after_consumed"]
+    event_lines = (root / f"{prefix}audit.synthetic.jsonl").read_text().splitlines()
     events = [json.loads(line) for line in event_lines]
     result = invoke(AUDITOR, events)
     assert result.returncode == 0, result.stderr
     assert (
         json.loads(result.stdout)
         == summary["strict_replay"]
-        == {"presentations": 3, "consumed": 3, "artifacts": 1}
+        == {"presentations": count, "consumed": 3, "artifacts": 1}
     )
     rpc = [
         json.loads(line)
-        for line in (root / "bridge/rpc.synthetic.jsonl").read_text().splitlines()
+        for line in (root / f"{prefix}rpc.synthetic.jsonl").read_text().splitlines()
     ]
+    assert summary["trace_rows"] == len(events)
+    assert summary["rpc_count"] == len(rpc)
     prepared = [
         r["args"]
         for r in rpc
@@ -478,8 +595,35 @@ def test_offline_public_evidence():
         {"delivery_occurrence_id": e["delivery_occurrence_id"], "turn_id": e["turn_id"]}
         for e in select(events, "presentation_prepared")
     ]
-    (observation,) = [r for r in rpc if r["capability"] == "observe_artifact"]
+    observations = [r for r in rpc if r["capability"] == "observe_artifact"]
     (commit,) = select(events, "artifact_committed")
+    if prefix:
+        # The paired runs use the same participant input. Only the kernel
+        # triggers a second delivery after the last completion is consumed.
+        ordinary_start = json.loads(
+            (root / "audit.synthetic.jsonl").read_text().splitlines()[0]
+        )
+        assert events[0] == ordinary_start
+        presented, repeated = select(events, "result_presented")[-2:]
+        first_use, second_use = select(events, "result_consumed")[-2:]
+        released = select(events, "result_delivered")[-1]
+        assert (
+            first_use["seq"]
+            < released["seq"]
+            < repeated["seq"]
+            < second_use["seq"]
+            < commit["seq"]
+        )
+        assert (
+            presented["completion_id"]
+            == released["completion_id"]
+            == repeated["completion_id"]
+        )
+        assert presented["delivery_occurrence_id"] != repeated["delivery_occurrence_id"]
+        assert len(observations) == 2
+    else:
+        assert len(observations) == 1
+    observation = observations[-1]
     assert observation["args"]["artifact_id"] == commit["artifact_id"]
     assert observation["result"] == {
         k: commit[k] for k in ("observed_digest", "observed_path")

@@ -5,7 +5,7 @@
 | 验证项 | 状态 | 范围与证据 |
 |---|---|---|
 | 公开数据 | 通过 | [200 个不同案例](../reports/public_validation/bridge/list.stdout)，[结构校验](../reports/public_validation/bridge/validate-public.stdout)返回 `valid=true`、`case_count=200`、`instances=200`。重新构建的发布清单与仓库一致 |
-| 协议测试 | 合成夹具通过 | [本地子进程与证据测试](../reports/public_validation/adapter-tests.json) 51 项通过。[上游协议子集](../reports/public_validation/bridge/protocol-subset.stdout) 29 项通过。[实际对接](../reports/public_validation/bridge/summary.json)包含三个工作流、三次展示、三个已消费结果和一次模拟产物观察 |
+| 协议测试 | 合成夹具通过 | [本地子进程与证据测试](../reports/public_validation/adapter-tests.json) 61 项通过。[上游协议子集](../reports/public_validation/bridge/protocol-subset.stdout) 29 项通过。[实际对接](../reports/public_validation/bridge/summary.json)分别覆盖正常顺序和末项消费后重放。两个夹具均有三个工作流和三个已消费结果，展示次数分别为三和四 |
 | 真实任务执行 | `not_run` | 未接入通用工作流工具、线性批量交付或实际容器工作区。还需独立端到端验证 |
 | 正式 conformance 和外部评分 | `not_run`、`judge_unavailable` | 缺少兼容的 [judge bundle](https://github.com/pope8zdt/Async-RBench/blob/526773fa96604f613f91ef397272979e8f86f0e2/docs/judge-bundle.md)，摘要未知。没有任务成功率或 DRS |
 
@@ -25,9 +25,13 @@ sha256sum -c "$proof/bridge/sources.sha256"
 uv run --frozen pytest -q tests/test_async_rbench.py
 uv run --frozen python -m streampilot.adapters.async_rbench_audit \
   < "$proof/bridge/audit.synthetic.jsonl"
+uv run --frozen python -m streampilot.adapters.async_rbench_audit \
+  < "$proof/bridge/after-consumed.audit.synthetic.jsonl"
 ```
 
-最后一条命令独立读取合成内核轨迹，预期为 `{"artifacts":1,"consumed":3,"presentations":3}`。审计器只用于离线复核。不要把内核轨迹送给参与者。原始包和脱敏副本的摘要区别见[证据说明](../reports/public_validation/README.md)。
+最后两条命令分别读取两条内核轨迹。正常顺序预期为 `{"artifacts":1,"consumed":3,"presentations":3}`。末项重放时只有 `presentations` 增至 4。默认要求每次主请求都对应已授权的展示和确认动作，或能逐项核验来源的提交。只有显式传入 `--reference` 才按固定版上游脚本的格式读取参考轨迹。参考脚本允许等待动作，且不提供 StreamPilot 请求摘要。审计策略由调用方选择，轨迹中声明的模型名不能改变策略。
+
+审计器只用于离线复核。不要把内核轨迹送给参与者。原始包和脱敏副本的摘要区别见[证据说明](../reports/public_validation/README.md)。
 
 ### 使用固定版上游重新运行
 
@@ -37,8 +41,11 @@ uv run --frozen python -m streampilot.adapters.async_rbench_audit \
 work=$(mktemp -d)
 scripts/validate_upstream.sh "$UPSTREAM_REPO" "$UPSTREAM_VENV" "$work/check"
 (cd "$work/check" && sha256sum -c SHA256SUMS)
-cmp reports/public_validation/bridge/audit.synthetic.jsonl "$work/check/audit.synthetic.jsonl"
-cmp reports/public_validation/bridge/rpc.synthetic.jsonl "$work/check/rpc.synthetic.jsonl"
+for file in audit.synthetic.jsonl rpc.synthetic.jsonl \
+  after-consumed.audit.synthetic.jsonl after-consumed.rpc.synthetic.jsonl
+do
+  cmp "reports/public_validation/bridge/$file" "$work/check/$file"
+done
 ```
 
 脚本检查提交和受跟踪文件，要求输出目录尚不存在。它在独立网络命名空间中只读挂载上游及依赖，执行 `list`、`validate-public`、29 项上游协议测试和合成对接。记录中的时间戳和耗时会变化。脚本不下载依赖、不启动 Docker，也不运行完整上游测试集。
@@ -49,9 +56,15 @@ cmp reports/public_validation/bridge/rpc.synthetic.jsonl "$work/check/rpc.synthe
 
 1. [上游探针](../src/streampilot/adapters/_upstream_probe.py)用固定版 `_make_start` 产生公开任务，并通过 `_dispatch_capability` 处理 RPC。子任务只绑定 `episode_started` 允许的工作流和产物。
 2. 固定版实际用 `result_delivered` 放行。参与者比对来源、载荷和摘要，每次放行分配新的 `delivery_occurrence_id`，依次发送 `result_available` 和 `adapter_queued`。同一 `completion_id` 再次放行也会得到新展示实例。被拒的提交不能展示或引用。
-3. 参与者只为队首请求 `prepare_result_presentation`。内核记录私有 `presentation_prepared`。只有请求 ID 匹配且 `ok` 和 `prepared` 均为真才继续。脚本后端收到实际请求后触发 `agent_progress` 的主调用开始事件。此时才发送 `result_presented`，随后发送调用结束事件。主请求只带公开指令与当前放行项，审计器重算请求摘要。
+3. 参与者只为队首请求 `prepare_result_presentation`。内核记录私有 `presentation_prepared`。只有请求 ID 匹配且 `ok` 和 `prepared` 均为真才继续。脚本后端收到实际请求后触发 `agent_progress` 的主调用开始事件。此时才发送 `result_presented`，随后发送调用结束事件。展示请求只带公开指令与当前放行项，提交请求只带公开指令、产物 ID 与来源。审计器重算两类请求的摘要。
 4. 展示只证明请求已携带该结果。脚本用 `acknowledge_result` 表示决策，用同一动作的 `result_consumed` 明确接受。产物来源只含已消费且指向该产物的完成 ID。路径和摘要来自 `observe_artifact`。禁用工作区只产生模拟摘要，没有写入真实文件。每个展示窗口在一次响应和确认动作完成后关闭，结束时没有开放窗口。该窗口不代表评分事件。
 5. [审计轨迹](../reports/public_validation/bridge/audit.synthetic.jsonl)保留顺序、生产方与请求身份，去除计时及快照摘要。[RPC 摘要](../reports/public_validation/bridge/rpc.synthetic.jsonl)单列，准备响应只保留授权标志。上游 SDK 校验注册事件，运行时阶段事件按固定版 runner 单独处理。EventStore 用于重建状态。独立审计器另查准备、主请求、队列、动作、来源与窗口。四项上游事件检查只覆盖公开投影、交付前泄漏、网关交付和产物来源。
+
+### 末项消费后重放
+
+两个夹具使用相同的公开输入。第二次运行时，固定版上游的 `DeliveryController.on_consumed` 在最后一项首次被接受后再次放行该项。[轨迹](../reports/public_validation/bridge/after-consumed.audit.synthetic.jsonl)第 48 行记录首次消费，第 49 行再次放行，第 57 行在新窗口展示，第 61 行再次确认。第 69 行提交时，该完成 ID 只计一次。
+
+参与者在等待任何 RPC 响应时都能接收放行消息。禁用工作区下，提交请求前先观察产物。若期间收到新放行项，就先处理队列，再重新观察。[RPC 摘要](../reports/public_validation/bridge/after-consumed.rpc.synthetic.jsonl)第 7 至 9 行记录两次观察和中间的展示准备。清理期间收到的消息也须在结束前处理。审计时从完成 ID 追溯子任务、工作流与公开目标，排除未指向该产物的来源。
 
 [负例测试](../tests/test_async_rbench.py)覆盖提前展示、复用展示 ID、未经消费引用、关闭未打开窗口，以及遗漏授权、错误角色、请求摘要或身份错配。正常顺序和同一结果重新展示均通过真实子进程管道验证。
 

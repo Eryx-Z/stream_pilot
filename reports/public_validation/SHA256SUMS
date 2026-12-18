@@ -30,4 +30,4 @@ ada6ea1600b5f020ed45edfade95eb8894d611473badcc85c702e727e163b8a2  ./raw/pinned-r
 cf716cf0fb5766b816297589d378bd7262a863282d2de6055a1330c3dd72e846  ./raw/pinned-validate-public.stdout
 ea083896373ff32b82c3cc8dd94511fbd66775a7a7dcbba4f07eff61c2e4c4bd  ./requirements.lock
 e300b2f7ec6e85cf78d4662e9d3e3f3baebf23b4356eafd1465b90a5a5a48199  ./validation.json
-7f61ac168268fb15abfee4df96918233086bf46283160234f0f4a12cc3a1f433  ./adapter-tests.json
+e2e2f3b755b45c25a39e46f9f27a8258e0b82ed38824a248507e3cfe92d2019f  ./adapter-tests.json

@@ -13,7 +13,7 @@ import async_rbench
 from async_rbench.conformance.suite import run_checks
 from async_rbench.evaluation.case_contract import public_delivery
 from async_rbench.evaluation.event_store import replay_events
-from async_rbench.evaluation.protocol import TraceRecorder, canonical_digest
+from async_rbench.evaluation.protocol import TraceRecorder
 from async_rbench.evaluation.public_result_validation import validate_public_submission
 from async_rbench.evaluation.runner import (
     RUNTIME_PHASE_EVENT_TYPES,
@@ -22,6 +22,7 @@ from async_rbench.evaluation.runner import (
     _make_start,
     _send,
 )
+from async_rbench.evaluation.scheduler import DeliveryController
 from async_rbench.evaluation.workspace_runtime import DisabledWorkspaceRuntime
 from async_rbench.protocol_sdk import JsonlGateway
 from async_rbench.release import build_public_release
@@ -106,9 +107,26 @@ def fixture() -> tuple[Message, Message]:
 
 
 async def drive(
-    process: asyncio.subprocess.Process,
+    process: asyncio.subprocess.Process, *, replay_last: bool
 ) -> tuple[list[Message], list[Message]]:
     spec, start = fixture()
+    # This schedule is kernel-only. The participant receives the same start
+    # projection in both runs and cannot see which result will be replayed.
+    schedule = (
+        [
+            {
+                "id": "repeat-last",
+                "stimulus_type": "completion_replay",
+                "trigger": "after_consumed",
+                "replay_of_result": "fixture-w2",
+            }
+        ]
+        if replay_last
+        else []
+    )
+    controller = DeliveryController(
+        "async", {"scenarios": {"async": {"events": schedule}}}
+    )
     recorder = TraceRecorder(start["episode_id"])
     workspace, lock = DisabledWorkspaceRuntime(), asyncio.Lock()
     sdk = JsonlGateway(stdout=io.StringIO())
@@ -169,24 +187,30 @@ async def drive(
             # JsonlGateway.emit invokes the same public validator as the pinned runner.
             sdk.emit(kind, **{k: v for k, v in event.items() if k != "type"})
         recorder.record(event, "adapter")
+        deliveries = []
         if kind == "child_spawned":
             unit = event["work_units"][0]
             require(unit in start["allowed_work_units"], "unknown workstream")
             bindings[event["child_id"]] = unit
+            deliveries = controller.on_spawn(event)
+        elif kind == "child_started":
+            deliveries = controller.on_child_started(event)
         elif kind == "child_completed":
             unit = bindings[event["child_id"]]
             check = await validate_public_submission(
                 start["workstream_contracts"][unit], event, workspace
             )
             require(check.valid, "invalid child submission")
-            delivery = public_delivery(
-                event | {"payload_sha256": canonical_digest(event["payload"])},
-                workstream_id=unit,
+            deliveries = controller.on_complete(
+                event | {"result_kind": f"fixture-{unit}"}, check
             )
-            recorder.record(delivery, "gateway")
-            await _send(process, delivery, lock)
         elif kind == "result_consumed":
             consumed.add(event["completion_id"])
+            deliveries = controller.on_consumed(event)
+            if deliveries:
+                require(replay_last and len(consumed) == 3, "unexpected replay trigger")
+        elif kind == "main_action":
+            deliveries = controller.on_main_action(event)
         elif kind == "artifact_committed":
             require(
                 set(event["lineage_completion_ids"]) == consumed,
@@ -197,15 +221,21 @@ async def drive(
                 == {k: event[k] for k in ("observed_digest", "observed_path")},
                 "artifact observation mismatch",
             )
+            deliveries = controller.on_observation(event)
         elif kind == "episode_ended":
             process.stdin.close()
+        for outcome in deliveries:
+            delivery = public_delivery(
+                outcome, workstream_id=bindings[outcome["child_id"]]
+            )
+            recorder.record(delivery, "gateway")
+            await _send(process, delivery, lock)
     require(await process.wait() == 0, "adapter failed")
+    require(not controller.has_held_completion(), "undelivered completion")
     return recorder.events, rpc
 
 
-async def probe() -> None:
-    require(sys.version_info[:2] == (3, 12), "use a CPython 3.12 virtualenv")
-    public = check_public()
+async def run_case(*, replay_last: bool) -> Message:
     # -S keeps the upstream SDK and evaluator out of the participant interpreter.
     process = await asyncio.create_subprocess_exec(
         *CMD,
@@ -215,18 +245,20 @@ async def probe() -> None:
     )
     try:
         async with asyncio.timeout(15):
-            events, rpc = await drive(process)
+            events, rpc = await drive(process, replay_last=replay_last)
     finally:
         if process.returncode is None:
             process.kill()
             await process.wait()
+    count = 4 if replay_last else 3
     state = replay_events(events)
     require(
         not state["violations"] and not state["open_windows"] and not state["held"],
         "unresolved upstream episode",
     )
     require(
-        len(state["occurrences"]) == len(state["consumed"]) == 3
+        len(state["occurrences"]) == count
+        and len(state["consumed"]) == 3
         and len(state["artifacts"]) == 1
         and all(
             o.available and o.queued and o.prepared and o.presented and o.window_closed
@@ -247,7 +279,7 @@ async def probe() -> None:
     )
     audit = replay(events)
     require(
-        audit == {"presentations": 3, "consumed": 3, "artifacts": 1},
+        audit == {"presentations": count, "consumed": 3, "artifacts": 1},
         "incorrect lifecycle counts",
     )
     # Retain the producer, occurrence and turn of each preparation, never S^-.
@@ -256,10 +288,25 @@ async def probe() -> None:
         for e in events
     ]
     require(replay(clean) == audit, "sanitized replay mismatch")
+    prefix = "after-consumed." if replay_last else ""
     for name, rows in (("audit", clean), ("rpc", rpc)):
-        (OUT / f"{name}.synthetic.jsonl").write_text(
+        (OUT / f"{prefix}{name}.synthetic.jsonl").write_text(
             "".join(encode(row) + "\n" for row in rows)
         )
+    return {
+        "selected_upstream_checks": checks,
+        "event_store_open_windows": len(state["open_windows"]),
+        "strict_replay": audit,
+        "trace_rows": len(clean),
+        "rpc_count": len(rpc),
+    }
+
+
+async def probe() -> None:
+    require(sys.version_info[:2] == (3, 12), "use a CPython 3.12 virtualenv")
+    public = check_public()
+    ordinary = await run_case(replay_last=False)
+    repeated = await run_case(replay_last=True)
     summary = {
         "validated_utc": datetime.now(UTC).isoformat(),
         "track": "public_validation",
@@ -268,11 +315,11 @@ async def probe() -> None:
         "python": sys.version.split()[0],
         "workspace": "disabled",
         "agent": "scripted_test",
-        "selected_upstream_checks": checks,
-        "event_store_open_windows": len(state["open_windows"]),
-        "strict_replay": audit,
-        "trace_rows": len(clean),
-        "rpc_count": len(rpc),
+        "scheduler_sha256": sha256(
+            Path("src/async_rbench/evaluation/scheduler.py").read_bytes()
+        ).hexdigest(),
+        **ordinary,
+        "after_consumed": repeated,
         "formal_conformance": "not_run",
         "real_task_execution": "not_run",
         "judge": "judge_unavailable",

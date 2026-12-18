@@ -9,11 +9,11 @@
     "-q",
     "tests/test_async_rbench.py"
   ],
-  "start_utc": "2026-12-18T06:48:32.759655+00:00",
-  "end_utc": "2026-12-18T06:48:34.601470+00:00",
+  "start_utc": "2026-12-18T07:00:50.811892+00:00",
+  "end_utc": "2026-12-18T07:00:53.442716+00:00",
   "exit_code": 0,
-  "stdout": "...................................................                      [100%]\n51 passed in 1.44s\n",
+  "stdout": ".............................................................            [100%]\n61 passed in 2.21s\n",
   "stderr": "",
-  "test_sha256": "fd91a6eae98e95a2464fb41595a0f18e8e9d4efc5bfd1081127eae1de8d2227e",
+  "test_sha256": "b80d99930dc5c37868a38c2312e7f07ddcb1718fff48256fd955530fa4a77dfe",
   "bridge_sources": "bridge/sources.sha256"
 }
