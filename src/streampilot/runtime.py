@@ -4,7 +4,8 @@ import asyncio
 import math
 import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -78,6 +79,11 @@ class Runtime:
         self.core = Coordinator(self.root, clock=clock)
         self.sessions: dict[str, Session] = {}
         self._pending = self.core.run_ids()
+        self._serving = False
+        self._retiring: dict[str, asyncio.Task] = {}
+        # Preserve the original upper timestamp for a committed creation whose
+        # environment could not open. None means recovery in another clock domain.
+        self._unattached: dict[str, int | None] = {}
 
     async def __aenter__(self) -> Self:
         self._startup()
@@ -86,27 +92,81 @@ class Runtime:
     async def __aexit__(self, *_exc: object) -> None:
         await self.close()
 
+    @asynccontextmanager
+    async def serving(self) -> AsyncIterator[Self]:
+        """A long-lived API needs only live sessions. Trials retain their observer state."""
+        self._serving = True
+        try:
+            self._startup()
+            yield self
+        finally:
+            await self.close()
+
     def _startup(self) -> None:
         while self._pending:
-            self._attach(self._pending.pop(), recovery=True)
+            run = self._pending.pop()
+            if self._serving:
+                status = self.core.snapshot(run)["status"]
+                if status in TERMINAL:
+                    if status == "STOPPED":
+                        self._confirm_stop(run)
+                    continue
+            try:
+                session = self._attach(run, recovery=True)
+            except (OSError, sqlite3.Error):
+                if not self._serving or run in self.sessions:
+                    raise
+                self._unattached[run] = None
+            else:
+                self._watch(session)
 
-    def _deadline(self, created: dict, recovery: bool) -> int | None:
+    def _confirm_stop(self, run: str) -> None:
+        if not any(e["type"] == "control.quiesced" for e in self.core.events(run)):
+            self.core.quiesce(run, keys_released=True)
+
+    def _watch(self, session: Session) -> None:
+        if not self._serving or session.run in self._retiring:
+            return
+        self._retiring[session.run] = asyncio.create_task(self._release_idle(session))
+
+    async def _release_idle(self, session: Session) -> None:
+        """Retire terminal services only after all actual work and callbacks finish."""
+        try:
+            while tasks := session.tasks | session.files | session.planning.transports:
+                await asyncio.wait(tasks)
+            if self.core.snapshot(session.run)["status"] in TERMINAL:
+                session.service.close()
+                del self.sessions[session.run]
+        finally:
+            self._retiring.pop(session.run, None)
+
+    def _deadline(self, events: list[dict], recovery: bool) -> int | None:
         if self.max_wall_s is None:
             return self.deadline_ns
+        created = events[0]
         if not recovery:
             return created["mono_ns"] + int(self.max_wall_s * 1e9)
         # Different process clocks cannot be subtracted. Charge pauses and
         # downtime from the durable UTC receipt, then use a local monotonic cut.
         now = self.clock()
-        elapsed = (
-            datetime.now(UTC) - datetime.fromisoformat(created["ts_utc"])
-        ).total_seconds()
-        if elapsed < 0 or elapsed >= self.max_wall_s:
+        utc = datetime.now(UTC)
+        elapsed = (utc - datetime.fromisoformat(created["ts_utc"])).total_seconds()
+        if elapsed >= self.max_wall_s or any(
+            datetime.fromisoformat(e["ts_utc"]) > utc for e in events
+        ):
             return now
         return now + int((self.max_wall_s - elapsed) * 1e9)
 
     def _attach(self, run: str, *, recovery: bool) -> Session:
         service = SourceService(self.root / "services" / run, self.fixture, self.clock)
+        try:
+            return self._load(run, service, recovery=recovery)
+        except BaseException:
+            if run not in self.sessions:
+                service.close()
+            raise
+
+    def _load(self, run: str, service: SourceService, *, recovery: bool) -> Session:
         compatible = service.attach(self.profile, recovery=recovery)
         events = self.core.events(run)
         if recovery and compatible and isinstance(self.planner, ReplayPlanner):
@@ -130,7 +190,7 @@ class Runtime:
             self.clock,
             self.checkpoint,
             Budget(self.limits, events, actual),
-            self._deadline(events[0], recovery),
+            self._deadline(events, recovery),
             compatible,
             self.neutral,
         )
@@ -157,6 +217,10 @@ class Runtime:
         return session
 
     async def close(self) -> None:
+        if self._retiring:
+            for task in self._retiring.values():
+                task.cancel()
+            await asyncio.gather(*self._retiring.values(), return_exceptions=True)
         await asyncio.gather(*(session.close() for session in self.sessions.values()))
         self.core.close()
 
@@ -177,6 +241,15 @@ class Runtime:
             except (sqlite3.Error, OSError):
                 session.compatible = False
         session.accepted(receipt, upper)
+        self._watch(session)
+
+    def _unavailable(self, run: str) -> CoordinatorError:
+        return CoordinatorError(
+            503,
+            "SERVICE_UNAVAILABLE",
+            "运行环境不可用，请用原创建事件重试或停止",
+            self.core.snapshot(run),
+        )
 
     async def create(self, request: dict) -> dict:
         self._startup()
@@ -190,12 +263,38 @@ class Runtime:
             )
         ):
             raise CoordinatorError(422, "INVALID_INPUT", "运行策略或来源目录无效")
+        if self._serving:
+            try:
+                (self.root / "services").mkdir(exist_ok=True)
+            except OSError:
+                # A broken service directory must not hide an existing receipt.
+                if not any(
+                    self.core.events(key)[0]["client_event_id"]
+                    == request.get("client_event_id")
+                    for key in self.core.run_ids()
+                ):
+                    raise CoordinatorError(
+                        503, "SERVICE_UNAVAILABLE", "运行目录不可用"
+                    ) from None
         receipt = self.core.create(request, observation=inspect_fixture(self.fixture))
         upper = self.clock()
         run = receipt["run_id"]
         if run not in self.sessions:
-            session = self._attach(run, recovery=False)
-            self._accepted(session, receipt, upper, revision=True)
+            if self._serving and self.core.snapshot(run)["status"] in TERMINAL:
+                return receipt
+            first_upper = self._unattached.get(run, upper)
+            try:
+                session = self._attach(run, recovery=first_upper is None)
+            except (OSError, sqlite3.Error) as exc:
+                if not self._serving or run in self.sessions:
+                    raise
+                self._unattached[run] = first_upper
+                raise self._unavailable(run) from exc
+            self._unattached.pop(run, None)
+            if first_upper is None:
+                self._watch(session)
+            else:
+                self._accepted(session, receipt, first_upper, revision=True)
         return receipt
 
     async def submit(self, run_id: str, command: dict) -> dict:
@@ -204,6 +303,10 @@ class Runtime:
 
     def _submit(self, run_id: str, command: dict) -> dict:
         session = self.sessions.get(run_id)
+        if run_id in self._unattached and not (
+            isinstance(command, dict) and command.get("kind") == "stop"
+        ):
+            raise self._unavailable(run_id)
         fresh = isinstance(command, dict) and command.get("kind") in (
             "revise",
             "resume",
@@ -212,8 +315,13 @@ class Runtime:
         observed = session.service.observe() if session and fresh else None
         receipt = self.core.submit(run_id, command, observation=observed)
         upper = self.clock()
+        if session is None:
+            if receipt["status"] == "STOPPED":
+                self._confirm_stop(run_id)
+                self._unattached.pop(run_id, None)
+            return receipt
         self._accepted(
-            self.sessions[run_id],
+            session,
             receipt,
             upper,
             revision=command.get("kind") == "revise",
@@ -264,12 +372,22 @@ class Runtime:
 
     async def snapshot(self, run_id: str) -> dict:
         self._startup()
-        return self.core.snapshot(run_id)
+        state = self.core.snapshot(run_id)
+        if run_id in self._unattached:
+            state.update(dispatch_frozen=True, freeze_reason="SERVICE_UNAVAILABLE")
+        return state
 
     async def events(self, run_id: str, after_seq: int = 0) -> list[dict]:
         self._startup()
         events = self.core.events(run_id, after_seq)
-        times = self.sessions[run_id].times
+        if session := self.sessions.get(run_id):
+            times = session.times
+        else:
+            try:
+                times = SourceService.saved_times(self.root / "services" / run_id)
+            except (OSError, sqlite3.Error):
+                # Missing ancillary timestamps never hide the durable event log.
+                times = {}
         for event in events:
             if event["seq"] in times:
                 event["t_accept_upper"] = times[event["seq"]]
@@ -277,10 +395,14 @@ class Runtime:
 
     async def wait(self, run_id: str) -> dict:
         self._startup()
+        if self._serving and run_id not in self.sessions:
+            return await self.snapshot(run_id)
         return await self.sessions[run_id].wait()
 
     async def drain(self, run_id: str) -> None:
         self._startup()
+        if self._serving and run_id not in self.sessions:
+            return
         tasks = self.sessions[run_id].tasks
         while tasks:
             await asyncio.wait(tasks)

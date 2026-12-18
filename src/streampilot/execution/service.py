@@ -4,6 +4,7 @@ import asyncio
 import json
 import sqlite3
 from collections.abc import Awaitable, Callable
+from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 
@@ -80,8 +81,19 @@ class SourceService:
             self._db.execute("SELECT revision,step_digest FROM replay_bindings")
         )
 
+    @staticmethod
+    def _times(db: sqlite3.Connection) -> dict[int, int]:
+        return dict(db.execute("SELECT seq,upper_ns FROM control_times"))
+
     def times(self) -> dict[int, int]:
-        return dict(self._db.execute("SELECT seq,upper_ns FROM control_times"))
+        return self._times(self._db)
+
+    @classmethod
+    def saved_times(cls, root: Path) -> dict[int, int]:
+        """Query closed history without creating a service or a missing journal."""
+        uri = (root / "reads.sqlite3").absolute().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=0)) as db:
+            return cls._times(db)
 
     def accepted(self, sequence: int, upper: int) -> None:
         self._db.execute("INSERT INTO control_times VALUES(?,?)", (sequence, upper))

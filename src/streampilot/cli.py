@@ -365,16 +365,19 @@ async def _serve(args: argparse.Namespace) -> None:
         planner = ReplayPlanner(report_switch()["steps"])
     else:
         planner = profile.factory()
-    runtime = Runtime(
-        args.root,
-        cases.fixture("report-switch-01.B"),
-        planner=planner,
-        max_wall_s=args.timeout_s,
-        model_timeout_s=float(args.model_timeout_s),
-        read_timeout_s=float(args.read_timeout_s),
-        max_requests=args.max_requests,
-        max_tools=args.max_tools,
-    )
+
+    def runtime() -> Runtime:
+        return Runtime(
+            args.root,
+            cases.fixture("report-switch-01.B"),
+            planner=planner,
+            max_wall_s=args.timeout_s,
+            model_timeout_s=float(args.model_timeout_s),
+            read_timeout_s=float(args.read_timeout_s),
+            max_requests=args.max_requests,
+            max_tools=args.max_tools,
+        )
+
     await serve(runtime, args.port)
 
 
@@ -454,6 +457,10 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         asyncio.run(_run(args))
+    except KeyboardInterrupt:
+        if args.command == "serve":
+            return 130
+        raise
     except (ValueError, OSError) as error:
         print(f"无法完成操作　{error}", file=sys.stderr)
         return 2

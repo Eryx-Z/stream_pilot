@@ -3,13 +3,14 @@
 import asyncio
 import json
 import os
+import resource
 import signal
 import socket
 import sqlite3
 import subprocess
 import sys
 import time
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from io import BytesIO
@@ -569,16 +570,13 @@ async def test_lifespan_recovers_active_only_and_charges_downtime(
 
 
 @contextmanager
-def server(root, *args):
+def server(root, *args, max_files=None, shutdown=signal.SIGTERM):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     program = [
-        "uv",
-        "run",
-        "--frozen",
-        "--offline",
-        "python",
+        sys.executable,
+        "-IB",
         "-m",
         "streampilot",
         "serve",
@@ -588,22 +586,30 @@ def server(root, *args):
         str(root),
         *args,
     ]
-    process = subprocess.Popen(
-        program,
-        cwd=Path(__file__).resolve().parents[1],
-        start_new_session=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        env={
-            **os.environ,
-            "UV_PYTHON": sys.executable,
-            "STREAMPILOT_OPENAI_API_KEY": "unused-sentinel",
-            "FASTAPI_OTEL_AUTO_CONFIGURE": "true",
-            "OTEL_EXPORTER_OTLP_ENDPOINT": "bad",
-        },
-    )
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
+        process = subprocess.Popen(
+            program,
+            cwd=Path(__file__).resolve().parents[1],
+            start_new_session=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env={
+                **os.environ,
+                "PATH": os.defpath,
+                "STREAMPILOT_OPENAI_API_KEY": "unused-sentinel",
+                "FASTAPI_OTEL_AUTO_CONFIGURE": "true",
+                "OTEL_EXPORTER_OTLP_ENDPOINT": "bad",
+            },
+        )
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    try:
+        if max_files is not None:
+            resource.prlimit(
+                process.pid, resource.RLIMIT_NOFILE, (max_files, max_files)
+            )
         with httpx.Client(
             base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=5
         ) as client:
@@ -619,7 +625,7 @@ def server(root, *args):
             yield client
     finally:
         if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
+            os.killpg(process.pid, shutdown)
         try:
             output = process.communicate(timeout=10)[0]
         except subprocess.TimeoutExpired:
@@ -628,9 +634,11 @@ def server(root, *args):
             pytest.fail("服务未能释放资源")
         assert "Traceback" not in output and "unused-sentinel" not in output, output
         assert "Application shutdown complete" in output, output
+        if shutdown == signal.SIGINT:
+            assert process.returncode == 130
 
 
-def test_uv_cli_server_and_offline_restart(tmp_path):
+def test_cli_server_and_offline_restart(tmp_path):
     with server(tmp_path) as http:
         error(
             http.post(BASE, json=START, headers={"origin": "https://unrelated.test"}),
@@ -645,13 +653,13 @@ def test_uv_cli_server_and_offline_restart(tmp_path):
                 break
         assert view["status"] == "SUCCEEDED"
         events = http.get(path + "/events").json()
-    with server(tmp_path) as http:
+    with server(tmp_path, shutdown=signal.SIGINT) as http:
         assert posted(http.post(BASE, json=START), 201) == receipt
         assert http.get(path + "/events").json() == events
         assert http.get(path + "/artifacts/" + view["head_id"]).json()["sha256"]
 
 
-def test_uv_cli_live_request_and_shutdown_while_model_stalls(tmp_path):
+def test_cli_live_request_and_shutdown_while_model_stalls(tmp_path):
     with socket.socket() as model:
         model.bind(("127.0.0.1", 0))
         model.settimeout(10)
@@ -702,3 +710,168 @@ def test_cli_invalid_configuration_fails_before_serving(tmp_path, args):
     )
     assert response.returncode == 2 and "Traceback" not in response.stderr
     assert not (tmp_path / "runs").exists()
+
+
+async def test_deadline_rollback_after_a_later_event_cannot_regain_time(tmp_path):
+    hold = Barriers()
+    blocked = hold.hold("plan.installed")
+    async with api(
+        Runtime(
+            tmp_path,
+            FIXTURE,
+            planner=ReplayPlanner(STEPS),
+            checkpoint=hold,
+            max_wall_s=180,
+        )
+    ) as http:
+        run = posted(await http.post(BASE, json=START), 201)["run_id"]
+        await asyncio.wait_for(blocked.wait(), 5)
+    with closing(
+        sqlite3.connect(tmp_path / "state.sqlite3", isolation_level=None)
+    ) as db:
+        db.execute(
+            "UPDATE events SET ts_utc=? WHERE type='plan.installed'",
+            ((datetime.now(UTC) + timedelta(seconds=120)).isoformat(),),
+        )
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS), max_wall_s=180)
+    async with api(rt):
+        state = await asyncio.wait_for(rt.wait(run), 10)
+        assert state["status"] == "FAILED" and state["freeze_reason"] == "RUN_TIMEOUT"
+        assert not state["head_id"]
+
+
+async def test_failed_directory_check_leaves_no_registered_run(tmp_path):
+    rt = Runtime(tmp_path, FIXTURE)
+    async with api(rt) as http:
+        (tmp_path / "services").touch()
+        failure = error(await http.post(BASE, json=START), 503)
+        assert failure["run_id"] is None and rt.core.run_ids() == []
+        (tmp_path / "services").unlink()
+        posted(await http.post(BASE, json=START), 201)
+
+
+@pytest.mark.parametrize("retry", [False, True])
+async def test_attachment_failure_keeps_receipt_events_and_stop(
+    tmp_path, monkeypatch, retry
+):
+    def broken(self, *args, **kwargs):
+        raise OSError("private storage issue")
+
+    rt = Runtime(tmp_path, FIXTURE, planner=ReplayPlanner(STEPS))
+    async with api(rt) as http:
+        with monkeypatch.context() as patch:
+            patch.setattr("streampilot.runtime.SourceService.__init__", broken)
+            failure = error(await http.post(BASE, json=START), 503)
+            run = failure["run_id"]
+            assert run and failure["current_seq"] == 1
+            path = f"{BASE}/{run}"
+            assert (await http.get(path)).json()["dispatch_frozen"]
+            assert (await http.get(path + "/events")).json()[0]["kind"] == "create"
+            error(
+                await http.post(BASE, json={**START, "goal_text": "new"}), 409, run=run
+            )
+            error(await http.post(BASE, json=START), 503, run=run)
+            if not retry:
+                stop = {"client_event_id": "stop", "kind": "stop"}
+                receipt = posted(await http.post(path + "/commands", json=stop))
+                assert posted(await http.post(path + "/commands", json=stop)) == receipt
+                assert (await http.get(path)).json()["status"] == "STOPPED"
+        first = posted(await http.post(BASE, json=START), 201)
+        assert first["run_id"] == run
+        state = await asyncio.wait_for(rt.wait(run), 5)
+        assert state["status"] == ("SUCCEEDED" if retry else "STOPPED")
+        stream = (await http.get(path + "/events")).json()
+        assert sum(e["type"] == "control.quiesced" for e in stream) == int(not retry)
+        assert sum(e["type"] == "model.started" for e in stream) == int(retry)
+
+
+async def test_busy_port_does_not_change_recovery_or_attempts(tmp_path):
+    hold = Barriers()
+    blocked = hold.hold("plan.installed")
+    rt = Runtime(
+        tmp_path,
+        FIXTURE,
+        planner=ReplayPlanner(STEPS),
+        checkpoint=hold,
+        max_wall_s=180,
+        model_timeout_s=30.0,
+        read_timeout_s=15.0,
+    )
+    async with api(rt) as http:
+        posted(await http.post(BASE, json=START), 201)
+        await asyncio.wait_for(blocked.wait(), 5)
+
+    def history():
+        with closing(sqlite3.connect(tmp_path / "state.sqlite3")) as db:
+            return db.execute(
+                "SELECT seq,type,epoch FROM events ORDER BY seq"
+            ).fetchall()
+
+    before = history()
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        result = await asyncio.to_thread(
+            subprocess.run,
+            [
+                sys.executable,
+                "-IB",
+                "-m",
+                "streampilot",
+                "serve",
+                "--root",
+                str(tmp_path),
+                "--port",
+                str(busy.getsockname()[1]),
+            ],
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    assert result.returncode != 0 and b"Traceback" not in result.stderr
+    assert history() == before
+
+
+def test_incomplete_request_times_out_and_shutdown_releases_directory(tmp_path):
+    with socket.socket() as pending:
+        pending.settimeout(6)
+        with server(tmp_path) as client:
+            port = client.base_url.port
+            pending.connect(("127.0.0.1", port))
+            pending.sendall(
+                f"POST /v1/runs HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                "Content-Type: application/json\r\nContent-Length: 64\r\n"
+                "Expect: 100-continue\r\n\r\n".encode()
+            )
+            assert b"100 Continue" in pending.recv(1024)
+            pending.sendall(b"{")
+        assert b"408" in pending.recv(1024)
+    with server(tmp_path) as client:
+        posted(client.post(BASE, json=START), 201)
+
+
+def test_history_uses_bounded_open_files_and_preserves_receipt_times(tmp_path):
+    with server(tmp_path, max_files=48) as client:
+        for i in range(20):
+            receipt = posted(
+                client.post(BASE, json={**START, "client_event_id": str(i)}), 201
+            )
+            path = f"{BASE}/{receipt['run_id']}"
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                view = client.get(path).json()
+                if view.get("status") == "SUCCEEDED":
+                    break
+            assert view.get("status") == "SUCCEEDED", view
+            if i == 0:
+                first = receipt
+                url = path + "/events"
+                events = client.get(url).json()
+                assert "t_accept_upper" in events[0]
+        assert client.get(url).json() == events
+    with server(tmp_path, max_files=48) as client:
+        assert (
+            posted(client.post(BASE, json={**START, "client_event_id": "0"}), 201)
+            == first
+        )
+        assert client.get(url).json() == events

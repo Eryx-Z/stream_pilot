@@ -1,9 +1,11 @@
 """Loopback-only HTTP view of a single Runtime. No scheduler or file server."""
 
+import asyncio
 import logging
 import re
+import socket
 import sqlite3
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 
 import uvicorn
@@ -52,6 +54,21 @@ def _invalid(message: str) -> CoordinatorError:
     return CoordinatorError(422, "INVALID_INPUT", message)
 
 
+async def _read(request: Request) -> bytes:
+    data = bytearray()
+    try:
+        async with asyncio.timeout(2):
+            async for chunk in request.stream():
+                if chunk and request.method == "GET":
+                    raise _invalid("读取接口不接受请求体")
+                if len(data) + len(chunk) > 65536:
+                    raise _invalid("控制请求不能超过 64 KiB")
+                data.extend(chunk)
+    except TimeoutError:
+        raise CoordinatorError(408, "REQUEST_TIMEOUT", "请求体未在两秒内送达") from None
+    return bytes(data)
+
+
 async def _body(request: Request) -> dict:
     types = request.headers.getlist("content-type")
     if (
@@ -60,23 +77,16 @@ async def _body(request: Request) -> dict:
         or types[0].partition(";")[0].strip().lower() != "application/json"
     ):
         raise _invalid("仅接受 application/json 请求体，不接受查询参数")
-    data = bytearray()
-    async for chunk in request.stream():
-        if len(data) + len(chunk) > 65536:
-            raise _invalid("控制请求不能超过 64 KiB")
-        data.extend(chunk)
     try:
         # Use the existing strict JSON decoder before runtime field validation.
         # In particular, never collapse duplicate keys or coerce strings to ints.
-        return parse_proposal(bytes(data))
+        return parse_proposal(await _read(request))
     except ProposalError:
         raise _invalid("需要完整的 UTF-8 JSON 对象，字段不得重复") from None
 
 
 async def _query(request: Request, *, events: bool = False) -> int:
-    async for chunk in request.stream():
-        if chunk:
-            raise _invalid("读取接口不接受请求体")
+    await _read(request)
     params = request.query_params.multi_items()
     if not params:
         return 0
@@ -153,7 +163,7 @@ def create_app(runtime: Runtime) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        async with runtime:
+        async with runtime.serving():
             yield
 
     app = FastAPI(
@@ -186,7 +196,8 @@ def create_app(runtime: Runtime) -> FastAPI:
                         "policy": state["policy"],
                         "head_id": state["head_id"],
                     }
-        return JSONResponse(body, status_code=exc.status_code)
+        headers = {"Connection": "close"} if exc.status_code == 408 else None
+        return JSONResponse(body, status_code=exc.status_code, headers=headers)
 
     @app.exception_handler(HTTPException)
     async def route_error(request: Request, exc: HTTPException) -> JSONResponse:
@@ -260,16 +271,25 @@ def create_app(runtime: Runtime) -> FastAPI:
     return app
 
 
-async def serve(runtime: Runtime, port: int) -> None:
-    config = uvicorn.Config(
-        create_app(runtime),
-        host="127.0.0.1",
-        port=port,
-        workers=1,
-        lifespan="on",
-        ws="none",
-        proxy_headers=False,
-        access_log=False,
-        server_header=False,
-    )
-    await uvicorn.Server(config).serve()
+async def serve(factory: Callable[[], Runtime], port: int) -> None:
+    # Uvicorn runs lifespan startup before its default bind. Reserve the actual
+    # socket before even opening the journal, so a failed bind cannot recover runs.
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", port))
+        listener.listen()
+        host, port = listener.getsockname()
+        config = uvicorn.Config(
+            create_app(factory()),
+            host=host,
+            port=port,
+            workers=1,
+            lifespan="on",
+            ws="none",
+            proxy_headers=False,
+            access_log=False,
+            server_header=False,
+            timeout_graceful_shutdown=4,
+        )
+        logging.getLogger("uvicorn.error").info("本机控制 API http://%s:%d", host, port)
+        await uvicorn.Server(config).serve(sockets=[listener])
