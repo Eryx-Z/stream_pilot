@@ -35,7 +35,7 @@ platform="$(uname -s)-$(uname -m)"
 case "$platform" in
     Linux-x86_64) ;;
     Linux-aarch64)
-        [[ "$action" != prepare ]] || fail "ARM64 请先备好已核验的本机构建与模型缓存。"
+        [[ "$action" != prepare && -d "$root" ]] || fail "ARM64 请先备好已核验的本机构建与模型缓存。"
         ;;
     *) fail "模型缓存仅适用于 Linux x86_64 或 ARM64。" ;;
 esac

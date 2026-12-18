@@ -134,6 +134,18 @@ async def test_drift_is_rejected_before_touching_archive_or_factory(tmp_path):
     assert not root.exists()
 
 
+async def test_rewrapped_local_factory_cannot_consume_another_widths_attempt(tmp_path):
+    four, six = (local_provider(parallel=n) for n in (4, 6))
+    m = manifest.build(profile=six.profile, case_ids=[DEV])
+    root = tmp_path / "untouched"
+    mismatch = experiments.Provider(six.profile, four.factory)
+    with pytest.raises(ValueError):
+        await experiments.evaluate(
+            root, m, provider=mismatch, preserve_interrupted=True
+        )
+    assert not root.exists()
+
+
 @pytest.mark.parametrize(("width", "mode"), [(4, "end_to_end"), (6, "same_state")])
 async def test_streams_refill_one_slot_while_stragglers_are_blocked(
     width, mode, tmp_path
@@ -316,13 +328,17 @@ async def test_parallel_preflights_even_the_last_assignment(tmp_path, fault):
     assert list(root.rglob("start.json")) == before
 
 
+@pytest.mark.parametrize("signals", [1, 2, 4])
 async def test_cancel_drains_seal_without_blocking_other_sessions_or_releasing_writer(
     tmp_path,
     monkeypatch,
+    signals,
 ):
     import threading
 
     pending = asyncio.Event()
+    admitted = asyncio.Event()
+    count = 0
     loop = asyncio.get_running_loop()
     release = threading.Event()
     timed_out = threading.Event()
@@ -335,6 +351,10 @@ async def test_cancel_drains_seal_without_blocking_other_sessions_or_releasing_w
         return finish(*args)
 
     def offline():
+        nonlocal count
+        count += 1
+        if count == 4:
+            admitted.set()
         raise OSError("startup unavailable")
 
     p = experiments.Provider(local_provider(parallel=4).profile, offline)
@@ -343,11 +363,12 @@ async def test_cancel_drains_seal_without_blocking_other_sessions_or_releasing_w
         mp.setattr(archive, "finish", slow_disk)
         job = asyncio.create_task(experiments.evaluate(tmp_path, m, provider=p))
         try:
-            await asyncio.wait_for(pending.wait(), 5)
-            job.cancel()
-            # The loop must remain available to release a stalled disk operation.
-            for _ in range(16):
-                await asyncio.sleep(0)
+            await asyncio.wait_for(asyncio.gather(pending.wait(), admitted.wait()), 5)
+            for _ in range(signals):
+                job.cancel()
+                # Give cancellation time to reach the outstanding disk writes.
+                for _ in range(16):
+                    await asyncio.sleep(0)
             with pytest.raises(ValueError, match="写入"):
                 report.analyze(tmp_path)
         finally:
@@ -356,7 +377,7 @@ async def test_cancel_drains_seal_without_blocking_other_sessions_or_releasing_w
                 await job
     assert not timed_out.is_set()
     original = report.analyze(tmp_path)["runs"]
-    assert original[0]["evidence"] == "verified"
+    assert [row["evidence"] for row in original] == ["verified"] * 4 + ["missing"] * 2
     starts = sum(r["starts"] for r in original)
     assert starts <= 4
     total = await experiments.evaluate(
@@ -385,6 +406,27 @@ def test_launcher_refuses_invalid_width_and_never_downloads_on_serve(tmp_path):
         assert result.returncode == 2
         assert ("缺失" if width == "6" else "并发") in result.stderr
         assert not list(tmp_path.iterdir())
+
+
+def test_arm_launcher_missing_cache_describes_local_build(tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "llama-lab.sh"
+    simulate = """
+    uname() { if [[ "$1" == -m ]]; then echo aarch64; else echo Linux; fi; }
+    source "$0" serve --parallel 6
+    """
+    result = subprocess.run(
+        ["bash", "-c", simulate, script],
+        env={"STREAMPILOT_LAB": str(tmp_path / "missing")},
+        capture_output=True,
+        text=True,
+        timeout=3,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "本机构建" in result.stderr and "prepare" not in result.stderr
 
 
 @pytest.mark.parametrize("failure", ["cancel", "disk"])

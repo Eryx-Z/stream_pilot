@@ -184,15 +184,21 @@ async def _parallel(
     width = min(len(pending), m["execution"]["workers"])
     with ThreadPoolExecutor(max_workers=1) as io:
         tasks = [asyncio.create_task(worker()) for _ in range(width)]
+        batch = asyncio.gather(*tasks)
         try:
-            await asyncio.gather(*tasks)
-        finally:
+            await asyncio.shield(batch)
+        except BaseException:
+            # Send one cancellation to each worker. Repeated cancellation of
+            # the owner must not interrupt session cleanup or queued seals.
             for task in tasks:
-                # A cancelled gather has already signalled every sibling.
-                # A second cancellation would interrupt their cleanup.
-                if not task.cancelling():
-                    task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+                task.cancel()
+            drain = asyncio.gather(batch, *tasks, return_exceptions=True)
+            while not drain.done():
+                try:
+                    await asyncio.shield(drain)
+                except asyncio.CancelledError:
+                    continue
+            raise
 
 
 async def evaluate(

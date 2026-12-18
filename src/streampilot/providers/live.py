@@ -14,7 +14,7 @@ from streampilot.execution.semantic import ProviderError, Telemetry
 
 from . import profiles, prompts, transport, validation
 from .billing import Ledger, Rates, acquire, check_price, cleanup
-from .spec import Provider
+from .spec import PinnedFactory, Provider
 
 
 class _Planner:
@@ -157,7 +157,8 @@ def local_provider(
     profile = profiles.local(
         model, digest(base), max_output_tokens, arch, parallel=parallel
     )
-    return Provider(deepcopy(profile), lambda: _Planner(deepcopy(profile), base))
+    factory = PinnedFactory(digest(profile), lambda: _Planner(deepcopy(profile), base))
+    return Provider(deepcopy(profile), factory)
 
 
 def responses_provider(
