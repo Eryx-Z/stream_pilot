@@ -6,9 +6,11 @@ from fractions import Fraction
 from functools import lru_cache
 from math import lcm
 from statistics import median
+from sys import float_info
 
 SEED = 20261218
 RESAMPLES = 10_000
+_MAX_FLOAT = int(float_info.max)
 _HYPOTHESES = {
     "H1": ("patch_async", "full_async"),
     "H2": ("patch_async", "patch_batch"),
@@ -91,7 +93,10 @@ def _cost_gain(groups: list[list[tuple]]) -> dict:
 
     def relative(rows) -> Fraction | None:
         a, s, b, t = map(sum, zip(*rows))
-        return 1 - Fraction(a * t, b * s) if s and b and t else None
+        if not (s and b and t):
+            return None
+        gain = 1 - Fraction(a * t, b * s)
+        return gain if abs(gain) <= _MAX_FLOAT else None
 
     point = relative(counts)
     if point is None:
@@ -138,9 +143,13 @@ def _strict(groups: list[list[tuple]]) -> dict:
 
 def _recovery(groups: list[list[tuple]], cap: int) -> dict:
     exact, capped, raw, bounds, published = [], [], [], 0, []
+    capped_pairs = 0
     for group in groups:
         changes, sensitivity = [], []
         for pair in group:
+            # Preserve planned coverage even if neither behavior was observable.
+            if any(r["infrastructure"] for r in pair):
+                continue
             events = [r["interventions"][-1] for r in pair]
             a, b = [
                 e["recovery_ns"] if e["status"] == "exact" else None for e in events
@@ -158,6 +167,7 @@ def _recovery(groups: list[list[tuple]], cap: int) -> dict:
         if changes:
             exact.append(median(changes))
         if sensitivity:
+            capped_pairs += len(sensitivity)
             capped.append(median(sensitivity))
     positions = sum(map(len, groups))
     return {
@@ -165,6 +175,8 @@ def _recovery(groups: list[list[tuple]], cap: int) -> dict:
         "tasks": len(groups),
         "paired_positions": len(raw),
         "paired_tasks": len(exact),
+        "capped_pairs": capped_pairs,
+        "capped_tasks": len(capped),
         "coverage": len(raw) / positions if positions else None,
         "task_coverage": len(exact) / len(groups) if groups else None,
         "coverage_ok": bool(

@@ -80,5 +80,5 @@ def read(path: Path) -> dict:
         if not isinstance(obj, dict):
             raise TypeError("应为 JSON 对象")
         return obj
-    except (OSError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError, RecursionError) as exc:
         raise ValueError(f"文件缺失或格式无效 {path}") from exc

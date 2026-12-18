@@ -21,6 +21,7 @@ _ERRORS = (
     IndexError,
     AttributeError,
     ArithmeticError,
+    RecursionError,
     sqlite3.Error,
     BadZipFile,
 )
@@ -181,11 +182,12 @@ def _ratio(count: int, total: int) -> float | None:
 
 def _latency(events: list[dict], cap: int) -> dict:
     counts = Counter(e["status"] for e in events)
-    applicable = [e for e in events if e["status"] not in {"unchanged", "superseded"}]
-    unresolved = counts["missing"] + counts["unresolved"]
+    observed = [e for e in events if not e["infrastructure"]]
+    applicable = [e for e in observed if e["status"] not in {"unchanged", "superseded"}]
+    unresolved = sum(e["status"] in {"missing", "unresolved"} for e in applicable)
 
     def values(field: str) -> list[int]:
-        return [e[field] for e in events if e.get(field) is not None]
+        return [e[field] for e in observed if e.get(field) is not None]
 
     def p50(field: str) -> float | None:
         samples = values(field)
@@ -197,6 +199,7 @@ def _latency(events: list[dict], cap: int) -> dict:
     ]
     return {
         "planned": len(events),
+        "infrastructure": len(events) - len(observed),
         "eligible": len(applicable),
         "triggered": sum(e["triggered"] for e in events),
         **{
@@ -237,7 +240,12 @@ def _group(rows: list[dict], cap: int) -> dict:
     final = sum(r["final_success"] for r in eligible)
     strict = sum(r["strict_success"] for r in eligible)
     triggered = sum(r["triggered"] for r in rows)
-    all_events = [e for r in rows for e in r["interventions"] if e["measured"]]
+    all_events = [
+        {**e, "infrastructure": r["infrastructure"]}
+        for r in rows
+        for e in r["interventions"]
+        if e["measured"]
+    ]
     calls = [c for r in rows for c in r["calls"]]
     unknown = sum(r["usage"]["unknown_runs"] for r in rows)
 

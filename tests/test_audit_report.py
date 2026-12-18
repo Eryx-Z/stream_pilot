@@ -166,6 +166,15 @@ async def test_interrupted_absent_and_previously_started_have_unknown_spend(tmp_
         assert g["verified"] == g["eligible"] == g["strict_success"] == 0
         assert g["strict_rate"] is None and g["usage"]["total_usd"] is None
         assert g["usage"]["unknown_runs"] == 1
+        timing = g["recovery"]
+        assert timing["eligible"] == timing["unrecovered"] == 0
+        assert timing["unrecovered_rate"] is timing["capped_p50_ns"] is None
+        assert timing["missing"] == timing["planned"] == timing["infrastructure"] == 1
+    pair = result["comparisons"][0]
+    assert pair["positions"] == pair["tasks"] == 1
+    assert pair["coverage"] == pair["task_coverage"] == 0
+    assert pair["capped_pairs"] == pair["capped_tasks"] == 0
+    assert all(value is None for value in pair["capped_gain"].values())
     await experiments.evaluate(tmp_path, m)
     first, second = report.analyze(tmp_path)["runs"]
     assert first["strict_success"] and first["starts"] == 2
@@ -465,7 +474,8 @@ async def test_preparation_failure_and_provider_unavailable_are_not_merged(tmp_p
     await experiments.evaluate(
         tmp_path, m, provider=experiments.Provider(PROFILE, factory)
     )
-    stats = report.analyze(tmp_path)["summary"][PATCH]
+    data = report.analyze(tmp_path)
+    stats = data["summary"][PATCH]
     assert stats["not_started"] == 2 and stats["infrastructure"] == 1
     assert stats["usage"]["total_usd"] == "0"
     assert stats["trigger_misses"] == {
@@ -474,6 +484,15 @@ async def test_preparation_failure_and_provider_unavailable_are_not_merged(tmp_p
     }
     assert stats["usage"]["fallback_rate"] is None
     assert stats["safety"]["observed_runs"] == 0
+    timing = stats["recovery"]
+    assert timing["planned"] == timing["missing"] == 2
+    assert timing["eligible"] == timing["unrecovered"] == timing["infrastructure"] == 1
+    assert (
+        timing["unrecovered_rate"] == 1 and timing["capped_p50_ns"] == 180_000_000_000
+    )
+    pair = data["comparisons"][0]
+    assert pair["positions"] == 2 and pair["capped_pairs"] == 1
+    assert pair["capped_gain"] == {"estimate": 0, "low": 0, "high": 0}
 
 
 async def test_damaged_seal_points_to_relative_file_and_history(tmp_path):
@@ -511,3 +530,185 @@ async def test_csv_sparse_counts_are_known_zeros_while_prices_may_be_unknown(tmp
     assert invalid["trigger_misses.EVIDENCE_INVALID"] == "1"
     assert timeout["trigger_misses.EVIDENCE_INVALID"] == "0"
     assert invalid["usage.total_usd"] == timeout["usage.total_usd"] == "N/A"
+
+
+@pytest.mark.parametrize(
+    "target", ["start.json", "seal.json", "prefix", "events.jsonl", "manifest.json"]
+)
+async def test_deep_json_does_not_hide_other_pairs(tmp_path, target):
+    root = tmp_path / "source"
+    m = build("add-01.A", "add-01.B", mode="same_state")
+    await experiments.evaluate(root, m)
+    entry = m["runs"][0]
+    history = archive._history(root, m, entry)
+    folder = archive.run_path(root, entry)
+    path = {
+        "manifest.json": root / "manifest.json",
+        "prefix": archive.prefix_path(root, entry),
+        "events.jsonl": folder / "events.jsonl",
+    }.get(target, history[-1] / target)
+    path.write_text('{"x":' + "[" * 100_000 + "0" + "]" * 100_000 + "}")
+    if target == "events.jsonl":
+        (history[-1] / "seal.json").write_text(
+            json.dumps(archive._seal(folder, history))
+        )
+    if target == "manifest.json":
+        with pytest.raises(ValueError, match="manifest.json"):
+            report.analyze(root)
+        return
+    original = inventory(root)
+    data = report.generate(root, tmp_path / "report")
+    assert inventory(root) == original
+    assert len(data["runs"]) == 4
+    for r in data["runs"]:
+        damaged = r["case_id"] == entry["case_id"] and (
+            target == "prefix" or r["policy"] == entry["policy"]
+        )
+        if damaged:
+            assert r["evidence"] == "invalid" and r["infrastructure"]
+            assert not r["strict_success"] and r["usage"]["total_usd"] is None
+        else:
+            assert r["evidence"] == "verified" and r["strict_success"]
+    if target == "prefix":
+        assert sum(bool(p["error"]) for p in data["preparations"]) == 1
+
+
+async def _receipt_pair(tmp_path, receipt):
+    class Metered(Charged):
+        async def propose_with_telemetry(
+            self, snapshot, revisions, budget, *, telemetry
+        ):
+            telemetry.usage(**self.mode)
+            return await super().propose(snapshot, revisions, budget)
+
+    reference = {
+        "cost_usd": "0.05",
+        "cached_tokens": 3,
+        "token_usage": {"input_tokens": 11, "output_tokens": 7},
+    }
+    receipts = iter((receipt, reference))
+    m = build("add-01.A", mode="same_state", profile=PROFILE)
+    root = tmp_path / "source"
+    await experiments.evaluate(
+        root, m, provider=experiments.Provider(PROFILE, lambda: Metered(next(receipts)))
+    )
+    original = inventory(root)
+    data = report.generate(root, tmp_path / "report")
+    assert original == inventory(root)
+    for r in data["runs"]:
+        assert r["evidence"] == "verified" and r["strict_success"]
+        assert r["usage"]["measured_attempts"] == 1
+    assert data["runs"][1]["usage"]["total_usd"] == "0.05"
+    return data
+
+
+@pytest.mark.parametrize(
+    "cached, overrides, field, value",
+    [
+        (Decimal(3), {}, "cached_tokens", 3),
+        ("0.000", {}, "cached_tokens", 0),
+        ("3e0", {"cached_tokens": 3}, "cached_tokens", 3),
+        (0.5, {}, "cached_tokens", None),
+        ("3.00000000000000000001", {}, "cached_tokens", None),
+        ("1e999999999", {}, "cached_tokens", None),
+        (12, {}, "cached_tokens", None),
+        (2, {"cached_tokens": 3}, "cached_tokens", None),
+        (2, {"reasoning_tokens": 8}, "reasoning_tokens", None),
+        (2, {"total_tokens": 34}, "total_tokens", None),
+        (2, {"prompt_tokens": 12}, "input_tokens", None),
+        (2, {"completion_tokens": 6}, "output_tokens", None),
+    ],
+)
+async def test_partial_token_receipts_preserve_independent_charges(
+    tmp_path, cached, overrides, field, value
+):
+    data = await _receipt_pair(
+        tmp_path,
+        {
+            "cost_usd": Decimal("0.00000013"),
+            "cached_tokens": cached,
+            "token_usage": {"input_tokens": 11, "output_tokens": 7, **overrides},
+        },
+    )
+    first, other = data["runs"]
+    assert Decimal(first["usage"]["total_usd"]) == Decimal("0.00000013")
+    call = first["calls"][-1]
+    usage = data["summary"][first["policy"]]["usage"]
+    assert call[field] == usage[field] == value
+    assert (field in call["token_errors"]) == (value is None)
+    assert usage["invalid_token_receipts"] == int(value is None)
+    assert usage["known_" + field] == (value or 0)
+    assert usage["total_tokens"] == (
+        None if field in ("total_tokens", "input_tokens", "output_tokens") else 18
+    )
+    assert other["usage"]["total_tokens"] == 18
+    assert other["usage"]["cached_tokens"] == 3
+    assert other["usage"]["invalid_token_receipts"] == 0
+
+
+def test_token_receipt_limits_and_partial_fields():
+    from streampilot.evaluation._charges import _tokens
+
+    raw = {"cached_tokens": float(2**53), "token_usage": {"input_tokens": 2**54}}
+    assert _tokens(raw)["cached_tokens"] is None
+    assert _tokens({"cached_tokens": 3.0})["cached_tokens"] == 3
+    assert (
+        _tokens({"cached_tokens": "9007199254740993"})["cached_tokens"]
+        == 9007199254740993
+    )
+    for raw in (False, -1, 2**63, "1e-999999999", "nan", "inf"):
+        assert _tokens({"cached_tokens": raw})["cached_tokens"] is None
+    partial = _tokens({"token_usage": {"total_tokens": 10, "output_tokens": 3}})
+    assert partial["total_tokens"] == 10 and partial["input_tokens"] is None
+    assert partial["token_errors"] == {}
+    impossible = _tokens({"token_usage": {"total_tokens": 2, "output_tokens": 3}})
+    assert impossible["total_tokens"] is None and impossible["output_tokens"] == 3
+
+
+def test_amount_limits_preserve_subtotals_across_a_partially_metered_run():
+    from fractions import Fraction
+
+    from streampilot.evaluation import _charges
+
+    requests = [
+        {"retry_index": i, "invoked_ns": 1, "cost_usd": price}
+        for i, price in enumerate(("1e128", "1e-128", "1e-999999999"))
+    ]
+    calls = _charges.calls({"requests": requests, "prefix_requests": 0}, PROFILE)
+    usage = _charges.usage(calls, 1, 0)
+    assert Fraction(usage["known_usd"]) == 10**128 + Fraction(1, 10**128)
+    assert usage["total_usd"] is None and usage["unknown_attempts"] == 1
+
+
+@pytest.mark.parametrize(
+    "price, accepted",
+    [
+        ("1E+1000000", False),
+        ("1E-129", False),
+        ("1." + "0" * 127 + "1", False),
+        ("0E+1000000", True),
+        ("1.000000000000000000000001E-102", True),
+        ("1E+25", True),
+    ],
+)
+async def test_extreme_prices_do_not_break_independent_receipts(
+    tmp_path, price, accepted
+):
+    data = await _receipt_pair(
+        tmp_path,
+        {
+            "cost_usd": Decimal(price),
+            "token_usage": {"input_tokens": 1, "output_tokens": 2},
+        },
+    )
+    first = data["runs"][0]
+    usage = first["usage"]
+    assert usage["total_tokens"] == 3
+    if accepted:
+        assert Decimal(usage["total_usd"]) == Decimal(price)
+        assert first["calls"][-1]["cost_error"] is None
+    else:
+        assert usage["total_usd"] is usage["per_success_usd"] is None
+        assert usage["unknown_attempts"] == 1 and usage["known_usd"] == "0"
+        assert first["calls"][-1]["cost_error"] == "out_of_range"
+        assert data["comparisons"][0]["cost_gain"]["estimate"] is None

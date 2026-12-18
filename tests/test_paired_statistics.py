@@ -113,12 +113,25 @@ def test_unavailable_arms_and_gates_block_claims_without_losing_denominators():
     assert result["strict_positions"] == 2 and result["eligible_pairs"] == 1
     assert result["cost_gain"]["estimate"] is None
     assert result["positions"] == 2 and result["paired_positions"] == 1
+    assert result["capped_gain"] == {"estimate": 0.6, "low": 0.6, "high": 0.6}
     assert not result["safety_ok"] and result["decision"] == "insufficient"
     rows[0]["safety"]["serious"] = 1
     assert compare(rows)["decision"] == "insufficient"
     rows[0]["safety"]["serious"] = 0
     rows[0]["starts"] = 2
     assert compare(rows)["decision"] == "insufficient"
+
+
+def test_one_unavailable_arm_cannot_manufacture_a_capped_gain():
+    rows = sample("a", "A", 1, None, success=(True, False))
+    rows[1]["infrastructure"] = True
+    result = compare(rows)
+    assert result["positions"] == 1 and result["coverage"] == 0
+    assert all(v is None for v in result["capped_gain"].values())
+    rows += sample("a", "B", 500_000_000, None, success=(True, False))
+    result = compare(rows)
+    assert result["capped_gain"] == {"estimate": 0.5, "low": 0.5, "high": 0.5}
+    assert result["capped_pairs"] == result["capped_tasks"] == 1
 
 
 def test_reliability_boundary_and_comparison_on_holdout_only():
@@ -177,3 +190,9 @@ def test_h2_needs_parallel_full_groups_with_matching_direction():
     assert not h2()["latency_supported"]
     groups[-1]["interventions"] = [{**rows[1]["interventions"][0], "recovery_ns": 10}]
     assert h2()["latency_supported"]
+
+
+def test_nonfinite_cost_gain_has_no_estimate_or_decision():
+    result = compare(sample("a", "A", 5, 5, usd=("1e200", "1e-200")))
+    assert all(value is None for value in result["cost_gain"].values())
+    assert not result["cost_supported"]
