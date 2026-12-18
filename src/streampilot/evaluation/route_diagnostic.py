@@ -179,6 +179,47 @@ def _profile(m: dict, arm: str) -> dict:
     return m["plan"]["profile"] if arm == "small" else m["main"]
 
 
+def _records(
+    folder: Path,
+    profile: dict,
+    batch: dict,
+    samples: list[Sample],
+    *,
+    resume: bool = False,
+) -> list[dict]:
+    """Read a contiguous prefix. Monotonic clocks are local to one invocation."""
+    if folder.is_symlink():
+        raise ValueError("诊断目录不能是符号链接")
+    records = []
+    first = latest = 0
+    for i, item in enumerate(samples):
+        start = folder / f"{i}.start.json"
+        result = folder / f"{i}.json"
+        if resume and not start.exists() and not result.exists():
+            continue
+        marker = _files.read(start)
+        boundary = marker.get("batch_start")
+        if i != len(records) or type(boundary) is not int or boundary not in (first, i):
+            raise ValueError("诊断启动索引或批次不连续")
+        if boundary == i:
+            first, latest = i, 0
+        expected = digest({**batch, "index": i, "batch_start": first})
+        if digest(marker) != expected:
+            raise ValueError("诊断启动凭证与组别、输入或次序不一致")
+        if resume and not result.exists():
+            _files.put(result, {"start_id": expected, "error_code": "INTERRUPTED"})
+        row = _files.read(result)
+        if row.get("start_id") != expected:
+            raise ValueError("已有答复与冻结输入不符")
+        check_receipt(profile, item, row)
+        if "invoked_ns" in row:
+            if row["invoked_ns"] < latest:
+                raise ValueError("诊断调用与冻结顺序不符")
+            latest = row["invoked_ns"]
+        records.append(row)
+    return records
+
+
 def _read_arm(
     folder: Path,
     profile: dict,
@@ -187,20 +228,7 @@ def _read_arm(
     *,
     seal: bool = False,
 ) -> tuple[dict, list[dict]]:
-    if folder.is_symlink():
-        raise ValueError("诊断目录不能是符号链接")
-    records = []
-    for i, item in enumerate(samples):
-        start = _files.read(folder / f"{i}.start.json")
-        row = _files.read(folder / f"{i}.json")
-        expected = digest({**batch, "index": i})
-        if digest(start) != expected or row.get("start_id") != expected:
-            raise ValueError("诊断启动凭证与组别、输入或次序不一致")
-        check_receipt(profile, item, row)
-        records.append(row)
-    times = [r["invoked_ns"] for r in records if "invoked_ns" in r]
-    if times != sorted(times):
-        raise ValueError("诊断调用与冻结顺序不符")
+    records = _records(folder, profile, batch, samples)
     proof = {**batch, "records": [digest(row) for row in records]}
     target = folder / "seal.json"
     if seal:
@@ -224,36 +252,24 @@ async def measure(root: Path, arm: str, provider: Provider) -> dict:
             )
             batch["small_seal"] = digest(proof)
         folder = root / arm
-        if folder.is_symlink():
+        main = root / "main"
+        if main.is_symlink():
             raise ValueError("诊断目录不能是符号链接")
+        downstream = arm == "small" and main.exists()
         sealed = (folder / "seal.json").exists()
+        if downstream and not sealed:
+            raise ValueError("已存在主模型归档，禁止重建小模型封签或重发请求")
         if not sealed:
-            pending = []
-            for i, item in enumerate(samples):
-                start = folder / f"{i}.start.json"
-                result = folder / f"{i}.json"
-                marker = {**batch, "index": i}
-                if start.exists():
-                    if pending or digest(_files.read(start)) != digest(marker):
-                        raise ValueError("中断记录与冻结输入不符")
-                    if not result.exists():
-                        _files.put(
-                            result,
-                            {"start_id": digest(marker), "error_code": "INTERRUPTED"},
-                        )
-                    row = _files.read(result)
-                    if row.get("start_id") != digest(marker):
-                        raise ValueError("已有答复与冻结输入不符")
-                    check_receipt(profile, item, row)
-                elif result.exists():
-                    raise ValueError("已有答复缺少启动凭证")
-                else:
-                    pending.append((start, result, marker, item))
-            queue = iter(pending)
+            first = len(_records(folder, profile, batch, samples, resume=True))
+            queue = iter(range(first, len(samples)))
             loop = asyncio.get_running_loop()
 
             async def worker() -> None:
-                for start, result, marker, item in queue:
+                for i in queue:
+                    start = folder / f"{i}.start.json"
+                    result = folder / f"{i}.json"
+                    item = samples[i]
+                    marker = {**batch, "index": i, "batch_start": first}
                     await loop.run_in_executor(io, _files.put, start, marker)
                     record = await capture(provider, profile, item)
                     row = {"start_id": digest(marker), **record}
@@ -264,11 +280,19 @@ async def measure(root: Path, arm: str, provider: Provider) -> dict:
             with ThreadPoolExecutor(max_workers=1) as io:
                 async with asyncio.TaskGroup() as group:
                     for _ in range(
-                        min(len(pending), m["plan"]["execution"]["workers"])
+                        min(len(samples) - first, m["plan"]["execution"]["workers"])
                     ):
                         group.create_task(worker())
         proof, _ = _read_arm(folder, profile, batch, samples, seal=not sealed)
-        return {**batch, "seal": digest(proof)}
+        seal = digest(proof)
+        if downstream:
+            # Even a partial main arm binds the exact small seal from its first start.
+            main_seal = main / "seal.json"
+            if _files.read(main / "0.start.json").get("small_seal") != seal or (
+                main_seal.exists() and _files.read(main_seal).get("small_seal") != seal
+            ):
+                raise ValueError("小模型封签与主模型归档不符")
+        return {**batch, "seal": seal}
 
 
 def rescore(

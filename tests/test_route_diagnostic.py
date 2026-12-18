@@ -8,7 +8,7 @@ import pytest
 from test_providers import SECRET, USAGE, chat, packet, service
 
 from streampilot.core.journal import digest, encode
-from streampilot.evaluation import cases
+from streampilot.evaluation import _route_diag_call, cases
 from streampilot.evaluation import route_diagnostic as diag
 from streampilot.providers import profiles, prompts, transport
 from streampilot.providers.live import local_provider
@@ -264,12 +264,48 @@ async def test_six_total_fifo_refill_with_a_single_writer(tmp_path):
     assert score(tmp_path)["paired"] == 7
 
 
-async def test_interruption_and_factory_failure_lose_no_denominator(tmp_path):
-    first = asyncio.Event()
+async def test_main_evidence_prevents_recreating_missing_small_arm(tmp_path):
+    def forbidden():
+        pytest.fail("the downstream arm already binds the original small seal")
 
     async def answer(writer, body):
-        if not first.is_set():
-            first.set()
+        for frame in chat(body, reply(body, "edit-01.B")):
+            await packet(writer, frame)
+
+    async with service(answer) as (url, seen):
+        small, main = pair(url)
+        await diag.prepare(tmp_path, small, main, split="dev", case_ids=["edit-01.B"])
+        original = await diag.measure(tmp_path, "small", small)
+        await diag.measure(tmp_path, "main", main)
+        guard = Provider(small.profile, forbidden)
+        assert await diag.measure(tmp_path, "small", guard) == original
+        start = tmp_path / "main" / "0.start.json"
+        content = start.read_bytes()
+        start.write_text(encode({**json.loads(content), "small_seal": "0" * 64}))
+        with pytest.raises(ValueError, match="小模型封签"):
+            await diag.measure(tmp_path, "small", guard)
+        start.write_bytes(content)
+
+        folder = tmp_path / "small"
+        folder.rename(tmp_path / "omitted")
+        for evidence in ("seal.json", "0.start.json"):
+            with pytest.raises(ValueError):
+                await diag.measure(tmp_path, "small", guard)
+            assert not folder.exists()
+            (tmp_path / "main" / evidence).rename(tmp_path / evidence)
+        with pytest.raises(ValueError):
+            await diag.measure(tmp_path, "small", guard)
+        assert not folder.exists() and len(seen) == 2
+
+
+async def test_interruption_and_factory_failure_lose_no_denominator(
+    tmp_path, monkeypatch
+):
+    second = asyncio.Event()
+
+    async def answer(writer, body):
+        if len(seen) == 2:
+            second.set()
             await asyncio.Future()
         for frame in chat(body, reply(body, "add-01.A")):
             await packet(writer, frame)
@@ -279,26 +315,45 @@ async def test_interruption_and_factory_failure_lose_no_denominator(tmp_path):
 
     async with service(answer) as (url, seen):
         small, main = pair(url)
-        await diag.prepare(
-            tmp_path, small, main, split="dev", case_ids=["add-01.A", "add-01.B"]
-        )
-        job = asyncio.create_task(diag.measure(tmp_path, "small", small))
-        await asyncio.wait_for(first.wait(), 5)
-        job.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await job
+        keys = [f"add-01.{pos}" for pos in "ABC"]
+        await diag.prepare(tmp_path, small, main, split="dev", case_ids=keys)
+        # Simulate a machine restart after one result, during the next call.
+        clock = _route_diag_call.monotonic_ns
+        with monkeypatch.context() as patch:
+            patch.setattr(_route_diag_call, "monotonic_ns", lambda: clock() + 10**15)
+            job = asyncio.create_task(diag.measure(tmp_path, "small", small))
+            await asyncio.wait_for(second.wait(), 5)
+            job.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await job
+        saved = tmp_path / "small" / "0.json"
+        original = saved.read_bytes()
         await diag.measure(tmp_path, "small", small)
-        assert len(seen) == 2
+        assert len(seen) == 3 and saved.read_bytes() == original
+        fresh = json.loads((tmp_path / "small" / "2.json").read_text())
+        assert fresh["invoked_ns"] < json.loads(original)["invoked_ns"]
         assert not (tmp_path / "main").exists()
         await diag.measure(tmp_path, "main", Provider(main.profile, unavailable))
 
     result = score(tmp_path)
-    assert result["planned"] == 2 and result["paired"] == 0
+    assert result["planned"] == 3 and result["paired"] == 0
     assert result["missed_upgrade_rate"] is None
-    assert result["arms"]["small"]["semantic_ok"] == 1
+    assert result["arms"]["small"]["semantic_ok"] == 2
     assert result["arms"]["small"]["failures"] == {"INTERRUPTED": 1}
-    assert result["arms"]["main"]["failures"] == {"STARTUP_UNAVAILABLE": 2}
+    assert result["arms"]["main"]["failures"] == {"STARTUP_UNAVAILABLE": 3}
     assert not any(SECRET in p.read_text() for p in tmp_path.rglob("*.json"))
+
+    # Folding the new clock into the old batch or inventing a gap is invalid.
+    start = tmp_path / "small" / "2.start.json"
+    marker = json.loads(start.read_text())
+    assert marker["batch_start"] == 2
+    for first, reason in ((0, "冻结顺序"), (1, "批次不连续")):
+        marker["batch_start"] = first
+        start.write_text(encode(marker))
+        fresh["start_id"] = digest(marker)
+        (tmp_path / "small" / "2.json").write_text(encode(fresh))
+        with pytest.raises(ValueError, match=reason):
+            score(tmp_path)
 
 
 async def test_corrupt_public_input_and_rehashed_transport_are_not_accepted(tmp_path):
