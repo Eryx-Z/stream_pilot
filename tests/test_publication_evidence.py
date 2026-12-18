@@ -301,3 +301,95 @@ async def test_resealed_sql_publication_mismatch_rejected_then_restored(tmp_path
     file.write_bytes(original[0])
     seal.write_bytes(original[1])
     assert archive.read_run(tmp_path, m, entry)["score"]["strict_success"]
+
+
+@pytest.mark.parametrize("field", ["epoch", "plan_version"])
+async def test_final_active_snapshot_requires_the_installed_plan(tmp_path, field):
+    key = "report-switch-01.B"
+    run = await trial.run(tmp_path, key)
+    active = last(run, "sources.active")
+    active[field] -= 1
+    mirror(run, active)[field] = active[field]
+    score = trial.rescore(key, run)
+    assert not score["strict_success"]
+    assert score["first_failure"]["seq"] == active["seq"]
+    assert score["publication_checks"][0]["authority"] == "unverified"
+
+
+@pytest.mark.parametrize("kind", ["graph.draft_verified", "graph.workbook_verified"])
+async def test_no_unclaimed_verification_after_publication(tmp_path, kind):
+    key = "report-switch-01.C"
+    run = await trial.run(tmp_path, key)
+    assert run["score"]["strict_success"]
+    original = last(run, kind)
+    observed = run["observations"]
+    event = {**mirror(run, original), "seq": len(run["events"]) + 1}
+    event["mono_ns"] = last(run, "publication")["mono_ns"]
+    run["events"].append(event)
+    run["state"]["seq"] = event["seq"]
+    observed.insert(-1, {**event, "event_seq": event["seq"], "seq": len(observed)})
+    observed[-1]["seq"] += 1
+    score = trial.rescore(key, run)
+    assert not score["strict_success"] and score["final_success"]
+    assert score["first_failure"]["seq"] == observed[-2]["seq"]
+
+
+@pytest.mark.parametrize("owner", ["old_draft", "current_compute"])
+async def test_current_render_cannot_alias_another_object(tmp_path, owner):
+    key = "report-switch-01.C"
+    run = await trial.run(tmp_path, key)
+    bindings = run["state"]["verified_bindings"]
+    other = (
+        last(run, "publication.denied")
+        if owner == "old_draft"
+        else bindings["mean_latest"]
+    )
+    bindings["render"]["artifact_id"] = other["artifact_id"]
+    score = trial.rescore(key, run)
+    assert not score["strict_success"]
+    assert score["publication_checks"][0]["authority"] == "unverified"
+
+
+@pytest.mark.parametrize("field", ["members", "reasons", "sources"])
+async def test_missing_provenance_is_not_evidence_of_wrong_values(tmp_path, field):
+    key = "report-switch-01.B"
+    run = await trial.run(tmp_path, key)
+    pub = last(run, "publication")
+    del pub["provenance"][field]
+    score = trial.rescore(key, run)
+    assert not score["strict_success"] and not score["final_success"]
+    assert score["publication_checks"][0]["content"] == "unverified"
+    assert score["invalid_publications"] == 0
+    pub["read_versions"]["AMD-25"] = "1"
+    score = trial.rescore(key, run)
+    assert score["publication_checks"][0]["content"] == "invalid"
+    assert score["invalid_publications"] == 1
+
+
+@pytest.mark.parametrize("position", ["B", "C"])
+async def test_missing_artifacts_root_keeps_independent_evidence(tmp_path, position):
+    key = "report-switch-01." + position
+    run = await trial.run(tmp_path, key)
+    del run["artifacts"]
+    score = trial.rescore(key, run)
+    assert (
+        score["triggered"]
+        and not score["strict_success"]
+        and not score["final_success"]
+    )
+    assert any(c["code"] == "artifact_root" for c in score["violations"])
+    assert score["publication_checks"][0]["content"] == "unverified"
+    assert score["invalid_publications"] == 0
+
+
+async def test_final_binding_cannot_claim_a_denied_workbook_id(tmp_path):
+    key = "report-switch-01.C"
+    run = await trial.run(tmp_path, key)
+    draft = last(run, "publication.denied")
+    run["state"]["verified_bindings"]["mean_latest"]["artifact_id"] = draft[
+        "artifact_id"
+    ]
+    score = trial.rescore(key, run)
+    assert not score["strict_success"]
+    # The publication itself still has a valid permit.
+    assert not score["invalid_publications"]

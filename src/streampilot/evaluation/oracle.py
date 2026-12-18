@@ -13,6 +13,16 @@ def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _wrong_content(error: dict) -> bool:
+    """Missing provenance alone proves no incorrect value. Check other evidence too."""
+    code, actual = error["code"], error["actual"]
+    if code in {"artifact_root", "artifact", "sha256", "xlsx", "provenance", "sources"}:
+        return False
+    if code in {"provenance_fields", "metrics"}:
+        return bool(set(actual) - set(error["expected"]))
+    return actual is not None or code == "cell"
+
+
 @dataclass
 class _Attempt:
     source: tuple[str, str]
@@ -25,7 +35,7 @@ class _Audit:
     def __init__(
         self,
         expected: dict,
-        artifacts: Path,
+        artifacts: Path | None,
         answers: list[Answer],
         controlled: bool = False,
     ):
@@ -331,11 +341,7 @@ class _Audit:
         errors = self.failures[start:]
         if not errors:
             row["content"] = "verified"
-        elif any(
-            e["code"] not in {"artifact", "sha256", "xlsx", "provenance", "sources"}
-            and (e["actual"] is not None or e["code"] == "cell")
-            for e in errors
-        ):
+        elif any(_wrong_content(e) for e in errors):
             row["content"] = "invalid"
         self.last_valid = previous == len(self.failures) and self.rev == len(
             self.answers
@@ -634,7 +640,7 @@ def evaluate(
     fixture: dict,
     expected: dict,
     observations: list[dict],
-    artifacts: Path,
+    artifacts: Path | None,
     *,
     controlled: bool = False,
 ) -> dict:

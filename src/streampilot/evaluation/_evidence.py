@@ -30,7 +30,7 @@ class Provenance:
         self.conflicts: set[str] = set()
         self.indexed = False
 
-    def index(self, events: list[dict]) -> None:
+    def index(self, events: list[dict], state: dict) -> None:
         # Attribute all conflicting bindings, including the first claimant.
         # This global consistency check never decides if a trigger was reached.
         owners = {}
@@ -59,6 +59,11 @@ class Provenance:
                     bound.get(name, {}).get("attempt_id"),
                     event.get("artifact_digest"),
                 )
+            elif event["type"] in ("publication.staged", "publication"):
+                claim("publish", event, event.get("action_id"), event.get("sha256"))
+        # A freshly computed artifact may have no earlier installation record.
+        for name, row in state.get("verified_bindings", {}).items():
+            claim(name, row, row.get("attempt_id"), row.get("digest"))
         self.indexed = True
 
     def unique(self, binding: dict) -> bool:

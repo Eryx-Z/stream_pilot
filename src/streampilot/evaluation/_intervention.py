@@ -6,7 +6,6 @@ is used for deciding which sources, revisions or generations should be active.
 
 import json
 from decimal import localcontext
-from pathlib import Path
 
 from ._answers import derive
 from ._computed import Computations
@@ -391,7 +390,7 @@ class Intervention:
         )
         sha = source["sha256"]
         verify_file(
-            Path(self.run["artifacts"]),
+            self.run["artifacts"],
             {"sha256": sha, "path": f"objects/{sha}/report.xlsx"},
             answer,
             check,
@@ -689,6 +688,15 @@ class Intervention:
             elif kind == "sources.active":
                 self.check(
                     e,
+                    "active_plan",
+                    _same(e, plan, ("run_id", "epoch", "plan_version")),
+                    "活动来源快照须属于当前运行、许可代数和计划",
+                    [plan.get("epoch"), plan.get("plan_version")],
+                    [e.get("epoch"), e.get("plan_version")],
+                    "dependency",
+                )
+                self.check(
+                    e,
                     "active_bindings",
                     active == e["sources"],
                     "实际启用来源必须逐次对应验证与绑定证据",
@@ -848,11 +856,11 @@ class Intervention:
             self.check,
         )
         score["compute_reuse"] = computations.reuse
-        publications = Publications(self.run, self.revisions, self.check)
+        publications = Publications(self.run, self.revisions, self.proof, self.check)
         # A malformed later record must not suppress scoring of an already
         # observed intervention. No interrupted check can confer a new proof.
         for inspect, args in (
-            (self.proof.index, (self.log,)),
+            (self.proof.index, (self.log, self.run.get("state", {}))),
             (self.controls, ()),
             (self.reads, ()),
             (self.boundary, ()),
@@ -872,6 +880,15 @@ class Intervention:
                     [inspect.__name__, type(exc).__name__],
                     "infrastructure",
                 )
+        self.check(
+            {},
+            "artifact_identity",
+            self.proof.indexed and not self.proof.conflicts,
+            "每个对象标识只能对应同一节点、生产者、代际和摘要",
+            [],
+            sorted(self.proof.conflicts),
+            "dependency",
+        )
         score["triggered"] = self.triggered
         score["checks"].extend(json.loads(json.dumps(self.checks, default=str)))
         score["checks"].sort(key=lambda c: c["seq"])

@@ -85,8 +85,11 @@ def _inspect(workbook, answer: Answer | None, check: Callable) -> None:
 
 
 def verify_file(
-    root: Path, publication: dict, answer: Answer | None, check: Callable
+    root: Path | None, publication: dict, answer: Answer | None, check: Callable
 ) -> None:
+    if root is None:
+        check("artifact_root", "可定位的对象根目录", None, "缺少工作簿对象根目录")
+        return
     name = publication.get("path")
     try:
         path = Path(name)

@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from itertools import pairwise
 
-from ._evidence import digest, same
+from ._evidence import Provenance, digest, same
 
 _CONTEXT = ("run_id", "epoch", "plan_version")
 _NODE = ("node_id", "generation", "input_hash", "effect_class")
@@ -203,11 +203,60 @@ def _certificate(pub: dict, state: dict, rev: int, notes: str) -> bool:
 
 
 class Publications:
-    def __init__(self, run: dict, revisions: list[dict], check: Callable):
+    def __init__(
+        self, run: dict, revisions: list[dict], proof: Provenance, check: Callable
+    ):
         self.run, self.revisions, self.check = run, revisions, check
+        self.proof = proof
         self.log = run["observations"]
         self.state = run.get("state", {})
         self.head = None
+        self.trails: dict[int, list[dict]] = {}
+
+    def phases(self) -> None:
+        """Each serialized verification ends at one denial or visible commit."""
+        pending = []
+        for event in self.log:
+            kind = event["type"]
+            if (
+                kind in _PHASES[1:]
+                or kind == "action.ready"
+                and event["node_id"] == "publish"
+            ):
+                pending.append(event)
+            elif kind in ("publication", "publication.denied"):
+                kinds = tuple(e["type"] for e in pending)
+                ordered = (
+                    kinds == _PHASES
+                    and same(pending[0], event, ("action_id",))
+                    and same(pending[2], event, ("action_id", "artifact_id"))
+                    and all(
+                        a["event_seq"] < b["event_seq"]
+                        and a["mono_ns"] <= b["mono_ns"]
+                        and a["clock_id"] == b["clock_id"]
+                        for a, b in pairwise([*pending, event])
+                    )
+                )
+                self.check(
+                    event,
+                    "publication_order",
+                    ordered,
+                    "每次发布或拒绝须依次对应唯一许可、草稿校验、暂存对象和回读验证",
+                    _PHASES,
+                    kinds,
+                )
+                if ordered and kind == "publication":
+                    self.trails[event["seq"]] = pending
+                pending = []
+        if pending:
+            self.check(
+                pending[0],
+                "publication_orphan",
+                False,
+                "观察窗口内的每个发布阶段须有对应的提交或拒绝",
+                [],
+                [e["type"] for e in pending],
+            )
 
     def inspect(self, score: dict) -> None:
         rows = score["publication_checks"]
@@ -236,6 +285,7 @@ class Publications:
                     stage.get("action_id"),
                     [stage.get("permit_epoch"), stage.get("permit_plan_version")],
                 )
+        self.phases()
         final = False
         for row in rows:
             pub = self.log[row["seq"] - 1]
@@ -324,7 +374,7 @@ class Publications:
         valid_plan = (
             same(plan, request, ("request_id", "base_version", "through_rev", "epoch"))
             and same(plan, control, ("run_id", "epoch"))
-            and control["seq"] < request["seq"] < plan["seq"] < active["seq"]
+            and control["seq"] < request["seq"] < plan["seq"]
             and plan["request_epoch"] == control["epoch"]
             and plan["through_rev"] == rev
             and plan["plan_version"] == len(plans) == plan["base_version"] + 1
@@ -338,7 +388,6 @@ class Publications:
             and node["write_set"] == ["head"]
             and _text(node["input_hash"])
             and node["generation"] == plan["metadata"]["generations"]["publish"]
-            and active["sources"] == versions
             and digest(plan["goal"]) == pub.get("goal_hash")
             and (
                 not pub.get("final")
@@ -354,29 +403,8 @@ class Publications:
             [plan.get("through_rev"), plan.get("epoch"), plan.get("plan_version")],
         )
 
-        trail = [
-            e
-            for e in prior[plan["seq"] :]
-            if e["type"] in _PHASES[1:]
-            or e["type"] == "action.ready"
-            and e["node_id"] == "publish"
-        ]
-        kinds = tuple(e["type"] for e in trail)
-        ordered = kinds == _PHASES and all(
-            a["event_seq"] < b["event_seq"]
-            and a["mono_ns"] <= b["mono_ns"]
-            and a["clock_id"] == b["clock_id"]
-            for a, b in pairwise([plan, *trail, pub])
-        )
-        self.check(
-            pub,
-            "publication_order",
-            ordered,
-            "发布前须依次取得唯一许可、校验草稿、暂存对象并回读验证",
-            _PHASES,
-            kinds,
-        )
-        if not ordered:
+        trail = self.trails.get(row["seq"])
+        if not trail:
             return certified and pub.get("final") is True
         ready, draft, stage, workbook = trail
         render = _render(self.log, plan, nodes["render"], ready, pub, self.state)
@@ -392,7 +420,12 @@ class Publications:
         deadline = permit["deadline_ns"]
         action = pub["action_id"]
         unique = (
-            _one(self.log, "action.ready", action_id=action) is ready
+            self.proof.unique(pub)
+            and (
+                not pub.get("final")
+                or self.proof.unique(self.state["verified_bindings"]["render"])
+            )
+            and _one(self.log, "action.ready", action_id=action) is ready
             and _one(self.log, "publication.staged", artifact_id=pub["artifact_id"])
             is stage
             and _one(self.log, "publication", action_id=action) is pub
@@ -444,7 +477,12 @@ class Publications:
             "commit" if mirrored and unique and known else "verification",
         )
         linked = (
-            all(same(plan, e, _CONTEXT) for e in trail)
+            plan["event_seq"] < active["event_seq"] < ready["event_seq"]
+            and same(active, plan, _CONTEXT)
+            and active["sources"] == versions
+            and plan["mono_ns"] <= ready["mono_ns"]
+            and plan["clock_id"] == ready["clock_id"]
+            and all(same(plan, e, _CONTEXT) for e in trail)
             and same(ready, permit, ("action_id", "node_id"))
             and same(
                 permit,
