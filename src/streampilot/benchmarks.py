@@ -153,8 +153,13 @@ def main(argv: list[str] | None = None) -> int:
             suite, add_help=False, help=f"运行 {suite}，加 --help 查看参数"
         )
         sub.add_argument("args", nargs=argparse.REMAINDER)
+    commands.add_parser("contrast", add_help=False, help="离线配对基线与 StreamPilot")
     args = list(sys.argv[1:] if argv is None else argv)
     try:
+        if args[:1] == ["contrast"]:
+            from .contrast import main as contrast
+
+            return contrast(args[1:])
         if args and args[0] in SOURCES:
             return _launch(args[0], args[1:])
         options = parser.parse_args(args)

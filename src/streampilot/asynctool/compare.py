@@ -8,12 +8,55 @@ from pathlib import Path
 from streampilot.benchmarks import SOURCES
 from streampilot.core.journal import digest
 
-from .agent import MODELS, OPTIONS
+from .agent import DONE, MODELS, OPTIONS, _unique
+from .policy import policy_of, verify_policy
+from .runner import trace
 
 
-def _check_records(folder: Path, rows: dict) -> int:
+def _verify_usage(simple: dict, valid: dict, row: dict, delay: int, limit: int) -> None:
+    from .merge import _turns
+
+    turns = list(_turns(simple))
+    stop = row["stop"]
+    if not 0 < len(turns) <= limit or stop not in {
+        "all_completed",
+        "invalid_action",
+        "turn_limit",
+        "output_limit",
+    }:
+        raise ValueError(f"模型轮数或停止原因错误 {row['id']}")
+    if stop != "output_limit":
+        try:
+            last = json.loads(turns[-1]["response"], object_pairs_hook=_unique)
+        except ValueError:
+            last = None
+        if (last == DONE) != (stop == "all_completed"):
+            raise ValueError(f"停止原因与模型回复不符 {row['id']}")
+    try:
+        usage = trace(
+            {"history_simple": simple, "history_valid": valid, "stop": stop},
+            delay,
+            limit,
+        )
+    except RuntimeError as exc:
+        raise ValueError(f"模型轨迹不完整 {row['id']}") from exc
+    if any(row[k] != v for k, v in usage.items()):
+        raise ValueError(f"汇总用量与模型轨迹不符 {row['id']}")
+
+
+def _check_records(
+    folder: Path, rows: dict, policy: str, delay: int, limit: int, require_trace: bool
+) -> int:
     """Join upstream scores to saved actions. Repetition is literal within a subtask."""
     (history,) = folder.glob("*/result_valid.json")
+    simple = history.with_name("result_simple.json")
+    interactions = []
+    if simple.exists() or policy == "streampilot" or require_trace:
+        interactions = json.loads(simple.read_bytes())["items"]
+        if [item["id"] for item in interactions] != list(rows):
+            raise ValueError(f"推理记录与汇总任务不一致 {folder}")
+        for item in interactions:
+            verify_policy(item, policy)
     actions = json.loads(history.read_bytes())["items"]
     groups = json.loads((folder / "process_list.json").read_bytes())
     scored = [item for group in groups for item in group]
@@ -25,8 +68,10 @@ def _check_records(folder: Path, rows: dict) -> int:
     ):
         raise ValueError(f"评分器与调用记录的任务不一致 {folder}")
     repeated = 0
-    for item in actions:
+    for i, item in enumerate(actions):
         key = item["id"]
+        if interactions:
+            _verify_usage(interactions[i], item, rows[key], delay, limit)
         subs = processes[key]
         valid = item["valid"]
         calls = [
@@ -51,9 +96,14 @@ def _check_records(folder: Path, rows: dict) -> int:
     return repeated
 
 
-def _load(folder: Path, delay: int) -> tuple[dict, dict, dict]:
+def _load(
+    folder: Path, delay: int, *, require_trace: bool = False
+) -> tuple[dict, dict, dict]:
     raw = json.loads((folder / "summary.json").read_bytes())
     config = json.loads((folder / "config.json").read_bytes())
+    policy = policy_of(raw)
+    if policy != policy_of(config) or ("policy" in raw) != ("policy" in config):
+        raise ValueError(f"运行配置和汇总策略不一致 {folder}")
     settings = {
         key: raw[key]
         for key in (
@@ -95,13 +145,15 @@ def _load(folder: Path, delay: int) -> tuple[dict, dict, dict]:
     if any(raw[key] != value for key, value in counts.items()):
         raise ValueError(f"汇总与逐题结果不符 {folder}")
     return (
-        settings,
+        {**settings, "policy": policy},
         rows,
         {
             **counts,
             "calls": sum(row["calls"] for row in rows.values()),
             "returned": sum(row["returned"] for row in rows.values()),
-            "repeated_calls": _check_records(folder, rows),
+            "repeated_calls": _check_records(
+                folder, rows, policy, delay, settings["max_turns"], require_trace
+            ),
             "stops": dict(Counter(row["stop"] for row in rows.values())),
             "summary_canonical_sha256": digest(raw),
         },
@@ -118,7 +170,10 @@ def compare(immediate: Path, delayed: Path) -> dict:
             first[key]["subtask_count"] != second[key]["subtask_count"] for key in first
         )
     ):
-        raise ValueError("两次运行须使用同一模型、参数和任务顺序")
+        raise ValueError("两次运行须使用同一策略、模型、参数和任务顺序")
+    if left["policy"] == "baseline":
+        # Keep the published baseline comparison byte-for-byte reproducible.
+        del left["policy"]
     outcomes = {"both": [], "immediate_only": [], "delayed_only": [], "neither": []}
     labels = (("neither", "delayed_only"), ("immediate_only", "both"))
     for key, row in first.items():

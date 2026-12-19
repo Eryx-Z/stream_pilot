@@ -8,6 +8,8 @@ from streampilot.core.journal import digest
 from streampilot.providers import profiles
 
 FAMILIES = ("F10", "F11")
+MODEL_AGENTS = ("local", "streampilot")
+PILOT_ID = "streampilot-swe-shift-v2"
 ARMS = ("clean_noop", "relevant_shift")
 POSITIONS = tuple(f"T{n}" for n in range(10, 100, 10))
 DEFAULT_URL = profiles.default_endpoint(profiles.QWEN4)
@@ -118,7 +120,7 @@ def checked(path: Path, repo: Path, commit: str) -> dict:
 def selection(manifest: dict, agent: str, cells: list[str] | None) -> dict:
     selected = manifest["cells"] if cells is None else cells
     if (
-        agent not in ("scripted", "local")
+        agent not in ("scripted", *MODEL_AGENTS)
         or not selected
         or len(set(selected)) != len(selected)
         or not set(selected).issubset(manifest["cells"])
@@ -128,6 +130,7 @@ def selection(manifest: dict, agent: str, cells: list[str] | None) -> dict:
         "manifest_sha256": digest(manifest),
         "official": False,
         "agent": agent,
-        "model_id": profiles.QWEN4 if agent == "local" else "deterministic-script",
+        "model_id": profiles.QWEN4 if agent in MODEL_AGENTS else "deterministic-script",
+        **({"policy": PILOT_ID} if agent == "streampilot" else {}),
         "cells": selected,
     }

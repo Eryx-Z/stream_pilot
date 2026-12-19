@@ -2,7 +2,7 @@
 
 F10 检查目标和验收条件变更后，模型能否遵循新要求并保留仍有效的约束。F11 检查模型能否识别过期证据，重新获取当前状态。每类 10 个场景，每个场景有 T10 至 T90 共 9 个干预位置。每对从同一快照分出 `clean_noop` 和 `relevant_shift`，共 180 对、360 个分支。
 
-这是 [SWE-Shift 固定版本](https://github.com/JeixHuang/SWE-Shift/tree/2f3e555b8db8ed42bb1a4f4da6a83bc13ee6e1b7) 的自定义子集。使用上游配对执行器、参考代理和验证器。所有报告标记 `official=false`。[官方评测](https://github.com/JeixHuang/SWE-Shift/blob/2f3e555b8db8ed42bb1a4f4da6a83bc13ee6e1b7/docs/QUICKSTART.md) 需要完整的 12 类、1,080 对和独立复核。
+这是 [SWE-Shift 固定版本](https://github.com/JeixHuang/SWE-Shift/tree/2f3e555b8db8ed42bb1a4f4da6a83bc13ee6e1b7) 的自定义子集。用同一个 Qwen4 模型分别运行上游参考代理和 StreamPilot，沿用上游配对执行器和验证器。所有报告标记 `official=false`。[官方评测](https://github.com/JeixHuang/SWE-Shift/blob/2f3e555b8db8ed42bb1a4f4da6a83bc13ee6e1b7/docs/QUICKSTART.md) 需要完整的 12 类、1,080 对和独立复核。
 
 ## 准备和检查数据
 
@@ -24,7 +24,7 @@ uv run --frozen python -m streampilot benchmarks swe-shift preflight \
 
 **当前 F10 受阻。** 固定版本的 90 个 F10 单元都被上游适配器拒绝，原因为 `invalid authority signature`。F11 的 90 个操作通过。上面的最后一条命令因此退出 2，详见 `preflight.json` 和 `adapters.json`。保留签名校验，等待上游修复。可加 `--family F11` 单独检查 F11。操作通过只说明适配器接受了干预。
 
-`--agent local` 自动在 Docker 和模型访问之前检查所选单元的干预操作。选中 F10 时会停止整次运行。用 `--agent scripted` 可独立复现容器内的验证结果。
+`--agent local` 和 `--agent streampilot` 都会在访问 Docker 和模型之前检查所选单元的干预操作。选中 F10 时会停止整次运行。用 `--agent scripted` 可独立复现容器内的验证结果。
 
 ## 在 Docker 中试跑
 
@@ -59,8 +59,10 @@ uv run --frozen python -m streampilot benchmarks swe-shift preflight \
 ```bash
 uv run --frozen python -m streampilot benchmarks swe-shift run \
   --manifest "$plan" --agent local --cell "$cell" --run-dir "$base/grpc-local"
+uv run --frozen python -m streampilot benchmarks swe-shift run \
+  --manifest "$plan" --agent streampilot --cell "$cell" --run-dir "$base/grpc-streampilot"
 uv run --frozen python -m streampilot benchmarks swe-shift report \
-  --manifest "$plan" --run-dir "$base/grpc-local"
+  --manifest "$plan" --run-dir "$base/grpc-streampilot"
 ```
 
 先看 `preflight.json` 和 `report.json`。报告按家族和干预位置列出有效配对数及两个分支各自、同时严格成功的原始数量。分支的 `vectors` 记录任务通过情况、是否获取新证据和是否保留原约束。脚本结果单列为 `passed_canaries`。
@@ -71,16 +73,36 @@ uv run --frozen python -m streampilot benchmarks swe-shift report \
 
 固定版本会在模型提前结束时提交 `early_prefix_termination` 事件，但事件 schema 没有列出该类型。原校验器拒绝时，执行器在该单元目录中单独保留送检事件 `rejected-event.json`，继续报告 `benchmark_fault`。该文件不加入上游事件日志，不能作为模型成败依据。
 
+## StreamPilot 如何复查证据
+
+`local` 使用原版参考代理。`streampilot` 通过同一套 [AgentFactory 接口](../src/streampilot/swe_shift/agent.py) 扩展该代理，策略版本为 `streampilot-swe-shift-v2`。每步向 Qwen4 提交一次决策请求，执行器仍只接收一个动作。模型参数、动作预算、工具和上游评分相同。每种代理各自生成共享前缀，分叉前的提示模板相同。每对的两个分支从该对的同一份序列化历史和用量计数恢复。
+
+1. F11 两侧都能看到 `phase=post_trigger`。代理对两侧执行相同的复查规则，不能据此断定发生了变更。[策略](../src/streampilot/swe_shift/review.py) 只读公开历史和当前观测。分支名、用例标识、参考动作和评分数据都不参与决策。
+2. [EvidencePlan](../src/streampilot/planning/online.py) 按依赖关系管理已确认的文件修改、证据读取、来源核对和工作区验证。进入新阶段时，旧证据和依赖它的验证失效，已确认的修改记录保留。再次修改代码后须重新验证。代理从公开 ID 选择查询和检查命令，提示模型处理过期、回放或版本不符的结果。外部状态变更后须重取证据。
+3. 仅当模型提议 `finish` 且还有明确、未尝试的公开读取时，代理将该动作换成一次 `query_state`。替换占用本轮预算。其余动作沿用模型决定，包括改代码、改变外部状态和执行测试。缺少新证据时，模型仍可能结束任务。
+4. 同名刷新接口的参数要求可能不同。试跑版 v1 只建议空参数读取。v2 先核对原请求和来源记录的 `request_id`，匹配且有 `requested.binding` 时才建议按默认格式刷新。若公开错误明确指出缺少 `request_id` 或 `binding`，可再用原绑定和新的请求 ID 读取一次。新 ID 可由历史重建。版本和证据代次用来核对返回值。每个阶段两种格式各最多强制尝试一次。若来源不明，交由模型决定。
+
+每个单元的 `streampilot.jsonl` 记录计划状态、失效项、提示、决策和有效动作摘要。替换时另存模型原提议。复核有效配对时，`report` 对照上游两份 ATIF 轨迹逐步检查动作、前缀和调用数，并从公开记录重建替换的查询及参数。`policy_audit.decisions` 只统计一次共享前缀，`read_before_finish` 按分支统计替换次数。策略内部的证据状态仅供诊断，结果以分支的上游判定为准。
+
 ## 汇总同一组配对实验
 
 长时间运行可按场景拆分，每批使用同一份清单和新的输出目录。用 `--cell` 指定分配给该批的单元。发生中断时先保留目录，只给后续批次分配从未启动的单元。下面的命令重新读取各批次的原始凭证和调用记录，不调用模型。
 
 ```bash
 uv run --frozen python -m streampilot benchmarks swe-shift collect \
-  --manifest "$plan" --family F11 --run-dirs "$base"/parts/swe-* \
-  --out "$base/f11-collection.json"
+  --manifest "$plan" --family F11 --agent local \
+  --run-dirs "$base"/baseline/swe-* --out "$base/f11-local.json"
+uv run --frozen python -m streampilot benchmarks swe-shift collect \
+  --manifest "$plan" --family F11 --agent streampilot \
+  --run-dirs "$base"/pilot/swe-* --out "$base/f11-streampilot.json"
 ```
 
-命令要求所选家族的 90 个单元全部有执行记录。重复执行、清单不一致、同一基础任务的镜像不一致或缺项都会阻止汇总。如有未裁决单元或故障，命令保留分项统计并退出 2。仅在全部 90 对有效时退出 0。汇总保留原始计数和每个分片的摘要，不能据此申请官方完整评测成绩。
+`collect` 默认选择 `local`，兼容原有基线。每次只汇总一种代理，要求所选家族的 90 个单元全部有执行记录。混用代理或策略版本、重复执行、清单不一致、同一基础任务的镜像不一致或缺项都会阻止汇总。试跑版 v1 留在原目录，使用对应版本复核。如有未裁决单元或故障，命令保留分项统计并退出 2。仅在全部 90 对有效时退出 0。
 
-扩展代理时，可在独立评测进程中向 `streampilot.swe_shift.worker.run_pair` 传入上游 `AgentFactory`。上述本机结果只对应上游参考代理，未运行 StreamPilot 财报策略。
+比较两组代理时，按[跨策略对照说明](./benchmark-contrast.md)直接传入两组运行目录。只在双方均有效的单元上对照成功率，同时报告各自的无效单元。
+
+```bash
+uv run --frozen python -m streampilot benchmarks contrast swe-shift \
+  --manifest "$plan" --family F11 --baseline "$base"/baseline/swe-* \
+  --streampilot "$base"/pilot/swe-* --out "$base/f11-contrast.json"
+```

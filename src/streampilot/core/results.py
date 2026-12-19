@@ -51,7 +51,8 @@ def verified(j: Journal, run: dict, attempt_id: str, result: object) -> dict:
     return event
 
 
-def _matches(n: dict | None, envelope: dict, current: dict) -> bool:
+def matches(n: dict | None, envelope: dict, current: dict) -> bool:
+    """Check generation, resource versions and the evidence for each dependency."""
     if not n or n["effect_class"] not in ("read", "compute"):
         return False
     if any(
@@ -149,7 +150,7 @@ def complete(
             reason = "EXPORT_FILTERED"
         elif not actions.active(j, run):
             reason = "STATE_CHANGED"
-        elif not _matches(n, envelope, current):
+        elif not matches(n, envelope, current):
             reason = "STALE_INPUT"
         elif attempt["node_id"] in current:
             reason = "ALREADY_BOUND"
@@ -215,7 +216,7 @@ def rebind(
         )
         for item in candidates:
             envelope = json.loads(item["envelope"])
-            if not _matches(n, envelope, current):
+            if not matches(n, envelope, current):
                 continue
             if digest(json.loads(item["value"])) != item["digest"]:
                 continue

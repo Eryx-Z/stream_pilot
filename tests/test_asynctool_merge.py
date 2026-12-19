@@ -2,12 +2,15 @@
 
 import json
 from hashlib import sha256
+from types import SimpleNamespace
 
 import pytest
 
+from streampilot import contrast
 from streampilot.asynctool import __main__ as cli
 from streampilot.asynctool import agent, merge
 from streampilot.asynctool.compare import compare
+from streampilot.asynctool.policy import StreamPilot
 from streampilot.asynctool.runner import METRICS, summarize, trace
 from streampilot.benchmarks import SOURCES
 from streampilot.providers.profiles import QWEN4
@@ -29,16 +32,23 @@ def simulate(source, out, tasks, mode, local):
     for task in tasks:
         key = task["id"]
         action = json.dumps({"id": key, "func_name": "pwd", "params": {}})
-        replies = {
+        scripted = {
             "a": [action, json.dumps(agent.DONE)],
             "b": [json.dumps(agent.DONE)],
             "截断": [agent.OutputLimit("")],
         }[key]
-        if not isinstance(local, agent.Local):
-            replies = [local.inference([])["response"] for _ in replies]
+        model = local
+        if isinstance(local, agent.Local):
+            answers = iter(scripted)
+            model = SimpleNamespace(
+                inference=lambda messages, answers=answers: {"response": next(answers)}
+            )
+        if config.get("policy") == "streampilot":
+            model = StreamPilot(model)
+        query = f"{{id:'{key}',question:'Check this directory.'}}"
+        events = [{"role": "system"}, {"role": "user", "content": query}]
+        replies = [model.inference(events)["response"]]
         called = replies[0] == action
-        limited = isinstance(replies[-1], agent.OutputLimit)
-        events = [{"role": "system"}, {"role": "user", "content": key}]
         if called:
             tool = (
                 {"role": "tool", "content": "wait"}
@@ -59,8 +69,12 @@ def simulate(source, out, tasks, mode, local):
             # The stock executor can change nested initial_config during a run.
             if not delay:
                 task["raw_data"][0]["initial_config"]["seen"] = True
+            replies.append(model.inference(events)["response"])
+        limited = isinstance(replies[-1], agent.OutputLimit)
         events.append({"role": "assistant", "content": replies[-1]})
         log = {"current_interaction_log": events, "inference_data": events}
+        if isinstance(model, StreamPilot):
+            log["streampilot"] = model.turns
         if limited:
             log["finish_reason"] = "length"
         simple = {
@@ -153,6 +167,33 @@ def suite(tmp_path, monkeypatch):
             )
             shards[delay].append(folder)
     return original, shards
+
+
+@pytest.fixture
+def scheduled(tmp_path, suite):
+    _, baseline = suite
+    shards = [[], []]
+    for delay in (0, 1):
+        for index, part in enumerate(baseline[delay]):
+            folder = tmp_path / f"pilot-{delay}-{index}"
+            cli.main(
+                [
+                    "--mode",
+                    "model",
+                    "--policy",
+                    "streampilot",
+                    "--source",
+                    str(tmp_path),
+                    "--delay",
+                    str(delay),
+                    "--input",
+                    read(part / "config.json")["runner"]["input_path"],
+                    "--out",
+                    str(folder),
+                ]
+            )
+            shards[delay].append(folder)
+    return shards
 
 
 def test_merged_replay_scores_all_tasks_in_order_and_compares(
@@ -300,3 +341,123 @@ def test_interrupted_merge_can_retry_same_destination(tmp_path, suite, monkeypat
             merge.merge(tmp_path, original, out, shards)
     assert not out.exists()
     assert merge.merge(tmp_path, original, out, shards)["task_count"] == 3
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("input_tokens", -1),
+        ("turns", 1000),
+        ("stop", "invalid_action"),
+        ("stop", "bogus"),
+    ],
+)
+def test_contrast_checks_upstream_usage_and_stops(suite, scheduled, key, value):
+    _, baseline = suite
+    path = baseline[0][0] / "summary.json"
+    data = read(path)
+    data["tasks"][0][key] = value
+    cli.write(path, data)
+    with pytest.raises(ValueError, match="用量|停止原因"):
+        contrast.asynctool(baseline[0][0], scheduled[0][0], 0)
+
+
+def test_contrast_requires_both_traces(suite, scheduled):
+    _, baseline = suite
+    base = baseline[0][0]
+    path = next(base.glob("*/result_simple.json"))
+    data = read(path)
+    path.unlink()
+    with pytest.raises(FileNotFoundError):
+        contrast.asynctool(base, scheduled[0][0], 0)
+    data["items"][0]["output_token_count"][0] = 1025
+    cli.write(path, data)
+    with pytest.raises(ValueError, match="用量"):
+        contrast.asynctool(base, scheduled[0][0], 0)
+
+
+def test_rebuild_policy_per_task_and_keep_legacy_comparison(tmp_path, suite, scheduled):
+    original, baseline = suite
+    runs = []
+    for delay in (0, 1):
+        # Original Qwen4 shards have no policy field in either manifest.
+        for shard in baseline[delay]:
+            for name in ("config.json", "summary.json"):
+                record = read(shard / name)
+                assert record.pop("policy") == "baseline"
+                cli.write(shard / name, record)
+        old = tmp_path / f"old-{delay}"
+        pilot = tmp_path / f"pilot-{delay}"
+        legacy = merge.merge(tmp_path, original, old, baseline[delay])
+        report = merge.merge(tmp_path, original, pilot, scheduled[delay])
+        assert "policy" not in legacy
+        assert report["policy"] == "streampilot"
+        assert legacy["tasks"] == report["tasks"]
+        assert legacy["generation"] == report["generation"] == agent.OPTIONS
+        assert legacy["max_turns"] == report["max_turns"] == 26
+        simple = read(next(pilot.glob("*/result_simple.json")))["items"]
+        schedules = [item["interaction_log"]["streampilot"] for item in simple]
+        assert [len(schedule) for schedule in schedules] == [2, 1, 1]
+        assert len(schedules[0][-1]["pending"]) == delay
+        assert all(not schedule[0]["pending"] for schedule in schedules)
+        paired = contrast.asynctool(old, pilot, delay)
+        assert paired["acc_final"]["both"] == 1
+        assert paired["acc_final"]["neither"] == 2
+        runs.append((old, pilot))
+    (old0, pilot0), (old1, pilot1) = runs
+    assert "policy" not in compare(old0, old1)["settings"]
+    assert compare(pilot0, pilot1)["settings"]["policy"] == "streampilot"
+    with pytest.raises(ValueError, match="同一策略"):
+        compare(old0, pilot1)
+
+
+def test_merge_refuses_policy_mix_or_false_labels(tmp_path, suite, scheduled):
+    original, (baseline, _) = suite
+    pilot = scheduled[0]
+    out = tmp_path / "mixed"
+    for shards in ([baseline[0], pilot[1]], [pilot[0], baseline[1]]):
+        with pytest.raises(ValueError, match="运行设置"):
+            merge.merge(tmp_path, original, out, shards)
+    for policy in ("unknown", "baseline"):
+        for part in pilot:
+            for name in ("config.json", "summary.json"):
+                cli.write(part / name, {**read(part / name), "policy": policy})
+        with pytest.raises(ValueError, match="策略|基线"):
+            merge.merge(tmp_path, original, out, pilot)
+        with pytest.raises(ValueError, match="策略|基线"):
+            compare(pilot[0], scheduled[1][0])
+    assert not out.exists()
+
+
+def test_pilot_replay_verifies_original_prompt_even_for_random_results(
+    tmp_path, suite, scheduled
+):
+    original, _ = suite
+    parts = scheduled[0]
+    path = next(parts[0].glob("*/result_simple.json"))
+    data = read(path)
+    item = data["items"][0]
+    log = item["interaction_log"]
+    for field in ("current_interaction_log", "inference_data"):
+        event = log[field][3]
+        event["content"] = event["content"].replace("home", "previous draw")
+    # Changing recorded callbacks alone leaves an inconsistent request hash.
+    out = tmp_path / "full"
+    cli.write(path, data)
+    with pytest.raises(ValueError, match="逐轮"):
+        merge.merge(tmp_path, original, out, parts)
+    # A real prior draw also has its own verifiable prompt and request hash.
+    original_pilot = StreamPilot(None)
+    original_pilot.request(log["inference_data"][:2])
+    original_pilot.request(log["inference_data"][:4])
+    log["streampilot"] = original_pilot.turns
+    cli.write(path, data)
+    merge.merge(tmp_path, original, out, parts)
+    assert read(out / "shards.json")["different_tool_responses"] == ["a"]
+    assert read(next(out.glob("*/result_simple.json")))["items"][0] == item
+    log["streampilot"][-1]["guidance"] = "changed prompt"
+    cli.write(path, data)
+    with pytest.raises(ValueError, match="逐轮"):
+        merge.merge(tmp_path, original, tmp_path / "stale", parts)
+    with pytest.raises(ValueError, match="逐轮"):
+        compare(parts[0], scheduled[1][0])

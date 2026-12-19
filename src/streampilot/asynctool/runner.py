@@ -8,6 +8,7 @@ from pathlib import Path
 from statistics import fmean
 
 from .agent import OPTIONS, Calls, Local, Offline, reference_steps
+from .policy import StreamPilot, policy_of
 
 METRICS = ("acc_task", "acc_config", "acc_final", "func_f1score", "param_f1score")
 
@@ -146,10 +147,15 @@ def execute(
             calls = Calls(extractor, steps)
             if mode != "model":
                 model = Offline(steps if mode == "reference" else [])
+            elif policy_of(self.config) == "streampilot":
+                model = StreamPilot(model)
             result = super().run_one_task(query, pool, model, calls, process)
             result["stop"] = calls.stop
+            log = result["history_simple"]["interaction_log"]
+            if isinstance(model, StreamPilot):
+                log["streampilot"] = model.turns
             if calls.stop == "output_limit":
-                result["history_simple"]["interaction_log"]["finish_reason"] = "length"
+                log["finish_reason"] = "length"
             return result
 
     runner = Benchmark(str(out / "config.json"))

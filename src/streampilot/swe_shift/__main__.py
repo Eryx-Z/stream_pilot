@@ -8,7 +8,15 @@ from pathlib import Path
 
 from streampilot.benchmarks import ROOT, verify_source
 
-from .manifest import DEFAULT_URL, FAMILIES, build, checked, read, selection
+from .manifest import (
+    DEFAULT_URL,
+    FAMILIES,
+    MODEL_AGENTS,
+    build,
+    checked,
+    read,
+    selection,
+)
 
 
 def _save(path: Path, value: dict) -> None:
@@ -103,7 +111,7 @@ def main(argv=None) -> int:
             )
             cmd.add_argument(
                 "--agent",
-                choices=("scripted", "local"),
+                choices=("scripted", *MODEL_AGENTS),
                 default="scripted",
                 required=name == "run",
             )
@@ -121,6 +129,7 @@ def main(argv=None) -> int:
             cmd.add_argument("--run-dir", type=Path, required=True)
         if name == "collect":
             cmd.add_argument("--family", choices=FAMILIES, required=True)
+            cmd.add_argument("--agent", choices=MODEL_AGENTS, default="local")
             cmd.add_argument("--run-dirs", type=Path, nargs="+", required=True)
         if name != "run":
             cmd.add_argument("--out", type=Path, required=name != "report")
@@ -146,7 +155,9 @@ def main(argv=None) -> int:
                 from .report import collect, report
 
                 if args.command == "collect":
-                    value = collect(args.run_dirs, manifest, args.family)
+                    value = collect(
+                        args.run_dirs, manifest, args.family, agent=args.agent
+                    )
                     summary = value["summary"]
                     if summary["states"] != {"valid_pair": summary["selected_pairs"]}:
                         code = 2

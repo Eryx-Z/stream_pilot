@@ -27,14 +27,16 @@ PY
 
 ## 运行与恢复
 
-启动本地模型后，在同一终端执行。每次运行完整读取一个分片，省略 `--limit`。同组的模式、模型、端点、采样参数、轮数上限、超时和延迟必须一致。
+启动本地模型后，在同一终端执行。每次完整读取一个分片，省略 `--limit`。同组的模式、策略、模型、端点、采样参数、轮数上限、超时和延迟必须一致。示例使用 StreamPilot。运行基线时把 `policy` 改为 `baseline`，保留同一组输入分片。
 
 ```bash
+policy=streampilot
 for delay in 0 1; do
   for part in 0000 0356; do
     uv run --frozen python -m streampilot benchmarks asynctool \
       --source "$source_dir" --input "$work/inputs/$part.json" \
-      --mode model --delay "$delay" --out "$work/d$delay/$part"
+      --mode model --policy "$policy" --delay "$delay" \
+      --out "$work/$policy/d$delay/$part"
   done
 done
 ```
@@ -48,13 +50,16 @@ done
 ```bash
 for delay in 0 1; do
   uv run --frozen python -m streampilot benchmarks asynctool merge \
-    --source "$source_dir" --input "$bench" --out "$work/full-$delay" \
-    --shards "$work/d$delay/0000" "$work/d$delay/0356"
+    --source "$source_dir" --input "$bench" --out "$work/$policy/full-$delay" \
+    --shards "$work/$policy/d$delay/0000" "$work/$policy/d$delay/0356"
 done
 uv run --frozen python -m streampilot benchmarks asynctool compare \
-  --immediate "$work/full-0" --delayed "$work/full-1" --out "$work/paired.json"
+  --immediate "$work/$policy/full-0" --delayed "$work/$policy/full-1" \
+  --out "$work/$policy/paired.json"
 ```
 
 合并命令先核对上游版本、原题表和分片的 SHA-256、任务顺序、运行设置及轨迹完整性。部分上游工具会原地改变 `initial_config`。程序从原题表出发，逐轮重放已保存的模型回复，重建评分输入。上游评分器对全部任务统一复评。只有评分输入、逐题得分和子任务检查结果都能复现，才会发布输出目录。单独运行的 `reference` 或 `negative` 对照也可各自合并。
 
-`summary.json` 和 `result.csv` 保存全量复评结果。`shards.json` 记录分片来源、起始位置、题数和摘要。部分工具依赖随机数或进程状态，重放时返回文本可能不同。这些题的 ID 列在 `different_tool_responses` 中。`result_simple.json` 保留模型当时收到的回复。
+旧版模型分片的配置和汇总都没有 `policy` 字段，程序按基线读取并保留原格式。新版分片须有一致的策略标识。分片格式或策略不同会阻止合并。要比较同一延迟下的两种策略，分别合并后使用 [contrast](./benchmark-contrast.md)。
+
+`summary.json` 和 `result.csv` 保存全量复评结果。`shards.json` 记录分片来源、起始位置、题数和摘要。部分工具依赖随机数或进程状态，重放时返回文本可能不同。这些题的 ID 列在 `different_tool_responses` 中。对 StreamPilot，程序会分别用原始和重放时的可见消息重建调度，核对每轮的调用依赖、提示和消息摘要。`result_simple.json` 保留模型实际收到的工具回复及当时的调度记录。

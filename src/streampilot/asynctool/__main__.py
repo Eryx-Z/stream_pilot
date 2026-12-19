@@ -12,6 +12,7 @@ from streampilot.core.journal import digest
 from streampilot.providers import profiles
 
 from .agent import MODELS, OPTIONS, Local
+from .policy import POLICIES
 from .runner import execute
 
 PILOT = ROOT / "files-10.json"
@@ -63,6 +64,11 @@ def main(argv: list[str] | None = None) -> None:
         help="reference 回放参考调用，negative 直接结束，model 请求本地模型",
     )
     parser.add_argument(
+        "--policy",
+        choices=POLICIES,
+        help="仅用于 model。默认 baseline 沿用上游提示，streampilot 逐轮调度子任务",
+    )
+    parser.add_argument(
         "--delay",
         choices=(0, 1),
         default=1,
@@ -88,8 +94,8 @@ def main(argv: list[str] | None = None) -> None:
             profiles.default_endpoint(model) if args.base_url is None else args.base_url
         )
         local = Local(model, base, args.timeout)
-    elif args.model is not None or args.base_url is not None:
-        parser.error("离线对照不接受模型或端点参数")
+    elif args.model is not None or args.base_url is not None or args.policy is not None:
+        parser.error("离线对照不接受模型、端点或策略参数")
 
     commit = verify_source("asynctool", args.source)
     raw = args.input.read_bytes()
@@ -101,6 +107,7 @@ def main(argv: list[str] | None = None) -> None:
         "source": commit,
         "input_sha256": input_sha,
         "mode": args.mode,
+        **({"policy": args.policy or "baseline"} if local else {}),
         "offline": local is None,
         "model": local.model if local else None,
         "base_url": local.base_url if local else None,

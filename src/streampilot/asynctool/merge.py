@@ -16,6 +16,7 @@ from streampilot.core.journal import digest
 
 from .__main__ import load_tasks, write
 from .agent import OPTIONS, Local, OutputLimit, _unique
+from .policy import policy_of, verify_policy
 from .runner import METRICS, execute, trace
 
 
@@ -48,6 +49,8 @@ def _settings(config: dict, source: str) -> tuple[dict, dict]:
         "delay": delay,
         "max_turns": turns,
     }
+    if "policy" in config:
+        manifest["policy"] = policy_of(config)
     runner = {
         "model_name": local.model if local else "OFFLINE_" + mode.upper(),
         "is_local": True,
@@ -152,9 +155,13 @@ class _Replay:
         return next(self.turns)
 
 
-def _interaction(item: dict) -> str:
+def _interaction(item: dict, policy: str) -> str:
     """Check both logs. Random tool results can differ across process boundaries."""
-    log = item["interaction_log"]
+    # Both original and replayed schedules must reproduce against *their own*
+    # visible callbacks. Only then may tool response text differ across runs.
+    verify_policy(item, policy)
+    log = dict(item["interaction_log"])
+    log.pop("streampilot", None)
     messages = log["inference_data"]
     events = log["current_interaction_log"]
     if [e for e in events if e["role"] != "handler_log"] != messages:
@@ -193,6 +200,7 @@ def merge(source: Path, input_path: Path, out: Path, shards: list[Path]) -> dict
     tasks = load_tasks(source, raw, None)
     ids = [task["id"] for task in tasks]
     manifest, runner = _settings(_read(shards[0] / "config.json"), revision)
+    policy = policy_of(manifest)
     model = re.sub(r"[^A-Za-z0-9_.-]+", "_", runner["model_name"]).strip("_")
     histories = {"simple": [], "valid": [], "detail": []}
     checks, rows, provenance = {}, [], []
@@ -236,6 +244,7 @@ def merge(source: Path, input_path: Path, out: Path, shards: list[Path]) -> dict
             histories["valid"][start:],
             strict=True,
         ):
+            verify_policy(simple, policy)
             detail = trace(
                 {"history_simple": simple, "history_valid": valid, "stop": row["stop"]},
                 manifest["delay"],
@@ -281,7 +290,9 @@ def merge(source: Path, input_path: Path, out: Path, shards: list[Path]) -> dict
             for old, new in zip(items, regenerated, strict=True):
                 if digest(old) == digest(new):
                     continue
-                if kind != "simple" or _interaction(old) != _interaction(new):
+                if kind != "simple" or _interaction(old, policy) != _interaction(
+                    new, policy
+                ):
                     raise ValueError(f"分片 {kind} 轨迹与上游重放不符 {old['id']}")
                 differences.append(old["id"])
         # Preserve the responses actually seen by the model, including random draws.

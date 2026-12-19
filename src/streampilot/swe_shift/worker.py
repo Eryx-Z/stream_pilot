@@ -271,10 +271,12 @@ def main(request: dict) -> int:
     from swe_shift.runtime_bootstrap import _bundled_private_defaults
     from swe_shift.task_images import image_binding
 
+    from streampilot.swe_shift.manifest import MODEL_AGENTS
+
     root = Path(request["output"])
     manifest = request["manifest"]
     selected = request["selection"]
-    local = selected["agent"] == "local"
+    local = selected["agent"] in MODEL_AGENTS
     model = manifest["reference_agent"]
     preflight = {
         "status": "BLOCKED",
@@ -344,7 +346,20 @@ def main(request: dict) -> int:
         # Ignore any API token inherited from the user's environment.
         os.environ.pop("SWE_SHIFT_API_KEY", None)
         os.environ["SWE_SHIFT_MODEL_CALL_LEDGER"] = str(root / "model-calls.jsonl")
-        factory = OpenAIReferenceAgentFactory(ReferenceAgentConfig(**model))
+        config = ReferenceAgentConfig(**model)
+        if selected["agent"] == "streampilot":
+            from swe_shift.io import append_jsonl
+
+            from streampilot.swe_shift.agent import StreamPilotFactory
+
+            def audit(entry: dict) -> None:
+                # Routing is owned by the runner. The policy sees only public turns.
+                folder = root / "cells" / os.environ["SWE_SHIFT_CURRENT_CELL_ID"]
+                append_jsonl(folder / "streampilot.jsonl", entry)
+
+            factory = StreamPilotFactory(config, audit)
+        else:
+            factory = OpenAIReferenceAgentFactory(config)
     pending = _execute(inputs, root / "cells", factory=factory)
     return 2 if pending else 0
 

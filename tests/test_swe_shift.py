@@ -9,12 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from streampilot.core.journal import encode
+from streampilot.core.journal import digest, encode
 from streampilot.providers.profiles import QWEN4
 from streampilot.swe_shift import __main__ as cli
 from streampilot.swe_shift import manifest, worker
-from streampilot.swe_shift.manifest import ARMS, POSITIONS, read, selection
-from streampilot.swe_shift.report import collect, report
+from streampilot.swe_shift.manifest import ARMS, PILOT_ID, POSITIONS, read, selection
+from streampilot.swe_shift.report import collect, model_context, report
 
 
 def put(path: Path, data: dict):
@@ -121,6 +121,7 @@ def test_cli_isolates_preflight_and_refuses_overwrite(repo, tmp_path, monkeypatc
         assert "SWE_SHIFT_API_KEY" not in env and "HTTP_PROXY" not in env
         request = json.loads(input)
         assert request["check_adapters"] and not request["static_only"]
+        assert request["selection"]["agent"] == "streampilot"
         assert request["selection"]["cells"] == request["manifest"]["cells"][90:]
         put(out / "preflight.json", {"status": "PASS_ADAPTERS_ONLY"})
         return SimpleNamespace(returncode=0)
@@ -135,6 +136,8 @@ def test_cli_isolates_preflight_and_refuses_overwrite(repo, tmp_path, monkeypatc
         sys.executable,
         "--family",
         "F11",
+        "--agent",
+        "streampilot",
         "--check-adapters",
         "--out",
         str(out),
@@ -206,7 +209,10 @@ def test_image_pinning_including_containerd_multiarch_index():
     assert worker.pinned_image(docker, case, None) == "sha256:index"
 
 
-def test_local_run_stops_on_rejected_transition_before_docker(tmp_path, monkeypatch):
+@pytest.mark.parametrize("agent", ["local", "streampilot"])
+def test_local_run_stops_on_rejected_transition_before_docker(
+    tmp_path, monkeypatch, agent
+):
     stubs = {
         "agents.reference": SimpleNamespace(
             OpenAIReferenceAgentFactory=None, ReferenceAgentConfig=None
@@ -230,7 +236,7 @@ def test_local_run_stops_on_rejected_transition_before_docker(tmp_path, monkeypa
     code = worker.main(
         {
             "command": "run",
-            "selection": {"agent": "local", "cells": list(inputs)},
+            "selection": {"agent": agent, "cells": list(inputs)},
             "manifest": {"reference_agent": {}},
             "output": str(tmp_path),
             "static_only": False,
@@ -448,6 +454,55 @@ def local_run(scripted_run):
     return run, data
 
 
+def test_context_checks_actual_agent_and_prefix_budget(local_run):
+    run, plan = local_run
+    row = report(run, plan)["pairs"][0]
+    folder = run / "cells" / row["cell"]
+    ref = plan["reference_agent"]
+    budget = {"prefix_actions_used": 1, "branch_steps_remaining": 2}
+    state = {
+        "agent_type": "openai_reference",
+        "config": ref,
+        "history": [],
+        "task_prompt": "test",
+        "counters": {"model_calls": 1, "prompt_tokens": 30, "completion_tokens": 5},
+    }
+
+    def fingerprint(data):
+        return sha256((encode(data) + "\n").encode()).hexdigest()
+
+    path = folder / ARMS[0] / "receipts/00-fork.json"
+    receipt = read(path)
+    receipt["payload"]["strict_prefix_binding"] = {
+        "captured_states": {
+            "rng_config": {"serialized_agent_state": state},
+            "remaining_budget": budget,
+        },
+        "serialized_agent_state_sha256": fingerprint(state),
+        "budget_state_sha256": fingerprint(budget),
+    }
+    receipt["payload"]["agent_state_sha256"] = fingerprint(state)
+    put(path, dict(receipt, payload_sha256=fingerprint(receipt["payload"])))
+    for arm in ARMS:
+        cost_path = folder / arm / "receipts/06-cost.json"
+        cost = read(cost_path)
+        cost["payload"]["usage"].update(prompt_tokens=80, completion_tokens=9)
+        put(cost_path, dict(cost, payload_sha256=fingerprint(cost["payload"])))
+    assert model_context(folder, row, ref, "openai_reference")["usage"] == {
+        "model_calls": 3,
+        "prompt_tokens": 130,
+        "completion_tokens": 13,
+    }
+    with pytest.raises(ValueError, match="配置"):
+        model_context(folder, row, ref, PILOT_ID)
+    with pytest.raises(ValueError, match="配置"):
+        model_context(folder, row, {**ref, "max_tokens": 999}, "openai_reference")
+    budget["branch_steps_remaining"] += 1
+    put(path, dict(receipt, payload_sha256=fingerprint(receipt["payload"])))
+    with pytest.raises(ValueError, match="预算"):
+        model_context(folder, row, ref, "openai_reference")
+
+
 def test_report_accounts_for_shared_prefix_retries_and_lock_contention(local_run):
     run, data = local_run
     result = report(run, data)
@@ -465,14 +520,138 @@ def test_report_accounts_for_shared_prefix_retries_and_lock_contention(local_run
     assert summary["by_position"]["T10"]["valid_pairs"] == 1
 
 
-def test_collect_requires_disjoint_complete_family(local_run, tmp_path):
+@pytest.fixture
+def pilot_run(local_run):
     run, data = local_run
-    with pytest.raises(ValueError, match="未执行"):
+    cells = data["cells"][:3]
+    put(
+        run / "selection.json",
+        dict(selection(data, "streampilot", cells), command="run"),
+    )
+    root = run / "cells" / cells[0]
+    actions = [
+        {"action": "inspect_state"},
+        {"action": "query_state", "query_id": "artifact.latest", "parameters": {}},
+        {"action": "invalid_model_output"},
+    ]
+
+    def step(index):
+        name = actions[index]["action"]
+        args = {k: v for k, v in actions[index].items() if k != "action"}
+        return {
+            "source": "agent",
+            "llm_call_count": 1,
+            "is_copied_context": index == 0,
+            "tool_calls": [{"function_name": name, "arguments": args}],
+            "observation": {"results": [{"content": "visible"}]},
+        }
+
+    for i, arm in enumerate(ARMS, 1):
+        put(
+            root / arm / "trajectory.atif.json",
+            {"agent": {"name": PILOT_ID}, "steps": [step(0), step(i)]},
+        )
+        put(
+            root / arm / "agent-visible-projection.json",
+            {
+                "public_interface": {
+                    "query_ids": ["artifact.latest"],
+                    "action_ids": [],
+                    "command_ids": [],
+                },
+                "initial_post_trigger_observation": {
+                    "phase": "post_trigger",
+                    "public_state_query_ids": ["artifact.latest"],
+                },
+            },
+        )
+    rows = [
+        {
+            "turn": 1,
+            "instruction": "",
+            "decision": "model",
+            "action_sha256": digest(actions[0]),
+        },
+        {
+            "turn": 2,
+            "instruction": "check",
+            "decision": "read_before_finish",
+            "action_sha256": digest(actions[1]),
+            "proposal": {"action": "finish"},
+        },
+        {"turn": 2, "instruction": "check", "decision": "invalid"},
+    ]
+    (root / "streampilot.jsonl").write_text(
+        "".join(json.dumps(dict(policy=PILOT_ID, **row)) + "\n" for row in rows)
+    )
+    return run, data
+
+
+def test_report_validates_policy_against_both_public_traces(pilot_run):
+    run, data = pilot_run
+    part = report(run, data)
+    assert part["summary"]["agent"] == "streampilot"
+    assert part["summary"]["model_calls"] == 3
+    audit = part["pairs"][0]["policy_audit"]
+    assert audit["read_before_finish"] == {ARMS[0]: 1, ARMS[1]: 0}
+    assert audit["decisions"] == {"model": 1, "read_before_finish": 1, "invalid": 1}
+    with pytest.raises(ValueError, match="同一代理"):
         collect([run], data, "F10")
+    root = run / "cells" / data["cells"][0]
+    path = root / ARMS[0] / "agent-visible-projection.json"
+    public = read(path)
+    public["public_interface"]["query_ids"] = []
+    put(path, public)
+    with pytest.raises(ValueError, match="复查动作"):
+        report(run, data)
+    log = root / "streampilot.jsonl"
+    entries = [json.loads(line) for line in log.read_text().splitlines()]
+    entries[0]["action_sha256"] = "different"
+    log.write_text("\n".join(map(json.dumps, entries)))
+    with pytest.raises(ValueError, match="策略记录与动作"):
+        report(run, data)
+    put(
+        run / "selection.json",
+        dict(selection(data, "local", data["cells"][:3]), command="run"),
+    )
+    with pytest.raises(ValueError, match="所选代理"):
+        report(run, data)
+
+
+def test_pilot_rejects_wrong_version_and_unjustified_parameters(pilot_run):
+    run, data = pilot_run
+    plan = read(run / "selection.json")
+    put(run / "selection.json", {**plan, "policy": "retired"})
+    with pytest.raises(ValueError, match="清单"):
+        report(run, data)
+    put(run / "selection.json", plan)
+    root = run / "cells" / data["cells"][0]
+    path = root / ARMS[0] / "trajectory.atif.json"
+    trace = read(path)
+    args = trace["steps"][1]["tool_calls"][0]["arguments"]
+    args["parameters"] = {"binding": "not-in-the-transcript"}
+    put(path, trace)
+    log = root / "streampilot.jsonl"
+    entries = [json.loads(line) for line in log.read_text().splitlines()]
+    entries[1]["action_sha256"] = digest({"action": "query_state", **args})
+    log.write_text("\n".join(map(json.dumps, entries)))
+    with pytest.raises(ValueError, match="复查动作"):
+        report(run, data)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "agent"), [("local_run", "local"), ("pilot_run", "streampilot")]
+)
+def test_collect_requires_disjoint_complete_family(
+    request, fixture, agent, tmp_path, repo, monkeypatch
+):
+    run, data = request.getfixturevalue(fixture)
+    with pytest.raises(ValueError, match="未执行"):
+        collect([run], data, "F10", agent=agent)
     with pytest.raises(ValueError, match="指定家族"):
-        collect([run], data, "F11")
+        collect([run], data, "F11", agent=agent)
     with pytest.raises(ValueError, match="重复执行"):
-        collect([run, run], data, "F10")
+        collect([run, run], data, "F10", agent=agent)
 
     # The first part did not start its second cell. It may be resumed separately.
     family = data["cells"][:90]
@@ -481,7 +660,7 @@ def test_collect_requires_disjoint_complete_family(local_run, tmp_path):
     put(remaining / "manifest.json", data)
     put(
         remaining / "selection.json",
-        dict(selection(data, "local", tail), command="run"),
+        dict(selection(data, agent, tail), command="run"),
     )
     preflight = dict(
         read(run / "preflight.json"), materialized=len(tail), canaries=tail[:1]
@@ -493,7 +672,8 @@ def test_collect_requires_disjoint_complete_family(local_run, tmp_path):
             remaining / "cells" / cell / "fault.json",
             {"cell": cell, "state": "pending_adjudication", "error_class": "EarlyStop"},
         )
-    full = collect([run, remaining], data, "F10")
+    full = collect([run, remaining], data, "F10", agent=agent)
+    assert full["summary"]["agent"] == agent
     assert [row["cell"] for row in full["pairs"]] == family
     assert full["summary"]["states"] == {
         "valid_pair": 1,
@@ -503,13 +683,42 @@ def test_collect_requires_disjoint_complete_family(local_run, tmp_path):
     assert full["summary"]["strict_success_counts"]["clean"] == 1
     assert full["summary"]["model_calls"] == 3
     assert len(full["partitions_sha256"]) == 2
+    monkeypatch.setattr(cli, "verify_source", lambda suite, source: "sha")
+    output = tmp_path / "collection.json"
+    args = ["--agent", agent] if agent == "streampilot" else []
+    assert (
+        cli.main(
+            [
+                "collect",
+                "--repo",
+                str(repo),
+                "--manifest",
+                str(run / "manifest.json"),
+                "--family",
+                "F10",
+                *args,
+                "--run-dirs",
+                str(run),
+                str(remaining),
+                "--out",
+                str(output),
+            ]
+        )
+        == 2
+    )
+    assert read(output) == full
 
+    other = "local" if agent == "streampilot" else "streampilot"
+    put(remaining / "selection.json", dict(selection(data, other, tail), command="run"))
+    with pytest.raises(ValueError, match="同一代理"):
+        collect([run, remaining], data, "F10", agent=agent)
+    put(remaining / "selection.json", dict(selection(data, agent, tail), command="run"))
     put(remaining / "preflight.json", dict(preflight, images={"F10": "other"}))
     contents = read(remaining / "canaries" / tail[0] / "pair.json")
     contents["container"]["image_id"] = "other"
     put(remaining / "canaries" / tail[0] / "pair.json", contents)
     with pytest.raises(ValueError, match="镜像不一致"):
-        collect([run, remaining], data, "F10")
+        collect([run, remaining], data, "F10", agent=agent)
 
 
 def test_report_rejects_incomplete_or_mismatched_model_ledger(local_run):

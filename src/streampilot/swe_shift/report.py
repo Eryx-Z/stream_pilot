@@ -7,25 +7,73 @@ from pathlib import Path
 
 from streampilot.core.journal import digest, encode
 
-from .manifest import ARMS, read, selection
+from .manifest import ARMS, MODEL_AGENTS, PILOT_ID, read, selection
+
+
+def _fingerprint(payload: dict) -> str:
+    # Upstream canonical JSON for receipt digests includes the trailing LF.
+    return sha256((encode(payload) + "\n").encode()).hexdigest()
 
 
 def _receipt(folder: Path, score: dict, name: str) -> dict:
     ref = f"receipts/{name}.json"
     receipt = read(folder / ref)
     payload = receipt["payload"]
-    # Upstream canonical JSON for receipt digests includes the trailing LF.
-    fingerprint = sha256((encode(payload) + "\n").encode()).hexdigest()
     if not (
         ref in score["receipt_refs"]
         and receipt["receipt_type"] == name.split("-")[1]
         and all(receipt[k] == score[k] for k in ("arm", "case_id", "episode_id"))
         and receipt["valid"] is True
         and receipt["failure_code"] is None
-        and receipt["payload_sha256"] == fingerprint
+        and receipt["payload_sha256"] == _fingerprint(payload)
     ):
         raise ValueError(f"分支证据不符 {folder.name} {name}")
     return payload
+
+
+def model_context(folder: Path, row: dict, reference: dict, agent_type: str) -> dict:
+    """Additional cross-policy checks for an already collected model pair."""
+    branch = folder / ARMS[0]
+    fork = _receipt(branch, read(branch / "score.json"), "00-fork")
+    binding = fork["strict_prefix_binding"]
+    captured = binding["captured_states"]
+    budget = captured["remaining_budget"]
+    state = captured["rng_config"]["serialized_agent_state"]
+    config = state["config"]
+    prefix = state["counters"]
+    keys = ("model_calls", "prompt_tokens", "completion_tokens")
+    if not (
+        _fingerprint(budget) == binding["budget_state_sha256"]
+        and _fingerprint(state)
+        == binding["serialized_agent_state_sha256"]
+        == fork["agent_state_sha256"]
+        and state["agent_type"] == agent_type
+        and all(config[k] == v for k, v in reference.items())
+        and all(type(prefix[k]) is int and prefix[k] >= 0 for k in keys)
+        and prefix["model_calls"] == budget["prefix_actions_used"]
+    ):
+        raise ValueError(f"模型、前缀预算或配置与分叉凭证不符 {row['cell']}")
+    # Each cost receipt includes the copied prefix. Count that prefix once.
+    totals = {k: -prefix[k] for k in keys}
+    for arm in ARMS:
+        branch = folder / arm
+        cost = _receipt(branch, read(branch / "score.json"), "06-cost")
+        usage = cost["usage"]
+        if (
+            any(usage[k] < prefix[k] for k in keys)
+            or cost["turns"] > budget["branch_steps_remaining"]
+        ):
+            raise ValueError(f"用量与分叉预算不符 {row['cell']}")
+        for k in keys:
+            totals[k] += usage[k]
+    if totals["model_calls"] != row["model_calls"]:
+        raise ValueError(f"前缀调用数与分支不符 {row['cell']}")
+    return {
+        "config_sha256": digest(config),
+        "budget_sha256": binding["budget_state_sha256"],
+        "history_sha256": digest([state["task_prompt"], state["history"]]),
+        "usage": totals,
+    }
 
 
 def _usage(folder: Path, score: dict, prefix_calls: int) -> int:
@@ -147,7 +195,7 @@ def check_canaries(root: Path, manifest: dict, plan: dict, preflight: dict) -> N
 def _model_calls(log: Path, plan: dict) -> tuple[Counter, set[str]]:
     if not log.exists():
         return Counter(), set()
-    if plan["agent"] != "local":
+    if plan["agent"] not in MODEL_AGENTS:
         raise ValueError("脚本运行不得调用模型")
     requests = {}
     attempted = set()
@@ -197,6 +245,81 @@ def _counts(rows: list[dict]) -> dict:
     }
 
 
+def _policy_audit(folder: Path, prefix: int, calls: int) -> dict:
+    """Match the single online log to both ATIF snapshots, including copied turns."""
+    from .review import Review
+
+    with (folder / "streampilot.jsonl").open(encoding="utf-8") as stream:
+        entries = [json.loads(line) for line in stream]
+    if len(entries) != calls:
+        raise ValueError(f"策略记录与调用数不符 {folder.name}")
+    offset = prefix
+    guards = dict.fromkeys(ARMS, 0)
+    for arm in ARMS:
+        branch = folder / arm
+        trace = read(branch / "trajectory.atif.json")
+        visible = read(branch / "agent-visible-projection.json")
+        interface = visible["public_interface"]
+        queries = interface["query_ids"]
+        review = Review()
+        observation = {
+            "phase": "prefix",
+            "public_state_query_ids": queries,
+            "public_state_action_ids": interface["action_ids"],
+            "public_command_ids": interface["command_ids"],
+        }
+        previous = {}
+        steps = [s for s in trace["steps"] if s["source"] == "agent"]
+        if trace["agent"]["name"] != PILOT_ID or len(steps) < prefix:
+            raise ValueError(f"代理或前缀不符 {folder.name} {arm}")
+        end = offset + len(steps) - prefix
+        records = entries[:prefix] + entries[offset:end]
+        offset = end
+        for turn, (entry, step) in enumerate(zip(records, steps, strict=True), 1):
+            if turn == prefix + 1:
+                observation = visible["initial_post_trigger_observation"]
+            review.observe(previous, observation)
+            (tool,) = step["tool_calls"]
+            action = {"action": tool["function_name"], **tool["arguments"]}
+            previous = action
+            (result,) = step["observation"]["results"]
+            observation = {"tool_result": result["content"]}
+            decision = entry["decision"]
+            if not (
+                step["llm_call_count"] == 1
+                and bool(step.get("is_copied_context")) == (turn <= prefix)
+                and entry["policy"] == PILOT_ID
+                and entry["turn"] == turn
+                and bool(entry["instruction"]) == (turn > prefix)
+                and decision in {"model", "invalid", "read_before_finish"}
+                and (
+                    action == {"action": "invalid_model_output"}
+                    if decision == "invalid"
+                    else entry["action_sha256"] == digest(action)
+                )
+            ):
+                raise ValueError(f"策略记录与动作不符 {folder.name} {arm} {turn}")
+            if decision == "read_before_finish":
+                if not (
+                    turn > prefix
+                    and entry["proposal"]["action"] == "finish"
+                    and action["action"] == "query_state"
+                    and action["query_id"] in queries
+                    and action == review.advice().read
+                ):
+                    raise ValueError(
+                        f"复查动作或原始提议不符 {folder.name} {arm} {turn}"
+                    )
+                guards[arm] += 1
+    if offset != calls:
+        raise ValueError(f"策略动作总数与用量不符 {folder.name}")
+    return {
+        "sha256": digest(entries),
+        "decisions": dict(Counter(entry["decision"] for entry in entries)),
+        "read_before_finish": guards,
+    }
+
+
 def report(root: Path, manifest: dict) -> dict:
     plan = read(root / "selection.json")
     expected = selection(manifest, plan["agent"], plan["cells"])
@@ -207,7 +330,8 @@ def report(root: Path, manifest: dict) -> dict:
     preflight = read(root / "preflight.json")
     if preflight["status"] != "PASS" or preflight["materialized"] != len(plan["cells"]):
         raise ValueError("预检未通过，无法统计配对")
-    if plan["agent"] == "local":
+    local = plan["agent"] in MODEL_AGENTS
+    if local:
         if preflight["served_model"] != plan["model_id"]:
             raise ValueError("预检模型与清单不符")
         check_canaries(root, manifest, plan, preflight)
@@ -217,22 +341,27 @@ def report(root: Path, manifest: dict) -> dict:
         case_id, position = cell.split("@")
         case = manifest["cases"][case_id]
         image = preflight["images"][case["instance_id"]]
+        folder = root / "cells" / cell
+        prefix = case["action_indices"][position] if local else 0
         outcome = _outcome(
-            root / "cells" / cell,
+            folder,
             cell,
             plan["model_id"],
             image,
-            prefix_calls=case["action_indices"][position]
-            if plan["agent"] == "local"
-            else 0,
+            prefix_calls=prefix,
             calls=calls[cell],
         )
         if (
-            plan["agent"] == "local"
+            local
             and outcome["state"] == "valid_pair"
             and (not calls[cell] or cell in unverified)
         ):
             raise ValueError(f"本机模型调用缺失或响应身份不符 {cell}")
+        if plan["agent"] == "streampilot":
+            if outcome["state"] == "valid_pair":
+                outcome["policy_audit"] = _policy_audit(folder, prefix, calls[cell])
+        elif (folder / "streampilot.jsonl").exists():
+            raise ValueError(f"策略记录与所选代理不符 {cell}")
         rows.append(
             {
                 "cell": cell,
@@ -267,10 +396,14 @@ def _summarize(manifest: dict, plan: dict, rows: list[dict]) -> dict:
     return {"summary": summary, "selection": plan, "pairs": rows}
 
 
-def collect(roots: list[Path], manifest: dict, family: str) -> dict:
+def collect(
+    roots: list[Path], manifest: dict, family: str, *, agent: str = "local"
+) -> dict:
     """Audit disjoint model partitions against one complete family assignment."""
     cells = [c for c in manifest["cells"] if c.split("-")[1] == family]
-    plan = {**selection(manifest, "local", cells), "command": "collect"}
+    if agent not in MODEL_AGENTS:
+        raise ValueError("须指定本机模型代理")
+    plan = {**selection(manifest, agent, cells), "command": "collect"}
     assigned = set(cells)
     rows = {}
     images = {}
@@ -278,8 +411,8 @@ def collect(roots: list[Path], manifest: dict, family: str) -> dict:
     for root in roots:
         part = report(root, manifest)
         selected = part["selection"]
-        if selected["agent"] != "local" or not assigned.issuperset(selected["cells"]):
-            raise ValueError("分片须来自指定家族的本机模型运行")
+        if selected["agent"] != agent or not assigned.issuperset(selected["cells"]):
+            raise ValueError("分片须来自指定家族及同一代理的本机模型运行")
         for task, image in read(root / "preflight.json")["images"].items():
             if images.setdefault(task, image) != image:
                 raise ValueError(f"分片之间的镜像不一致 {task}")
