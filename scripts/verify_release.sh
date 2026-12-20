@@ -34,6 +34,7 @@ run_cli() {
 for suite in asynctool swe-shift contrast; do
     run_cli benchmarks "$suite" --help >/dev/null
 done
+run_cli benchmarks asynctool sample --help >/dev/null
 demo=(demo --case report-switch-01.B --provider fixture-replay)
 run_cli "${demo[@]}" --out forward
 run_cli "${demo[@]}" --reverse --out reverse

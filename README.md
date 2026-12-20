@@ -52,7 +52,7 @@ bash scripts/verify_release.sh
 | 控制、停止与按版本新建运行 | [异步运行时](docs/async-runtime.md) · [版本接口](docs/version-restart.md) · [恢复与对账](docs/runtime.md) |
 | 核对模型提案、评测依据和复用 | [规划与意图校验](docs/planning.md) · [独立证据](docs/evidence.md) · [统计方法](docs/reports.md) |
 | 对照实测与开发诊断 | [历史实验复核](reports/acceptance.md) · [本地模型](docs/qwen4.md) · [生成中改口](docs/duplex-dev.md) |
-| 对比 Qwen4 和 Qwen4 + StreamPilot | [两套基准的接入和配对方法](docs/benchmark-contrast.md) |
+| 对比 Qwen4 和 Qwen4 + StreamPilot | [两套基准的接入和配对方法](docs/benchmark-contrast.md) · [失败归因](reports/benchmark-failures.md) · [v2 在线对照](reports/benchmark-guard-live.md) · [v3 全量实跑与重复写入复核](reports/asynctool-v3.md) |
 | 评测工具延迟和任务中途变化 | [Qwen4 评测结果与逐题数据](reports/benchmarks-full.md) · [AsyncTool](docs/asynctool.md) · [SWE-Shift](docs/swe-shift.md) · [早期试跑](reports/benchmarks.md) |
 | 查看独立外部验证 | [Async-RBench](docs/async-rbench.md) · [InterruptBench 购物子集](docs/ib-shopping.md) |
 

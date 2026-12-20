@@ -1,0 +1,937 @@
+{
+  "offline": true,
+  "score_changes_applied": false,
+  "earlier_cutoffs": {
+    "immediate": {
+      "tasks": 712,
+      "first": {
+        "counts": {
+          "affected": 1,
+          "saved_decisions": 2,
+          "saved_calls": 0,
+          "resumed": 0,
+          "gained": 0,
+          "lost": 0,
+          "subtask_gains": 0,
+          "subtask_losses": 0
+        },
+        "affected_scores": []
+      },
+      "second": {
+        "counts": {
+          "affected": 1,
+          "saved_decisions": 1,
+          "saved_calls": 0,
+          "resumed": 0,
+          "gained": 0,
+          "lost": 0,
+          "subtask_gains": 0,
+          "subtask_losses": 0
+        },
+        "affected_scores": []
+      },
+      "second_same": {
+        "counts": {
+          "affected": 1,
+          "saved_decisions": 1,
+          "saved_calls": 0,
+          "resumed": 0,
+          "gained": 0,
+          "lost": 0,
+          "subtask_gains": 0,
+          "subtask_losses": 0
+        },
+        "affected_scores": []
+      }
+    },
+    "delayed": {
+      "tasks": 712,
+      "first": {
+        "counts": {
+          "affected": 91,
+          "saved_decisions": 213,
+          "saved_calls": 47,
+          "resumed": 16,
+          "gained": 1,
+          "lost": 1,
+          "subtask_gains": 4,
+          "subtask_losses": 2
+        },
+        "affected_scores": [
+          {
+            "task": "vehicle_0#vehicle_6#vehicle_7",
+            "decision": 13,
+            "gained": [
+              "vehicle_6",
+              "vehicle_7"
+            ],
+            "lost": [],
+            "formerly_passed": false,
+            "after": true,
+            "tool": "setHeadlights"
+          },
+          {
+            "task": "file_26#vehicle_8#SM_15",
+            "decision": 15,
+            "gained": [],
+            "lost": [
+              "file_26"
+            ],
+            "formerly_passed": false,
+            "after": false,
+            "tool": "setHeadlights"
+          },
+          {
+            "task": "NAMO_22#ticket_12#posting_8",
+            "decision": 12,
+            "gained": [
+              "NAMO_22"
+            ],
+            "lost": [],
+            "formerly_passed": false,
+            "after": false,
+            "tool": "follow_user"
+          },
+          {
+            "task": "vehicle_9#GAC_24#TAFC_11",
+            "decision": 11,
+            "gained": [
+              "TAFC_11"
+            ],
+            "lost": [],
+            "formerly_passed": false,
+            "after": false,
+            "tool": "setHeadlights"
+          },
+          {
+            "task": "vehicle_15#TAFC_41#travel_16",
+            "decision": 11,
+            "gained": [],
+            "lost": [
+              "travel_16"
+            ],
+            "formerly_passed": true,
+            "after": false,
+            "tool": "book_flight"
+          }
+        ]
+      },
+      "second": {
+        "counts": {
+          "affected": 63,
+          "saved_decisions": 87,
+          "saved_calls": 19,
+          "resumed": 6,
+          "gained": 1,
+          "lost": 1,
+          "subtask_gains": 3,
+          "subtask_losses": 1
+        },
+        "affected_scores": [
+          {
+            "task": "vehicle_0#vehicle_6#vehicle_7",
+            "decision": 14,
+            "gained": [
+              "vehicle_6",
+              "vehicle_7"
+            ],
+            "lost": [],
+            "formerly_passed": false,
+            "after": true,
+            "tool": "setHeadlights"
+          },
+          {
+            "task": "NAMO_22#ticket_12#posting_8",
+            "decision": 13,
+            "gained": [
+              "NAMO_22"
+            ],
+            "lost": [],
+            "formerly_passed": false,
+            "after": false,
+            "tool": "follow_user"
+          },
+          {
+            "task": "vehicle_15#TAFC_41#travel_16",
+            "decision": 12,
+            "gained": [],
+            "lost": [
+              "travel_16"
+            ],
+            "formerly_passed": true,
+            "after": false,
+            "tool": "book_flight"
+          }
+        ]
+      },
+      "second_same": {
+        "counts": {
+          "affected": 59,
+          "saved_decisions": 83,
+          "saved_calls": 19,
+          "resumed": 6,
+          "gained": 1,
+          "lost": 1,
+          "subtask_gains": 3,
+          "subtask_losses": 1
+        },
+        "affected_scores": [
+          {
+            "task": "vehicle_0#vehicle_6#vehicle_7",
+            "decision": 14,
+            "gained": [
+              "vehicle_6",
+              "vehicle_7"
+            ],
+            "lost": [],
+            "formerly_passed": false,
+            "after": true,
+            "tool": "setHeadlights"
+          },
+          {
+            "task": "NAMO_22#ticket_12#posting_8",
+            "decision": 13,
+            "gained": [
+              "NAMO_22"
+            ],
+            "lost": [],
+            "formerly_passed": false,
+            "after": false,
+            "tool": "follow_user"
+          },
+          {
+            "task": "vehicle_15#TAFC_41#travel_16",
+            "decision": 12,
+            "gained": [],
+            "lost": [
+              "travel_16"
+            ],
+            "formerly_passed": true,
+            "after": false,
+            "tool": "book_flight"
+          }
+        ]
+      }
+    },
+    "development": {
+      "tasks": 96,
+      "first": {
+        "counts": {
+          "affected": 14,
+          "saved_decisions": 43,
+          "saved_calls": 19,
+          "resumed": 6,
+          "gained": 0,
+          "lost": 0,
+          "subtask_gains": 0,
+          "subtask_losses": 0
+        },
+        "affected_scores": []
+      },
+      "second": {
+        "counts": {
+          "affected": 8,
+          "saved_decisions": 18,
+          "saved_calls": 8,
+          "resumed": 3,
+          "gained": 0,
+          "lost": 0,
+          "subtask_gains": 0,
+          "subtask_losses": 0
+        },
+        "affected_scores": []
+      },
+      "second_same": {
+        "counts": {
+          "affected": 8,
+          "saved_decisions": 18,
+          "saved_calls": 8,
+          "resumed": 3,
+          "gained": 0,
+          "lost": 0,
+          "subtask_gains": 0,
+          "subtask_losses": 0
+        },
+        "affected_scores": []
+      }
+    }
+  },
+  "omit_declared_defaults": {
+    "0-baseline": {
+      "counts": {
+        "tasks": 712,
+        "gained_subtasks": 50,
+        "lost_subtasks": 13,
+        "both_gained_subtasks": 55,
+        "both_lost_subtasks": 0,
+        "unchanged_effects_tasks": 695,
+        "gained": 28,
+        "lost": 4,
+        "both_unchanged_effects_tasks": 695,
+        "both_gained": 30,
+        "both_lost": 0,
+        "subtasks_with_explicit_default": 98,
+        "different_or_unverified_subtasks": 17
+      },
+      "changes": [
+        {
+          "task": "file_9#file_29",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_1#vehicle_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_8",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_0#vehicle_12",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#vehicle_10",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "posting_3#posting_14",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_10#vehicle_6",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_0#ticket_1",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_27#posting_14",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "file_9#message_22",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_10#posting_11",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#message_17",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_10#TAFC_22",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#travel_6",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "GAC_16#ticket_10",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_12#file_13#file_41",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "file_7#file_19#file_35",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_1#vehicle_6#vehicle_7",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_0#vehicle_6#vehicle_7",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_8#vehicle_12",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_3#vehicle_8#vehicle_15",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_0#vehicle_12#vehicle_14",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_3#vehicle_10#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_7#vehicle_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_16#trading_13#vehicle_10",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_1#file_47#vehicle_8",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_30#file_40#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "DSACM_45#NAMO_6#vehicle_0",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_3#vehicle_9#message_5",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "trading_5#file_34#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_10#SM_6#TAFC_43",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#posting_10#travel_1",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "GAC_16#ticket_10#posting_4",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        }
+      ]
+    },
+    "0-v3": {
+      "counts": {
+        "tasks": 712,
+        "gained_subtasks": 39,
+        "lost_subtasks": 12,
+        "both_gained_subtasks": 44,
+        "both_lost_subtasks": 0,
+        "unchanged_effects_tasks": 694,
+        "gained": 20,
+        "lost": 3,
+        "both_unchanged_effects_tasks": 694,
+        "both_gained": 22,
+        "both_lost": 0,
+        "subtasks_with_explicit_default": 80,
+        "different_or_unverified_subtasks": 18
+      },
+      "changes": [
+        {
+          "task": "file_9#file_29",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_1#vehicle_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_8",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_0#vehicle_12",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_10#vehicle_6",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_9#message_22",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_10#posting_11",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#message_17",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "GAC_16#ticket_10",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_12#file_13#file_41",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "file_7#file_19#file_35",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_1#vehicle_6#vehicle_7",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_0#vehicle_12#vehicle_14",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_3#vehicle_10#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_7#vehicle_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_1#file_47#vehicle_8",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_30#file_40#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "DSACM_45#NAMO_6#vehicle_0",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_3#vehicle_9#message_5",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "trading_5#file_34#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "trading_4#file_47#TAFC_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_10#SM_6#TAFC_43",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#posting_10#travel_1",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "GAC_16#ticket_10#posting_4",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        }
+      ]
+    },
+    "1-baseline": {
+      "counts": {
+        "tasks": 712,
+        "gained_subtasks": 20,
+        "lost_subtasks": 12,
+        "both_gained_subtasks": 25,
+        "both_lost_subtasks": 0,
+        "unchanged_effects_tasks": 693,
+        "gained": 9,
+        "lost": 3,
+        "both_unchanged_effects_tasks": 693,
+        "both_gained": 11,
+        "both_lost": 0,
+        "subtasks_with_explicit_default": 97,
+        "different_or_unverified_subtasks": 19
+      },
+      "changes": [
+        {
+          "task": "file_9#file_29",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "file_9#message_22",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#travel_6",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_12#file_13#file_41",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "file_7#file_19#file_35",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_3#vehicle_8#vehicle_15",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_3#vehicle_10#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_30#file_40#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "DSACM_45#NAMO_6#vehicle_0",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "trading_5#file_34#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "trading_4#file_47#TAFC_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "trading_10#NAMO_19#vehicle_0",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_10#SM_6#TAFC_43",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "GAC_16#ticket_10#posting_4",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        }
+      ]
+    },
+    "1-v3": {
+      "counts": {
+        "tasks": 712,
+        "gained_subtasks": 39,
+        "lost_subtasks": 13,
+        "both_gained_subtasks": 44,
+        "both_lost_subtasks": 0,
+        "unchanged_effects_tasks": 691,
+        "gained": 22,
+        "lost": 3,
+        "both_unchanged_effects_tasks": 691,
+        "both_gained": 24,
+        "both_lost": 0,
+        "subtasks_with_explicit_default": 86,
+        "different_or_unverified_subtasks": 21
+      },
+      "changes": [
+        {
+          "task": "file_9#file_29",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_11",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_8",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#vehicle_10",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_10#vehicle_6",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_9#message_22",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#message_17",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "GAC_16#ticket_10",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_12#file_13#file_41",
+          "original": 1,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "file_7#file_19#file_35",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_1#vehicle_6#vehicle_7",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_8#vehicle_12",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_3#vehicle_8#vehicle_15",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_0#vehicle_12#vehicle_14",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_11#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_3#vehicle_10#vehicle_16",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_6#vehicle_7#vehicle_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_1#file_47#vehicle_8",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_30#file_40#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "DSACM_45#NAMO_6#vehicle_0",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "DSACM_3#vehicle_9#message_5",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "trading_5#file_34#ticket_7",
+          "original": 0,
+          "model_only": 0,
+          "both": 1
+        },
+        {
+          "task": "trading_4#file_47#TAFC_9",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "file_12#vehicle_3#TAFC_35",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "NAMO_21#vehicle_0#posting_0",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        },
+        {
+          "task": "vehicle_9#posting_10#travel_1",
+          "original": 0,
+          "model_only": 1,
+          "both": 1
+        }
+      ]
+    }
+  }
+}

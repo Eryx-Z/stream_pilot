@@ -1,0 +1,196 @@
+{
+  "offline": true,
+  "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0",
+  "policy_version": 2,
+  "recorded_policy": "baseline",
+  "delay": 0,
+  "tasks": 712,
+  "input_summaries_sha256": "a3df76abe7d1337f883c5643d8a8303e760a0a045e5c82dd564c701dc6ac3005",
+  "original_replies_sha256": "7cab91cbebf77284c56b9c59142087fe832d3f60cf09d864d86d6783a534c55e",
+  "passed_before": 275,
+  "passed_after": 276,
+  "subtasks_before": 1268,
+  "subtasks_after": 1269,
+  "calls_before": 5319,
+  "calls_after": 5309,
+  "turns_before": 6030,
+  "turns_after": 6030,
+  "shadow_reasons": {
+    "repeated_write": 10
+  },
+  "shadow_other_actions_after_completion": [],
+  "intervened": 7,
+  "reasons": {
+    "repeated_write": 10
+  },
+  "decisions": {
+    "skip": 10
+  },
+  "gained": [
+    "posting_9#posting_11"
+  ],
+  "lost": [],
+  "changes": [
+    {
+      "id": "posting_9#posting_11",
+      "before": 0,
+      "after": 1,
+      "turns_before": 9,
+      "turns_after": 9,
+      "calls_before": 8,
+      "calls_after": 7,
+      "subtasks_before": 1,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 8,
+          "task": "posting_11",
+          "tool": "comment",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "posting_12#posting_17",
+      "before": 1,
+      "after": 1,
+      "turns_before": 9,
+      "turns_after": 9,
+      "calls_before": 8,
+      "calls_after": 7,
+      "subtasks_before": 2,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 4,
+          "task": "posting_12",
+          "tool": "unfollow_user",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "trading_7#posting_8",
+      "before": 0,
+      "after": 0,
+      "turns_before": 10,
+      "turns_after": 10,
+      "calls_before": 9,
+      "calls_after": 8,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 9,
+          "task": "posting_8",
+          "tool": "follow_user",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "trading_2#trading_10#trading_12",
+      "before": 0,
+      "after": 0,
+      "turns_before": 13,
+      "turns_after": 13,
+      "calls_before": 12,
+      "calls_after": 11,
+      "subtasks_before": 2,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 12,
+          "task": "trading_12",
+          "tool": "add_to_watchlist",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "trading_3#trading_10#trading_12",
+      "before": 0,
+      "after": 0,
+      "turns_before": 15,
+      "turns_after": 15,
+      "calls_before": 14,
+      "calls_after": 10,
+      "subtasks_before": 2,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 11,
+          "task": "trading_12",
+          "tool": "add_to_watchlist",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 12,
+          "task": "trading_12",
+          "tool": "add_to_watchlist",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 13,
+          "task": "trading_12",
+          "tool": "add_to_watchlist",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 14,
+          "task": "trading_12",
+          "tool": "add_to_watchlist",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "posting_4#posting_9#posting_16",
+      "before": 1,
+      "after": 1,
+      "turns_before": 17,
+      "turns_after": 17,
+      "calls_before": 16,
+      "calls_after": 15,
+      "subtasks_before": 3,
+      "subtasks_after": 3,
+      "events": [
+        {
+          "turn": 5,
+          "task": "posting_9",
+          "tool": "follow_user",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "posting_0#posting_4#posting_5",
+      "before": 1,
+      "after": 1,
+      "turns_before": 19,
+      "turns_after": 19,
+      "calls_before": 18,
+      "calls_after": 17,
+      "subtasks_before": 3,
+      "subtasks_after": 3,
+      "events": [
+        {
+          "turn": 18,
+          "task": "posting_5",
+          "tool": "follow_user",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    }
+  ]
+}

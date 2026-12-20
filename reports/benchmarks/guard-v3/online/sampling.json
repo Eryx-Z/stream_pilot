@@ -1,0 +1,36 @@
+[
+  {
+    "delay": 0,
+    "N": 712,
+    "sample_size": 96,
+    "seed": 20261219,
+    "full_gain_minus_loss": 11,
+    "sample_baseline": 38,
+    "sample_v3": 42,
+    "mean_net_tasks": 1.460606,
+    "net_tasks_quantiles_025_975": [
+      -4,
+      7
+    ],
+    "p_negative": 0.2358036,
+    "p_tied": 0.1275243,
+    "p_nonpositive": 0.3633278
+  },
+  {
+    "delay": 1,
+    "N": 712,
+    "sample_size": 96,
+    "seed": 20261219,
+    "full_gain_minus_loss": 18,
+    "sample_baseline": 30,
+    "sample_v3": 38,
+    "mean_net_tasks": 2.412121,
+    "net_tasks_quantiles_025_975": [
+      -4,
+      9
+    ],
+    "p_negative": 0.1929139,
+    "p_tied": 0.0922558,
+    "p_nonpositive": 0.2851697
+  }
+]

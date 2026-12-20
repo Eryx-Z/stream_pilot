@@ -62,4 +62,4 @@ uv run --frozen python -m streampilot benchmarks asynctool compare \
 
 旧版模型分片的配置和汇总都没有 `policy` 字段，程序按基线读取并保留原格式。新版分片须有一致的策略标识。分片格式或策略不同会阻止合并。要比较同一延迟下的两种策略，分别合并后使用 [contrast](./benchmark-contrast.md)。
 
-`summary.json` 和 `result.csv` 保存全量复评结果。`shards.json` 记录分片来源、起始位置、题数和摘要。部分工具依赖随机数或进程状态，重放时返回文本可能不同。这些题的 ID 列在 `different_tool_responses` 中。对 StreamPilot，程序会分别用原始和重放时的可见消息重建调度，核对每轮的调用依赖、提示和消息摘要。`result_simple.json` 保留模型实际收到的工具回复及当时的调度记录。
+`summary.json` 和 `result.csv` 保存全量复评结果。`shards.json` 记录分片来源、起始位置、题数和摘要。部分工具依赖随机数或进程状态，重放时返回文本可能不同。这些题的 ID 列在 `different_tool_responses` 中。对 StreamPilot，程序会分别用原始和重放时的可见消息重建调度，核对每轮的调用依赖、提示和消息摘要。v2 和 v3 按时间顺序重放模型原始提议，包含未发给工具的拦截轮，并核对实际提交、用量和剩余轮数。分片的策略版本必须相同。`result_simple.json` 保留模型实际收到的工具回复及当时的调度记录。

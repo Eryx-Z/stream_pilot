@@ -1,0 +1,268 @@
+{
+  "seed": 20261219,
+  "input_sha256": "fd5060383cdebd4e685f0852dc2689731026c973284c1750881f1be0c10c8051",
+  "delay": 1,
+  "v3": {
+    "tasks": 96,
+    "passed": 34,
+    "subtasks": 254,
+    "subtasks_passed": 166,
+    "turns": 905,
+    "calls": 785,
+    "input_tokens": 2074240,
+    "output_tokens": 31621,
+    "repeated_calls": 56,
+    "event_calls": 79,
+    "duplicate_events": 0,
+    "pending_events": 0,
+    "returned_events": 0,
+    "retry_events": 0,
+    "writes": 43,
+    "duplicate_writes": 0,
+    "pending_duplicates": 0,
+    "retry_writes": 0,
+    "tasks_with_duplicate_writes": 0,
+    "ever_passed": 168,
+    "continued_subtasks": 21,
+    "continued_stateful": 11,
+    "post_success_calls": 26,
+    "post_success_events": 0,
+    "damaged_subtasks": 2,
+    "tasks_with_damage": 2,
+    "isolated_continued": 21,
+    "isolated_damaged": 2,
+    "isolated_disagreements": 0,
+    "recognizable_requests": 6,
+    "recognizable_continued": 0,
+    "observed_closed": 0,
+    "observed_finishing": 0,
+    "observed_either": 0,
+    "blocked_proposals": 30,
+    "blocked_four_writes": 4,
+    "tasks_with_block": 14,
+    "blocked_pending": 29,
+    "blocked_returned": 1,
+    "blocked_closed": 0,
+    "blocked_finishing": 0,
+    "model_turns_skipped_dispatch": 24,
+    "stops": {
+      "guard_stalled": 6,
+      "all_completed": 90
+    },
+    "pending_parameter_signal": 5,
+    "receiver_changes": {
+      "evaluated": 96,
+      "sends": 13,
+      "reference_target_mismatch": 2,
+      "target_only_change": 2,
+      "original_pending": 2,
+      "correct_to_wrong": 0,
+      "affected_tasks": 2
+    }
+  },
+  "trial": {
+    "tasks": 96,
+    "passed": 32,
+    "subtasks": 254,
+    "subtasks_passed": 160,
+    "turns": 881,
+    "calls": 770,
+    "input_tokens": 2037777,
+    "output_tokens": 30524,
+    "repeated_calls": 72,
+    "event_calls": 76,
+    "duplicate_events": 0,
+    "pending_events": 0,
+    "returned_events": 0,
+    "retry_events": 0,
+    "writes": 41,
+    "duplicate_writes": 0,
+    "pending_duplicates": 0,
+    "retry_writes": 0,
+    "tasks_with_duplicate_writes": 0,
+    "ever_passed": 162,
+    "continued_subtasks": 10,
+    "continued_stateful": 8,
+    "post_success_calls": 20,
+    "post_success_events": 0,
+    "damaged_subtasks": 2,
+    "tasks_with_damage": 2,
+    "isolated_continued": 10,
+    "isolated_damaged": 2,
+    "isolated_disagreements": 0,
+    "recognizable_requests": 6,
+    "recognizable_continued": 0,
+    "observed_closed": 0,
+    "observed_finishing": 0,
+    "observed_either": 0,
+    "blocked_proposals": 21,
+    "blocked_four_writes": 0,
+    "tasks_with_block": 13,
+    "blocked_pending": 11,
+    "blocked_returned": 10,
+    "blocked_closed": 0,
+    "blocked_finishing": 0,
+    "model_turns_skipped_dispatch": 18,
+    "stops": {
+      "turn_limit": 3,
+      "all_completed": 90,
+      "guard_stalled": 3
+    },
+    "pending_parameter_signal": 3,
+    "receiver_changes": {
+      "evaluated": 96,
+      "sends": 12,
+      "reference_target_mismatch": 1,
+      "target_only_change": 1,
+      "original_pending": 1,
+      "correct_to_wrong": 0,
+      "affected_tasks": 1
+    }
+  },
+  "changes": {
+    "gained": [
+      "trading_10#trading_11#trading_14",
+      "vehicle_0#vehicle_7#vehicle_9"
+    ],
+    "lost": [
+      "vehicle_4#posting_5#TAFC_0",
+      "message_20#TAFC_4",
+      "NAMO_19#vehicle_4#GAC_3",
+      "TAFC_0#TAFC_21#TAFC_25"
+    ],
+    "new_damage": [
+      "DSACM_30#file_40#ticket_7"
+    ],
+    "new_duplicates": []
+  },
+  "archived_v3_passed": 38,
+  "archived_baseline_passed": 30,
+  "v3_repeat_differences": [
+    "trading_10#trading_11#trading_14",
+    "posting_5#posting_14",
+    "travel_3#travel_17",
+    "file_38#GAC_2",
+    "vehicle_5#vehicle_14#vehicle_17",
+    "vehicle_0#vehicle_7#vehicle_9"
+  ],
+  "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "generation": {
+    "temperature": 0,
+    "seed": 20261218,
+    "max_tokens": 1024,
+    "cache_prompt": false,
+    "stream": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "max_turns": 26,
+  "policy_sha256": {
+    "v3": "dd4f0d072659c3980b6c46d1e09597a3036e51a2f7573625a7bc18e51b74d462",
+    "trial": "a57c7d97e89ccdf807cbc856cbdf449d0d1ef19435f5315529f119f5197a3c93"
+  },
+  "frozen_request_changes": {
+    "immediate": 0,
+    "delayed": 5857,
+    "after_veto": 167
+  },
+  "trial_prompt_scope": "pending",
+  "mode": "paired_from_start",
+  "pythonhashseed": 0,
+  "checks": {
+    "v3_first_difference": {
+      "response_to_same_request": 59,
+      "identical": 30,
+      "visible_input": 7
+    },
+    "changed_outcomes": [
+      {
+        "task": "trading_10#trading_11#trading_14",
+        "first_difference": "response_to_same_request",
+        "turn": 6,
+        "detail": "different_proposal_same_request"
+      },
+      {
+        "task": "posting_5#posting_14",
+        "first_difference": "response_to_same_request",
+        "turn": 4,
+        "detail": "different_proposal_same_request"
+      },
+      {
+        "task": "travel_3#travel_17",
+        "first_difference": "response_to_same_request",
+        "turn": 2,
+        "detail": "different_proposal_same_request"
+      },
+      {
+        "task": "file_38#GAC_2",
+        "first_difference": "visible_input",
+        "turn": 4,
+        "detail": "changed_input",
+        "different_receipt_from": [
+          "generate_random_index"
+        ]
+      },
+      {
+        "task": "vehicle_5#vehicle_14#vehicle_17",
+        "first_difference": "response_to_same_request",
+        "turn": 7,
+        "detail": "different_proposal_same_request"
+      },
+      {
+        "task": "vehicle_0#vehicle_7#vehicle_9",
+        "first_difference": "response_to_same_request",
+        "turn": 1,
+        "detail": "same_action_different_text"
+      }
+    ],
+    "trial_regressions": [
+      {
+        "task": "vehicle_4#posting_5#TAFC_0",
+        "subtask": "posting_5",
+        "gap": "missing",
+        "step": 4,
+        "tool": "get_user_stats",
+        "fields": "",
+        "state_match": true
+      },
+      {
+        "task": "message_20#TAFC_4",
+        "subtask": "message_20",
+        "gap": "missing",
+        "step": 3,
+        "tool": "get_message_stats",
+        "fields": "",
+        "state_match": true
+      },
+      {
+        "task": "NAMO_19#vehicle_4#GAC_3",
+        "subtask": "vehicle_4",
+        "gap": "missing",
+        "step": 3,
+        "tool": "find_nearest_tire_shop",
+        "fields": "",
+        "state_match": true
+      },
+      {
+        "task": "TAFC_0#TAFC_21#TAFC_25",
+        "subtask": "TAFC_21",
+        "gap": "missing",
+        "step": 3,
+        "tool": "count_kmp",
+        "fields": "",
+        "state_match": false
+      }
+    ],
+    "detail_counts": {
+      "different_proposal_same_request": 39,
+      "same_action_different_text": 20,
+      "identical": 30,
+      "changed_input": 7
+    }
+  }
+}

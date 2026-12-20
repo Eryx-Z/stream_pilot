@@ -1,0 +1,171 @@
+{
+  "offline": true,
+  "asynctool": {
+    "totals": {
+      "baseline": {
+        "acc_final": 45,
+        "subtasks_passed": 137,
+        "calls": 948,
+        "turns": 1056
+      },
+      "baseline_with_guard": {
+        "acc_final": 51,
+        "subtasks_passed": 145,
+        "calls": 881,
+        "turns": 1056
+      },
+      "v2_without_guard": {
+        "acc_final": 51,
+        "subtasks_passed": 145,
+        "calls": 942,
+        "turns": 1043
+      },
+      "v2": {
+        "acc_final": 53,
+        "subtasks_passed": 149,
+        "calls": 795,
+        "turns": 1043
+      }
+    },
+    "cutoffs": {
+      "1": {
+        "affected": 21,
+        "already_passed": 8,
+        "saved_decisions": 153,
+        "lost": 0,
+        "gained": 0,
+        "changed_subtasks": 0
+      },
+      "2": {
+        "affected": 10,
+        "already_passed": 3,
+        "saved_decisions": 117,
+        "lost": 0,
+        "gained": 0,
+        "changed_subtasks": 0
+      },
+      "3": {
+        "affected": 8,
+        "already_passed": 2,
+        "saved_decisions": 96,
+        "lost": 0,
+        "gained": 0,
+        "changed_subtasks": 0
+      }
+    },
+    "receiver": {
+      "paired_lookups": 2,
+      "lookup_rejected": true,
+      "original_passing_prefixes": [
+        7
+      ],
+      "first_veto_decision": 9,
+      "counterfactual_calls": 7,
+      "counterfactual_passed": true
+    },
+    "all_four_fail": 47,
+    "no_veto_fail": 46,
+    "ready_only": {
+      "dropped": 138,
+      "lost": 8,
+      "gained": 1
+    },
+    "gaps": {
+      "pass": 149,
+      "params": 51,
+      "missing": 14,
+      "state": 8,
+      "earlier": 2
+    },
+    "schema_conflicts": 13,
+    "copied_random": 6,
+    "canonical": 60,
+    "best_prefix": 57,
+    "older_baseline_cutoffs": {
+      "1": {
+        "affected": 286,
+        "already_passed": 41,
+        "saved_decisions": 1874,
+        "lost": 54,
+        "gained": 0,
+        "changed_subtasks": 196
+      },
+      "2": {
+        "affected": 25,
+        "already_passed": 7,
+        "saved_decisions": 78,
+        "lost": 0,
+        "gained": 0,
+        "changed_subtasks": 1
+      },
+      "3": {
+        "affected": 6,
+        "already_passed": 2,
+        "saved_decisions": 26,
+        "lost": 0,
+        "gained": 0,
+        "changed_subtasks": 0
+      }
+    },
+    "recipient_evidence": {
+      "v2_immediate": {
+        "send_required": 18,
+        "more_required": 7,
+        "lookup_match": 18,
+        "visible_success": 18,
+        "close_lost": 4,
+        "close_gained": 0,
+        "no_lookup_mismatch": 1,
+        "no_lookup_match": 1
+      },
+      "v2_delayed": {
+        "send_required": 18,
+        "more_required": 7,
+        "lookup_match": 16,
+        "visible_success": 14,
+        "close_lost": 1,
+        "close_gained": 0,
+        "no_lookup_match": 2,
+        "no_lookup_mismatch": 5
+      },
+      "older_baseline_delayed": {
+        "send_required": 133,
+        "more_required": 51,
+        "lookup_match": 210,
+        "no_lookup_mismatch": 27,
+        "no_lookup_match": 18,
+        "lookup_mismatch": 2
+      }
+    }
+  },
+  "swe": {
+    "pairs": 13,
+    "same_snapshot": 13,
+    "same_prefix": 5,
+    "baseline_fresh": 0,
+    "fresh": 13,
+    "baseline_passes": 0,
+    "passes": 0,
+    "finish": 0,
+    "forced_read": 0,
+    "baseline_turns": 433,
+    "baseline_reads": 330,
+    "baseline_repeated": 61,
+    "baseline_invalid": 16,
+    "reads": 285,
+    "repeated": 76,
+    "invalid": 39,
+    "cap_aligned": 25,
+    "xml": 8,
+    "bad_read_quote": 5,
+    "edits": 32,
+    "commands": 34,
+    "tests": 25,
+    "tests_after_edit": 11,
+    "failed": 25,
+    "withheld": 13,
+    "patch_retry_failures": 8,
+    "scope_mentions_test": 4,
+    "edited_test": 0
+  }
+}

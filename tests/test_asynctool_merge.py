@@ -44,7 +44,7 @@ def simulate(source, out, tasks, mode, local):
                 inference=lambda messages, answers=answers: {"response": next(answers)}
             )
         if config.get("policy") == "streampilot":
-            model = StreamPilot(model)
+            model = StreamPilot(model, version=config.get("policy_version", 1))
         query = f"{{id:'{key}',question:'Check this directory.'}}"
         events = [{"role": "system"}, {"role": "user", "content": query}]
         replies = [model.inference(events)["response"]]
@@ -392,6 +392,8 @@ def test_rebuild_policy_per_task_and_keep_legacy_comparison(tmp_path, suite, sch
         report = merge.merge(tmp_path, original, pilot, scheduled[delay])
         assert "policy" not in legacy
         assert report["policy"] == "streampilot"
+        assert report["policy_version"] == 3
+        assert "policy_version" not in legacy
         assert legacy["tasks"] == report["tasks"]
         assert legacy["generation"] == report["generation"] == agent.OPTIONS
         assert legacy["max_turns"] == report["max_turns"] == 26
@@ -401,6 +403,7 @@ def test_rebuild_policy_per_task_and_keep_legacy_comparison(tmp_path, suite, sch
         assert len(schedules[0][-1]["pending"]) == delay
         assert all(not schedule[0]["pending"] for schedule in schedules)
         paired = contrast.asynctool(old, pilot, delay)
+        assert paired["agents"]["streampilot"]["policy_version"] == 3
         assert paired["acc_final"]["both"] == 1
         assert paired["acc_final"]["neither"] == 2
         runs.append((old, pilot))
@@ -461,3 +464,19 @@ def test_pilot_replay_verifies_original_prompt_even_for_random_results(
         merge.merge(tmp_path, original, tmp_path / "stale", parts)
     with pytest.raises(ValueError, match="逐轮"):
         compare(parts[0], scheduled[1][0])
+
+
+def test_cannot_relabel_guarded_model_shards_as_the_old_policy(
+    tmp_path, suite, scheduled
+):
+    original, _ = suite
+    shards = scheduled[0]
+    for name in ("config.json", "summary.json"):
+        path = shards[1] / name
+        data = read(path)
+        data.pop("policy_version")
+        cli.write(path, data)
+    with pytest.raises(ValueError, match="运行设置"):
+        merge.merge(tmp_path, original, tmp_path / "mixed-version", shards)
+    with pytest.raises(ValueError, match="逐轮"):
+        compare(shards[1], scheduled[1][1])

@@ -1,0 +1,397 @@
+{
+  "mode": "paired_continuation_from_first_veto",
+  "input_sha256": "a06b4f60734090716d8e3d7d3feba36d0752ecb58735e755801725040b6bc50c",
+  "delay": 1,
+  "v3": {
+    "tasks": 91,
+    "passed": 21,
+    "subtasks": 248,
+    "subtasks_passed": 147,
+    "turns": 1173,
+    "calls": 917,
+    "input_tokens": 3320012,
+    "output_tokens": 40674,
+    "repeated_calls": 92,
+    "event_calls": 101,
+    "duplicate_events": 2,
+    "pending_events": 0,
+    "returned_events": 0,
+    "retry_events": 2,
+    "writes": 54,
+    "duplicate_writes": 1,
+    "pending_duplicates": 0,
+    "retry_writes": 1,
+    "tasks_with_duplicate_writes": 1,
+    "ever_passed": 149,
+    "continued_subtasks": 15,
+    "continued_stateful": 12,
+    "post_success_calls": 26,
+    "post_success_events": 0,
+    "damaged_subtasks": 2,
+    "tasks_with_damage": 2,
+    "isolated_continued": 15,
+    "isolated_damaged": 2,
+    "isolated_disagreements": 0,
+    "recognizable_requests": 20,
+    "recognizable_continued": 0,
+    "observed_closed": 0,
+    "observed_finishing": 0,
+    "observed_either": 0,
+    "blocked_proposals": 213,
+    "blocked_four_writes": 24,
+    "tasks_with_block": 91,
+    "blocked_pending": 179,
+    "blocked_returned": 34,
+    "blocked_closed": 0,
+    "blocked_finishing": 0,
+    "model_turns_skipped_dispatch": 165,
+    "stops": {
+      "guard_stalled": 48,
+      "all_completed": 43
+    },
+    "pending_parameter_signal": 4,
+    "receiver_changes": {
+      "evaluated": 91,
+      "sends": 31,
+      "reference_target_mismatch": 5,
+      "target_only_change": 4,
+      "original_pending": 3,
+      "correct_to_wrong": 0,
+      "after_success": 1,
+      "affected_tasks": 4
+    }
+  },
+  "trial": {
+    "tasks": 91,
+    "passed": 22,
+    "subtasks": 248,
+    "subtasks_passed": 150,
+    "turns": 1234,
+    "calls": 996,
+    "input_tokens": 3529847,
+    "output_tokens": 41809,
+    "repeated_calls": 143,
+    "event_calls": 103,
+    "duplicate_events": 2,
+    "pending_events": 0,
+    "returned_events": 0,
+    "retry_events": 2,
+    "writes": 55,
+    "duplicate_writes": 1,
+    "pending_duplicates": 0,
+    "retry_writes": 1,
+    "tasks_with_duplicate_writes": 1,
+    "ever_passed": 153,
+    "continued_subtasks": 27,
+    "continued_stateful": 21,
+    "post_success_calls": 61,
+    "post_success_events": 0,
+    "damaged_subtasks": 3,
+    "tasks_with_damage": 3,
+    "isolated_continued": 27,
+    "isolated_damaged": 3,
+    "isolated_disagreements": 0,
+    "recognizable_requests": 20,
+    "recognizable_continued": 0,
+    "observed_closed": 0,
+    "observed_finishing": 0,
+    "observed_either": 0,
+    "blocked_proposals": 178,
+    "blocked_four_writes": 20,
+    "tasks_with_block": 91,
+    "blocked_pending": 137,
+    "blocked_returned": 41,
+    "blocked_closed": 0,
+    "blocked_finishing": 0,
+    "model_turns_skipped_dispatch": 150,
+    "stops": {
+      "turn_limit": 3,
+      "all_completed": 60,
+      "guard_stalled": 27,
+      "guard_limit": 1
+    },
+    "pending_parameter_signal": 4,
+    "receiver_changes": {
+      "evaluated": 91,
+      "sends": 32,
+      "reference_target_mismatch": 5,
+      "target_only_change": 4,
+      "original_pending": 3,
+      "correct_to_wrong": 0,
+      "after_success": 1,
+      "affected_tasks": 4
+    }
+  },
+  "changes": {
+    "gained": [
+      "SM_4#travel_16"
+    ],
+    "lost": [],
+    "new_damage": [
+      "file_29#file_44"
+    ],
+    "new_duplicates": []
+  },
+  "online_decisions": {
+    "3": 213,
+    "5": 274
+  },
+  "repeat": {
+    "gained": [],
+    "lost": [],
+    "new_damage": [],
+    "new_duplicates": []
+  },
+  "prefix_turns": 960,
+  "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "generation": {
+    "temperature": 0,
+    "seed": 20261218,
+    "max_tokens": 1024,
+    "cache_prompt": false,
+    "stream": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "max_turns": 26,
+  "policy_sha256": {
+    "v3": "dd4f0d072659c3980b6c46d1e09597a3036e51a2f7573625a7bc18e51b74d462",
+    "trial": "4a0f758dc486ee6316d8b37e8f2075c8d25d0ef26739e8d866376a9850bef5e8"
+  },
+  "frozen_request_changes": {
+    "immediate": 0,
+    "delayed": 167,
+    "after_veto": 167
+  },
+  "trial_prompt_scope": "pending_after_veto",
+  "selection": "all original v3 delay=1 tasks with a blocked proposal, no score filter",
+  "pythonhashseed": 10,
+  "prefix_included_in_totals": true,
+  "checks": {
+    "v3": {
+      "generated": {
+        "turns": 213,
+        "calls": 48,
+        "input_tokens": 718696,
+        "output_tokens": 6784
+      },
+      "post_veto": {
+        "new_submission": 11,
+        "different_first_response": 28,
+        "blocked_immediately_again": 60,
+        "all_completed": 20
+      },
+      "effect_of_continuing": {
+        "passed_after_failing": 1,
+        "failed_after_passing": 1,
+        "subtasks_gained": 3,
+        "subtasks_lost": 1,
+        "additional_call_tasks": 17
+      },
+      "changes_from_veto": [
+        {
+          "task": "ticket_13#travel_16",
+          "before": [
+            0,
+            0
+          ],
+          "after": [
+            0,
+            1
+          ]
+        },
+        {
+          "task": "vehicle_0#vehicle_6#vehicle_7",
+          "before": [
+            1,
+            1,
+            1
+          ],
+          "after": [
+            1,
+            0,
+            1
+          ]
+        },
+        {
+          "task": "file_26#vehicle_8#SM_15",
+          "before": [
+            0,
+            1,
+            0
+          ],
+          "after": [
+            1,
+            1,
+            0
+          ]
+        },
+        {
+          "task": "vehicle_15#TAFC_41#travel_16",
+          "before": [
+            1,
+            1,
+            0
+          ],
+          "after": [
+            1,
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    "trial": {
+      "generated": {
+        "turns": 274,
+        "calls": 127,
+        "input_tokens": 928531,
+        "output_tokens": 7919
+      },
+      "post_veto": {
+        "new_submission": 32,
+        "all_completed": 19,
+        "blocked_immediately_again": 40
+      },
+      "effect_of_continuing": {
+        "passed_after_failing": 2,
+        "failed_after_passing": 1,
+        "subtasks_gained": 6,
+        "subtasks_lost": 1,
+        "additional_call_tasks": 36
+      },
+      "changes_from_veto": [
+        {
+          "task": "message_0#message_9",
+          "before": [
+            0,
+            0
+          ],
+          "after": [
+            0,
+            1
+          ]
+        },
+        {
+          "task": "ticket_13#travel_16",
+          "before": [
+            0,
+            0
+          ],
+          "after": [
+            0,
+            1
+          ]
+        },
+        {
+          "task": "SM_4#travel_16",
+          "before": [
+            1,
+            0
+          ],
+          "after": [
+            1,
+            1
+          ]
+        },
+        {
+          "task": "vehicle_0#vehicle_6#vehicle_7",
+          "before": [
+            1,
+            1,
+            1
+          ],
+          "after": [
+            1,
+            0,
+            1
+          ]
+        },
+        {
+          "task": "file_26#vehicle_8#SM_15",
+          "before": [
+            0,
+            1,
+            0
+          ],
+          "after": [
+            1,
+            1,
+            0
+          ]
+        },
+        {
+          "task": "vehicle_15#TAFC_41#travel_16",
+          "before": [
+            1,
+            1,
+            0
+          ],
+          "after": [
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "task": "GAC_25#SM_31#travel_16",
+          "before": [
+            0,
+            0,
+            0
+          ],
+          "after": [
+            0,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    "prefix": {
+      "turns": 960,
+      "calls": 869,
+      "input_tokens": 2601316,
+      "output_tokens": 33890
+    },
+    "at_veto": {
+      "gap_missing": 20,
+      "subtasks": 248,
+      "passed": 21,
+      "subtasks_passed": 145,
+      "gap_params": 70,
+      "gap_state": 7,
+      "gap_earlier": 6
+    },
+    "v3_stalled_to_trial": {
+      "turn_limit": 3,
+      "call_delta": 71,
+      "guard_stalled": 18,
+      "all_completed": 27,
+      "gained": 1
+    },
+    "trial_cost_by_result": {
+      "more_passed": {
+        "tasks": 1,
+        "call_delta": 3,
+        "turn_delta": 2
+      },
+      "fewer_passed": {},
+      "same_passed_subtask_count": {
+        "tasks": 88,
+        "call_delta": 68,
+        "turn_delta": 53
+      },
+      "different_subtask_count": {
+        "tasks": 2,
+        "call_delta": 8,
+        "turn_delta": 6
+      }
+    }
+  }
+}

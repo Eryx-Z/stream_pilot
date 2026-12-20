@@ -4,7 +4,7 @@
 
 | 基准 | 基线 | StreamPilot 改动 | 主要比较 |
 |---|---|---|---|
-| [AsyncTool](asynctool.md) | `--mode model --policy baseline` | `--policy streampilot` 追踪在途调用，按依赖建议可继续的子任务 | 各种延迟下逐题比较 `acc_final` |
+| [AsyncTool](asynctool.md) | `--mode model --policy baseline` | `--policy streampilot` 追踪在途调用，拦截已知重复写入，连续三次拦截后停止 | 各种延迟下逐题比较 `acc_final` |
 | [SWE-Shift](swe-shift.md) | `--agent local` | `--agent streampilot` 重新核对证据，必要时将结束提议改成一次公开读取 | 同一单元、同一分支的严格成功 |
 
 适配器只能接收公开观测。在线计划随题目或分支独立恢复。上游仍负责外部状态、动作预算、快照和评分。这里没有启用财报应用的专用工具、数据库或工作簿发布流程。提示和控制逻辑一起改变，实验估计它们的合计效果。
@@ -15,17 +15,18 @@
 
 ### AsyncTool
 
-全量实验按[分片说明](asynctool-merge.md)为两种策略分别运行即时和延迟一轮，合并后得到四个目录。小批量可直接使用各次运行的输出目录。每次比较只改变策略。
+开发时先[分层抽取 96 题](asynctool.md#开发抽样)，两种策略和两种延迟共用同一份题单。全量实验按[分片说明](asynctool-merge.md)运行，合并后得到四个目录。每次比较只改变策略。
 
 ```bash
+dev=runs/benchmarks/asynctool-dev-20261219
 for delay in 0 1; do
   uv run --frozen python -m streampilot benchmarks contrast asynctool \
-    --baseline "runs/at-baseline-$delay" --streampilot "runs/at-streampilot-$delay" \
-    --delay "$delay" --out "runs/at-contrast-$delay.json"
+    --baseline "$dev/baseline-$delay" --streampilot "$dev/streampilot-$delay" \
+    --delay "$delay" --out "$dev/contrast-$delay.json"
 done
 ```
 
-核对模型、生成参数、运行配置、输入摘要和题序。两组都需要保留 `result_simple.json`，用于复核逐轮用量、停止原因和调度记录。每种策略的调用数、重复次数、停止原因、模型轮数和 token 用量见 `agents`。逐题对照见 `acc_final`，`gained` 和 `lost` 列出仅实验组通过和仅基线通过的题号。工具返回可能含随机值，请保留每轮模型实际看到的内容。
+核对模型、生成参数、运行配置、输入摘要和题序。两组都需要保留 `result_simple.json`，用于复核逐轮用量、停止原因和调度记录。每种策略的调用数、重复次数、停止原因、模型轮数和 token 用量见 `agents`。逐题对照见 `acc_final`，`gained` 和 `lost` 列出仅实验组通过和仅基线通过的题号。工具返回可能含随机值，请保留每轮模型实际看到的内容。v2 和 v3 的模型轮数、token 和耗时包含被拦截的提议，工具调用数只计实际提交。
 
 ### SWE-Shift
 

@@ -1,0 +1,698 @@
+{
+  "damaged": [
+    {
+      "delay": 0,
+      "task": "vehicle_4#vehicle_10",
+      "subtask": "vehicle_4",
+      "tool": "set_navigation",
+      "first_pass_turn": 6,
+      "loss_turn": 8,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": true,
+      "prior_pending": false
+    },
+    {
+      "delay": 1,
+      "task": "file_29#file_44",
+      "subtask": "file_44",
+      "tool": "mkdir",
+      "first_pass_turn": 13,
+      "loss_turn": 14,
+      "first_veto_turn": 9,
+      "relative_to_first_veto": "after",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": true,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": true,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "vehicle_4#vehicle_10",
+      "subtask": "vehicle_4",
+      "tool": "set_navigation",
+      "first_pass_turn": 7,
+      "loss_turn": 8,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": true,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": true,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "TAFC_22#TAFC_43",
+      "subtask": "TAFC_43",
+      "tool": "bit_length",
+      "first_pass_turn": 4,
+      "loss_turn": 5,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": true,
+      "previous_call_same_subtask": true,
+      "repeats_own_call": true,
+      "same_numeric_types": false,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "vehicle_9#SM_13",
+      "subtask": "vehicle_9",
+      "tool": "pressBrakePedal",
+      "first_pass_turn": 9,
+      "loss_turn": 11,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "file_0#file_2#file_22",
+      "subtask": "file_22",
+      "tool": "echo",
+      "first_pass_turn": 4,
+      "loss_turn": 11,
+      "first_veto_turn": 12,
+      "relative_to_first_veto": "before",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "file_30#file_32#file_45",
+      "subtask": "file_45",
+      "tool": "echo",
+      "first_pass_turn": 11,
+      "loss_turn": 13,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "file_8#file_22#file_28",
+      "subtask": "file_22",
+      "tool": "echo",
+      "first_pass_turn": 8,
+      "loss_turn": 11,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "NAMO_4#NAMO_16#NAMO_19",
+      "subtask": "NAMO_4",
+      "tool": "number_of_gates",
+      "first_pass_turn": 4,
+      "loss_turn": 7,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": true,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": true,
+      "same_numeric_types": true,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": true,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "vehicle_0#vehicle_6#vehicle_7",
+      "subtask": "vehicle_6",
+      "tool": "setHeadlights",
+      "first_pass_turn": 11,
+      "loss_turn": 15,
+      "first_veto_turn": 13,
+      "relative_to_first_veto": "after",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": true,
+      "matches_other_reference": true,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "vehicle_0#vehicle_6#vehicle_7",
+      "subtask": "vehicle_7",
+      "tool": "setHeadlights",
+      "first_pass_turn": 8,
+      "loss_turn": 18,
+      "first_veto_turn": 13,
+      "relative_to_first_veto": "after",
+      "changed_last_result_only": false,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": true,
+      "matches_other_reference": true,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "TAFC_19#TAFC_33#TAFC_43",
+      "subtask": "TAFC_33",
+      "tool": "normalise_coordinates",
+      "first_pass_turn": 8,
+      "loss_turn": 9,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": true,
+      "previous_call_same_subtask": true,
+      "repeats_own_call": true,
+      "same_numeric_types": true,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": true,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "DSACM_55#SM_20#message_5",
+      "subtask": "DSACM_55",
+      "tool": "nusselt_criterion",
+      "first_pass_turn": 7,
+      "loss_turn": 10,
+      "first_veto_turn": null,
+      "relative_to_first_veto": "no_veto",
+      "changed_last_result_only": true,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": true,
+      "same_numeric_types": true,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": true,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "NAMO_22#ticket_12#posting_8",
+      "subtask": "NAMO_22",
+      "tool": "remove_non_alpha",
+      "first_pass_turn": 7,
+      "loss_turn": 14,
+      "first_veto_turn": 12,
+      "relative_to_first_veto": "after",
+      "changed_last_result_only": true,
+      "previous_call_same_subtask": false,
+      "repeats_own_call": true,
+      "same_numeric_types": true,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    },
+    {
+      "delay": 1,
+      "task": "vehicle_9#GAC_24#TAFC_11",
+      "subtask": "TAFC_11",
+      "tool": "type_checker",
+      "first_pass_turn": 6,
+      "loss_turn": 17,
+      "first_veto_turn": 11,
+      "relative_to_first_veto": "after",
+      "changed_last_result_only": true,
+      "previous_call_same_subtask": true,
+      "repeats_own_call": false,
+      "same_numeric_types": null,
+      "matches_prior_other_call": false,
+      "matches_other_reference": false,
+      "all_other_subtasks_passed": false,
+      "prior_pending": true
+    }
+  ],
+  "duplicate_event_sensitivity": [
+    {
+      "delay": 0,
+      "policy": "baseline",
+      "parsed": {
+        "returned": 1,
+        "retry": 3
+      },
+      "typed": {
+        "returned": 1,
+        "retry": 3
+      },
+      "differences": []
+    },
+    {
+      "delay": 0,
+      "policy": "v3",
+      "parsed": {
+        "retry": 5
+      },
+      "typed": {
+        "retry": 5
+      },
+      "differences": []
+    },
+    {
+      "delay": 1,
+      "policy": "baseline",
+      "parsed": {
+        "returned": 4,
+        "pending": 261,
+        "retry": 6
+      },
+      "typed": {
+        "returned": 4,
+        "pending": 260,
+        "retry": 6
+      },
+      "differences": [
+        {
+          "task": "trading_1#trading_5#trading_9",
+          "tool": "make_transaction",
+          "types": {
+            "amount": [
+              "float",
+              "int"
+            ]
+          },
+          "call": 4,
+          "parsed": "pending",
+          "typed": null
+        }
+      ]
+    },
+    {
+      "delay": 1,
+      "policy": "v3",
+      "parsed": {
+        "retry": 7
+      },
+      "typed": {
+        "retry": 7
+      },
+      "differences": []
+    }
+  ],
+  "offline_omit_nonconsecutive_repeats": {
+    "all_intervening_steps": {
+      "removed_from_reference": {
+        "list_all_following": 9
+      },
+      "0": {
+        "counts": {
+          "tasks": 712,
+          "affected_tasks": 13,
+          "gained": 0,
+          "lost": 7,
+          "affected_subtasks": 13,
+          "removed_calls": 13,
+          "gained_subtasks": 0,
+          "lost_subtasks": 11
+        },
+        "tools": {
+          "list_all_following": 9,
+          "ls": 4
+        },
+        "changes": [
+          {
+            "task": "posting_4#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_12#posting_17",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_3#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_4#posting_12#posting_15",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_0#posting_4#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_0#posting_8#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "DSACM_32#trading_12#file_37",
+            "subtask": "file_37",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "ls"
+            ]
+          },
+          {
+            "task": "DSACM_25#vehicle_13#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "trading_2#file_37#GAC_23",
+            "subtask": "file_37",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "ls"
+            ]
+          },
+          {
+            "task": "NAMO_9#posting_12#TAFC_27",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "ticket_11#SM_22#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          }
+        ]
+      },
+      "1": {
+        "counts": {
+          "tasks": 712,
+          "affected_tasks": 34,
+          "gained": 3,
+          "lost": 6,
+          "affected_subtasks": 34,
+          "removed_calls": 43,
+          "gained_subtasks": 4,
+          "lost_subtasks": 7
+        },
+        "tools": {
+          "du": 1,
+          "cat": 1,
+          "get_ticket": 1,
+          "get_user_stats": 3,
+          "list_all_following": 9,
+          "get_user_id": 1,
+          "ls": 7,
+          "tail": 12,
+          "simulate_coin_toss": 1,
+          "sort": 1,
+          "pwd": 1,
+          "number_of_gates": 1,
+          "normalise_coordinates": 1,
+          "nusselt_criterion": 1,
+          "displayCarStatus": 1,
+          "remove_non_alpha": 1
+        },
+        "changes": [
+          {
+            "task": "posting_4#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_12#posting_17",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_3#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "NAMO_4#NAMO_16#NAMO_19",
+            "subtask": "NAMO_4",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "number_of_gates"
+            ]
+          },
+          {
+            "task": "posting_4#posting_12#posting_15",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_0#posting_4#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "posting_0#posting_8#posting_12",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          },
+          {
+            "task": "TAFC_19#TAFC_33#TAFC_43",
+            "subtask": "TAFC_33",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "normalise_coordinates"
+            ]
+          },
+          {
+            "task": "DSACM_55#SM_20#message_5",
+            "subtask": "DSACM_55",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "nusselt_criterion"
+            ]
+          },
+          {
+            "task": "NAMO_22#ticket_12#posting_8",
+            "subtask": "NAMO_22",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "remove_non_alpha"
+            ]
+          },
+          {
+            "task": "NAMO_9#posting_12#TAFC_27",
+            "subtask": "posting_12",
+            "was": 1,
+            "now": 0,
+            "tools": [
+              "list_all_following"
+            ]
+          }
+        ]
+      },
+      "dev": {
+        "counts": {
+          "tasks": 96,
+          "affected_tasks": 1,
+          "gained": 0,
+          "lost": 0,
+          "affected_subtasks": 1,
+          "removed_calls": 3,
+          "gained_subtasks": 0,
+          "lost_subtasks": 0
+        },
+        "tools": {
+          "generate_label": 3
+        },
+        "changes": []
+      }
+    },
+    "exclude_intervening_writes": {
+      "removed_from_reference": {},
+      "0": {
+        "counts": {
+          "tasks": 712,
+          "affected_tasks": 0,
+          "gained": 0,
+          "lost": 0
+        },
+        "tools": {},
+        "changes": []
+      },
+      "1": {
+        "counts": {
+          "tasks": 712,
+          "affected_tasks": 8,
+          "gained": 3,
+          "lost": 0,
+          "affected_subtasks": 8,
+          "removed_calls": 8,
+          "gained_subtasks": 4,
+          "lost_subtasks": 0
+        },
+        "tools": {
+          "simulate_coin_toss": 1,
+          "tail": 3,
+          "number_of_gates": 1,
+          "normalise_coordinates": 1,
+          "nusselt_criterion": 1,
+          "remove_non_alpha": 1
+        },
+        "changes": [
+          {
+            "task": "NAMO_4#NAMO_16#NAMO_19",
+            "subtask": "NAMO_4",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "number_of_gates"
+            ]
+          },
+          {
+            "task": "TAFC_19#TAFC_33#TAFC_43",
+            "subtask": "TAFC_33",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "normalise_coordinates"
+            ]
+          },
+          {
+            "task": "DSACM_55#SM_20#message_5",
+            "subtask": "DSACM_55",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "nusselt_criterion"
+            ]
+          },
+          {
+            "task": "NAMO_22#ticket_12#posting_8",
+            "subtask": "NAMO_22",
+            "was": 0,
+            "now": 1,
+            "tools": [
+              "remove_non_alpha"
+            ]
+          }
+        ]
+      },
+      "dev": {
+        "counts": {
+          "tasks": 96,
+          "affected_tasks": 1,
+          "gained": 0,
+          "lost": 0,
+          "affected_subtasks": 1,
+          "removed_calls": 3,
+          "gained_subtasks": 0,
+          "lost_subtasks": 0
+        },
+        "tools": {
+          "generate_label": 3
+        },
+        "changes": []
+      }
+    }
+  }
+}

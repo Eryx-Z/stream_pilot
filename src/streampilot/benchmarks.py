@@ -172,6 +172,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _launch(suite: str, args: list[str]) -> int:
+    if suite == "asynctool" and args[:1] == ["sample"]:
+        from .asynctool.sample import main as sample
+
+        return sample(args[1:])
     if suite == "asynctool" and args[:1] == ["compare"]:
         from .asynctool.compare import main as compare
 

@@ -16,7 +16,7 @@ from streampilot.core.journal import digest
 
 from .__main__ import load_tasks, write
 from .agent import OPTIONS, Local, OutputLimit, _unique
-from .policy import policy_of, verify_policy
+from .policy import is_skip, policy_of, skipped_usage, verify_policy
 from .runner import METRICS, execute, trace
 
 
@@ -51,6 +51,8 @@ def _settings(config: dict, source: str) -> tuple[dict, dict]:
     }
     if "policy" in config:
         manifest["policy"] = policy_of(config)
+    if "policy_version" in config:
+        manifest["policy_version"] = config["policy_version"]
     runner = {
         "model_name": local.model if local else "OFFLINE_" + mode.upper(),
         "is_local": True,
@@ -112,7 +114,7 @@ def _verify_summary(summary: dict, manifest: dict, ids: list[str]) -> None:
         raise ValueError("分片汇总与运行设置或逐题结果不符")
 
 
-def _turns(simple: dict):
+def _submitted(simple: dict):
     log = simple["interaction_log"]
     limited = "finish_reason" in log
     if limited and log["finish_reason"] != "length":
@@ -145,21 +147,42 @@ def _turns(simple: dict):
         }
 
 
+def _turns(simple: dict, *, raw: bool = False):
+    """Reinsert charged, non-dispatched proposals in chronological order."""
+    submitted = _submitted(simple)
+    entries = simple["interaction_log"].get("streampilot")
+    if entries is None:
+        yield from submitted
+        return
+    for entry in entries:
+        if is_skip(entry):
+            yield {**skipped_usage(entry), "response": entry["guard"]["proposal"]}
+        else:
+            turn = next(submitted, None)
+            if turn is None:
+                raise ValueError("调度记录多于实际回复")
+            if raw and "guard" in entry:
+                turn["response"] = entry["guard"]["proposal"]
+            yield turn
+    if next(submitted, None) is not None:
+        raise ValueError("缺少调度记录")
+
+
 class _Replay:
-    """Supply recorded text only. Calls validates each action again before execution."""
+    """Reapply dispatch checks to the proposals, never to substituted replies."""
 
     def __init__(self, simple: list[dict]):
-        self.turns = iter([turn for item in simple for turn in _turns(item)])
+        self.turns = iter([turn for item in simple for turn in _turns(item, raw=True)])
 
     def inference(self, messages):
         return next(self.turns)
 
 
-def _interaction(item: dict, policy: str) -> str:
+def _interaction(item: dict, policy: str, version: int, limit: int) -> str:
     """Check both logs. Random tool results can differ across process boundaries."""
     # Both original and replayed schedules must reproduce against *their own*
     # visible callbacks. Only then may tool response text differ across runs.
-    verify_policy(item, policy)
+    verify_policy(item, policy, version=version, max_turns=limit)
     log = dict(item["interaction_log"])
     log.pop("streampilot", None)
     messages = log["inference_data"]
@@ -201,6 +224,7 @@ def merge(source: Path, input_path: Path, out: Path, shards: list[Path]) -> dict
     ids = [task["id"] for task in tasks]
     manifest, runner = _settings(_read(shards[0] / "config.json"), revision)
     policy = policy_of(manifest)
+    version = manifest.get("policy_version", 1)
     model = re.sub(r"[^A-Za-z0-9_.-]+", "_", runner["model_name"]).strip("_")
     histories = {"simple": [], "valid": [], "detail": []}
     checks, rows, provenance = {}, [], []
@@ -244,7 +268,9 @@ def merge(source: Path, input_path: Path, out: Path, shards: list[Path]) -> dict
             histories["valid"][start:],
             strict=True,
         ):
-            verify_policy(simple, policy)
+            verify_policy(
+                simple, policy, version=version, max_turns=manifest["max_turns"]
+            )
             detail = trace(
                 {"history_simple": simple, "history_valid": valid, "stop": row["stop"]},
                 manifest["delay"],
@@ -290,9 +316,9 @@ def merge(source: Path, input_path: Path, out: Path, shards: list[Path]) -> dict
             for old, new in zip(items, regenerated, strict=True):
                 if digest(old) == digest(new):
                     continue
-                if kind != "simple" or _interaction(old, policy) != _interaction(
-                    new, policy
-                ):
+                if kind != "simple" or _interaction(
+                    old, policy, version, manifest["max_turns"]
+                ) != _interaction(new, policy, version, manifest["max_turns"]):
                     raise ValueError(f"分片 {kind} 轨迹与上游重放不符 {old['id']}")
                 differences.append(old["id"])
         # Preserve the responses actually seen by the model, including random draws.

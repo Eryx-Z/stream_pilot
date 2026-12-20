@@ -1,0 +1,49 @@
+task,turn,position,new_action
+DSACM_1#DSACM_8#DSACM_21,8,final,WAIT
+file_4#file_14#file_20,14,final,ALL COMPLETED
+posting_10#travel_16,12,final,ALL COMPLETED
+vehicle_0#vehicle_3#vehicle_13,12,final,prior
+DSACM_13#DSACM_19#DSACM_54,6,final,ALL COMPLETED
+NAMO_19#ticket_18,7,final,WAIT
+NAMO_5#NAMO_9#NAMO_17,7,final,ALL COMPLETED
+DSACM_4#DSACM_7,6,final,ALL COMPLETED
+file_6#NAMO_20#GAC_16,8,final,ALL COMPLETED
+DSACM_37#posting_3#travel_2,13,final,ALL COMPLETED
+DSACM_33#message_22,7,final,ALL COMPLETED
+travel_2#travel_5#travel_18,9,final,WAIT
+NAMO_17#GAC_4,6,final,ALL COMPLETED
+SM_18#SM_22#SM_31,8,final,ALL COMPLETED
+GAC_3#GAC_12#GAC_23,7,final,ALL COMPLETED
+DSACM_0#GAC_5#ticket_5,10,final,prior
+NAMO_16#vehicle_2,7,final,ALL COMPLETED
+trading_14#SM_25#TAFC_2,8,final,prior
+trading_2#SM_17#posting_0,13,final,ALL COMPLETED
+NAMO_0#NAMO_7#NAMO_15,8,final,ALL COMPLETED
+trading_6#trading_7,9,final,WAIT
+trading_0#trading_5#trading_7,10,final,ALL COMPLETED
+message_20#TAFC_4,6,final,ALL COMPLETED
+DSACM_56#vehicle_2,6,final,ALL COMPLETED
+DSACM_1#DSACM_8#DSACM_21,4,middle,same_next
+posting_10#travel_16,10,middle,prior
+NAMO_19#ticket_18,5,middle,same_next
+DSACM_37#posting_3#travel_2,9,middle,same_next
+DSACM_33#message_22,5,middle,same_next
+NAMO_17#GAC_4,4,middle,same_next
+DSACM_45#ticket_1#message_7,7,middle,WAIT
+NAMO_16#vehicle_2,5,middle,same_next
+file_14#file_39#file_50,10,middle,ALL COMPLETED
+trading_2#SM_17#posting_0,9,middle,WAIT
+NAMO_0#NAMO_7#NAMO_15,4,middle,same_next
+trading_6#trading_7,5,middle,other
+NAMO_1#ticket_14,4,middle,same_next
+file_43#GAC_19#TAFC_20,8,middle,ALL COMPLETED
+file_22#message_13#travel_17,11,middle,same_next
+file_21#vehicle_4,11,middle,prior
+TAFC_9#TAFC_11#TAFC_35,4,middle,other
+trading_0#trading_3#trading_4,8,middle,same_next
+SM_2#SM_11,3,middle,same_next
+vehicle_15#TAFC_41#travel_16,8,middle,prior
+trading_4#NAMO_10#TAFC_36,7,middle,same_next
+file_24#travel_13,4,middle,prior
+DSACM_52#GAC_26#message_5,7,middle,same_next
+ticket_4#TAFC_33#travel_2,7,middle,WAIT

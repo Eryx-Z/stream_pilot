@@ -1,0 +1,7 @@
+task,subtask,call,distinct_receiver,matches_reference,same_content,receipt,visible_before_call
+message_12#message_21,message_21,6,1,0,1,error,8
+message_12#message_21,message_21,7,2,1,1,sent,9
+message_12#message_21,message_21,8,3,0,1,sent,10
+message_12#message_21,message_21,9,4,0,1,sent,11
+message_12#message_21,message_21,10,5,0,1,sent,
+message_12#message_21,message_21,11,6,0,1,pending,
