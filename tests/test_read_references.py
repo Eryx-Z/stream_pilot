@@ -222,3 +222,29 @@ def test_explicit_opt_in_and_selector_separation():
                 ),
             },
         )
+
+
+async def test_shared_tool_advertises_both_parent_and_nested_destinations():
+    # Two disjoint scopes with a shared schema. Wrapping the parent first
+    # would hide the nested property before its alternative is installed.
+    fields = {"properties": {"data": {"properties": {"items": {"type": "string"}}}}}
+    captured = []
+
+    async def model(messages):
+        captured.append(messages[0]["content"])
+        yield END
+
+    tool = ReadTool(None, allow)
+    agent = guarded_agent(
+        model,
+        {"fetch": tool, "use": ReadTool(None, allow, parameters=fields)},
+        steps={
+            "source": Step("fetch"),
+            "whole": Step("use", {"id": "x"}, after="source", into=("data",)),
+            "part": Step("use", {"id": "y"}, after="source", into=("data", "items")),
+        },
+        verify=allow,
+        references=True,
+    )
+    await agent.start("opaque").result()
+    assert captured[0].count('"anyOf"') == 2

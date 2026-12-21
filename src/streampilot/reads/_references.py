@@ -19,7 +19,10 @@ class References:
         # Only the detached proposal catalog accepts a marker. The application
         # schema, authorization callback and executor see ordinary JSON values.
         schemas = {t["name"]: t["parameters"] for t in tools}
-        for name, path in {(s.tool, s.into) for s, _ in self.links}:
+        # Disjoint selectors can share a schema. Wrap children before their
+        # parents so adding anyOf never hides a path we still need to visit.
+        paths = {(s.tool, s.into) for s, _ in self.links}
+        for name, path in sorted(paths, key=lambda pair: (-len(pair[1]), pair)):
             node = schemas[name]
             for key in path:
                 node = node.get("properties", {}).get(key) if node else None
