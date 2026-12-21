@@ -39,6 +39,24 @@ def check_windows(root):
         raise ValueError("overlapping or reversed service windows")
 
 
+def stage_repo(target):
+    """Recreate the M6 source set before the auditor checks every recorded hash.
+
+    The workload scans all Python files. Modules added later must not become
+    inputs to a replay of the old repository.
+    """
+    sources = json.loads((REPORT / "repo/manifest.json").read_bytes())["sources"]
+    for path in (ROOT / "src/streampilot").rglob("*"):
+        relative = path.relative_to(ROOT)
+        if not path.is_file() or "__pycache__" in relative.parts:
+            continue
+        if path.suffix != ".py" or str(relative) in sources:
+            (target / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target / relative)
+    for name in ("eval", "scripts", "tests", "reports", "pyproject.toml", "uv.lock"):
+        (target / name).symlink_to(ROOT / name)
+
+
 def verify(study):
     python, auditor, extra = STUDIES[study]
     environment = {
@@ -52,8 +70,10 @@ def verify(study):
         "OMP_NUM_THREADS": "1",
     }
 
-    def run(*args):
-        subprocess.run([python, "-P", *args], cwd=ROOT, env=environment, check=True)
+    def run(*args, cwd=ROOT):
+        subprocess.run(
+            [ROOT / python, "-P", *args], cwd=cwd, env=environment, check=True
+        )
 
     folder = REPORT / study
     print(f"Checking {study} in a temporary directory", flush=True)
@@ -65,7 +85,11 @@ def verify(study):
             Path(tmp, "trials.jsonl").open("xb") as out,
         ):
             shutil.copyfileobj(f, out)
-        run(auditor, "--verify", "--root", tmp)
+        if study == "repo":
+            stage_repo(Path(tmp))
+            run(auditor, "--verify", "--root", tmp, cwd=tmp)
+        else:
+            run(auditor, "--verify", "--root", tmp)
     if study == "e2":
         run("eval/architecture_overlap.py", "--root", folder)
         run(REPORT / "analysis.py")

@@ -19,6 +19,8 @@ uv run --frozen python eval/m3_report.py reports/m3 --out runs/agent-replay.html
 
 用 `from streampilot.agent import Agent, ReadTool` 注册聊天模型、只读工具和完成校验。每次 `agent.start(goal)` 返回一个独立会话，可订阅事件、回答澄清、补充指令、替换目标或取消。模型没有 `WAIT` 指令，无需预建任务图。已有结构化模型流可直接接入 `AgentRuntime`。
 
+已知必做步骤的应用可以使用 [`guarded_agent`](docs/event-runtime.md#按声明检查只读调用)。它检查参数结构，向模型指出出错字段，并在完成前核对必做步骤。只有显式声明的原样传值才比较上下游数据。运行 `uv run --frozen python eval/guarded_handoff.py` 可离线检查[漏步和重试记录](reports/handoff/README.md#修复后的回放和重试)。
+
 **[切换模型协议](docs/event-runtime.md#切换模型协议)。** 默认沿用 JSONL。接入 Responses 事件流时传入 `protocol=NativeProtocol()`，沿用相同的工具、权限和调度器。运行 `uv run --offline --frozen python eval/architecture_fixtures.py --compare-protocols` 可离线核对两种协议的快照、事件顺序、回执和恢复行为。
 
 **改口与写入。** `ReadTool(reuse=...)` 允许应用按权限和数据版本重新核验旧读取。复用默认关闭。绑定 `WriteTool` 后，原始目标需要一次预先授权的写入，模型只能请求执行。协调器在交付前记账，对账确认后才允许报告成功。两种本地 SQLite 服务共用这条路径，分别演示通用 JSON 条件更新和模拟收件箱追加。

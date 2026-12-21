@@ -82,6 +82,36 @@ asyncio.run(main())
 - **应用的责任。** 名称、描述和 `parameters` 提供给模型。运行时检查帧结构和 JSON 边界。应用在 `authorize(turn, call)` 内验证参数、访问权限和前置证据，在 `verify(turn, text)` 内检查当前目标是否满足。工具回执里的 `error` 或 `*_status` 字段留在 `receipt.value` 内，框架不推断其含义。应用要自行处理这些字段。
 - **会话隔离。** 在运行中的 asyncio 循环调用 `start`。返回后即可发出控制请求，多个会话各有独立版本、队列、并发限制和预算。模型与工具回调由同一个 `Agent` 共享，需要自行处理跨会话状态。取消一个等待 `session.result()` 的协程不会取消会话。退出 `async with` 会取消尚未结束的会话并等它清理完毕。
 
+## 按声明检查只读调用
+
+应用已知必须做哪些读取时，可使用 [`guarded_agent`](../src/streampilot/reads/__init__.py)。它返回一个普通的 `Agent`，沿用原有会话、调度、授权和预算。原有 `Agent` 接口保持不变。
+
+下面假定应用已经注册了两个 `ReadTool`。第一个工具按接口约定返回 JSON 数组文本，第二个工具的 `items` 字段应接收完整数组。
+
+```python
+from streampilot.reads import Step, guarded_agent, json_result
+
+
+def make_agent(model, fetch, count, verify, job_id):
+    scope = {"job_id": job_id}
+    return guarded_agent(
+        model,
+        {"fetch": json_result(fetch, expected="array"), "count": count},
+        steps={
+            "load": Step("fetch", scope),
+            "total": Step("count", scope, after="load", into=("items",)),
+        },
+        verify=verify,
+    )
+```
+
+- **完成条件**。每个 `Step` 都要有本次修订中的成功回执。匹配工具名和指定的顶层参数，其余字段由工具声明和授权函数检查。同一工具的多个步骤须用不同字段值区分。声明过步骤的工具只允许匹配这些步骤的调用。未完成就提交答案会得到 `FINISH_REJECTED`。所有步骤完成后，应用的 `verify` 仍须通过。
+- **依赖和传值**。`after` 指向先声明的步骤。只有本轮推理开始时已经看到成功回执才能执行后续步骤。同轮猜测和旧版本证据不满足依赖。`into` 指明原样传值的字段路径，要求来源唯一，区分布尔、整数、浮点、空白及数组顺序，忽略对象键序。需要转换时省略 `into`，由应用检查转换结果。
+- **类型**。工具本身返回数组时直接注册 `fetch`。`json_result` 只用于明确约定为 JSON 文本的工具，只解码一层。非法 JSON、重复键、非有限数或类型不符都会产生 `FAILED`。普通字符串即使看起来像数组也保持原样。
+- **参数纠错**。只读工具的 `parameters` 可声明 `type`、`properties`、`required`、布尔型 `additionalProperties`、`items` 和 `enum`。支持类型列表，保留描述、标题、示例和默认值作为元数据。其他关键词在注册时拒绝。未声明必填的字段保持可选。结构错误不会进入授权或执行，下一轮模型快照中的拒绝回执附有 `argument_error`，例如 `{"code":"required","path":["params","items"]}`。模型可在剩余预算内重提调用。权限拒绝不会暴露授权原因，写入也不会自动重试。
+
+步骤及字段由应用显式提供。框架不解析用户措辞、工具名或回执中的业务状态。改口不会自动改变步骤定义，若流程改变，应用应使用新的声明。参见[两步读取示例](../eval/guarded_handoff.py)。
+
 ## 切换模型协议
 
 `Agent(model, tools, verify=verify)` 默认使用 `JsonlProtocol()`。更换协议时，同时换入与之匹配的模型回调。两种协议都从[同一份快照](../src/streampilot/agent/snapshot.py)构造每轮输入。Runtime 只接收 `ToolCall`、`Text` 和 `Finish`。
