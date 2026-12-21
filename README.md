@@ -33,6 +33,8 @@ uv run --frozen python eval/m3_report.py reports/m3 --out runs/agent-replay.html
 
 [自适应部分唤醒](docs/event-runtime.md#自适应部分唤醒)可按会话启用。在 [72 个真实仓库会话](reports/adaptive/README.md)中，慢检查组相对固定窗口少发 25% 的模型请求，12 次行号查询仍全部与检查重叠。相对等齐回执，平均节省 0.340 秒。快速检查没有触发提前唤醒。
 
+[KV 前缀缓存实测](reports/prefix/README.md)复跑了同一批任务。最长输入为 718 个 token，低于当前服务的 2,176 个 token 命中粒度。两种快照顺序都没有命中缓存，默认顺序保持不变。
+
 [M6 脚本实验](reports/m6/README.md)用虚拟时钟重现提前唤醒节省时间和拖慢任务的两类案例。另见[第一版暂停记录](reports/eryx-32/README.md)、[两轮 320 个会话的结果](reports/eryx-mini/README.md)和[随机回执与评分核对](reports/m6/README.md#随机回执与评分)。
 
 [Pi SDK 接入与对照](integrations/pi/README.md) 复用 Pi 的原生工具调用和 Python 调度器。装好依赖后运行 `npm --prefix integrations/pi run demo`，比较串行、原生并行和流式提前读取，同时查看 Python 冷启动与会话复用的时间差。示例使用内存中的 SSE 数据，不启动模型。另见 [Qwen4 真实调用的同步和错峰结果](reports/eryx-32/pi.md)。
