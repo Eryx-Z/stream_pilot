@@ -41,6 +41,8 @@ uv run --frozen python eval/m3_report.py reports/m3 --out runs/agent-replay.html
 
 [新版目录和两轮实测](reports/protocol-e1/ordered/README.md)核对了 JSONL 与 Native 的工具参数、回执传递和完成条件。固定同一段模型输出时，提前派发的收益主要取决于慢工具在输出中的位置。两轮真实会话仍未证明部分回执唤醒能稳定缩短整题耗时。备好固定版 AsyncTool 环境后，运行 `bash scripts/verify_ordered_e1.sh` 可离线复核。
 
+[结构约束和回执引用实测](reports/references/README.md)覆盖 360 个真实模型会话。两轮合计，三项约束让误报完成从 7 次降至 0 次。对长数组开启 [`references=True`](docs/event-runtime.md#引用完整回执值) 后，输出 token 减少 59.7%，总 token 基本持平。短任务的参数拒绝增加，引用默认关闭。
+
 [回执传递提示的独立验证](reports/handoff/README.md)覆盖 48 道新题和 74 道与 E1 无共同子任务的历史题。新题中直接传值的通过数一降一升，历史题两轮均下降。保留原提示。运行 `bash scripts/verify_handoff.sh novel` 可离线复核新题，备好 AsyncTool 后去掉 `novel` 即可复核全部 488 个会话。
 
 ## 财报和写入实验

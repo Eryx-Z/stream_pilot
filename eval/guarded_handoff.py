@@ -16,12 +16,12 @@ from streampilot.agent import dump_trace, replay_trace
 from streampilot.agent.protocol import freeze
 from streampilot.asynctool.policy import _invocation
 from streampilot.providers.streaming import valid_usage
-from streampilot.reads import Step, guarded_agent
+from streampilot.reads import Step, guarded_agent, json_result
 
 ROOT = Path(__file__).resolve().parents[1] / "reports/handoff/novel"
 
 
-def build_agent(problem, model, read, *, direct):
+def build_agent(problem, model, read, *, direct, references=False, encoded_array=False):
     """The fixture declares both reads, their single required fields and the dependency."""
     tools = {}
     for name, tool in catalog(problem, read).items():
@@ -32,11 +32,14 @@ def build_agent(problem, model, read, *, direct):
         )
 
     lookup, preview = problem.docs
+    if encoded_array:
+        tools[lookup["name"]] = json_result(tools[lookup["name"]], expected="array")
     (field,) = preview["parameters"]
     scope = {"task_id": problem.name}
     return guarded_agent(
         model,
         tools,
+        references=references,
         steps={
             "lookup": Step(lookup["name"], scope),
             "preview": Step(
