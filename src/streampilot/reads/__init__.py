@@ -17,6 +17,7 @@ from streampilot.agent import (
 )
 from streampilot.agent.protocol import freeze
 
+from ._references import References
 from ._schema import compile_check
 
 __all__ = ["Step", "guarded_agent", "json_result"]
@@ -124,11 +125,17 @@ def guarded_agent[Model](
     steps: Mapping[str, Step] | None = None,
     protocol: ModelProtocol[Model] | None = None,
     instructions: str = "",
+    references: bool = False,
     **options,
 ) -> Agent[Model]:
     """Add structural gates before authorization and final application verification."""
     steps = deepcopy(dict(steps or {}))
     _validate_steps(tools, steps)
+    if type(references) is not bool:
+        raise TypeError("references must be a boolean")
+    adapter = JsonlProtocol() if protocol is None else protocol
+    if references and any(s.into for s in steps.values()):
+        adapter = References(adapter, steps)
     checks = {}
 
     def protect(name, tool):
@@ -158,7 +165,7 @@ def guarded_agent[Model](
         model,
         {n: protect(n, t) for n, t in tools.items()},
         verify=complete,
-        protocol=_Feedback(JsonlProtocol() if protocol is None else protocol, checks),
+        protocol=_Feedback(adapter, checks),
         instructions=(
             instructions
             + "\nFor a DENIED read with argument_error, correct the indicated "

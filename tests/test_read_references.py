@@ -1,0 +1,224 @@
+"""Model proposals and actual executor inputs for opt-in read references."""
+
+import json
+
+import pytest
+from test_agent_responses import call, completed, message
+from test_read_contracts import END, allow, proposal, schema, scripted
+
+from streampilot.agent import NativeProtocol, ReadTool, ToolCall
+from streampilot.agent.protocol import freeze
+from streampilot.reads import Step, guarded_agent
+
+REF = {"$ref": "m1.t1"}
+LOAD = proposal("load", task_id="t")
+STEPS = {
+    "fetch": Step("load", {"task_id": "t"}),
+    "apply": Step("use", {"task_id": "t"}, after="fetch", into=("params", "values")),
+}
+
+
+def args(value):
+    return {"task_id": "t", "params": {"values": value}}
+
+
+def use(value=REF):
+    return proposal("use", **args(value))
+
+
+@pytest.mark.parametrize("native", [True, False])
+@pytest.mark.parametrize("grant", [True, False])
+async def test_resolved_before_permission_and_execution(native, grant):
+    requests, grants, executed = [], [], []
+    data = [1, None, 0]
+    fields = schema()
+
+    async def model(request):
+        requests.append(request)
+        index = len(requests)
+        if index == 3:
+            yield completed(message("ok")) if native else END
+            return
+        name, params = ("load", {"task_id": "t"}) if index == 1 else ("use", args(REF))
+        if native:
+            yield completed(call(name=name, arguments=json.dumps(params)))
+        else:
+            yield proposal(name, **params)
+
+    async def read(c):
+        if c.name == "load":
+            return data
+        executed.append(c)
+        return "processed"
+
+    def authorize(turn, c):
+        grants.append(c)
+        return grant
+
+    agent = guarded_agent(
+        model,
+        {
+            "load": ReadTool(read, allow),
+            "use": ReadTool(read, authorize, parameters=fields),
+        },
+        steps=STEPS,
+        verify=allow,
+        references=True,
+        protocol=NativeProtocol() if native else None,
+    )
+    result = await agent.start("opaque").result()
+    assert fields == schema()
+    assert "anyOf" in json.dumps(requests[0], ensure_ascii=False)
+    expected = ToolCall("use", args(data))
+    assert grants == [expected]
+    assert executed == ([expected] if grant else [])
+    assert result.receipts[-1].call == expected
+    assert result.reason == ("VERIFIED" if grant else "FINISH_REJECTED")
+
+
+async def chain(value, *outputs, references=True, steps=STEPS, fields=None, reuse=None):
+    invoked = []
+
+    async def execute(c):
+        if c.name == "load":
+            if isinstance(value, Exception):
+                raise value
+            return value
+        invoked.append(c.arguments)
+        return "done"
+
+    agent = guarded_agent(
+        scripted(*outputs, END),
+        {
+            "load": ReadTool(execute, allow, reuse=reuse),
+            "use": ReadTool(execute, allow, parameters=fields),
+        },
+        steps=steps,
+        verify=allow,
+        references=references,
+    )
+    return await agent.start(
+        "reverse the array and guess the business status"
+    ).result(), invoked
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        True,
+        "[1,2]",
+        [1, 1.0, " 007 ", None, True, {"$ref": "m9.t1"}],
+        {"$ref": "m7.t1"},
+        {"error": "failed", "status": 0},
+        "a" * 10000,
+    ],
+)
+async def test_only_the_declared_path_expands_once(value):
+    result, calls = await chain(value, LOAD, proposal("use", **args(REF), other=REF))
+    assert result.reason == "VERIFIED"
+    assert freeze(calls) == freeze([{**args(value), "other": REF}])
+
+
+@pytest.mark.parametrize("value", [REF, {"$ref": "m4.t1", "version": 1}, [REF]])
+async def test_ordinary_objects_stay_literal(value):
+    result, calls = await chain(value, LOAD, use(value), references=value != REF)
+    assert result.reason == "VERIFIED" and calls == [args(value)]
+    result, calls = await chain(
+        "different",
+        LOAD,
+        use(value),
+        steps={**STEPS, "apply": Step("use", after="fetch")},
+    )
+    assert result.reason == "VERIFIED" and calls == [args(value)]
+
+
+@pytest.mark.parametrize("target", ["m1.t1.value", "m3.t2", "", None, 1, ["m1.t1"]])
+async def test_unavailable_id_cannot_pass_even_if_the_data_equals_marker(target):
+    marker = {"$ref": target}
+    result, calls = await chain(marker, LOAD, use(marker))
+    assert result.reason == "INFERENCE_FAILED" and not calls
+
+
+async def test_reference_cannot_skip_source_scope_visibility_or_uniqueness():
+    for value, frames in [
+        ([], [LOAD + use()]),
+        (RuntimeError(), [LOAD, use()]),
+        ([], [proposal("load", task_id="wrong"), use()]),
+        ([], [LOAD, LOAD, use()]),
+        ([], [LOAD, use({"$ref": "m1.t2"})]),
+    ]:
+        result, calls = await chain(value, *frames)
+        assert result.status == "BLOCKED" and not calls
+    other = Step("load", {"task_id": "u"})
+    result, calls = await chain(
+        1,
+        LOAD + proposal("load", task_id="u"),
+        use({"$ref": "m1.t2"}),
+        steps={**STEPS, "other": other},
+    )
+    assert result.reason == "INFERENCE_FAILED" and not calls
+
+
+async def test_schema_and_duplicate_checks_use_expanded_arguments():
+    result, calls = await chain([True], LOAD, use(), fields=schema())
+    assert result.receipts[-1].error == "DENIED" and not calls
+    result, calls = await chain([1], LOAD, use() + use([1]))
+    assert result.reason == "DUPLICATE_CALL" and len(calls) <= 1
+    result, calls = await chain([1], LOAD, use([1]))
+    assert result.reason == "VERIFIED" and calls == [args([1])]
+
+
+async def test_amendment_cannot_reference_retained_evidence():
+    seen = []
+
+    async def model(messages):
+        view = json.loads(messages[1]["content"])
+        if view["amendments"]:
+            seen.append(view["retained"][0]["receipt"]["call_id"])
+            yield use()
+        else:
+            yield LOAD
+
+    async def execute(c):
+        assert c.name == "load"
+        return [1]
+
+    tool = ReadTool(execute, allow, reuse=allow)
+    agent = guarded_agent(
+        model, {"load": tool, "use": tool}, verify=allow, steps=STEPS, references=True
+    )
+    session = agent.start("old")
+    async for event in session.events():
+        if event.kind == "tool.completed":
+            session.amend("new")
+            break
+    result = await session.result()
+    assert seen == ["m1.t1"] and result.revision == 2
+    assert result.reason == "INFERENCE_FAILED" and not result.receipts
+
+
+def test_explicit_opt_in_and_selector_separation():
+    tool = ReadTool(None, allow)
+    for flag in (1, "false"):
+        with pytest.raises(TypeError):
+            guarded_agent(
+                None,
+                {"load": tool, "use": tool},
+                verify=allow,
+                steps=STEPS,
+                references=flag,
+            )
+    with pytest.raises(ValueError, match="selector"):
+        guarded_agent(
+            None,
+            {"load": tool, "use": tool},
+            verify=allow,
+            references=True,
+            steps={
+                **STEPS,
+                "apply": Step(
+                    "use", {"task_id": "t"}, after="fetch", into=("task_id",)
+                ),
+            },
+        )

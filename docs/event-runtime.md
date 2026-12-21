@@ -112,6 +112,20 @@ def make_agent(model, fetch, count, verify, job_id):
 
 步骤及字段由应用显式提供。框架不解析用户措辞、工具名或回执中的业务状态。改口不会自动改变步骤定义，若流程改变，应用应使用新的声明。参见[两步读取示例](../eval/guarded_handoff.py)。
 
+### 引用完整回执值
+
+在上面的 `guarded_agent(...)` 调用中加入 `references=True`，模型就可以引用已看到的成功回执。假设当前任务为 `J7`，`fetch` 的回执编号为 `m1.t1`，值为 `["007","19"]`。模型可提交下面这条调用。
+
+```json
+{"type":"TOOL_CALL","name":"count","arguments":{"job_id":"J7","items":{"$ref":"m1.t1"}}}
+```
+
+运行时只在匹配步骤的 `into` 路径展开一次，取出 `after` 指定的回执值。去重、类型检查、授权、执行及后续快照看到的都是 `items: ["007","19"]`。模型也可以直接提交完整数组。JSONL 与 Native 共用这套规则。
+
+- 默认关闭。开启后，仅该字段的单键对象 `{"$ref":"调用编号"}` 有特殊意义。其他字段、带额外键的对象和回执内容都按普通数据处理。若该字段本身要接收同形的字面对象，请保持关闭。
+- 引用限当前修订、本轮推理开始时已可见的成功前置读取。无效编号、旧回执、同轮猜测或错误来源会终止该次推理，返回 `INFERENCE_FAILED`。前置成功回执不唯一时，原有传值检查仍会拒绝执行。引用不能改变步骤的匹配字段。
+- 提供完整的 `parameters.properties` 路径时，模型看到的字段声明会增加 `anyOf` 选项。工具原始声明保持不变。引用不支持取子字段、排序或格式转换。需要处理数据时，省略 `into`，由应用检查结果。
+
 ## 切换模型协议
 
 `Agent(model, tools, verify=verify)` 默认使用 `JsonlProtocol()`。更换协议时，同时换入与之匹配的模型回调。两种协议都从[同一份快照](../src/streampilot/agent/snapshot.py)构造每轮输入。Runtime 只接收 `ToolCall`、`Text` 和 `Finish`。
