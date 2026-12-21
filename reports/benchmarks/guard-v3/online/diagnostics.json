@@ -1,0 +1,140 @@
+{
+  "delays": [
+    {
+      "delay": 0,
+      "guard": {
+        "tasks": 712,
+        "vetoes": 3,
+        "stalled": 1,
+        "stalled_passed": 1,
+        "stalled_lost": 0,
+        "stalled_gain": 1,
+        "same3": 1,
+        "pending3": 0,
+        "any_pending": 0,
+        "blocked": 1,
+        "last_blocked_on_passed_task": 1,
+        "ready_all_pass": 1
+      },
+      "all_failed_subtask_first_gap": {
+        "params": 443,
+        "missing": 122,
+        "state": 5,
+        "earlier": 15
+      },
+      "regressed_task_failed_subtask_first_gap": {
+        "params": 17,
+        "missing": 9,
+        "state": 1,
+        "earlier": 1
+      },
+      "lost_without_block": 27,
+      "stalled_same3": 1
+    },
+    {
+      "delay": 1,
+      "guard": {
+        "tasks": 712,
+        "vetoes": 219,
+        "stalled": 52,
+        "stalled_passed": 10,
+        "stalled_lost": 4,
+        "stalled_gain": 5,
+        "same3": 48,
+        "pending3": 46,
+        "any_pending": 52,
+        "blocked": 91,
+        "stalled_missing": 9,
+        "last_blocked_on_passed_task": 23,
+        "ready_all_pass": 27,
+        "stalled_state": 6,
+        "stalled_params": 31
+      },
+      "all_failed_subtask_first_gap": {
+        "params": 451,
+        "missing": 132,
+        "state": 22,
+        "earlier": 25
+      },
+      "regressed_task_failed_subtask_first_gap": {
+        "params": 23,
+        "earlier": 4,
+        "state": 3,
+        "missing": 17
+      },
+      "lost_without_block": 36,
+      "stalled_same3": 48
+    }
+  ],
+  "changed_receiver": {
+    "0-base": {
+      "counts": {
+        "evaluated": 712,
+        "sends": 171,
+        "reference_target_mismatch": 8,
+        "affected_tasks": 0
+      },
+      "ids": []
+    },
+    "0-v3": {
+      "counts": {
+        "evaluated": 712,
+        "sends": 177,
+        "reference_target_mismatch": 9,
+        "affected_tasks": 0
+      },
+      "ids": []
+    },
+    "1-base": {
+      "counts": {
+        "evaluated": 712,
+        "sends": 286,
+        "reference_target_mismatch": 30,
+        "target_only_change": 20,
+        "original_pending": 17,
+        "correct_to_wrong": 0,
+        "after_success": 3,
+        "affected_tasks": 14
+      },
+      "ids": [
+        "message_12#message_21",
+        "file_32#message_7",
+        "vehicle_11#message_11",
+        "GAC_3#message_3",
+        "message_6#message_11#message_15",
+        "message_1#message_6#message_7",
+        "message_0#message_4#message_18",
+        "message_6#message_16#message_19",
+        "message_3#message_11#message_22",
+        "DSACM_40#posting_2#message_11",
+        "trading_8#vehicle_13#message_8",
+        "file_10#GAC_13#message_16",
+        "vehicle_5#GAC_19#message_16",
+        "vehicle_0#message_16#travel_0"
+      ]
+    },
+    "1-v3": {
+      "counts": {
+        "evaluated": 712,
+        "sends": 180,
+        "reference_target_mismatch": 13,
+        "target_only_change": 5,
+        "original_pending": 4,
+        "correct_to_wrong": 0,
+        "after_success": 1,
+        "affected_tasks": 5
+      },
+      "ids": [
+        "message_12#message_21",
+        "NAMO_21#message_3",
+        "posting_2#message_3",
+        "message_3#message_4#message_5",
+        "GAC_21#posting_11#message_0"
+      ]
+    }
+  },
+  "pending_parameter_signal": {
+    "base": 25,
+    "v3": 18
+  }
+}

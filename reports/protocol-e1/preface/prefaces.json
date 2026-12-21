@@ -1,0 +1,190 @@
+{
+  "GAC_3#GAC_4#GAC_19": [
+    {
+      "turn": 2,
+      "calls": 5,
+      "started": 5,
+      "denied": 0
+    }
+  ],
+  "SM_4#SM_15#SM_23": [
+    {
+      "turn": 3,
+      "calls": 3,
+      "started": 3,
+      "denied": 0
+    }
+  ],
+  "NAMO_22#SM_30": [
+    {
+      "turn": 3,
+      "calls": 1,
+      "started": 0,
+      "denied": 1
+    },
+    {
+      "turn": 4,
+      "calls": 3,
+      "started": 0,
+      "denied": 3
+    },
+    {
+      "turn": 6,
+      "calls": 3,
+      "started": 0,
+      "denied": 3
+    }
+  ],
+  "SM_2#SM_5#SM_23": [
+    {
+      "turn": 2,
+      "calls": 1,
+      "started": 1,
+      "denied": 0
+    },
+    {
+      "turn": 3,
+      "calls": 2,
+      "started": 2,
+      "denied": 0
+    }
+  ],
+  "SM_19#SM_28": [
+    {
+      "turn": 2,
+      "calls": 2,
+      "started": 2,
+      "denied": 0
+    }
+  ],
+  "NAMO_1#NAMO_5#NAMO_15": [
+    {
+      "turn": 2,
+      "calls": 3,
+      "started": 3,
+      "denied": 0
+    }
+  ],
+  "GAC_1#GAC_14": [
+    {
+      "turn": 2,
+      "calls": 1,
+      "started": 1,
+      "denied": 0
+    },
+    {
+      "turn": 3,
+      "calls": 1,
+      "started": 1,
+      "denied": 0
+    },
+    {
+      "turn": 4,
+      "calls": 2,
+      "started": 2,
+      "denied": 0
+    }
+  ],
+  "GAC_3#GAC_16#GAC_27": [
+    {
+      "turn": 2,
+      "calls": 3,
+      "started": 3,
+      "denied": 0
+    }
+  ],
+  "SM_12#SM_18#SM_28": [
+    {
+      "turn": 1,
+      "calls": 3,
+      "started": 3,
+      "denied": 0
+    },
+    {
+      "turn": 2,
+      "calls": 4,
+      "started": 0,
+      "denied": 4
+    },
+    {
+      "turn": 3,
+      "calls": 4,
+      "started": 4,
+      "denied": 0
+    },
+    {
+      "turn": 4,
+      "calls": 1,
+      "started": 1,
+      "denied": 0
+    },
+    {
+      "turn": 5,
+      "calls": 1,
+      "started": 1,
+      "denied": 0
+    }
+  ],
+  "DSACM_5#DSACM_15#DSACM_26": [
+    {
+      "turn": 1,
+      "calls": 1,
+      "started": 1,
+      "denied": 0
+    }
+  ],
+  "NAMO_12#NAMO_19": [
+    {
+      "turn": 3,
+      "calls": 2,
+      "started": 2,
+      "denied": 0
+    }
+  ],
+  "NAMO_0#NAMO_4": [
+    {
+      "turn": 2,
+      "calls": 2,
+      "started": 2,
+      "denied": 0
+    }
+  ],
+  "TAFC_1#TAFC_30#TAFC_42": [
+    {
+      "turn": 1,
+      "calls": 3,
+      "started": 3,
+      "denied": 0
+    }
+  ],
+  "GAC_5#GAC_26": [
+    {
+      "turn": 3,
+      "calls": 2,
+      "started": 2,
+      "denied": 0
+    }
+  ],
+  "DSACM_9#DSACM_35#DSACM_51": [
+    {
+      "turn": 1,
+      "calls": 3,
+      "started": 3,
+      "denied": 0
+    },
+    {
+      "turn": 2,
+      "calls": 3,
+      "started": 3,
+      "denied": 0
+    }
+  ],
+  "DSACM_4#DSACM_7": [
+    {
+      "turn": 2,
+      "calls": 2,
+      "started": 2,
+      "denied": 0
+    }
+  ]
+}

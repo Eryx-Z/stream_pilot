@@ -10,9 +10,11 @@ from enum import Enum
 
 from streampilot.core.journal import digest
 
-from . import prompts
+from . import prompts, streaming
 from .billing import Rates, amount, usd
 
+loopback = streaming.loopback
+QWEN4 = streaming.QWEN4
 LOCAL = "llama.cpp"
 ROUTED = "llama.cpp-route"
 LOCAL_SLOTS = (1, 4, 5, 6, 8)
@@ -21,7 +23,6 @@ MOCK = "mock-responses"
 OPENAI = "https://api.openai.com/v1"
 LEGACY_9B = "Qwen/Qwen3.5-9B"
 SMALL = "Qwen/Qwen3.5-2B"
-QWEN4 = "Qwen/Qwen4-35B-A3B"
 MAIN = QWEN4
 _PORTS = {LEGACY_9B: 18082, SMALL: 18083, QWEN4: 18084}
 _QWEN4_SHARDS = (
@@ -60,22 +61,6 @@ _BUILDS = {
         "bd122b7c9983b1cdc1f12d44b8dfe20778ba3a7f78b4410ecb1ef62657ef6e99",
     ),
 }
-
-
-def loopback(base: str) -> str:
-    if (
-        not isinstance(base, str)
-        or not (
-            match := re.fullmatch(
-                r"http://(?:127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})/v1", base
-            )
-        )
-        or int(match[1]) > 65535
-    ):
-        raise ValueError(
-            "模型端点须使用本机回环地址、有效端口及 /v1，不可带凭据或查询参数"
-        )
-    return base
 
 
 def default_endpoint(model: str) -> str:

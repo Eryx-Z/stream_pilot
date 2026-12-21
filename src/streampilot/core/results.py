@@ -249,3 +249,23 @@ def rebind(
                 )
             break
     j.emit(run, "sources.active", sources=sources(j, run))
+
+
+def reads_changed(reads: tuple[str, ...], changes: tuple[str, ...]) -> bool:
+    """Compare canonical JSON pointers by segments, including the root pointer."""
+
+    def segments(path):
+        if not path:
+            return ()
+        if not path.startswith("/"):
+            raise ValueError("expected an absolute selector")
+        return tuple(path[1:].split("/"))
+
+    paths = [segments(path) for path in reads]
+    for change in changes:
+        edited = segments(change)
+        for read in paths:
+            length = min(len(edited), len(read))
+            if read[:length] == edited[:length]:
+                return True
+    return False

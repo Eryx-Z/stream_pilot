@@ -1,0 +1,361 @@
+[
+  {
+    "case": "NAMO_3#SM_13#TAFC_17",
+    "arm": "JSONL",
+    "original": "INFERENCE_LIMIT",
+    "turn": 1,
+    "items": [],
+    "error": null,
+    "proposals": {
+      "authorized": 3
+    },
+    "usage": {
+      "input_tokens": 1150,
+      "output_tokens": 93,
+      "total_tokens": 1243,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "DSACM_43#NAMO_11",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "message",
+      "function_call",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 967,
+      "output_tokens": 231,
+      "total_tokens": 1198,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "GAC_3#GAC_4#GAC_19",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "message"
+    ],
+    "error": null,
+    "proposals": {
+      "Text": 1,
+      "Finish": 1
+    },
+    "usage": {
+      "input_tokens": 1701,
+      "output_tokens": 264,
+      "total_tokens": 1965,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "DSACM_5#DSACM_15#DSACM_26",
+    "arm": "JSONL",
+    "original": "INFERENCE_LIMIT",
+    "turn": 1,
+    "items": [],
+    "error": null,
+    "proposals": {
+      "authorized": 3
+    },
+    "usage": {
+      "input_tokens": 1562,
+      "output_tokens": 138,
+      "total_tokens": 1700,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "SM_4#SM_15#SM_23",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 3,
+    "items": [
+      "message",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 1675,
+      "output_tokens": 197,
+      "total_tokens": 1872,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "SM_2#SM_5#SM_23",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "message",
+      "function_call",
+      "function_call",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 1459,
+      "output_tokens": 320,
+      "total_tokens": 1779,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "SM_19#SM_28",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "message",
+      "function_call",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 1064,
+      "output_tokens": 203,
+      "total_tokens": 1267,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "NAMO_1#NAMO_5#NAMO_15",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "message",
+      "function_call",
+      "function_call",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 1588,
+      "output_tokens": 410,
+      "total_tokens": 1998,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "GAC_1#GAC_14",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "message",
+      "function_call",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 1065,
+      "output_tokens": 230,
+      "total_tokens": 1295,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "DSACM_9#DSACM_35#DSACM_51",
+    "arm": "JSONL",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [],
+    "error": null,
+    "proposals": {
+      "authorized": 3
+    },
+    "usage": {
+      "input_tokens": 1485,
+      "output_tokens": 175,
+      "total_tokens": 1660,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "DSACM_4#DSACM_7",
+    "arm": "JSONL",
+    "original": "INFERENCE_LIMIT",
+    "turn": 1,
+    "items": [],
+    "error": null,
+    "proposals": {
+      "authorized": 2
+    },
+    "usage": {
+      "input_tokens": 1125,
+      "output_tokens": 86,
+      "total_tokens": 1211,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "SM_12#SM_18#SM_28",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "function_call",
+      "function_call",
+      "function_call"
+    ],
+    "error": null,
+    "proposals": {
+      "authorized": 3
+    },
+    "usage": {
+      "input_tokens": 1651,
+      "output_tokens": 173,
+      "total_tokens": 1824,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "DSACM_5#DSACM_15#DSACM_26",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 1,
+    "items": [
+      "function_call",
+      "function_call",
+      "function_call"
+    ],
+    "error": null,
+    "proposals": {
+      "authorized": 3
+    },
+    "usage": {
+      "input_tokens": 1545,
+      "output_tokens": 208,
+      "total_tokens": 1753,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "NAMO_12#NAMO_19",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 1,
+    "items": [
+      "function_call",
+      "function_call",
+      "function_call"
+    ],
+    "error": null,
+    "proposals": {
+      "denied_parameters": 3
+    },
+    "usage": {
+      "input_tokens": 1059,
+      "output_tokens": 168,
+      "total_tokens": 1227,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "SM_18#SM_19#SM_30",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 1,
+    "items": [
+      "function_call",
+      "function_call",
+      "function_call",
+      "function_call"
+    ],
+    "error": null,
+    "proposals": {
+      "authorized": 4
+    },
+    "usage": {
+      "input_tokens": 1359,
+      "output_tokens": 207,
+      "total_tokens": 1566,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "GAC_5#GAC_26",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 3,
+    "items": [
+      "message",
+      "function_call",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 1003,
+      "output_tokens": 224,
+      "total_tokens": 1227,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "DSACM_9#DSACM_35#DSACM_51",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 1,
+    "items": [
+      "message",
+      "function_call"
+    ],
+    "error": "mixed terminal output",
+    "proposals": {},
+    "usage": {
+      "input_tokens": 1226,
+      "output_tokens": 60,
+      "total_tokens": 1286,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  },
+  {
+    "case": "DSACM_4#DSACM_7",
+    "arm": "Native",
+    "original": "INFERENCE_FAILED",
+    "turn": 2,
+    "items": [
+      "function_call",
+      "function_call"
+    ],
+    "error": null,
+    "proposals": {
+      "authorized": 2
+    },
+    "usage": {
+      "input_tokens": 1270,
+      "output_tokens": 138,
+      "total_tokens": 1408,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0
+    }
+  }
+]

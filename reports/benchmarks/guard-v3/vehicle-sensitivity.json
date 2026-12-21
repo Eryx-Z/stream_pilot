@@ -1,0 +1,24 @@
+{
+  "offline": true,
+  "task_id": "vehicle_9#vehicle_10",
+  "source": "v3_delayed_diagnostic",
+  "policy_version": 3,
+  "saved": {
+    "calls": 8,
+    "turns": 10,
+    "stop": "all_completed",
+    "acc_task": 0,
+    "acc_config": 1,
+    "acc_final": 0,
+    "subtasks_passed": 0
+  },
+  "omit_optional_unit": {
+    "calls": 8,
+    "turns": 10,
+    "stop": "all_completed",
+    "acc_task": 1,
+    "acc_config": 1,
+    "acc_final": 1,
+    "subtasks_passed": 2
+  }
+}

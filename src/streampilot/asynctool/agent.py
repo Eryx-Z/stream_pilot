@@ -25,6 +25,14 @@ OPTIONS = {
 DONE = {"content": "ALL COMPLETED"}
 
 
+class GuardLimit(str):
+    """A rejected proposal used the last available decision. Never dispatch it."""
+
+
+class GuardStalled(str):
+    """Repeated vetoes without progress. Preserve the proposal, never dispatch it."""
+
+
 class OutputLimit(str):
     """Preserve text for audit, but never dispatch a length-limited response."""
 
@@ -167,6 +175,12 @@ class Calls:
         self.stop = "turn_limit"
 
     def input_extract(self, reply):
+        if isinstance(reply, GuardStalled):
+            self.stop = "guard_stalled"
+            return None
+        if isinstance(reply, GuardLimit):
+            self.stop = "guard_limit"
+            return None
         if isinstance(reply, OutputLimit):
             self.stop = "output_limit"
             return None

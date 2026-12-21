@@ -1,0 +1,1304 @@
+{
+  "Message": {
+    "NAMO_3#SM_13#TAFC_17": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 31.018129304,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 9,
+      "returned": 9,
+      "denied": 0,
+      "input_tokens": 4112,
+      "output_tokens": 465,
+      "total_tokens": 4577,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "TAFC_0#TAFC_21#TAFC_25": {
+      "wave": 0,
+      "reason": "FINISH_REJECTED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 49.877083604,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 13,
+      "returned": 13,
+      "denied": 0,
+      "input_tokens": 8896,
+      "output_tokens": 1325,
+      "total_tokens": 10221,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "DSACM_5#DSACM_15#DSACM_26": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "no_calls",
+      "cost_s": 60.0,
+      "elapsed_s": 49.400243339,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 0,
+      "returned": 0,
+      "denied": 9,
+      "input_tokens": 5347,
+      "output_tokens": 844,
+      "total_tokens": 6191,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": "unfinished output item",
+      "without_exact": 0
+    },
+    "NAMO_12#NAMO_19": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 26.49377018,
+      "elapsed_s": 26.49377018,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 5,
+      "returned": 5,
+      "denied": 0,
+      "input_tokens": 3695,
+      "output_tokens": 400,
+      "total_tokens": 4095,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "SM_18#SM_19#SM_30": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 27.075324416,
+      "elapsed_s": 27.075324416,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 4744,
+      "output_tokens": 358,
+      "total_tokens": 5102,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_0#NAMO_4": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 16.07566993,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 2965,
+      "output_tokens": 206,
+      "total_tokens": 3171,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "TAFC_1#TAFC_30#TAFC_42": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 42.670057379,
+      "elapsed_s": 42.670057379,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 12,
+      "returned": 12,
+      "denied": 0,
+      "input_tokens": 6213,
+      "output_tokens": 959,
+      "total_tokens": 7172,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "GAC_5#GAC_26": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 46.563707327,
+      "elapsed_s": 46.563707327,
+      "requests": 7,
+      "missing_usage": 0,
+      "reads": 12,
+      "returned": 12,
+      "denied": 0,
+      "input_tokens": 9013,
+      "output_tokens": 928,
+      "total_tokens": 9941,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "DSACM_9#DSACM_35#DSACM_51": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 33.562963591,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 5931,
+      "output_tokens": 655,
+      "total_tokens": 6586,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "DSACM_4#DSACM_7": {
+      "wave": 0,
+      "reason": "FINISH_REJECTED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 42.144675644,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 5,
+      "returned": 5,
+      "denied": 0,
+      "input_tokens": 5297,
+      "output_tokens": 1040,
+      "total_tokens": 6337,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "DSACM_43#NAMO_11": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 16.97070095,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 2915,
+      "output_tokens": 217,
+      "total_tokens": 3132,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "GAC_3#GAC_4#GAC_19": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 36.232169758,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4757,
+      "output_tokens": 987,
+      "total_tokens": 5744,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_4#SM_15#SM_23": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 32.144740523,
+      "elapsed_s": 32.144740523,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 7744,
+      "output_tokens": 514,
+      "total_tokens": 8258,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_22#SM_30": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "configuration",
+      "cost_s": 60.0,
+      "elapsed_s": 40.594270127,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 13,
+      "returned": 13,
+      "denied": 0,
+      "input_tokens": 7881,
+      "output_tokens": 780,
+      "total_tokens": 8661,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_2#SM_5#SM_23": {
+      "wave": 1,
+      "reason": "FINISH_REJECTED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 41.84345117,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 7636,
+      "output_tokens": 1007,
+      "total_tokens": 8643,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_19#SM_28": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 16.225097364,
+      "elapsed_s": 16.225097364,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 3237,
+      "output_tokens": 216,
+      "total_tokens": 3453,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_1#NAMO_5#NAMO_15": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 28.826699104,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4744,
+      "output_tokens": 533,
+      "total_tokens": 5277,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "GAC_1#GAC_14": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 24.152304333,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4716,
+      "output_tokens": 414,
+      "total_tokens": 5130,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "GAC_3#GAC_16#GAC_27": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 22.927334712,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4833,
+      "output_tokens": 362,
+      "total_tokens": 5195,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_12#SM_18#SM_28": {
+      "wave": 1,
+      "reason": "FINISH_REJECTED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 39.319374409,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 4991,
+      "output_tokens": 743,
+      "total_tokens": 5734,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    }
+  },
+  "Finish": {
+    "DSACM_43#NAMO_11": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 26.11163903,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 1956,
+      "output_tokens": 213,
+      "total_tokens": 2169,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": "missing answer or calls",
+      "without_exact": 0
+    },
+    "GAC_3#GAC_4#GAC_19": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 30.100705123,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 3119,
+      "output_tokens": 380,
+      "total_tokens": 3499,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": "missing answer or calls",
+      "without_exact": 0
+    },
+    "SM_4#SM_15#SM_23": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 44.187761625,
+      "elapsed_s": 44.187761625,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 8094,
+      "output_tokens": 971,
+      "total_tokens": 9065,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_22#SM_30": {
+      "wave": 0,
+      "reason": "INFERENCE_LIMIT",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 55.268385352,
+      "requests": 8,
+      "missing_usage": 0,
+      "reads": 3,
+      "returned": 3,
+      "denied": 19,
+      "input_tokens": 14913,
+      "output_tokens": 1762,
+      "total_tokens": 16675,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "function_call",
+        "function_call",
+        "function_call"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "ToolCall",
+        "ToolCall",
+        "ToolCall"
+      ],
+      "without_exact": 0
+    },
+    "SM_2#SM_5#SM_23": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 32.511285675,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 6256,
+      "output_tokens": 604,
+      "total_tokens": 6860,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_19#SM_28": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 21.400304642,
+      "requests": 2,
+      "missing_usage": 1,
+      "reads": 2,
+      "returned": 2,
+      "denied": 0,
+      "input_tokens": 1007,
+      "output_tokens": 181,
+      "total_tokens": 1188,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": "missing answer or calls",
+      "without_exact": 0
+    },
+    "NAMO_1#NAMO_5#NAMO_15": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 39.760146783,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4954,
+      "output_tokens": 1177,
+      "total_tokens": 6131,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "GAC_1#GAC_14": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 28.399916093,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 4642,
+      "output_tokens": 530,
+      "total_tokens": 5172,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "GAC_3#GAC_16#GAC_27": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 32.517727941,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 5043,
+      "output_tokens": 630,
+      "total_tokens": 5673,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_12#SM_18#SM_28": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 47.97310758,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 9,
+      "returned": 9,
+      "denied": 0,
+      "input_tokens": 9105,
+      "output_tokens": 986,
+      "total_tokens": 10091,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "NAMO_3#SM_13#TAFC_17": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 31.231111721,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 1,
+      "input_tokens": 5801,
+      "output_tokens": 534,
+      "total_tokens": 6335,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "TAFC_0#TAFC_21#TAFC_25": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 39.673473795,
+      "elapsed_s": 39.673473795,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 4953,
+      "output_tokens": 1058,
+      "total_tokens": 6011,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "DSACM_5#DSACM_15#DSACM_26": {
+      "wave": 1,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 45.624676045,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 8,
+      "returned": 8,
+      "denied": 0,
+      "input_tokens": 5735,
+      "output_tokens": 682,
+      "total_tokens": 6417,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": "unfinished output item",
+      "without_exact": 0
+    },
+    "NAMO_12#NAMO_19": {
+      "wave": 1,
+      "reason": "INFERENCE_LIMIT",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "no_calls",
+      "cost_s": 60.0,
+      "elapsed_s": 52.720549569,
+      "requests": 8,
+      "missing_usage": 0,
+      "reads": 0,
+      "returned": 0,
+      "denied": 24,
+      "input_tokens": 14429,
+      "output_tokens": 1507,
+      "total_tokens": 15936,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "function_call",
+        "function_call",
+        "function_call"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "ToolCall",
+        "ToolCall",
+        "ToolCall"
+      ],
+      "without_exact": 0
+    },
+    "SM_18#SM_19#SM_30": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 27.729331819,
+      "elapsed_s": 27.729331819,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 4954,
+      "output_tokens": 381,
+      "total_tokens": 5335,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_0#NAMO_4": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 21.686528347,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 3175,
+      "output_tokens": 298,
+      "total_tokens": 3473,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "TAFC_1#TAFC_30#TAFC_42": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 36.238208516,
+      "elapsed_s": 36.238208516,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4358,
+      "output_tokens": 730,
+      "total_tokens": 5088,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "GAC_5#GAC_26": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 28.926686881,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 3229,
+      "output_tokens": 490,
+      "total_tokens": 3719,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "DSACM_9#DSACM_35#DSACM_51": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 33.897800345,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 6070,
+      "output_tokens": 670,
+      "total_tokens": 6740,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "DSACM_4#DSACM_7": {
+      "wave": 1,
+      "reason": "INFERENCE_LIMIT",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "no_calls",
+      "cost_s": 60.0,
+      "elapsed_s": 53.397698849,
+      "requests": 8,
+      "missing_usage": 0,
+      "reads": 0,
+      "returned": 0,
+      "denied": 16,
+      "input_tokens": 13421,
+      "output_tokens": 1671,
+      "total_tokens": 15092,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call",
+        "function_call"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "ToolCall",
+        "ToolCall"
+      ],
+      "without_exact": 0
+    }
+  }
+}

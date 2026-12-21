@@ -1,0 +1,1 @@
+{"clients":1,"description":"eryx vllm-frontend-rs 0.1.dev26393+gf247de72b Qwen4-35B-A3B NVFP4+FP8 DFlash2-K7 max_seq=32 context=65536 gpu_mem=0.75","partial_grace_ms":200,"single_plan_sha256":"03384acb2d52d4b4e4f8ff5538adb40e6dc82a28ac45fcc72b951ad9fb3143d8","single_runner_sha256":"19d7c623d44efcbb25e8ddfce4962a9f6bcad16336358b6f5659dad000a561fb"}

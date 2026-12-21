@@ -1,0 +1,10 @@
+{
+  "base_commit": "95cd67540528c6a120236382cdf6f838717c252a",
+  "upstream_bench_sha256": "8c481b72c82d383fbcb0d7bcee0d658e921f3497ff1c984e96bc4a80b0288e49",
+  "csv_sha256": {
+    "guard-v3/online/outcomes.csv": "3ecc6c54a4f86df0a08fa59b8cd08b779d81c75d7d6c005db2008aafa6cfa60a",
+    "guard-v3/online/development.csv": "1f06d0d234bd5cc1ebdc7f8446629f301af60bf81af1ee9fc3b0684b8df88c93",
+    "guard-wait/development.csv": "fd17e91d5efc6e5150837c2d9f3fae8a6ffe8875b13bde82940b98fab97cabca",
+    "asynctool-tasks.csv": "7f1ca590f57c611153721f899b77114ab38194c254ca7150ac152f42556f61c6"
+  }
+}

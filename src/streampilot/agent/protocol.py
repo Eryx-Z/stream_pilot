@@ -1,0 +1,220 @@
+"""Business-neutral proposals, input snapshots and tool results."""
+
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+from streampilot._json import load_object
+
+type JSON = None | bool | int | float | str | list[JSON] | dict[str, JSON]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    name: str
+    arguments: dict[str, JSON] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Text:
+    text: str
+    question: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Finish:
+    """A candidate. Only the runtime can publish after a clean end of stream."""
+
+
+type Proposal = ToolCall | Text | Finish
+
+
+@dataclass(frozen=True, slots=True)
+class Pending:
+    call_id: str
+    call: ToolCall
+
+
+@dataclass(frozen=True, slots=True)
+class Receipt:
+    call_id: str
+    call: ToolCall
+    value: JSON = None
+    error: Literal["FAILED", "TIMEOUT", "DENIED"] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    """An earlier successful read. Never doubles as a receipt of the current goal."""
+
+    origin_revision: int
+    receipt: Receipt
+
+
+@dataclass(frozen=True, slots=True)
+class WriteOutcome:
+    """A journal observation. Even a withdrawn operation can have a real effect."""
+
+    revision: int
+    call_id: str
+    name: str
+    operation_id: str
+    attempt_id: str | None
+    state: Literal["POSSIBLE", "APPLIED", "UNKNOWN", "ABSENT", "CONFLICT", "RECHECK"]
+    secondary_failures: tuple[str, ...] = ()
+    residual: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Clarification:
+    seq: int
+    question: str
+    reply: str
+
+
+@dataclass(frozen=True, slots=True)
+class Turn:
+    """Private copy for one inference. input_seq covers only inputs seen by the model."""
+
+    revision: int
+    inference_id: str
+    input_seq: int
+    messages: tuple[str, ...]
+    receipts: tuple[Receipt, ...]
+    pending: tuple[Pending, ...]
+    clarifications: tuple[Clarification, ...]
+    amendments: tuple[str, ...] = ()
+    retained: tuple[Evidence, ...] = ()
+    write: WriteOutcome | None = None
+
+
+class ModelAdapter(Protocol):
+    """A bound inference stream. Runtime alone decides how to act on proposals."""
+
+    def __call__(self, turn: Turn, /) -> AsyncIterator[Proposal]: ...
+
+
+class ModelProtocol[Model](Protocol):
+    """Bind one provider and detached, public tool descriptions to one session."""
+
+    def bind(
+        self,
+        model: Model,
+        tools: list[dict],
+        *,
+        instructions: str,
+        reuse: bool,
+        write: dict[str, str] | None,
+    ) -> ModelAdapter: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ReadTool:
+    """A read or computation. Only authorize grants access, never the model schema."""
+
+    execute: Callable[[ToolCall], Awaitable[JSON]]
+    authorize: Callable[[Turn, ToolCall], bool]
+    allow_repeated: bool = field(default=False, kw_only=True)
+    description: str = field(default="", kw_only=True)
+    parameters: dict[str, JSON] | None = field(default=None, kw_only=True)
+    reuse: Callable[[Turn, Evidence], bool] | None = field(default=None, kw_only=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    seq: int
+    at_ns: int
+    kind: str
+    revision: int
+    source: str
+    detail: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    status: Literal["COMPLETED", "CANCELLED", "BLOCKED"]
+    reason: str
+    revision: int
+    text: str | None
+    receipts: tuple[Receipt, ...]
+    events: tuple[Event, ...]
+    retained: tuple[Evidence, ...] = ()
+    write: WriteOutcome | None = None
+
+
+def freeze(value: JSON, *, size: int = 65536, sort_keys: bool = True) -> str:
+    """Validate finite JSON and size. Use canonical order for identity by default."""
+    data = json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=sort_keys)
+    if len(data.encode()) > size or json.loads(data) != value:
+        raise ValueError("invalid or oversized JSON")
+    return data
+
+
+def checked(frame: Proposal) -> Proposal:
+    if type(frame) is ToolCall:
+        if (
+            isinstance(frame.name, str)
+            and frame.name.strip()
+            and len(frame.name) <= 128
+            and isinstance(frame.arguments, dict)
+        ):
+            freeze(frame.name)
+            # A tool may iterate its input. Sorting for duplicate detection must
+            # never change the detached data sent to the authorizer and executor.
+            arguments = json.loads(freeze(frame.arguments, sort_keys=False))
+            return ToolCall(frame.name, arguments)
+    elif type(frame) is Text:
+        if isinstance(frame.text, str) and frame.text and type(frame.question) is bool:
+            freeze(frame.text)
+            return frame
+    elif type(frame) is Finish:
+        return frame
+    raise ValueError("invalid proposal")
+
+
+def _parse(line: str) -> Proposal:
+    obj = load_object(line)
+    if isinstance(obj, dict):
+        kind = obj.pop("type", None)
+        if kind == "TOOL_CALL" and obj.keys() == {"name", "arguments"}:
+            return checked(ToolCall(**obj))
+        if kind == "TEXT" and obj.keys() in ({"text"}, {"text", "question"}):
+            return checked(Text(**obj))
+        if kind == "FINISH" and not obj:
+            return Finish()
+    raise ValueError("unknown or malformed frame")
+
+
+async def decode(
+    chunks: AsyncIterator[str], *, max_chars: int = 8192
+) -> AsyncIterator[Proposal]:
+    """Decode newline-delimited JSON. Only a clean EOS seals an unterminated last line."""
+    try:
+        async for frame in _frames(chunks, max_chars):
+            yield frame
+    finally:
+        if hasattr(chunks, "aclose"):
+            await chunks.aclose()
+
+
+async def _frames(chunks, max_chars):
+    pending = ""
+    async for chunk in chunks:
+        if not isinstance(chunk, str):
+            raise TypeError("expected decoded text")
+        start = 0
+        while start < len(chunk):
+            end = chunk.find("\n", start)
+            stop = len(chunk) if end < 0 else end
+            if len(pending) + stop - start > max_chars:
+                raise ValueError("oversized frame")
+            pending += chunk[start:stop]
+            if end < 0:
+                break
+            if pending.strip():
+                yield _parse(pending)
+            pending = ""
+            start = end + 1
+    if pending.strip():
+        yield _parse(pending)

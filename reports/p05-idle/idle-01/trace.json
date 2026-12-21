@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "provider": "fixture",
+  "options": null,
+  "cases": [
+    {
+      "name": "overlap",
+      "elapsed_ns": 2765386,
+      "result": "RETURN",
+      "reason": "verified",
+      "jobs": [
+        {
+          "id": "a259cb52c7ed4bb68b37fc7dbc538504",
+          "node": "M",
+          "worker": "model",
+          "generation": 1,
+          "inputs": [],
+          "start_ns": 1068960,
+          "receipt": "41c69be2bcb18fee57a6043e19a5f71181b2beb5dcf0061613062788f8f3417d",
+          "cancelled": false,
+          "question": "Where is my parcel?",
+          "request": "863b71792df3bdb9455eb7f4a1f5591e80d835679237c8b2e66b001daccd9a43",
+          "request_start_ns": 1077786,
+          "request_end_ns": 1404120,
+          "raw": "{\"category\": \"shipping\"}",
+          "end_ns": 1408181
+        },
+        {
+          "id": "93de6d78c9d6427887255a4fd65d78bc",
+          "node": "T",
+          "worker": "tool",
+          "generation": 1,
+          "inputs": [],
+          "start_ns": 1238517,
+          "receipt": "e1ecd10e14bcc887815c0a9b6b5d6bfbf57bc88fe4036aad3a4d50a809cfa17b",
+          "cancelled": false,
+          "read_ns": 1239528,
+          "raw": {
+            "shipping": "S-04",
+            "billing": "B-17"
+          },
+          "end_ns": 1240202
+        },
+        {
+          "id": "7adafe544bb04b4e96a2ae27dbce6504",
+          "node": "J",
+          "worker": "tool",
+          "generation": 1,
+          "inputs": [
+            "41c69be2bcb18fee57a6043e19a5f71181b2beb5dcf0061613062788f8f3417d",
+            "e1ecd10e14bcc887815c0a9b6b5d6bfbf57bc88fe4036aad3a4d50a809cfa17b"
+          ],
+          "start_ns": 1823119,
+          "receipt": "c126ed01a0279b6d2db120c3a874b2ae90e95ded872a3cc7dbab6ca621ceddd3",
+          "cancelled": false,
+          "raw": {
+            "queue": "S-04"
+          },
+          "end_ns": 1825302
+        }
+      ],
+      "controls": [],
+      "idle": [
+        {
+          "revision": 1,
+          "seq": 2,
+          "reason": "await receipts",
+          "sources": [
+            "model:a259cb52c7ed4bb68b37fc7dbc538504",
+            "tool:93de6d78c9d6427887255a4fd65d78bc"
+          ],
+          "start_ns": 1221555,
+          "end_ns": 1299955,
+          "wake": "tool_completed",
+          "attempt_id": "93de6d78c9d6427887255a4fd65d78bc"
+        },
+        {
+          "revision": 1,
+          "seq": 3,
+          "reason": "await receipts",
+          "sources": [
+            "model:a259cb52c7ed4bb68b37fc7dbc538504"
+          ],
+          "start_ns": 1378604,
+          "end_ns": 1482145,
+          "wake": "model_completed",
+          "attempt_id": "a259cb52c7ed4bb68b37fc7dbc538504"
+        },
+        {
+          "revision": 1,
+          "seq": 5,
+          "reason": "await receipts",
+          "sources": [
+            "tool:7adafe544bb04b4e96a2ae27dbce6504"
+          ],
+          "start_ns": 1814581,
+          "end_ns": 1878041,
+          "wake": "tool_completed",
+          "attempt_id": "7adafe544bb04b4e96a2ae27dbce6504"
+        }
+      ],
+      "receipts": [
+        "41c69be2bcb18fee57a6043e19a5f71181b2beb5dcf0061613062788f8f3417d",
+        "e1ecd10e14bcc887815c0a9b6b5d6bfbf57bc88fe4036aad3a4d50a809cfa17b",
+        "c126ed01a0279b6d2db120c3a874b2ae90e95ded872a3cc7dbab6ca621ceddd3"
+      ]
+    },
+    {
+      "name": "revision",
+      "elapsed_ns": 6062687,
+      "result": "RETURN",
+      "reason": "verified",
+      "jobs": [
+        {
+          "id": "2a3aa948b4ec46c18a55895bb6089b85",
+          "node": "M",
+          "worker": "model",
+          "generation": 1,
+          "inputs": [],
+          "start_ns": 1143678,
+          "receipt": null,
+          "cancelled": false,
+          "question": "Where is my parcel?",
+          "request": "863b71792df3bdb9455eb7f4a1f5591e80d835679237c8b2e66b001daccd9a43",
+          "request_start_ns": 1188700,
+          "request_end_ns": 3740761,
+          "raw": "{\"category\": \"shipping\"}",
+          "end_ns": 3756897
+        },
+        {
+          "id": "f7e6322100f54fe2a87b0c884eead95f",
+          "node": "T",
+          "worker": "tool",
+          "generation": 1,
+          "inputs": [],
+          "start_ns": 1739747,
+          "receipt": "a9af4d686993ade4eb5e87a86ca2c92156d98585186042f630d72ab48351a53b",
+          "cancelled": false,
+          "read_ns": 1745615,
+          "raw": {
+            "shipping": "S-04",
+            "billing": "B-17"
+          },
+          "end_ns": 1748280
+        },
+        {
+          "id": "915c0c8fbce04f119d2bca7877547edf",
+          "node": "M",
+          "worker": "model",
+          "generation": 2,
+          "inputs": [],
+          "start_ns": 4562903,
+          "receipt": "591658affda473ff6ee10c5613dfd51defe30bb37e44ad1970f839558daad4c3",
+          "cancelled": false,
+          "question": "Why was I charged twice?",
+          "request": "d2fc24a099f29ce3a13948dce3aec2018a5cc71bef5a146eb917a7a270780184",
+          "request_start_ns": 4580916,
+          "request_end_ns": 4582526,
+          "raw": "{\"category\": \"billing\"}",
+          "end_ns": 4589008
+        },
+        {
+          "id": "31d7fd84ddda450aace7689b2cc4b06e",
+          "node": "J",
+          "worker": "tool",
+          "generation": 2,
+          "inputs": [
+            "591658affda473ff6ee10c5613dfd51defe30bb37e44ad1970f839558daad4c3",
+            "a9af4d686993ade4eb5e87a86ca2c92156d98585186042f630d72ab48351a53b"
+          ],
+          "start_ns": 5451432,
+          "receipt": "e27e6bff0ec5752c5c54a7371f6573934eff5362b0b532f88c4fb1b475de79db",
+          "cancelled": false,
+          "raw": {
+            "queue": "B-17"
+          },
+          "end_ns": 5454851
+        }
+      ],
+      "controls": [
+        {
+          "kind": "revision",
+          "at_ns": 2359512
+        },
+        {
+          "kind": "plan_installed",
+          "at_ns": 2850863
+        }
+      ],
+      "idle": [
+        {
+          "revision": 1,
+          "seq": 2,
+          "reason": "await receipts",
+          "sources": [
+            "model:2a3aa948b4ec46c18a55895bb6089b85",
+            "tool:f7e6322100f54fe2a87b0c884eead95f"
+          ],
+          "start_ns": 1668169,
+          "end_ns": 1982432,
+          "wake": "tool_completed",
+          "attempt_id": "f7e6322100f54fe2a87b0c884eead95f"
+        },
+        {
+          "revision": 1,
+          "seq": 3,
+          "reason": "await receipts",
+          "sources": [
+            "model:2a3aa948b4ec46c18a55895bb6089b85"
+          ],
+          "start_ns": 2262541,
+          "end_ns": 2403955,
+          "wake": "revision",
+          "attempt_id": null
+        },
+        {
+          "revision": 1,
+          "seq": 4,
+          "reason": "control",
+          "sources": [
+            "install:2"
+          ],
+          "start_ns": 2579672,
+          "end_ns": 3394537,
+          "wake": "plan_installed",
+          "attempt_id": null
+        },
+        {
+          "revision": 2,
+          "seq": 5,
+          "reason": "slots",
+          "sources": [
+            "model:2a3aa948b4ec46c18a55895bb6089b85"
+          ],
+          "start_ns": 3697207,
+          "end_ns": 3797678,
+          "wake": "quarantined",
+          "attempt_id": "2a3aa948b4ec46c18a55895bb6089b85"
+        },
+        {
+          "revision": 2,
+          "seq": 7,
+          "reason": "await receipts",
+          "sources": [
+            "model:915c0c8fbce04f119d2bca7877547edf"
+          ],
+          "start_ns": 4534498,
+          "end_ns": 4742009,
+          "wake": "model_completed",
+          "attempt_id": "915c0c8fbce04f119d2bca7877547edf"
+        },
+        {
+          "revision": 2,
+          "seq": 9,
+          "reason": "await receipts",
+          "sources": [
+            "tool:31d7fd84ddda450aace7689b2cc4b06e"
+          ],
+          "start_ns": 5435927,
+          "end_ns": 5551579,
+          "wake": "tool_completed",
+          "attempt_id": "31d7fd84ddda450aace7689b2cc4b06e"
+        }
+      ],
+      "receipts": [
+        "591658affda473ff6ee10c5613dfd51defe30bb37e44ad1970f839558daad4c3",
+        "a9af4d686993ade4eb5e87a86ca2c92156d98585186042f630d72ab48351a53b",
+        "e27e6bff0ec5752c5c54a7371f6573934eff5362b0b532f88c4fb1b475de79db"
+      ]
+    },
+    {
+      "name": "stall",
+      "elapsed_ns": 55947,
+      "result": "BLOCK",
+      "reason": "unresolved requirement",
+      "jobs": [],
+      "controls": [],
+      "idle": [],
+      "receipts": []
+    },
+    {
+      "name": "deadline",
+      "elapsed_ns": 101005062,
+      "result": "BLOCK",
+      "reason": "deadline",
+      "jobs": [
+        {
+          "id": "3fe966ff69904e4ca3799d9846e8375f",
+          "node": "T",
+          "worker": "tool",
+          "generation": 1,
+          "inputs": [],
+          "start_ns": 194541,
+          "receipt": null,
+          "cancelled": true,
+          "end_ns": 100681590
+        }
+      ],
+      "controls": [],
+      "idle": [
+        {
+          "revision": 1,
+          "seq": 1,
+          "reason": "await receipts",
+          "sources": [
+            "tool:3fe966ff69904e4ca3799d9846e8375f"
+          ],
+          "start_ns": 178349,
+          "end_ns": 100543694,
+          "wake": "deadline",
+          "attempt_id": null
+        }
+      ],
+      "receipts": []
+    }
+  ]
+}

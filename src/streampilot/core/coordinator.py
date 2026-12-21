@@ -11,7 +11,7 @@ from typing import Self
 from streampilot.execution.operations import Readback
 
 from . import actions, conflicts, control, effects, plans, publication, results
-from .journal import CoordinatorError, Journal, digest
+from .journal import CoordinatorError, Journal, digest, encode
 
 
 class Coordinator:
@@ -205,6 +205,86 @@ class Coordinator:
         with j.gate(), j.transaction():
             return actions.issue(j, j.run(run_id), node_id, deadline_ns)
 
+    def has_pending_writes(self) -> bool:
+        """The final dispatch check also enforces this fence under the serial gate."""
+        with self._j.gate():
+            return effects.any_pending(self._j)
+
+    def install_initial_write(self, run_id: str, goal: dict, node: dict) -> None:
+        """Idempotently install the first write for the original control event."""
+        j = self._j
+        with j.gate(), j.transaction():
+            run = j.run(run_id)
+            if run["epoch"] != 1 or node.get("effect_class") != "write":
+                raise CoordinatorError(409, "WRITE_UNAVAILABLE", "写入授权已变更", run)
+            if run["plan_version"]:
+                # A concurrent replay of the same event may have won the race.
+                # It owns the original precondition and expiry. Never refresh them.
+                if run["plan_version"] == 1 and plans.current(j, run)[
+                    "goal_hash"
+                ] == digest(goal):
+                    return
+                raise CoordinatorError(
+                    409, "OPERATION_CONFLICT", "写入已绑定其他目标", run
+                )
+            snapshot = plans.request(j, run)
+            if snapshot["revisions"][0]["text"] != encode(goal):
+                raise CoordinatorError(409, "OPERATION_CONFLICT", "授权目标不一致", run)
+            installed = plans.install(j, snapshot, goal, [node], {})
+            if installed["type"] != "plan.installed":
+                raise ValueError(installed["reason"])
+
+    def claim_write(self, run_id: str, *, ttl_ns: int) -> dict:
+        """Bind a fresh dedicated write run to a single session, with no retry."""
+        j = self._j
+        if type(ttl_ns) is not int or ttl_ns <= 0:
+            raise ValueError("positive write lifetime required")
+        deadline = j.clock() + ttl_ns
+        with j.gate(), j.transaction():
+            run = j.run(run_id)
+            plan = plans.current(j, run)
+            nodes = plan["nodes"]
+            if (
+                run["epoch"] != 1
+                or run["plan_version"] != 1
+                or len(nodes) != 1
+                or plan["retained_reads"]
+                or nodes[0]["effect_class"] != "write"
+                or not effects.registered(nodes[0]["operation"])
+                or j.db.execute(
+                    "SELECT 1 FROM permits WHERE run_id=? LIMIT 1", (run_id,)
+                ).fetchone()
+            ):
+                raise CoordinatorError(
+                    409, "WRITE_UNAVAILABLE", "需要独立且未使用的已授权写入", run
+                )
+            return actions.issue(j, run, nodes[0]["node_id"], deadline, dedicated=True)
+
+    def write_confirmed(self, permit: dict, attempt_id: str) -> bool:
+        """Require an applied operation from this exact attempt and active epoch."""
+        j = self._j
+        with j.gate():
+            run = j.run(permit["run_id"])
+            return (
+                actions.active(j, run)
+                and run["epoch"] == permit["epoch"]
+                and run["plan_version"] == permit["plan_version"]
+                and j.db.execute(
+                    """SELECT 1 FROM operations o JOIN attempts a USING(attempt_id,run_id)
+                       WHERE o.run_id=? AND o.operation_id=? AND o.attempt_id=?
+                       AND a.action_id=? AND o.state='APPLIED' AND o.confirmed_epoch=?
+                       AND o.confirmed_commit IS NOT NULL""",
+                    (
+                        run["run_id"],
+                        permit["operation_id"],
+                        attempt_id,
+                        permit["action_id"],
+                        run["epoch"],
+                    ),
+                ).fetchone()
+                is not None
+            )
+
     def dispatch(
         self,
         permit: dict,
@@ -358,8 +438,29 @@ class Coordinator:
             self._j.run(run_id)
             return publication.root(self._j, run_id)
 
-    def reconcile(self, run_id: str, operation_id: str, service: Readback) -> dict:
-        return effects.reconcile(self._j, run_id, operation_id, service)
+    def reconcile(
+        self,
+        run_id: str,
+        operation_id: str,
+        service: Readback,
+        *,
+        signal_id: str | None = None,
+    ) -> dict:
+        return effects.reconcile(
+            self._j, run_id, operation_id, service, signal_id=signal_id
+        )
+
+    async def reconcile_async(
+        self,
+        run_id: str,
+        operation_id: str,
+        service: Readback,
+        *,
+        signal_id: str | None = None,
+    ) -> dict:
+        return await effects.reconcile_async(
+            self._j, run_id, operation_id, service, signal_id=signal_id
+        )
 
     def fail(self, snapshot: dict, reason: str) -> dict:
         j = self._j

@@ -19,7 +19,7 @@
 当前发布版本。将 `method` 和 `path` 用于 HTTP 请求，其他字段放入 JSON 正文。
 补上新的 `client_event_id` 和本次修改的 `goal_text`。
 
-例如，原运行已按[规格第 2 节](../StreamPilot-Spec-v1.0.md)的 U1 发布英伟达报表。
+例如，原运行已按[规格第 2 节](archive/StreamPilot-Spec-v1.0.md#2-贯穿案例与固定答案)的 U1 发布英伟达报表。
 沿用该目标并加入 AMD 的请求如下。将两个示例 ID 换成实际值。
 
 ```json

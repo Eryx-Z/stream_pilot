@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>发送回放 · StreamPilot</title>
+  <style><!--view.css--><!--delivery.css--></style>
+</head>
+<body>
+<header>
+  <div class="wrap tools">
+    <a class="skip" href="#timeline">跳到当前指令</a>
+    <h1>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="#2256C9" d="M1 10 31 1 21 31 14 18l9-9-12 7z"/>
+        <path fill="#007968" d="M11 20 1 30h7l7-7z"/>
+      </svg>
+      <strong lang="en">StreamPilot</strong>发送回放
+    </h1>
+    <span class="lab">模拟收件箱 · 离线只读</span>
+    <a href="report.xlsx" download>查看已发布工作簿 ↗</a>
+  </div>
+</header>
+<main class="wrap" id="timeline">
+  <noscript>请启用 JavaScript 查看离线回放。</noscript>
+  <nav id="cases" aria-label="切换时间线"></nav>
+  <article aria-live="polite">
+    <div class="eyebrow" id="goal"></div>
+    <h2 id="result"></h2>
+    <p id="outcome"></p>
+  </article>
+  <section class="tracks" aria-label="交付、撤回和生效顺序">
+    <div class="bar">
+      <h3>操作时间线</h3>
+      <span id="source"></span>
+      <button id="jump" hidden>跳到第一处违规</button>
+    </div>
+    <div id="rail"></div>
+    <div id="evidence"></div>
+  </section>
+  <div class="sides">
+    <section><div class="bar"><h3>运行时事件</h3><span id="status"></span></div><div id="events"></div></section>
+    <section><div class="bar"><h3>模拟服务账本</h3><span id="counts"></span></div>
+      <div id="ledger"></div>
+      <div class="bar"><h3>核验结果</h3><span id="check"></span></div>
+      <dl id="summary"></dl>
+      <details><summary>工作簿来源与操作标识</summary><pre id="identity"></pre></details>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="records"><!--records--></script>
+<script><!--delivery.js--></script>
+</body>
+</html>

@@ -20,6 +20,19 @@ uv pip check --python "$python"
 
 # No editable import, PYTHONPATH, repository working directory or network service.
 cp "$proof"/bridge/*audit.synthetic.jsonl "$work/"
+cp configs/integration.toml "$work/"
+cp -R reports/p05/{E0,E2} "$work/"
+cp -R reports/p05-idle/{dev-v2,holdout-v2,holdout-v1} "$work/"
+cp eval/stream_01.py "$work/"
+cp reports/p05-idle/stream-01.json "$work/"
+cp eval/agent_02.py reports/m2-agent/{agent-02,transfer}.jsonl "$work/"
+cp eval/{recovery_01,write_01,verify_paired,m3_report}.py "$work/"
+cp -R reports/m3 "$work/"
+cp eval/heartbeat_{01,cases,cadence,sensitivity}.py "$work/"
+cp -R reports/{m2-agent,m4} "$work/"
+cp eval/{architecture,architecture_controls,architecture_fixtures,architecture_plan}.py "$work/"
+cp eval/{stream_benchmark,stream_score,stream_trial}.py "$work/"
+cp -R reports/m6 "$work/"
 cd "$work"
 audit_trace() {
     "$python" -I -m streampilot.adapters.async_rbench_audit < "$1" \
@@ -34,6 +47,7 @@ run_cli() {
 for suite in asynctool swe-shift contrast; do
     run_cli benchmarks "$suite" --help >/dev/null
 done
+run_cli benchmarks asynctool sample --help >/dev/null
 demo=(demo --case report-switch-01.B --provider fixture-replay)
 run_cli "${demo[@]}" --out forward
 run_cli "${demo[@]}" --reverse --out reverse
@@ -43,8 +57,38 @@ for dir in forward reverse; do
 done
 run_cli report --run-dir forward --out report
 run_cli view --run-dir forward reverse --out replay.html
+run_cli integration demo --config integration.toml --case delivery-switch-01 --out delivery
+"$python" -I stream_01.py
+"$python" -I stream_01.py --verify stream-01.json
+"$python" -I agent_02.py --verify agent-02.jsonl
+"$python" -I agent_02.py --transfer --verify transfer.jsonl
+# Only the staged evaluation scripts may import each other. StreamPilot must
+# resolve from the installed wheel, including its offline HTML, CSS and JS.
+run_staged_eval() {
+    "$python" -I -c 'import sys,runpy
+sys.path.append(".")
+runpy.run_module(sys.argv.pop(1), run_name="__main__")' "$@"
+}
+run_staged_eval m3_report m3 --out m3-rebuilt.html
+cmp m3/replay.html m3-rebuilt.html
+run_staged_eval heartbeat_01 --root m4
+run_staged_eval heartbeat_cadence --root m4
+run_staged_eval heartbeat_sensitivity --root m4/sensitivity
+run_staged_eval architecture_fixtures --verify m6
+run_staged_eval architecture_fixtures --compare-protocols
+run_staged_eval architecture_plan --verify m6
+for dataset in E0 E2 dev-v2 holdout-v2 holdout-v1; do
+    experiment=E2
+    if [[ "$dataset" == E0 ]]; then experiment=E0; fi
+    run_cli integration compare --experiment "$experiment" --manifest "$dataset/manifest.json" \
+        --results "$dataset" --out "verified-$dataset"
+    for file in summary.json report.md trials.csv pairs.csv; do
+        cmp "$dataset/$file" "verified-$dataset/$file"
+    done
+done
 "$python" -I - <<'PY'
 import json
+from hashlib import sha256
 from pathlib import Path
 
 from streampilot.evaluation import manifest
@@ -69,5 +113,11 @@ for name in ("forward", "reverse", "clarify"):
         assert len(books) == 1
         reports.append(books[0].read_bytes())
 assert reports[0] == reports[1]
-print("PASS · 公开协议轨迹、独立安装、两种回调顺序、澄清、重放、报告和离线查看器")
+delivery = json.loads(Path("delivery/verdict.json").read_text())
+assert delivery["passed"] and len(delivery["cases"]) == 4
+assert delivery["cases"]["late"]["late_effects"] == 1
+assert delivery["cases"]["before"]["late_effects"] == 0
+book = sha256(Path("delivery/report.xlsx").read_bytes()).hexdigest()
+assert book in Path("delivery/replay.html").read_text()
+print("PASS · 公开协议轨迹、独立安装、流式事件循环、Agent 会话与增量恢复、写入对账、只读心跳、M6 脚本与题单、两种回调顺序、澄清、重放、报告、模拟收件箱、E0/E2 配对归档和离线查看器")
 PY

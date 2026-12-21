@@ -1,0 +1,1241 @@
+{
+  "Message": {
+    "NAMO_3#SM_13#TAFC_17": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 35.094917085,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 1,
+      "input_tokens": 5519,
+      "output_tokens": 691,
+      "total_tokens": 6210,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "TAFC_0#TAFC_21#TAFC_25": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 39.619711589,
+      "elapsed_s": 39.619711589,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 14,
+      "returned": 14,
+      "denied": 0,
+      "input_tokens": 6964,
+      "output_tokens": 768,
+      "total_tokens": 7732,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "DSACM_5#DSACM_15#DSACM_26": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 38.285577443,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 8,
+      "returned": 8,
+      "denied": 0,
+      "input_tokens": 8002,
+      "output_tokens": 1010,
+      "total_tokens": 9012,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "NAMO_12#NAMO_19": {
+      "wave": 0,
+      "reason": "INFERENCE_LIMIT",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "no_calls",
+      "cost_s": 60.0,
+      "elapsed_s": 47.696583908,
+      "requests": 8,
+      "missing_usage": 0,
+      "reads": 0,
+      "returned": 0,
+      "denied": 24,
+      "input_tokens": 13869,
+      "output_tokens": 1396,
+      "total_tokens": 15265,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call",
+        "function_call",
+        "function_call"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "ToolCall",
+        "ToolCall",
+        "ToolCall"
+      ],
+      "without_exact": 0
+    },
+    "SM_18#SM_19#SM_30": {
+      "wave": 0,
+      "reason": "FINISH_REJECTED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 36.156837657,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 4744,
+      "output_tokens": 690,
+      "total_tokens": 5434,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_0#NAMO_4": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 18.016430411,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 4011,
+      "output_tokens": 210,
+      "total_tokens": 4221,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "TAFC_1#TAFC_30#TAFC_42": {
+      "wave": 0,
+      "reason": "FINISH_REJECTED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 31.8899361,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4148,
+      "output_tokens": 623,
+      "total_tokens": 4771,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "GAC_5#GAC_26": {
+      "wave": 0,
+      "reason": "FINISH_REJECTED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 33.161704703,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4311,
+      "output_tokens": 460,
+      "total_tokens": 4771,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "DSACM_9#DSACM_35#DSACM_51": {
+      "wave": 0,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 35.867211251,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 5931,
+      "output_tokens": 790,
+      "total_tokens": 6721,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "DSACM_4#DSACM_7": {
+      "wave": 0,
+      "reason": "FINISH_REJECTED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 39.816993449,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 5,
+      "returned": 5,
+      "denied": 0,
+      "input_tokens": 5381,
+      "output_tokens": 1002,
+      "total_tokens": 6383,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "DSACM_43#NAMO_11": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 15.395303248,
+      "elapsed_s": 15.395303248,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 2914,
+      "output_tokens": 217,
+      "total_tokens": 3131,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "GAC_3#GAC_4#GAC_19": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 38.770711703,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 11,
+      "returned": 11,
+      "denied": 0,
+      "input_tokens": 5176,
+      "output_tokens": 830,
+      "total_tokens": 6006,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_4#SM_15#SM_23": {
+      "wave": 1,
+      "reason": "FINISH_REJECTED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 38.760998807,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 6192,
+      "output_tokens": 808,
+      "total_tokens": 7000,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_22#SM_30": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 20.370033827,
+      "elapsed_s": 20.370033827,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 5,
+      "returned": 5,
+      "denied": 0,
+      "input_tokens": 3902,
+      "output_tokens": 309,
+      "total_tokens": 4211,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "SM_2#SM_5#SM_23": {
+      "wave": 1,
+      "reason": "FINISH_REJECTED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 43.338616985,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 12,
+      "returned": 12,
+      "denied": 0,
+      "input_tokens": 8322,
+      "output_tokens": 1021,
+      "total_tokens": 9343,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": false,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_19#SM_28": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 19.256248904,
+      "elapsed_s": 19.256248904,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 3237,
+      "output_tokens": 300,
+      "total_tokens": 3537,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "NAMO_1#NAMO_5#NAMO_15": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 28.267786682,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4744,
+      "output_tokens": 514,
+      "total_tokens": 5258,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "GAC_1#GAC_14": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 28.281542526,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4642,
+      "output_tokens": 471,
+      "total_tokens": 5113,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "GAC_3#GAC_16#GAC_27": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 25.484408419,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4833,
+      "output_tokens": 461,
+      "total_tokens": 5294,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "SM_12#SM_18#SM_28": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 41.680011794,
+      "requests": 5,
+      "missing_usage": 0,
+      "reads": 8,
+      "returned": 8,
+      "denied": 1,
+      "input_tokens": 8978,
+      "output_tokens": 743,
+      "total_tokens": 9721,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    }
+  },
+  "Finish": {
+    "DSACM_43#NAMO_11": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 20.849696856,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 1956,
+      "output_tokens": 311,
+      "total_tokens": 2267,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "GAC_3#GAC_4#GAC_19": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 23.534961416,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 3119,
+      "output_tokens": 354,
+      "total_tokens": 3473,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message"
+      ],
+      "finish_items": 0,
+      "decoder": "missing answer or calls",
+      "without_exact": 0
+    },
+    "SM_4#SM_15#SM_23": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 36.985187964,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 4663,
+      "output_tokens": 440,
+      "total_tokens": 5103,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "NAMO_22#SM_30": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 28.006527357,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 5,
+      "returned": 5,
+      "denied": 0,
+      "input_tokens": 2589,
+      "output_tokens": 301,
+      "total_tokens": 2890,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "SM_2#SM_5#SM_23": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 30.531138239,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 4521,
+      "output_tokens": 342,
+      "total_tokens": 4863,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "SM_19#SM_28": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 33.670368828,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 2141,
+      "output_tokens": 474,
+      "total_tokens": 2615,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "NAMO_1#NAMO_5#NAMO_15": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 25.317649021,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 3064,
+      "output_tokens": 377,
+      "total_tokens": 3441,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "GAC_1#GAC_14": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 32.201393207,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 2099,
+      "output_tokens": 480,
+      "total_tokens": 2579,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "GAC_3#GAC_16#GAC_27": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 30.315279773,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 3110,
+      "output_tokens": 366,
+      "total_tokens": 3476,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "SM_12#SM_18#SM_28": {
+      "wave": 0,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 41.814628809,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 8,
+      "returned": 8,
+      "denied": 0,
+      "input_tokens": 5201,
+      "output_tokens": 812,
+      "total_tokens": 6013,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "NAMO_3#SM_13#TAFC_17": {
+      "wave": 1,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 33.043901939,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 2571,
+      "output_tokens": 456,
+      "total_tokens": 3027,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "TAFC_0#TAFC_21#TAFC_25": {
+      "wave": 1,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 39.915186601,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 7,
+      "returned": 7,
+      "denied": 0,
+      "input_tokens": 3098,
+      "output_tokens": 379,
+      "total_tokens": 3477,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "DSACM_5#DSACM_15#DSACM_26": {
+      "wave": 1,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "function_sequence",
+      "cost_s": 60.0,
+      "elapsed_s": 43.538372584,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 8,
+      "returned": 8,
+      "denied": 0,
+      "input_tokens": 5984,
+      "output_tokens": 636,
+      "total_tokens": 6620,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "NAMO_12#NAMO_19": {
+      "wave": 1,
+      "reason": "INFERENCE_LIMIT",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "no_calls",
+      "cost_s": 60.0,
+      "elapsed_s": 54.02079013,
+      "requests": 8,
+      "missing_usage": 0,
+      "reads": 0,
+      "returned": 0,
+      "denied": 24,
+      "input_tokens": 14429,
+      "output_tokens": 1579,
+      "total_tokens": 16008,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "function_call",
+        "function_call",
+        "function_call"
+      ],
+      "finish_items": 0,
+      "decoder": [
+        "ToolCall",
+        "ToolCall",
+        "ToolCall"
+      ],
+      "without_exact": 0
+    },
+    "SM_18#SM_19#SM_30": {
+      "wave": 1,
+      "reason": "TOOL_LIMIT",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "no_calls",
+      "cost_s": 60.0,
+      "elapsed_s": 54.23165896,
+      "requests": 7,
+      "missing_usage": 1,
+      "reads": 0,
+      "returned": 0,
+      "denied": 24,
+      "input_tokens": 12259,
+      "output_tokens": 1303,
+      "total_tokens": 13562,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 0,
+      "decoder": "missing response.completed",
+      "without_exact": 0
+    },
+    "NAMO_0#NAMO_4": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 1,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 20.291724649,
+      "requests": 3,
+      "missing_usage": 0,
+      "reads": 4,
+      "returned": 4,
+      "denied": 0,
+      "input_tokens": 3175,
+      "output_tokens": 298,
+      "total_tokens": 3473,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 0
+    },
+    "TAFC_1#TAFC_30#TAFC_42": {
+      "wave": 1,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 40.054052289,
+      "requests": 3,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 2678,
+      "output_tokens": 386,
+      "total_tokens": 3064,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "GAC_5#GAC_26": {
+      "wave": 1,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 0,
+      "strict": 0,
+      "subtasks": 0,
+      "miss": "arguments",
+      "cost_s": 60.0,
+      "elapsed_s": 41.862822382,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 3229,
+      "output_tokens": 419,
+      "total_tokens": 3648,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    },
+    "DSACM_9#DSACM_35#DSACM_51": {
+      "wave": 1,
+      "reason": "VERIFIED",
+      "upstream": 1,
+      "strict": 1,
+      "subtasks": 3,
+      "miss": "",
+      "cost_s": 28.382443495,
+      "elapsed_s": 28.382443495,
+      "requests": 4,
+      "missing_usage": 0,
+      "reads": 6,
+      "returned": 6,
+      "denied": 0,
+      "input_tokens": 6269,
+      "output_tokens": 463,
+      "total_tokens": 6732,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": {
+        "exact": true,
+        "covered": true
+      },
+      "shape": [
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": [
+        "Text",
+        "Finish"
+      ],
+      "without_exact": 1
+    },
+    "DSACM_4#DSACM_7": {
+      "wave": 1,
+      "reason": "INFERENCE_FAILED",
+      "upstream": 1,
+      "strict": 0,
+      "subtasks": 2,
+      "miss": "",
+      "cost_s": 60.0,
+      "elapsed_s": 33.827673019,
+      "requests": 4,
+      "missing_usage": 1,
+      "reads": 5,
+      "returned": 5,
+      "denied": 0,
+      "input_tokens": 4027,
+      "output_tokens": 501,
+      "total_tokens": 4528,
+      "cached_tokens": 0,
+      "reasoning_tokens": 0,
+      "check": null,
+      "shape": [
+        "message",
+        "function_call"
+      ],
+      "finish_items": 1,
+      "decoder": "mixed terminal output",
+      "without_exact": 0
+    }
+  }
+}

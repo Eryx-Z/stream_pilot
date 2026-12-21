@@ -412,6 +412,10 @@ def recover(j: Journal) -> None:
     j.faults = {
         p.name.split("-")[1]: p.name.split("-")[2] for p in j.root.glob(".frozen-*-*")
     }
+    # A previous process cannot finish an in-flight lookup. Its committed
+    # reconcile.started event still consumes one check from the inbox budget.
+    with j.transaction():
+        j.db.execute("UPDATE operations SET token=NULL WHERE token IS NOT NULL")
     rows = j.db.execute("SELECT run_id,status FROM runs").fetchall()
     for row in rows:
         if row["status"] == "STOPPED":

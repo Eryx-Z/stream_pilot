@@ -12,7 +12,7 @@ from streampilot.core.journal import digest
 from streampilot.providers import profiles
 
 from .agent import MODELS, OPTIONS, Local
-from .policy import POLICIES
+from .policy import POLICIES, POLICY_VERSION
 from .runner import execute
 
 PILOT = ROOT / "files-10.json"
@@ -51,6 +51,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="python -m streampilot benchmarks asynctool",
         description="用 AsyncTool 执行工具调用并评分",
+        epilog="开发评测先用 benchmarks asynctool sample --help 查看分层抽样用法。",
     )
     parser.add_argument("--source", type=Path, default=ROOT / "asynctool")
     parser.add_argument(
@@ -108,6 +109,7 @@ def main(argv: list[str] | None = None) -> None:
         "input_sha256": input_sha,
         "mode": args.mode,
         **({"policy": args.policy or "baseline"} if local else {}),
+        **({"policy_version": POLICY_VERSION} if args.policy == "streampilot" else {}),
         "offline": local is None,
         "model": local.model if local else None,
         "base_url": local.base_url if local else None,

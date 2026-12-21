@@ -1,0 +1,207 @@
+{
+  "sessions_sha256": "1a1b95d59729fb6c9b29d25e873c2a0e21b53a90c844b27aff19cc8172aa2624",
+  "rows": [
+    {
+      "case": "SM_19#SM_28",
+      "arm": "Finish",
+      "repeat": 0,
+      "input": "161fa5066913292eba1810cd497f48d334c5b7a1e61e7eb87b2516250af4c13f",
+      "items": [
+        "message",
+        "finish"
+      ],
+      "proposals": {
+        "Text": 1,
+        "Finish": 1
+      },
+      "usage": {
+        "input_tokens": 1366,
+        "output_tokens": 226,
+        "total_tokens": 1592,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "GAC_3#GAC_4#GAC_19",
+      "arm": "Finish",
+      "repeat": 0,
+      "input": "48f82866193578b6d4f42052af648c37cbd87520b8043c10068ea9ae01102ead",
+      "items": [
+        "message",
+        "read"
+      ],
+      "proposals": {
+        "ToolCall": 1
+      },
+      "usage": {
+        "input_tokens": 1898,
+        "output_tokens": 134,
+        "total_tokens": 2032,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "DSACM_9#DSACM_35#DSACM_51",
+      "arm": "JSONL",
+      "repeat": 0,
+      "input": "0b257c9d24bfd456d220adb45a4d56401604e747e114616c90c156fa05e470bf",
+      "items": [
+        [
+          "arguments",
+          "name",
+          "type"
+        ],
+        [
+          "arguments",
+          "name",
+          "type"
+        ]
+      ],
+      "proposals": {
+        "ToolCall": 3
+      },
+      "usage": {
+        "input_tokens": 1641,
+        "output_tokens": 175,
+        "total_tokens": 1816,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "NAMO_3#SM_13#TAFC_17",
+      "arm": "Finish",
+      "repeat": 0,
+      "input": "0f859c71629883659728959aa25f41979f058ecdce74dab2fd80fc5519876f1b",
+      "items": [
+        "message",
+        "finish"
+      ],
+      "proposals": {
+        "Text": 1,
+        "Finish": 1
+      },
+      "usage": {
+        "input_tokens": 1828,
+        "output_tokens": 155,
+        "total_tokens": 1983,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "DSACM_5#DSACM_15#DSACM_26",
+      "arm": "Finish",
+      "repeat": 0,
+      "input": "bd3f8a9e653f36d1c8fbc851a6ec95f82b758f1c2fa80593d7190c4648489a13",
+      "items": [
+        "finish"
+      ],
+      "proposals": {
+        "Text": 1,
+        "Finish": 1
+      },
+      "usage": {
+        "input_tokens": 2755,
+        "output_tokens": 27,
+        "total_tokens": 2782,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "SM_19#SM_28",
+      "arm": "Finish",
+      "repeat": 1,
+      "input": "161fa5066913292eba1810cd497f48d334c5b7a1e61e7eb87b2516250af4c13f",
+      "items": [
+        "message",
+        "finish"
+      ],
+      "proposals": {
+        "Text": 1,
+        "Finish": 1
+      },
+      "usage": {
+        "input_tokens": 1366,
+        "output_tokens": 443,
+        "total_tokens": 1809,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "GAC_3#GAC_4#GAC_19",
+      "arm": "Finish",
+      "repeat": 1,
+      "input": "48f82866193578b6d4f42052af648c37cbd87520b8043c10068ea9ae01102ead",
+      "items": [
+        "message"
+      ],
+      "proposals": {},
+      "usage": {},
+      "error": "missing answer or calls"
+    },
+    {
+      "case": "DSACM_9#DSACM_35#DSACM_51",
+      "arm": "JSONL",
+      "repeat": 1,
+      "input": "0b257c9d24bfd456d220adb45a4d56401604e747e114616c90c156fa05e470bf",
+      "items": [
+        [
+          "arguments",
+          "name",
+          "type"
+        ],
+        [
+          "arguments",
+          "name",
+          "type"
+        ]
+      ],
+      "proposals": {
+        "ToolCall": 3
+      },
+      "usage": {
+        "input_tokens": 1641,
+        "output_tokens": 175,
+        "total_tokens": 1816,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "NAMO_3#SM_13#TAFC_17",
+      "arm": "Finish",
+      "repeat": 1,
+      "input": "0f859c71629883659728959aa25f41979f058ecdce74dab2fd80fc5519876f1b",
+      "items": [
+        "message",
+        "finish"
+      ],
+      "proposals": {
+        "Text": 1,
+        "Finish": 1
+      },
+      "usage": {
+        "input_tokens": 1828,
+        "output_tokens": 198,
+        "total_tokens": 2026,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0
+      }
+    },
+    {
+      "case": "DSACM_5#DSACM_15#DSACM_26",
+      "arm": "Finish",
+      "repeat": 1,
+      "input": "bd3f8a9e653f36d1c8fbc851a6ec95f82b758f1c2fa80593d7190c4648489a13",
+      "items": [
+        "message"
+      ],
+      "proposals": {},
+      "usage": {},
+      "error": "ValueError"
+    }
+  ]
+}

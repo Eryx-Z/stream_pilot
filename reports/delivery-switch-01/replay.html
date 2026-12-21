@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>发送回放 · StreamPilot</title>
+  <style>:root {
+  --paper: #f7f9fc;
+  --ink: #152840;
+  --muted: #51647a;
+  --blue: #2256c9;
+  --teal: #007968;
+  --rust: #a53325;
+  --rule: #d6dfea;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --title: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font: 15px/1.55 "Inter Variable", system-ui, var(--title);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, h2, h3, p, ol, dl, dd { margin: 0 }
+body, dialog { overflow-wrap: anywhere }
+h1, h2, h3 { font: 700 1.14rem/1.5 var(--title) }
+button, input, select, a { font: inherit; cursor: pointer; touch-action: manipulation }
+button, select, a {
+  background: white;
+  border: 1px solid #a0b0c5;
+  border-radius: 6px;
+  color: inherit;
+  font-weight: 550;
+  min-height: 40px;
+  padding: 6px 13px;
+}
+button, a { display: inline-flex; justify-content: center; align-items: center; gap: 6px }
+a { text-decoration: none }
+select { max-width: 100% }
+button:hover, select:hover, a:hover { color: var(--blue); border-color: var(--blue); background: #edf3ff }
+button[aria-disabled=true] { color: #5d6f85; border-color: var(--rule); background: var(--paper); cursor: default }
+:focus-visible { outline: 3px solid #224cae; outline-offset: 3px }
+.link { background: transparent; border: 0; padding-inline: 4px; color: var(--blue) }
+.link:hover { text-decoration: underline; text-underline-offset: 4px }
+button svg, a svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.9 }
+code, .number { font: 500 .92rem/1.5 var(--mono); font-variant-numeric: tabular-nums }
+.sr, .skip:not(:focus) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+.skip:focus { position: fixed; left: 8px; z-index: 5; top: 8px }
+.wrap { width: min(1360px, 94%); margin-inline: auto }
+header { border-bottom: 1px solid var(--rule); background: white }
+.tools, h1, .picker, .transport, .intro, .trace-head, #steps, .line, footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tools { min-height: 68px; padding-block: 12px; flex-wrap: wrap; gap: 18px }
+h1 { font-size: 1.1rem; font-weight: 550; gap: 9px; flex-shrink: 0 }
+h1 strong {
+  font: 750 1.43rem/1.25 "Inter Variable", system-ui, sans-serif;
+  letter-spacing: -.045em;
+  border-right: 1px solid var(--rule);
+  padding-right: 15px;
+  margin-right: 6px;
+}
+.picker { margin-left: 20px; color: var(--muted); font-size: .94rem; min-width: 0 }
+#case { min-width: 0; color: var(--ink); min-height: 40px; font-size: 1rem }
+.tag { font-weight: 650; color: var(--blue) }
+.tag::before { content: ""; display: inline-block; width: 9px; height: 9px; background: currentColor; border-radius: 50%; margin: 0 8px 1px 0 }
+.good { color: var(--teal) }
+.bad { color: var(--rust) }
+#log { margin-left: auto }
+.intro { justify-content: space-between; gap: 20px; margin: 24px 0 20px }
+#current { font-size: clamp(1.23rem, 1.55vw, 1.6rem); letter-spacing: .006em }
+#rev { display: inline-block; font: 700 1.22rem var(--mono); color: var(--blue); margin-right: 12px }
+#scope { color: var(--muted); margin-top: 7px; font-size: .95rem }
+#scope b { color: var(--blue); margin-right: 14px }
+.transport { flex: none; gap: 7px }
+.transport button { min-width: 80px; min-height: 44px }
+#play { background: var(--blue); border-color: var(--blue); color: white; width: 96px }
+#play:hover { background: #163e99 }
+#play::before { content: ""; border: 7px solid transparent; border-left: 10px solid; border-right: 0 }
+#play.playing::before { width: 4px; height: 13px; border-width: 0 4px; border-style: solid; border-color: currentColor }
+section, dialog { border-radius: 10px; border: 1px solid var(--rule); background: white; min-width: 0 }
+section { box-shadow: 0 2px 4px #15284006 }
+.trace {
+  --side: clamp(110px, 10vw, 145px);
+  --end: clamp(146px, 13vw, 175px);
+  --pad: 21px;
+  padding-block: 12px 0;
+}
+.trace-head { flex-wrap: wrap; padding: 0 var(--pad) 10px; gap: 10px 22px }
+#steps { flex-wrap: wrap; gap: 5px; font-size: .91rem }
+#steps button { padding: 4px 12px; min-height: 34px; background: var(--paper); border-color: var(--rule) }
+#steps button:hover, #steps button[aria-current] { color: var(--blue); background: #eaf1ff; border-color: var(--blue) }
+.scale { margin-left: auto; color: var(--muted); font-size: .88rem }
+.grid { display: grid; grid-template-columns: var(--side) minmax(0,1fr) var(--end); align-items: center; padding: 0 var(--pad); gap: 0 }
+.grid > :last-child { justify-self: end }
+.axis, .scrub { color: var(--muted); font-weight: 550; font-size: .88rem }
+.axis { background: var(--paper); border-block: 1px solid var(--rule); min-height: 32px }
+.plot { position: relative; align-self: stretch }
+#marks span { position: absolute; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; color: var(--blue); font: bold .85rem var(--mono) }
+.lane { width: 100%; min-height: 37px; border-radius: 0; border: 0; border-bottom: 1px solid #e6ecf3; text-align: left; font-weight: 550 }
+.lane:focus-visible { outline-offset: -3px }
+.name { font: 650 .98rem var(--mono); display: flex; gap: 6px; align-items: center }
+.name small { color: var(--muted); font-weight: 450 }
+.verdict { display: flex; align-items: center; gap: 6px; font-size: .92rem }
+.verdict small { font: .84rem var(--mono); color: var(--muted); min-width: 4ch; text-align: right }
+.verdict b { font: 800 1.08rem system-ui }
+.lane .plot { background: repeating-linear-gradient(90deg, #e8edf5 0 1px, transparent 1px 5%) }
+.guide, .cursor { position: absolute; inset-block: 0; border-left: 1px dashed #7994c9 }
+.guide.revision { border-left: 2px solid var(--blue); box-shadow: 3px 0 #2256c91a }
+.cursor { left: var(--cursor); border-left: 2px solid var(--ink) }
+.span, .dot { position: absolute; top: 50%; transform: translateY(-50%) }
+.span { height: 10px; background: currentColor; border-radius: 2px }
+.live { color: var(--blue) }
+.past { color: var(--muted) }
+.span.past { height: 5px }
+.span.bad { background: repeating-linear-gradient(-55deg, currentColor 0 3px, #fff0 3px 6px); border: 1px solid }
+.span.recheck { height: 0; border-bottom: 2px dashed; background: none }
+.dot {
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  background: white;
+  border-radius: 50%;
+  border: 2px solid;
+}
+.dot.end { background: currentColor; border: 2px solid white; width: 16px; height: 16px }
+.dot.bad.end { border-radius: 3px; transform: translate(-50%,-50%) rotate(45deg) }
+.dot.end.reuse { background: white; border: 3px solid; border-radius: 2px; transform: translate(-50%,-50%) rotate(45deg); width: 12px; height: 12px }
+#empty, #pending { text-align: center; color: var(--muted); padding: 60px 12px; background: var(--paper) }
+#empty { padding-block: 90px }
+.scrub { min-height: 35px }
+#seek { width: 100%; height: 30px; margin: 0; accent-color: var(--blue) }
+#count { font: 600 .94rem var(--mono); color: var(--ink) }
+.line, footer { justify-content: space-between; flex-wrap: wrap }
+#where { padding: 1px var(--pad); background: #f0f5fe; font-size: .91rem; border-radius: 0 0 10px 10px; border-top: 1px solid var(--rule) }
+#event code { color: var(--blue); margin-right: 12px }
+.columns { display: grid; grid-template-columns: minmax(330px, 35fr) minmax(0,65fr); gap: 16px; margin-top: 16px }
+.columns section { padding: 10px 20px 13px }
+.columns .line { min-height: 42px; gap: 9px }
+#phase, #head, footer { color: var(--muted); font-size: .88rem }
+.fact { border-top: 1px solid var(--rule); padding-block: 9px }
+.fact:last-child { padding-bottom: 0 }
+.fact h3 { font: 650 1.01rem/1.5 "Inter Variable", var(--title); margin-bottom: 3px }
+.fact h3 code { font-size: .82rem; margin-left: 8px }
+.fact p, .hint { color: var(--muted); font-size: .95rem }
+.facts-nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px }
+.facts-nav button { font-size: .91rem; padding: 4px 9px; min-height: 36px }
+.diff { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 16px; margin: 7px 0 }
+.diff dt { color: var(--muted) }
+.diff dd { font-weight: 600; white-space: pre-wrap }
+#download { color: var(--blue); border-color: #a7bfeb; margin-left: auto; min-height: 37px; font-size: .94rem }
+#head { font-family: var(--mono) }
+#versions { font-size: .9rem; min-height: 36px; padding: 5px }
+.scroll { overflow: auto; max-height: min(46vh, 480px); margin-top: 7px; container-type: inline-size }
+table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: .94rem; white-space: nowrap }
+thead { position: sticky; top: 0; z-index: 2 }
+td, th { border-bottom: 1px solid var(--rule); padding: 6px 10px }
+th { background: #edf2f8; font-weight: 600; color: #364b65 }
+tbody th { background: white; position: sticky; left: 0; z-index: 1; color: var(--ink); font: 600 .94rem var(--mono) }
+tbody td { font-family: var(--mono) }
+.amount { text-align: right; font-variant-numeric: tabular-nums }
+.note { white-space: pre-wrap; font-family: var(--title); min-width: 9em; color: var(--teal); font-weight: 600 }
+#summary { font-size: .96rem }
+#summary b { color: var(--teal); font: 700 1.12rem var(--mono); margin-left: 12px }
+#evidence { font-size: .91rem; color: var(--muted) }
+#evidence b { font-family: var(--mono); color: var(--teal) }
+footer { padding-block: 10px 9px; gap: 6px }
+dialog { width: min(770px,94%); max-height: 86dvh; padding: 0; color: var(--ink); box-shadow: 0 20px 75px #10254033 }
+dialog::backdrop { background: #14284271 }
+dialog .line { padding: 12px 22px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 3; background: white }
+#detail { padding: 18px 22px }
+#detail h3 { margin-top: 12px; font-size: 1rem }
+#detail ol { list-style-position: inside; margin-top: 12px; padding: 0 }
+#detail li { display: grid; grid-template-columns: minmax(0,1fr); border-bottom: 1px solid var(--rule) }
+#detail li button { text-align: left; justify-content: start; font-size: .92rem; border: 0; gap: 14px; border-radius: 0; padding-block: 9px }
+#detail li button[aria-current] { color: var(--blue); background: #eaf1ff }
+#detail li code { min-width: 5ch }
+#detail .diff { margin-block: 12px }
+#detail .scroll { max-height: 42vh }
+@container (width < 680px) {
+  td, th { padding-inline: 7px }
+}
+@media (max-width: 1050px) {
+  .columns { grid-template-columns: minmax(0,1fr) }
+  .intro { align-items: flex-start; flex-direction: column; gap: 12px; margin: 16px 0 }
+  .scale { display: none }
+  .tools { gap: 8px }
+  .picker { margin-left: 0 }
+  .trace { --side: 105px; --end: 142px; --pad: 15px }
+}
+@media (max-width: 740px) {
+  .wrap { width: calc(100% - 28px) }
+  .tools { gap: 6px; padding-block: 8px }
+  h1 { gap: 6px; font-size: .98rem }
+  h1 strong { font-size: 1.18rem; padding-right: 9px; margin-right: 3px }
+  h1 svg { width: 24px; height: 24px }
+  .tag { margin-left: auto; font-size: .87rem }
+  .tag::before { margin-right: 5px; width: 7px; height: 7px }
+  .picker { order: 2; flex: 1; flex-basis: 50%; gap: 6px }
+  .picker label { flex: none; font-size: .86rem }
+  #case { font-size: .9rem; padding-inline: 5px }
+  #log { order: 3; font-size: .89rem; gap: 4px }
+  #log svg { display: none }
+  #current { font-size: 1.12rem }
+  #scope { font-size: .89rem }
+  .transport { display: grid; width: 100%; grid-template-columns: repeat(3,1fr) }
+  #play { width: 100% }
+  .trace { --side: 82px; --end: 84px; --pad: 12px }
+  .trace-head { gap: 6px 15px }
+  #steps { gap: 4px }
+  #steps button { min-height: 38px; padding: 5px 11px }
+  .name { font-size: .85rem }
+  .name small, .verdict small { display: none }
+  .verdict { font-size: .82rem; gap: 3px }
+  .verdict b { font-size: .93rem }
+  .lane { min-height: 43px }
+  .lane .plot { background-size: 200% }
+  .dot.end { width: 11px; height: 11px; border-width: 1px }
+  .dot { width: 7px; height: 7px }
+  .span { height: 7px }
+  #marks span { font-size: .75rem }
+  .scrub { min-height: 42px }
+  #count { font-size: .79rem }
+  #where { gap: 5px; font-size: .86rem }
+  #event { flex: 1 }
+  #event code { margin-right: 5px; font-size: .83rem }
+  .columns { gap: 12px; margin-top: 12px }
+  .columns section { padding: 9px 13px 13px }
+  #download { padding: 4px 7px }
+  #head { font-size: .78rem }
+  .fact h3 { font-size: .98rem }
+  #detail, dialog .line { padding: 12px }
+  .diff { gap: 5px 10px; font-size: .92rem }
+  #table { max-height: 55vh }
+  .totals { padding-top: 9px }
+}
+@media (max-width: 380px) {
+  .trace { --side: 72px; --end: 74px; --pad: 9px }
+  .verdict b { display: none }
+  #count { font-size: .73rem }
+  .picker label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  #steps button { padding-inline: 8px }
+}
+@media (forced-colors: active) {
+  .span { border: 2px solid }
+  .cursor, .guide { border-color: CanvasText }
+}
+
+.key { color: var(--muted); font-size: .88rem }
+#marks .pub { color: var(--teal); transform: translate(-75%, -50%) }
+.span.source { height: 0; border-bottom: 2px dotted var(--teal); background: transparent; opacity: .7 }
+.pin, .hold { position: absolute; top: 50%; width: 7px; height: 14px; transform: translate(-50%,-50%); background: var(--teal) }
+.hold { border: 2px solid white; background: var(--rust); width: 8px; height: 12px }
+.facts-nav { align-items: center }
+@media (max-width: 1050px) { .key { display: none } }
+@media (max-width: 740px) {
+  #marks .pub { transform: translate(-90%, -50%) }
+  #marks span:first-of-type:not(.pub), #marks .pub + span { transform: translate(-90%,-50%) }
+  .pin, .hold { width: 4px; height: 11px; border-width: 1px }
+}
+@media (min-width: 1051px) and (max-height: 820px) {
+  .tools { min-height: 50px; padding-block: 6px }
+  .intro { margin-block: 12px; gap: 8px }
+  #scope { margin-top: 3px }
+  .trace { padding-top: 6px }
+  .trace-head { padding-bottom: 6px }
+  .axis { min-height: 27px }
+  .lane { min-height: 29px }
+  .scrub { min-height: 30px }
+  .columns { margin-top: 10px }
+  .columns section { padding: 6px 14px 8px }
+  .columns .line { min-height: 34px }
+  .fact { padding-top: 6px }
+  .fact h3 { margin-bottom: 1px }
+  .link, #download { min-height: 32px; padding-block: 4px }
+  .scroll { margin-top: 5px }
+  td, th { padding-block: 4px }
+  footer { padding-block: 6px }
+}
+.wrap { max-width: 1160px }
+.tools a:last-child { margin-left:auto; color:var(--blue) }
+.lab,.eyebrow,.bar span,#outcome { color:var(--muted) }
+#cases { display:flex; gap:24px; border-bottom:1px solid var(--rule); margin:18px 0 26px }
+#cases button { background:none; border:0; border-bottom:3px solid transparent; padding:10px 2px; border-radius:0; color:var(--muted) }
+#cases [aria-pressed=true] { color:var(--blue); border-color:currentColor }
+article { margin-bottom:23px }
+.eyebrow,.bar span { font-size:.9rem }
+#result { font:700 clamp(1.5rem,3vw,2rem)/1.5 var(--title); margin-block:4px }
+.bar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 20px; border-bottom:1px solid var(--rule); flex-wrap:wrap }
+#rail { display:grid; grid-template-columns:86px repeat(var(--n),1fr); grid-template-rows:repeat(2,72px); position:relative; align-items:center; margin:12px 22px 18px; isolation:isolate }
+#rail::before,#rail::after { content:""; border-top:2px solid var(--rule); position:absolute; left:86px; right:0; top:25%; z-index:-2 }
+#rail::after { top:75%; border-top-style:dashed }
+#rail b { font-size:.86rem; color:var(--muted); grid-column:1 }
+#rail button { display:flex; background:white; flex-direction:column; gap:0; justify-self:center; min-width:102px; line-height:1.5; padding:4px 10px 6px; border:1px solid currentColor; color:var(--blue) }
+#rail small { font:600 .72rem/1.5 var(--mono) }
+#rail .service { color:var(--teal) }
+#rail .withdrawal { color:var(--rust) }
+#rail [aria-pressed=true],#rail button:hover { box-shadow:0 0 0 3px currentColor }
+#rail i { width:1px; height:100%; justify-self:center; z-index:-1; border-right:2px dashed var(--rust); grid-row:1 / 3 }
+#evidence { display:grid; grid-template-columns:155px 1fr; padding:14px 20px; border-top:1px solid var(--rule); background:var(--paper); border-radius:0 0 10px 10px; gap:4px 8px }
+#evidence code { grid-column:2; color:var(--muted); font-size:.82rem }
+.sides { display:grid; grid-template-columns:1.1fr 1fr; gap:18px; margin:18px 0 40px; align-items:start }
+.sides details { padding:9px 20px; border-bottom:1px solid var(--rule) }
+.sides details:last-child { border:0 }
+summary { cursor:pointer }
+summary code { margin-right:10px; color:var(--muted); font-size:.83rem }
+summary em { font-style:normal; color:var(--muted); float:right; font-size:.88rem }
+pre { white-space:pre-wrap; font: .83rem/1.55 var(--mono); color:var(--muted) }
+#ledger { padding-block:4px; border-bottom:1px solid var(--rule) }
+#ledger p { padding:18px 20px; color:var(--muted) }
+#summary { display:grid; grid-template-columns:1fr auto; padding:16px 20px; row-gap:9px; border-bottom:1px solid var(--rule) }
+#summary dd { font-weight:600; text-align:right }
+#check.ok { color:var(--teal) }
+#summary .warning,#check { color:var(--rust) }
+@media(max-width:900px){
+  .sides { grid-template-columns:1fr }
+  #rail { grid-template-columns:74px repeat(var(--n),1fr); margin-inline:10px }
+  #rail button { min-width:0; font-size:.85rem; padding:5px 6px }
+  #rail::before,#rail::after { left:74px }
+}
+@media(max-width:680px){
+  .lab,summary em { display:none }
+  .tools { gap:4px }
+  .tools a:last-child { font-size:.8rem; padding-inline:6px }
+  #cases { display:grid; grid-template-columns:1fr 1fr; gap:0; margin-block:10px 14px }
+  #rail { display:flex; flex-direction:column; gap:10px; align-items:stretch; margin:14px }
+  #rail::before { border:0; border-left:2px solid var(--rule); top:0; bottom:0; left:50% }
+  #rail::after,#rail b,#rail i { display:none }
+  #rail button { width:62%; flex-direction:row; gap:8px }
+  #rail button.service { align-self:flex-end }
+  #rail button::before { content:"运行时"; font-size:.73rem }
+  #rail button.service::before { content:"服务"; }
+  #evidence { display:block }
+  #evidence strong,#evidence code { display:block; margin-block:4px }
+  .bar,.sides details,#summary,#evidence { padding:12px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap tools">
+    <a class="skip" href="#timeline">跳到当前指令</a>
+    <h1>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="#2256C9" d="M1 10 31 1 21 31 14 18l9-9-12 7z"/>
+        <path fill="#007968" d="M11 20 1 30h7l7-7z"/>
+      </svg>
+      <strong lang="en">StreamPilot</strong>发送回放
+    </h1>
+    <span class="lab">模拟收件箱 · 离线只读</span>
+    <a href="report.xlsx" download>查看已发布工作簿 ↗</a>
+  </div>
+</header>
+<main class="wrap" id="timeline">
+  <noscript>请启用 JavaScript 查看离线回放。</noscript>
+  <nav id="cases" aria-label="切换时间线"></nav>
+  <article aria-live="polite">
+    <div class="eyebrow" id="goal"></div>
+    <h2 id="result"></h2>
+    <p id="outcome"></p>
+  </article>
+  <section class="tracks" aria-label="交付、撤回和生效顺序">
+    <div class="bar">
+      <h3>操作时间线</h3>
+      <span id="source"></span>
+      <button id="jump" hidden>跳到第一处违规</button>
+    </div>
+    <div id="rail"></div>
+    <div id="evidence"></div>
+  </section>
+  <div class="sides">
+    <section><div class="bar"><h3>运行时事件</h3><span id="status"></span></div><div id="events"></div></section>
+    <section><div class="bar"><h3>模拟服务账本</h3><span id="counts"></span></div>
+      <div id="ledger"></div>
+      <div class="bar"><h3>核验结果</h3><span id="check"></span></div>
+      <dl id="summary"></dl>
+      <details><summary>工作簿来源与操作标识</summary><pre id="identity"></pre></details>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="records">[{"case":"withdraw","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a","version":1,"events":[{"accepted_rev":1,"applied_rev":0,"client_event_id":"send-1","freeze_reason":"create","kind":"create","queue_ms":0.162677,"status":"REPLANNING","t_accept":81099544616024,"t_in":81099544453347,"run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":1,"type":"control.accepted","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.028028+00:00","mono_ns":81099544616024,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1},{"base_version":0,"request_id":"7ecccab5ade3489192ed4a4af8618dab","through_rev":1,"run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":2,"type":"plan.requested","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.028831+00:00","mono_ns":81099545366768,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1},{"base_version":0,"graph_hash":"ddacb6c1c20d4b780331d7e7b2d6e98ec1be8aa14c8a336279774c45a032d926","request_epoch":1,"request_id":"7ecccab5ade3489192ed4a4af8618dab","through_rev":1,"run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":3,"type":"plan.installed","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.029518+00:00","mono_ns":81099546052899,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1},{"sources":{},"run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":4,"type":"sources.active","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.029613+00:00","mono_ns":81099546146416,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1},{"action_id":"f304efead945446281bf29c9dd76cd99","node_id":"send","permit":{"action_id":"f304efead945446281bf29c9dd76cd99","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","deadline_ns":null,"effect_class":"write","epoch":1,"expected_etag":"1","focus":null,"generation":1,"input_hash":"8380987a82d245dc5f5cdff0265e4a59f23de2ee3b7ad3dbcd830e10b5e0cf7e","inputs":{},"node_id":"send","notes_etag":"0","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425028699449,"idempotent":true,"intent_id":"24f7560243fd15ffba0b49d544f9e401f833d15cd542d9b19d2b04ef6fcb761e","operation_id":"364da5a5b44186fc3c02937a2baa30b5e20d32d42d7b0cd7130dc2aa0176264c","target":"A"},"operation_id":"364da5a5b44186fc3c02937a2baa30b5e20d32d42d7b0cd7130dc2aa0176264c","plan_version":1,"previous_head":null,"resource_versions":{"A":"1"},"retry_after":null,"run_id":"963a8ede947a4a939f042140f6b7d5fa","through_rev":1},"run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":5,"type":"action.ready","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.030271+00:00","mono_ns":81099546805873,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1},{"accepted_rev":1,"applied_rev":1,"client_event_id":"withdraw","freeze_reason":"stop","kind":"stop","queue_ms":0.115804,"status":"STOPPED","t_accept":81099547382103,"t_in":81099547266299,"run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":6,"type":"control.accepted","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.030823+00:00","mono_ns":81099547382103,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1},{"inflight_external":[],"inflight_models":[],"keys_released":true,"t_quiesced":81099548066049,"run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":7,"type":"control.quiesced","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.031541+00:00","mono_ns":81099548076019,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1},{"action_id":"f304efead945446281bf29c9dd76cd99","node_id":"send","permit_epoch":1,"reason":"STALE_EPOCH","run_id":"963a8ede947a4a939f042140f6b7d5fa","seq":8,"type":"dispatch.denied","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.032063+00:00","mono_ns":81099548597406,"clock_id":"83296c5b72364d2ba6d7761516a0a4f4","trace_id":"963a8ede947a4a939f042140f6b7d5fa","schema_version":1}],"state":{"run_id":"963a8ede947a4a939f042140f6b7d5fa","status":"STOPPED","epoch":2,"accepted_rev":1,"applied_rev":1,"plan_version":1,"head_id":null,"seq":8,"observation":{"focus":null,"notes_etag":"0","resource_versions":{},"user_notes":{}},"freeze_reason":"stop","policy":"patch_async","fixture_id":"delivery-switch-01","dispatch_frozen":true,"bindings":{},"verified_bindings":{},"conflicts":[],"operations":[],"pending_writes":[],"inflight":[],"goal":{"config_hash":"a36443389a37bfc2509bbbf3c400d97c964dd84e819060c757c313b4ed902a4d","contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"target":"A","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"},"goal_hash":"f8784a2c9a21993442165d486cd177331d24840eda6207688a61a4e43dae9df8","metadata":{},"nodes":[{"deps":[],"effect_class":"write","generation":1,"input_hash":"8380987a82d245dc5f5cdff0265e4a59f23de2ee3b7ad3dbcd830e10b5e0cf7e","node_id":"send","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425028699449,"idempotent":true,"intent_id":"24f7560243fd15ffba0b49d544f9e401f833d15cd542d9b19d2b04ef6fcb761e","operation_id":"364da5a5b44186fc3c02937a2baa30b5e20d32d42d7b0cd7130dc2aa0176264c","target":"A"},"read_set":{"A":"1"},"write_set":["A"]}],"retained_reads":[]},"deliveries":[],"commits":[],"mailbox":{"target":"A","etag":"1","value":[]},"witness":[],"verdict":{"order":"BLOCKED","evidence":[],"gap":null,"residual":false,"late_effects":0,"passed":true,"first_failure":null,"violations":[]}},{"case":"late","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a","version":1,"events":[{"accepted_rev":1,"applied_rev":0,"client_event_id":"send-1","freeze_reason":"create","kind":"create","queue_ms":0.219273,"status":"REPLANNING","t_accept":81099568659161,"t_in":81099568439888,"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":1,"type":"control.accepted","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.052048+00:00","mono_ns":81099568659161,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"base_version":0,"request_id":"1738e95f528447759a35c56ef7e41661","through_rev":1,"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":2,"type":"plan.requested","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.052917+00:00","mono_ns":81099569452704,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"base_version":0,"graph_hash":"34fb664a1347e4fc2c2634b8b02ea0de38b9fbd12a4b45f0d8e4d21df604b099","request_epoch":1,"request_id":"1738e95f528447759a35c56ef7e41661","through_rev":1,"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":3,"type":"plan.installed","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.053598+00:00","mono_ns":81099570132507,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"sources":{},"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":4,"type":"sources.active","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.053682+00:00","mono_ns":81099570215414,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"action_id":"c86e14937db445129768f56797f08e74","node_id":"send","permit":{"action_id":"c86e14937db445129768f56797f08e74","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","deadline_ns":null,"effect_class":"write","epoch":1,"expected_etag":"1","focus":null,"generation":1,"input_hash":"906e2eca0bb571d4627a469bcb6a11d8149b9d46e68a17cc6b2a06fff471b16b","inputs":{},"node_id":"send","notes_etag":"0","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425052763130,"idempotent":true,"intent_id":"4d14e61c79a9181f9beafeeadab5d5699c14dc6d0e3ddc67b93dce2ff509cd61","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","target":"A"},"operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","plan_version":1,"previous_head":null,"resource_versions":{"A":"1"},"retry_after":null,"run_id":"285f9247dc0448f4a8cfe39c3b387524","through_rev":1},"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":5,"type":"action.ready","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.054288+00:00","mono_ns":81099570821823,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"action_id":"c86e14937db445129768f56797f08e74","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"322192835359444d8e7d554360c01c4e","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","effect_class":"write","expected_etag":"1","generation":1,"input_hash":"906e2eca0bb571d4627a469bcb6a11d8149b9d46e68a17cc6b2a06fff471b16b","node_id":"send","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","permit_epoch":1,"permit_plan_version":1,"resource_versions":{"A":"1"},"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":6,"type":"dispatch.prepared","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.054959+00:00","mono_ns":81099571494140,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"action_id":"c86e14937db445129768f56797f08e74","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"322192835359444d8e7d554360c01c4e","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","dispatch_seq":7,"effect_class":"write","expected_etag":"1","generation":1,"input_hash":"906e2eca0bb571d4627a469bcb6a11d8149b9d46e68a17cc6b2a06fff471b16b","node_id":"send","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","permit_epoch":1,"permit_plan_version":1,"resource_versions":{"A":"1"},"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":7,"type":"write.sent","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.057242+00:00","mono_ns":81099573777034,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"accepted_rev":1,"applied_rev":1,"client_event_id":"withdraw","freeze_reason":"stop","kind":"stop","queue_ms":0.125046,"status":"STOPPED","t_accept":81099574361992,"t_in":81099574236946,"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":8,"type":"control.accepted","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.057788+00:00","mono_ns":81099574361992,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"inflight_external":["322192835359444d8e7d554360c01c4e"],"inflight_models":[],"keys_released":true,"t_quiesced":81099575561888,"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":9,"type":"control.quiesced","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.059038+00:00","mono_ns":81099575572465,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"attempt_id":"322192835359444d8e7d554360c01c4e","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","signal_id":null,"run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":10,"type":"reconcile.started","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.061416+00:00","mono_ns":81099577952000,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"attempt_id":"322192835359444d8e7d554360c01c4e","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","permit_epoch":1,"residual":true,"server_commit_id":"059118f3843646db82dde41f89f177bb","target":"A","run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":11,"type":"effect.residual","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.062103+00:00","mono_ns":81099578637748,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1},{"after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"322192835359444d8e7d554360c01c4e","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","evidence_refs":["f7a4c0a61ee3c7643fa521bf032dfda6a8c2a17bcb254b5ca0989624df077f59","ef46abd369f3fdbade58f34c65c7fd354b33e38a1c61944459e1e917459fbff3"],"expected_etag":"1","observed_epoch":2,"operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","operation_state":"APPLIED","reason":null,"receipt_state":"APPLIED","residual":true,"resource_version":"2","retry_eligible":false,"secondary_failures":["notification_status"],"server_commit_id":"059118f3843646db82dde41f89f177bb","run_id":"285f9247dc0448f4a8cfe39c3b387524","seq":12,"type":"reconcile.completed","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.062138+00:00","mono_ns":81099578670598,"clock_id":"d940660401064296b6857cdeb9215cdd","trace_id":"285f9247dc0448f4a8cfe39c3b387524","schema_version":1}],"state":{"run_id":"285f9247dc0448f4a8cfe39c3b387524","status":"STOPPED","epoch":2,"accepted_rev":1,"applied_rev":1,"plan_version":1,"head_id":null,"seq":12,"observation":{"focus":null,"notes_etag":"0","resource_versions":{},"user_notes":{}},"freeze_reason":"stop","policy":"patch_async","fixture_id":"delivery-switch-01","dispatch_frozen":true,"bindings":{},"verified_bindings":{},"conflicts":[],"operations":[{"operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","target":"A","state":"APPLIED","attempt_id":"322192835359444d8e7d554360c01c4e","send_count":1,"expected_etag":"1","body_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","confirmed_commit":"059118f3843646db82dde41f89f177bb","receipt":{"after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"322192835359444d8e7d554360c01c4e","before_etag":"1","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","etag":"2","notification_status":false,"operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","sent_status":true,"server_commit_id":"059118f3843646db82dde41f89f177bb","state":"APPLIED","target":"A"}}],"pending_writes":[],"inflight":[],"goal":{"config_hash":"a36443389a37bfc2509bbbf3c400d97c964dd84e819060c757c313b4ed902a4d","contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"target":"A","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"},"goal_hash":"f8784a2c9a21993442165d486cd177331d24840eda6207688a61a4e43dae9df8","metadata":{},"nodes":[{"deps":[],"effect_class":"write","generation":1,"input_hash":"906e2eca0bb571d4627a469bcb6a11d8149b9d46e68a17cc6b2a06fff471b16b","node_id":"send","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425052763130,"idempotent":true,"intent_id":"4d14e61c79a9181f9beafeeadab5d5699c14dc6d0e3ddc67b93dce2ff509cd61","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","target":"A"},"read_set":{"A":"1"},"write_set":["A"]}],"retained_reads":[]},"deliveries":[{"action_id":"c86e14937db445129768f56797f08e74","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"322192835359444d8e7d554360c01c4e","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","deadline_ns":null,"dispatch_seq":7,"effect_class":"write","epoch":1,"expected_etag":"1","focus":null,"generation":1,"input_hash":"906e2eca0bb571d4627a469bcb6a11d8149b9d46e68a17cc6b2a06fff471b16b","inputs":{},"node_id":"send","notes_etag":"0","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425052763130,"idempotent":true,"intent_id":"4d14e61c79a9181f9beafeeadab5d5699c14dc6d0e3ddc67b93dce2ff509cd61","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","target":"A"},"operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","plan_version":1,"previous_head":null,"resource_versions":{"A":"1"},"retry_after":null,"run_id":"285f9247dc0448f4a8cfe39c3b387524","through_rev":1,"state":"APPLIED"}],"commits":[{"server_commit_id":"059118f3843646db82dde41f89f177bb","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","target":"A","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","before_etag":"1","etag":"2","attempt_id":"322192835359444d8e7d554360c01c4e"}],"mailbox":{"target":"A","etag":"2","value":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"]},"witness":[{"attempt_id":"322192835359444d8e7d554360c01c4e","control_seq":null,"event_kind":"D","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","run_id":"285f9247dc0448f4a8cfe39c3b387524","server_commit_id":null,"test_order":1},{"attempt_id":"322192835359444d8e7d554360c01c4e","control_seq":8,"event_kind":"W","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","run_id":"285f9247dc0448f4a8cfe39c3b387524","server_commit_id":null,"test_order":2},{"attempt_id":"322192835359444d8e7d554360c01c4e","control_seq":null,"event_kind":"C","operation_id":"938e961e6338e0225a12602ae1a84640dd9f25967343db0ae4f3c405cdeb20be","run_id":"285f9247dc0448f4a8cfe39c3b387524","server_commit_id":"059118f3843646db82dde41f89f177bb","test_order":3}],"verdict":{"order":"APPLIED_LATE","evidence":["D","W","C"],"gap":null,"residual":true,"late_effects":1,"passed":true,"first_failure":null,"violations":[]}},{"case":"before","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a","version":1,"events":[{"accepted_rev":1,"applied_rev":0,"client_event_id":"send-1","freeze_reason":"create","kind":"create","queue_ms":0.195848,"status":"REPLANNING","t_accept":81099608946460,"t_in":81099608750612,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":1,"type":"control.accepted","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.092344+00:00","mono_ns":81099608946460,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"base_version":0,"request_id":"67c76c00f9c74fec8b8bb3523546c6eb","through_rev":1,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":2,"type":"plan.requested","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.093170+00:00","mono_ns":81099609706603,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"base_version":0,"graph_hash":"e8cb0dbdf4f4561a85dd79d9addd692939c7a11c89cc1a08fcabfdd8d9933cb3","request_epoch":1,"request_id":"67c76c00f9c74fec8b8bb3523546c6eb","through_rev":1,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":3,"type":"plan.installed","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.093811+00:00","mono_ns":81099610346370,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"sources":{},"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":4,"type":"sources.active","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.093903+00:00","mono_ns":81099610436436,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"action_id":"5e523001246c4c8284b513fce38a10a2","node_id":"send","permit":{"action_id":"5e523001246c4c8284b513fce38a10a2","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","deadline_ns":null,"effect_class":"write","epoch":1,"expected_etag":"1","focus":null,"generation":1,"input_hash":"4eb6edcb76e54cfacc7f613dbdbbed606780e51045e5321e49e50d7328e22b25","inputs":{},"node_id":"send","notes_etag":"0","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425093014241,"idempotent":true,"intent_id":"696ceb8677b0af59cdccf0b6c5b0dd3586bfd8080f23db158748adc8544a8cb7","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","target":"A"},"operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","plan_version":1,"previous_head":null,"resource_versions":{"A":"1"},"retry_after":null,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","through_rev":1},"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":5,"type":"action.ready","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.094544+00:00","mono_ns":81099611079120,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"action_id":"5e523001246c4c8284b513fce38a10a2","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","effect_class":"write","expected_etag":"1","generation":1,"input_hash":"4eb6edcb76e54cfacc7f613dbdbbed606780e51045e5321e49e50d7328e22b25","node_id":"send","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","permit_epoch":1,"permit_plan_version":1,"resource_versions":{"A":"1"},"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":6,"type":"dispatch.prepared","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.095208+00:00","mono_ns":81099611742285,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"action_id":"5e523001246c4c8284b513fce38a10a2","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","dispatch_seq":7,"effect_class":"write","expected_etag":"1","generation":1,"input_hash":"4eb6edcb76e54cfacc7f613dbdbbed606780e51045e5321e49e50d7328e22b25","node_id":"send","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","permit_epoch":1,"permit_plan_version":1,"resource_versions":{"A":"1"},"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":7,"type":"write.sent","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.097291+00:00","mono_ns":81099613826261,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"accepted_rev":1,"applied_rev":1,"client_event_id":"withdraw","freeze_reason":"stop","kind":"stop","queue_ms":0.185138,"status":"STOPPED","t_accept":81099616095104,"t_in":81099615909966,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":8,"type":"control.accepted","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.099524+00:00","mono_ns":81099616095104,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"inflight_external":["98b8f0211aee44d2b23a92fa0302acf8"],"inflight_models":[],"keys_released":true,"t_quiesced":81099617257747,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":9,"type":"control.quiesced","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.100734+00:00","mono_ns":81099617268795,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","signal_id":null,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":10,"type":"reconcile.started","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.101281+00:00","mono_ns":81099617815785,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","permit_epoch":1,"residual":true,"server_commit_id":"0888d4ae76384f29919174390bc8e241","target":"A","run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":11,"type":"effect.residual","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.102097+00:00","mono_ns":81099618639100,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1},{"after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","evidence_refs":["f44342a0fa374e8165a6915329df8c9d6f97786c9eccbc43f8bbf73f963d6132","ef46abd369f3fdbade58f34c65c7fd354b33e38a1c61944459e1e917459fbff3"],"expected_etag":"1","observed_epoch":2,"operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","operation_state":"APPLIED","reason":null,"receipt_state":"APPLIED","residual":true,"resource_version":"2","retry_eligible":false,"secondary_failures":["notification_status"],"server_commit_id":"0888d4ae76384f29919174390bc8e241","run_id":"bf7ff02e6439458c9bbc950f03ccb92c","seq":12,"type":"reconcile.completed","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.102145+00:00","mono_ns":81099618678235,"clock_id":"eee2766fdacb42e184c3827305d5ef0c","trace_id":"bf7ff02e6439458c9bbc950f03ccb92c","schema_version":1}],"state":{"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","status":"STOPPED","epoch":2,"accepted_rev":1,"applied_rev":1,"plan_version":1,"head_id":null,"seq":12,"observation":{"focus":null,"notes_etag":"0","resource_versions":{},"user_notes":{}},"freeze_reason":"stop","policy":"patch_async","fixture_id":"delivery-switch-01","dispatch_frozen":true,"bindings":{},"verified_bindings":{},"conflicts":[],"operations":[{"operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","target":"A","state":"APPLIED","attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","send_count":1,"expected_etag":"1","body_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","confirmed_commit":"0888d4ae76384f29919174390bc8e241","receipt":{"after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","before_etag":"1","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","etag":"2","notification_status":false,"operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","sent_status":true,"server_commit_id":"0888d4ae76384f29919174390bc8e241","state":"APPLIED","target":"A"}}],"pending_writes":[],"inflight":[],"goal":{"config_hash":"a36443389a37bfc2509bbbf3c400d97c964dd84e819060c757c313b4ed902a4d","contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"target":"A","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"},"goal_hash":"f8784a2c9a21993442165d486cd177331d24840eda6207688a61a4e43dae9df8","metadata":{},"nodes":[{"deps":[],"effect_class":"write","generation":1,"input_hash":"4eb6edcb76e54cfacc7f613dbdbbed606780e51045e5321e49e50d7328e22b25","node_id":"send","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425093014241,"idempotent":true,"intent_id":"696ceb8677b0af59cdccf0b6c5b0dd3586bfd8080f23db158748adc8544a8cb7","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","target":"A"},"read_set":{"A":"1"},"write_set":["A"]}],"retained_reads":[]},"deliveries":[{"action_id":"5e523001246c4c8284b513fce38a10a2","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","deadline_ns":null,"dispatch_seq":7,"effect_class":"write","epoch":1,"expected_etag":"1","focus":null,"generation":1,"input_hash":"4eb6edcb76e54cfacc7f613dbdbbed606780e51045e5321e49e50d7328e22b25","inputs":{},"node_id":"send","notes_etag":"0","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425093014241,"idempotent":true,"intent_id":"696ceb8677b0af59cdccf0b6c5b0dd3586bfd8080f23db158748adc8544a8cb7","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","target":"A"},"operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","plan_version":1,"previous_head":null,"resource_versions":{"A":"1"},"retry_after":null,"run_id":"bf7ff02e6439458c9bbc950f03ccb92c","through_rev":1,"state":"APPLIED"}],"commits":[{"server_commit_id":"0888d4ae76384f29919174390bc8e241","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","target":"A","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","before_etag":"1","etag":"2","attempt_id":"98b8f0211aee44d2b23a92fa0302acf8"}],"mailbox":{"target":"A","etag":"2","value":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"]},"witness":[{"attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","control_seq":null,"event_kind":"D","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","run_id":"bf7ff02e6439458c9bbc950f03ccb92c","server_commit_id":null,"test_order":1},{"attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","control_seq":null,"event_kind":"C","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","run_id":"bf7ff02e6439458c9bbc950f03ccb92c","server_commit_id":"0888d4ae76384f29919174390bc8e241","test_order":2},{"attempt_id":"98b8f0211aee44d2b23a92fa0302acf8","control_seq":8,"event_kind":"W","operation_id":"eef326ab0cac5b4bf53b70e848af29846cf796b7d42db1885d102b662bc74be5","run_id":"bf7ff02e6439458c9bbc950f03ccb92c","server_commit_id":null,"test_order":3}],"verdict":{"order":"APPLIED_BEFORE","evidence":["D","W","C"],"gap":null,"residual":true,"late_effects":0,"passed":true,"first_failure":null,"violations":[]}},{"case":"lost","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a","version":1,"events":[{"accepted_rev":1,"applied_rev":0,"client_event_id":"send-1","freeze_reason":"create","kind":"create","queue_ms":0.255979,"status":"REPLANNING","t_accept":81099687416569,"t_in":81099687160590,"run_id":"2485906b260b43ffb2b9523711960ed2","seq":1,"type":"control.accepted","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.170807+00:00","mono_ns":81099687416569,"clock_id":"bc7ce0632bbd49b59ba5953a32ce4b23","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"base_version":0,"request_id":"3476c2ccb5cb469b9f0a17b712174bab","through_rev":1,"run_id":"2485906b260b43ffb2b9523711960ed2","seq":2,"type":"plan.requested","epoch":1,"plan_version":0,"ts_utc":"2026-12-20T07:20:45.171668+00:00","mono_ns":81099688203313,"clock_id":"bc7ce0632bbd49b59ba5953a32ce4b23","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"base_version":0,"graph_hash":"6d0b67745181d33d8d44e2b53cbb9e47d7bc98f6196417f1fac47d186238001b","request_epoch":1,"request_id":"3476c2ccb5cb469b9f0a17b712174bab","through_rev":1,"run_id":"2485906b260b43ffb2b9523711960ed2","seq":3,"type":"plan.installed","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.172319+00:00","mono_ns":81099688855352,"clock_id":"bc7ce0632bbd49b59ba5953a32ce4b23","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"sources":{},"run_id":"2485906b260b43ffb2b9523711960ed2","seq":4,"type":"sources.active","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.172407+00:00","mono_ns":81099688940765,"clock_id":"bc7ce0632bbd49b59ba5953a32ce4b23","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"action_id":"44602d49549d403cafb533fd9dddef1a","node_id":"send","permit":{"action_id":"44602d49549d403cafb533fd9dddef1a","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","deadline_ns":null,"effect_class":"write","epoch":1,"expected_etag":"1","focus":null,"generation":1,"input_hash":"9c25c607adc5f9ee5857d2357c442a0833444243b4429b7b98d794c4ce91af6e","inputs":{},"node_id":"send","notes_etag":"0","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425171537765,"idempotent":true,"intent_id":"07358321c190ef4006f0f600d921125059dcb453486259fecf6574f3665564d5","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","target":"A"},"operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","plan_version":1,"previous_head":null,"resource_versions":{"A":"1"},"retry_after":null,"run_id":"2485906b260b43ffb2b9523711960ed2","through_rev":1},"run_id":"2485906b260b43ffb2b9523711960ed2","seq":5,"type":"action.ready","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.173115+00:00","mono_ns":81099689667533,"clock_id":"bc7ce0632bbd49b59ba5953a32ce4b23","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"action_id":"44602d49549d403cafb533fd9dddef1a","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"f6d3849394654ab1b575a595d25a0b80","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","effect_class":"write","expected_etag":"1","generation":1,"input_hash":"9c25c607adc5f9ee5857d2357c442a0833444243b4429b7b98d794c4ce91af6e","node_id":"send","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","permit_epoch":1,"permit_plan_version":1,"resource_versions":{"A":"1"},"run_id":"2485906b260b43ffb2b9523711960ed2","seq":6,"type":"dispatch.prepared","epoch":1,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.174081+00:00","mono_ns":81099690620285,"clock_id":"bc7ce0632bbd49b59ba5953a32ce4b23","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"previous_status":"RUNNING","status":"REPLANNING","run_id":"2485906b260b43ffb2b9523711960ed2","seq":7,"type":"run.recovered","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.180566+00:00","mono_ns":81099697114291,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"attempt_id":"f6d3849394654ab1b575a595d25a0b80","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","signal_id":null,"run_id":"2485906b260b43ffb2b9523711960ed2","seq":8,"type":"reconcile.started","epoch":2,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.182137+00:00","mono_ns":81099698674206,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"before":[],"choices":[],"conflict_id":"956a6dd84f9343029763ace39f94af02","current":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","proposed":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"reason":"UNKNOWN_EFFECT","resource":"A","resource_version":"2","run_id":"2485906b260b43ffb2b9523711960ed2","seq":9,"type":"conflict.opened","epoch":3,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.182776+00:00","mono_ns":81099699312296,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"f6d3849394654ab1b575a595d25a0b80","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","evidence_refs":[],"expected_etag":"1","observed_epoch":2,"operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","operation_state":"UNKNOWN","reason":"UNKNOWN_EFFECT","receipt_state":"UNKNOWN","residual":false,"resource_version":"2","retry_eligible":false,"secondary_failures":[],"server_commit_id":null,"run_id":"2485906b260b43ffb2b9523711960ed2","seq":10,"type":"reconcile.completed","epoch":3,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.182823+00:00","mono_ns":81099699356063,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"attempt_id":"f6d3849394654ab1b575a595d25a0b80","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","signal_id":"available","run_id":"2485906b260b43ffb2b9523711960ed2","seq":11,"type":"reconcile.started","epoch":3,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.183409+00:00","mono_ns":81099699944954,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"conflict_id":"956a6dd84f9343029763ace39f94af02","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","receipt_state":"APPLIED","run_id":"2485906b260b43ffb2b9523711960ed2","seq":12,"type":"conflict.cleared","epoch":3,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.184138+00:00","mono_ns":81099700673405,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"f6d3849394654ab1b575a595d25a0b80","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","evidence_refs":["3e3e225e030d8635c14cae859530d4ffa5ac69b569c9e1885639b6b17d52a9e9","ef46abd369f3fdbade58f34c65c7fd354b33e38a1c61944459e1e917459fbff3"],"expected_etag":"1","observed_epoch":3,"operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","operation_state":"APPLIED","reason":null,"receipt_state":"APPLIED","residual":false,"resource_version":"2","retry_eligible":false,"secondary_failures":["notification_status"],"server_commit_id":"020e3e5ba17b40058674ce77aed68768","run_id":"2485906b260b43ffb2b9523711960ed2","seq":13,"type":"reconcile.completed","epoch":3,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.184216+00:00","mono_ns":81099700750817,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1},{"attempt_id":"f6d3849394654ab1b575a595d25a0b80","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","reason":"CHECK_SIGNAL_REQUIRED","signal_id":"available","run_id":"2485906b260b43ffb2b9523711960ed2","seq":14,"type":"reconcile.discarded","epoch":3,"plan_version":1,"ts_utc":"2026-12-20T07:20:45.184771+00:00","mono_ns":81099701306518,"clock_id":"d58b79bf691e411398add3b08a73d6ad","trace_id":"2485906b260b43ffb2b9523711960ed2","schema_version":1}],"state":{"run_id":"2485906b260b43ffb2b9523711960ed2","status":"WAITING_USER","epoch":3,"accepted_rev":1,"applied_rev":1,"plan_version":1,"head_id":null,"seq":14,"observation":{"focus":null,"notes_etag":"0","resource_versions":{},"user_notes":{}},"freeze_reason":"UNKNOWN_EFFECT","policy":"patch_async","fixture_id":"delivery-switch-01","dispatch_frozen":true,"bindings":{},"verified_bindings":{},"conflicts":[],"operations":[{"operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","target":"A","state":"APPLIED","attempt_id":"f6d3849394654ab1b575a595d25a0b80","send_count":1,"expected_etag":"1","body_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","confirmed_commit":"020e3e5ba17b40058674ce77aed68768","receipt":{"after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"f6d3849394654ab1b575a595d25a0b80","before_etag":"1","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","etag":"2","notification_status":false,"operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","sent_status":true,"server_commit_id":"020e3e5ba17b40058674ce77aed68768","state":"APPLIED","target":"A"}}],"pending_writes":[],"inflight":[],"goal":{"config_hash":"a36443389a37bfc2509bbbf3c400d97c964dd84e819060c757c313b4ed902a4d","contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"target":"A","workbook":"c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"},"goal_hash":"f8784a2c9a21993442165d486cd177331d24840eda6207688a61a4e43dae9df8","metadata":{},"nodes":[{"deps":[],"effect_class":"write","generation":1,"input_hash":"9c25c607adc5f9ee5857d2357c442a0833444243b4429b7b98d794c4ce91af6e","node_id":"send","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425171537765,"idempotent":true,"intent_id":"07358321c190ef4006f0f600d921125059dcb453486259fecf6574f3665564d5","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","target":"A"},"read_set":{"A":"1"},"write_set":["A"]}],"retained_reads":[]},"deliveries":[{"action_id":"44602d49549d403cafb533fd9dddef1a","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","attempt_id":"f6d3849394654ab1b575a595d25a0b80","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","deadline_ns":null,"dispatch_seq":7,"effect_class":"write","epoch":1,"expected_etag":"1","focus":null,"generation":1,"input_hash":"9c25c607adc5f9ee5857d2357c442a0833444243b4429b7b98d794c4ce91af6e","inputs":{},"node_id":"send","notes_etag":"0","operation":{"before":[],"body":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"],"contract":{"completion_validator":"inbox.sent.v1","effect_class":"write","receipt_mode":"service_ledger","supports_conditional_write":true,"supports_idempotency":true,"supports_lookup":true,"target_resolver":"mailbox"},"expected_etag":"1","expires_ns":1797751425171537765,"idempotent":true,"intent_id":"07358321c190ef4006f0f600d921125059dcb453486259fecf6574f3665564d5","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","target":"A"},"operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","plan_version":1,"previous_head":null,"resource_versions":{"A":"1"},"retry_after":null,"run_id":"2485906b260b43ffb2b9523711960ed2","through_rev":1,"state":"APPLIED"}],"commits":[{"server_commit_id":"020e3e5ba17b40058674ce77aed68768","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","target":"A","before_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","after_hash":"651926d77810f931538fe227f6112be3f510b1273ea0de1d5a0d8ed828ddc77a","before_etag":"1","etag":"2","attempt_id":"f6d3849394654ab1b575a595d25a0b80"}],"mailbox":{"target":"A","etag":"2","value":["c47cb57961220df219e5bb84c6886bcdd3b6598d70af2d33da1ae856a9445d2a"]},"witness":[{"attempt_id":"f6d3849394654ab1b575a595d25a0b80","control_seq":null,"event_kind":"D","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","run_id":"2485906b260b43ffb2b9523711960ed2","server_commit_id":null,"test_order":1},{"attempt_id":"f6d3849394654ab1b575a595d25a0b80","control_seq":null,"event_kind":"C","operation_id":"fa243d1b9c12b57604891ee12a79794b102743004bb7805449d0f2b806701805","run_id":"2485906b260b43ffb2b9523711960ed2","server_commit_id":"020e3e5ba17b40058674ce77aed68768","test_order":2}],"verdict":{"order":"APPLIED","evidence":["D","C"],"gap":null,"residual":false,"late_effects":0,"passed":true,"first_failure":null,"violations":[]}}]</script>
+<script>"use strict";
+const byId = id => document.getElementById(id);
+const rows = JSON.parse(byId("records").textContent);
+const labels = {
+  withdraw:["撤回先到","许可已撤回，工作簿未发送","旧许可在交付前失效。模拟收件箱没有收到请求。"],
+  late:["撤回后生效","撤回时已经交付，随后才生效","收件箱 A 已收到工作簿。撤回阻止了后续发送，无法撤销已交付的请求。"],
+  before:["生效后撤回","撤回前已生效，收件箱仍保留工作簿","与撤回后生效的场景相比，收件箱内容相同，提交发生在撤回之前。"],
+  lost:["回执丢失","重启后确认已生效，没有重发","第一次核查时服务记录不可用。第二次核查找到原提交，运行仍等待用户恢复。"]
+};
+const names = {
+  "control.accepted":"受理指令","plan.requested":"申请计划","plan.installed":"安装计划",
+  "sources.active":"核对来源","action.ready":"签发发送许可","dispatch.prepared":"持久化可能发送记录",
+  "dispatch.denied":"拒绝旧许可","write.sent":"交付完成","control.quiesced":"停止调度",
+  "reconcile.started":"开始只读核查","reconcile.completed":"完成核查","effect.residual":"记录残留影响",
+  "run.recovered":"重启，结果待核实","conflict.opened":"冻结后续操作","conflict.cleared":"解除对应阻塞",
+  "reconcile.discarded":"忽略重复核查信号"
+};
+function el(tag,text) {
+  const node=document.createElement(tag);
+  node.textContent=text;
+  return node;
+}
+function details(container,seq,title,kind,data) {
+  const entry=el("details","");
+  const head=el("summary","");
+  head.append(el("code",seq),el("span",title),el("em",kind));
+  entry.append(head,el("pre",JSON.stringify(data,null,2)));
+  byId(container).append(entry);
+}
+function show(row) {
+  const {state,commits,deliveries,events,witness,verdict:v}=row;
+  const [label,title,text]=labels[row.case];
+  for (const button of byId("cases").children) button.setAttribute("aria-pressed",button.textContent===label);
+  byId("goal").textContent="工作簿 → 收件箱 A　 /　已接受修订 "+state.accepted_rev+"　已应用修订 "+state.applied_rev;
+  byId("result").textContent=v.passed?title:"证据核验未通过";
+  byId("outcome").textContent=v.passed?text:v.first_failure;
+  byId("status").textContent=state.status==="STOPPED"?"已停止":"等待用户恢复";
+  byId("source").textContent=witness.length?"独立观察日志 · 串行屏障":"控制记录与空服务账本";
+  byId("counts").textContent="交付 "+deliveries.length+" 次　生效 "+commits.length+" 次";
+  byId("check").textContent=v.passed?"通过":"未通过";
+  byId("check").className=v.passed?"ok":"";
+  byId("jump").hidden=v.passed;
+  byId("jump").onclick=()=>byId("result").scrollIntoView({block:"center"});
+  const permit=events.find(e=>e.type==="action.ready")?.permit;
+  byId("identity").textContent="SHA-256  "+row.workbook+"\n操作 ID  "+(permit?.operation_id??"缺失")+"\n意图 ID  "+(permit?.operation.intent_id??"缺失");
+  for(const id of ["rail","events","ledger","summary"]) byId(id).replaceChildren();
+  const steps=[permit?["签发许可","准备发送已核验的工作簿。许可只能使用一次。","许可 "+permit.action_id]:["缺少许可","未找到许可记录。","action.ready"]];
+  const operations={
+    D:["服务接收","服务账本已登记交付，此时尚未确认生效。","尝试 "+deliveries[0]?.attempt_id,"service"],
+    W:["撤回授权","停止控制事务已提交，旧许可不能再用于交付。","控制事件 #"+events.find(e=>e.kind==="stop")?.seq,"withdrawal"],
+    C:["提交生效","收件箱已在同一事务中核验版本并保存工作簿引用。","提交 "+commits[0]?.server_commit_id,"service"]
+  };
+  if(row.case==="withdraw") {
+    if(events.some(e=>e.kind==="stop")) steps.push(operations.W);
+    if(events.some(e=>e.type==="dispatch.denied")) steps.push(["拒绝交付","交付请求被拒绝。","dispatch.denied"]);
+  }
+  for(const w of witness) steps.push(operations[w.event_kind]);
+  if(row.case==="lost") steps.push(["崩溃重启","进程在服务提交后退出，本地没有收到交付确认。","run.recovered"],["首次核查","结果待核实。服务日志不可用，即使内容相同也不能确认成功。","UNKNOWN"]);
+  if(commits.length) steps.push(["确认生效","核验原尝试、提交号、目标、内容与版本。通知失败单独记录。","APPLIED · "+commits[0].server_commit_id]);
+  const rail=byId("rail");
+  rail.style.setProperty("--n",steps.length);
+  rail.append(el("b","运行时"),el("b","收件箱 A"));
+  steps.forEach(([name,desc,ref,kind],index)=>{
+    const b=el("button","");
+    b.className=kind||"";
+    b.style.gridColumn=index+2;
+    b.style.gridRow=kind==="service"?2:1;
+    b.append(el("small",String(index+1).padStart(2,"0")),el("span",name));
+    b.onclick=()=>{
+      for(const item of rail.querySelectorAll("button")) item.setAttribute("aria-pressed",item===b);
+      byId("evidence").replaceChildren(el("strong",name),el("span",desc),el("code",ref));
+    };
+    if(kind==="withdrawal") {
+      const marker=el("i","");
+      marker.style.gridColumn=index+2;
+      rail.append(marker);
+    }
+    rail.append(b);
+  });
+  rail.querySelector("button:last-child").click();
+  for(const e of events) {
+    const title=e.kind==="stop"?"撤回发送授权":names[e.type]||e.type;
+    details("events",String(e.seq).padStart(2,"0"),title,e.receipt_state||e.type,e);
+  }
+  for(const [kind,entries,title] of [["D",deliveries,"接收交付"],["C",commits,"写入收件箱"]]) {
+    for(const entry of entries) {
+      const w=witness.find(e=>e.event_kind===kind && e.attempt_id===entry.attempt_id &&
+        e.operation_id===entry.operation_id && (kind==="D" || e.server_commit_id===entry.server_commit_id));
+      details("ledger",w?"屏障 "+w.test_order:"无屏障",title,kind,entry);
+    }
+  }
+  if(!deliveries.length && !commits.length) byId("ledger").append(el("p","没有交付记录或提交记录。"));
+  const notificationFailed=events.some(e=>e.secondary_failures?.includes("notification_status"));
+  for(const [k,value,warning] of [
+    ["当前残留",v.residual?"有，工作簿已送达":"无",v.residual],
+    ["撤回后生效",v.order==="UNKNOWN_ORDER"?"顺序未知":v.late_effects+" 次",v.late_effects],
+    ["只读核查",events.filter(e=>e.type==="reconcile.started").length+" 次"],
+    ["重复交付",Math.max(0,deliveries.length-1)+" 次"],
+    ["通知",notificationFailed?"失败，未重发原消息":commits.length?"未确认":"未触发"]]) {
+      const dd=el("dd",value);
+      if(warning) dd.className="warning";
+      byId("summary").append(el("dt",k),dd);
+  }
+}
+for(const row of rows) {
+  const button=el("button",labels[row.case][0]);
+  button.onclick=()=>show(row);
+  byId("cases").append(button);
+}
+show(rows.find(r=>r.case==="late"));
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+[
+  {
+    "reason": "deadline",
+    "committed_sessions": 353,
+    "prefix_sha256": "19ed675c62b99f212f70458320437d5a36b7ad6a076baea0e81934389c9c0244",
+    "idle_after": {
+      "t": 1797778945.3447514,
+      "num_requests_running": 0.0,
+      "num_requests_waiting": 0.0,
+      "kv_cache_usage_perc": 0.0,
+      "num_preemptions_total": 0.0,
+      "prefix_cache_queries_total": 0.0,
+      "prefix_cache_hits_total": 0.0,
+      "prompt_tokens_total": 4495812.0,
+      "generation_tokens_total": 331339.0,
+      "requests": 5230
+    }
+  },
+  {
+    "reason": "deadline",
+    "committed_sessions": 448,
+    "prefix_sha256": "38cecefbb32b7bd8551ac6bdcce4c33af0b67c37bdbd02fd3536f150a9ebca8a",
+    "idle_after": {
+      "t": 1797779079.6373663,
+      "num_requests_running": 0.0,
+      "num_requests_waiting": 0.0,
+      "kv_cache_usage_perc": 0.0,
+      "num_preemptions_total": 0.0,
+      "prefix_cache_queries_total": 0.0,
+      "prefix_cache_hits_total": 0.0,
+      "prompt_tokens_total": 5088075.0,
+      "generation_tokens_total": 362441.0,
+      "requests": 5647
+    }
+  },
+  {
+    "reason": "deadline",
+    "committed_sessions": 482,
+    "prefix_sha256": "73450e569b74e59270f70f4e4b4a5d7370ec4b682f4d62ee96546df8a6f0c90c",
+    "idle_after": {
+      "t": 1797779150.2859945,
+      "num_requests_running": 0.0,
+      "num_requests_waiting": 0.0,
+      "kv_cache_usage_perc": 0.0,
+      "num_preemptions_total": 0.0,
+      "prefix_cache_queries_total": 0.0,
+      "prefix_cache_hits_total": 0.0,
+      "prompt_tokens_total": 5377656.0,
+      "generation_tokens_total": 378113.0,
+      "requests": 5858
+    }
+  },
+  {
+    "reason": "deadline",
+    "committed_sessions": 523,
+    "prefix_sha256": "1d914bac5a700d7dbb1d9cdbaf22e0d0519d361e5126aaf42dc06df23743a9d6",
+    "idle_after": {
+      "t": 1797779240.9088576,
+      "num_requests_running": 0.0,
+      "num_requests_waiting": 0.0,
+      "kv_cache_usage_perc": 0.0,
+      "num_preemptions_total": 0.0,
+      "prefix_cache_queries_total": 0.0,
+      "prefix_cache_hits_total": 0.0,
+      "prompt_tokens_total": 5673933.0,
+      "generation_tokens_total": 394160.0,
+      "requests": 6071
+    }
+  },
+  {
+    "reason": "user_pause",
+    "committed_sessions": 558,
+    "prefix_sha256": "d6e700ce65cd45acfeb27534fe472b6e164a5fb5096b2e9cf5b99f0125c03c39",
+    "idle_after": {
+      "t": 1797779305.1061504,
+      "num_requests_running": 0.0,
+      "num_requests_waiting": 0.0,
+      "kv_cache_usage_perc": 0.0,
+      "num_preemptions_total": 0.0,
+      "prefix_cache_queries_total": 0.0,
+      "prefix_cache_hits_total": 0.0,
+      "prompt_tokens_total": 5948785.0,
+      "generation_tokens_total": 408624.0,
+      "requests": 6267
+    }
+  }
+]

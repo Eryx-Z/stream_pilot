@@ -1,0 +1,400 @@
+{
+  "status": "COMPLETED",
+  "reason": "VERIFIED",
+  "revision": 2,
+  "text": "Kyoto: 21 C",
+  "receipts": [
+    {
+      "call_id": "m2.t1",
+      "call": {
+        "name": "weather",
+        "arguments": {
+          "city": "Kyoto"
+        }
+      },
+      "value": {
+        "city": "Kyoto",
+        "weather": "21 C"
+      },
+      "error": null
+    }
+  ],
+  "events": [
+    {
+      "seq": 1,
+      "at_ns": 111480,
+      "kind": "user.message",
+      "revision": 1,
+      "source": "user",
+      "detail": ""
+    },
+    {
+      "seq": 2,
+      "at_ns": 142120,
+      "kind": "inference.started",
+      "revision": 1,
+      "source": "m1",
+      "detail": "1"
+    },
+    {
+      "seq": 3,
+      "at_ns": 157503,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1"
+    },
+    {
+      "seq": 4,
+      "at_ns": 601134271,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 5,
+      "at_ns": 601177006,
+      "kind": "tool.proposed",
+      "revision": 1,
+      "source": "m1.t1",
+      "detail": "flight"
+    },
+    {
+      "seq": 6,
+      "at_ns": 601222069,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1,m1.t1"
+    },
+    {
+      "seq": 7,
+      "at_ns": 601423090,
+      "kind": "tool.started",
+      "revision": 1,
+      "source": "m1.t1",
+      "detail": "flight"
+    },
+    {
+      "seq": 8,
+      "at_ns": 601495415,
+      "kind": "user.revision",
+      "revision": 2,
+      "source": "user",
+      "detail": ""
+    },
+    {
+      "seq": 9,
+      "at_ns": 601505957,
+      "kind": "tool.discarded",
+      "revision": 1,
+      "source": "m1.t1",
+      "detail": "REVISION"
+    },
+    {
+      "seq": 10,
+      "at_ns": 601521884,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "user.revision"
+    },
+    {
+      "seq": 11,
+      "at_ns": 601532436,
+      "kind": "park.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m1,m1.t1"
+    },
+    {
+      "seq": 12,
+      "at_ns": 602326587,
+      "kind": "park.end",
+      "revision": 2,
+      "source": "",
+      "detail": "tool.failed"
+    },
+    {
+      "seq": 13,
+      "at_ns": 602344525,
+      "kind": "tool.retired",
+      "revision": 1,
+      "source": "m1.t1",
+      "detail": ""
+    },
+    {
+      "seq": 14,
+      "at_ns": 602350122,
+      "kind": "park.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m1"
+    },
+    {
+      "seq": 15,
+      "at_ns": 602396128,
+      "kind": "park.end",
+      "revision": 2,
+      "source": "",
+      "detail": "inference.failed"
+    },
+    {
+      "seq": 16,
+      "at_ns": 602435331,
+      "kind": "inference.discarded",
+      "revision": 1,
+      "source": "m1",
+      "detail": ""
+    },
+    {
+      "seq": 17,
+      "at_ns": 602458736,
+      "kind": "inference.started",
+      "revision": 2,
+      "source": "m2",
+      "detail": "8"
+    },
+    {
+      "seq": 18,
+      "at_ns": 602474938,
+      "kind": "park.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m2"
+    },
+    {
+      "seq": 19,
+      "at_ns": 1164597836,
+      "kind": "park.end",
+      "revision": 2,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 20,
+      "at_ns": 1164700364,
+      "kind": "tool.proposed",
+      "revision": 2,
+      "source": "m2.t1",
+      "detail": "weather"
+    },
+    {
+      "seq": 21,
+      "at_ns": 1164807258,
+      "kind": "park.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m2,m2.t1"
+    },
+    {
+      "seq": 22,
+      "at_ns": 1164994760,
+      "kind": "tool.started",
+      "revision": 2,
+      "source": "m2.t1",
+      "detail": "weather"
+    },
+    {
+      "seq": 23,
+      "at_ns": 1165082304,
+      "kind": "park.end",
+      "revision": 2,
+      "source": "",
+      "detail": "inference.completed"
+    },
+    {
+      "seq": 24,
+      "at_ns": 1165115303,
+      "kind": "inference.completed",
+      "revision": 2,
+      "source": "m2",
+      "detail": ""
+    },
+    {
+      "seq": 25,
+      "at_ns": 1165129770,
+      "kind": "idle.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m2.t1"
+    },
+    {
+      "seq": 26,
+      "at_ns": 1165175962,
+      "kind": "idle.end",
+      "revision": 2,
+      "source": "",
+      "detail": "tool.completed"
+    },
+    {
+      "seq": 27,
+      "at_ns": 1165181851,
+      "kind": "tool.completed",
+      "revision": 2,
+      "source": "m2.t1",
+      "detail": ""
+    },
+    {
+      "seq": 28,
+      "at_ns": 1165199287,
+      "kind": "inference.started",
+      "revision": 2,
+      "source": "m3",
+      "detail": "27"
+    },
+    {
+      "seq": 29,
+      "at_ns": 1165217687,
+      "kind": "park.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m3"
+    },
+    {
+      "seq": 30,
+      "at_ns": 1661796260,
+      "kind": "park.end",
+      "revision": 2,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 31,
+      "at_ns": 1661821981,
+      "kind": "park.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m3"
+    },
+    {
+      "seq": 32,
+      "at_ns": 1789133318,
+      "kind": "park.end",
+      "revision": 2,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 33,
+      "at_ns": 1789157836,
+      "kind": "finish.proposed",
+      "revision": 2,
+      "source": "m3",
+      "detail": ""
+    },
+    {
+      "seq": 34,
+      "at_ns": 1789166059,
+      "kind": "park.start",
+      "revision": 2,
+      "source": "",
+      "detail": "m3"
+    },
+    {
+      "seq": 35,
+      "at_ns": 1789218429,
+      "kind": "park.end",
+      "revision": 2,
+      "source": "",
+      "detail": "inference.completed"
+    },
+    {
+      "seq": 36,
+      "at_ns": 1789228114,
+      "kind": "inference.completed",
+      "revision": 2,
+      "source": "m3",
+      "detail": ""
+    },
+    {
+      "seq": 37,
+      "at_ns": 1789368580,
+      "kind": "run.completed",
+      "revision": 2,
+      "source": "",
+      "detail": "VERIFIED"
+    }
+  ],
+  "model": "Qwen/Qwen4-35B-A3B",
+  "options": {
+    "temperature": 0,
+    "seed": 20261218,
+    "max_tokens": 1024,
+    "cache_prompt": false,
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "requests": [
+    {
+      "messages": [
+        {
+          "role": "system",
+          "content": "Use only newline-delimited JSON. No Markdown, commentary or arrays.\nAvailable independent read-only tools: flight, weather, hotel.\nFor each requested lookup not already returned, output exactly one line with this format:\n{\"type\":\"TOOL_CALL\",\"name\":\"tool name\",\"arguments\":{\"city\":\"Osaka\"}}\nUse the actual tool name. Put all requested calls on separate lines in this response."
+        },
+        {
+          "role": "user",
+          "content": "Look up the flight, weather and hotel for Osaka. Report all three results."
+        }
+      ],
+      "counts": {},
+      "from_ms": 0.221,
+      "revision": 1,
+      "text": "{\"type\":\"TOOL_CALL\",\"name\":\"flight\",\"arguments\":{\"city\":\"Osaka\"}}\n",
+      "to_ms": 602.292
+    },
+    {
+      "messages": [
+        {
+          "role": "system",
+          "content": "Use only newline-delimited JSON. No Markdown, commentary or arrays.\nAvailable independent read-only tools: flight, weather, hotel.\nFor each requested lookup not already returned, output exactly one line with this format:\n{\"type\":\"TOOL_CALL\",\"name\":\"tool name\",\"arguments\":{\"city\":\"Kyoto\"}}\nUse the actual tool name. Put all requested calls on separate lines in this response."
+        },
+        {
+          "role": "user",
+          "content": "Look up only the weather for Kyoto. Report the city and the exact result."
+        }
+      ],
+      "counts": {
+        "input_tokens": 126,
+        "output_tokens": 19,
+        "total_tokens": 145,
+        "cached_tokens": 0
+      },
+      "from_ms": 602.538,
+      "revision": 2,
+      "text": "{\"type\":\"TOOL_CALL\",\"name\":\"weather\",\"arguments\":{\"city\":\"Kyoto\"}}",
+      "eos": true,
+      "to_ms": 1164.444
+    },
+    {
+      "messages": [
+        {
+          "role": "system",
+          "content": "Respond with exactly two lines of JSON. No Markdown. First line {\"type\":\"TEXT\",\"text\":\"your answer\"} with the city and returned value copied exactly. Second line {\"type\":\"FINISH\"}."
+        },
+        {
+          "role": "user",
+          "content": "Look up only the weather for Kyoto. Report the city and the exact result.\nResult: {\"city\": \"Kyoto\", \"weather\": \"21 C\"}"
+        }
+      ],
+      "counts": {
+        "input_tokens": 103,
+        "output_tokens": 23,
+        "total_tokens": 126,
+        "cached_tokens": 0
+      },
+      "from_ms": 1165.33,
+      "revision": 2,
+      "text": "{\"type\":\"TEXT\",\"text\":\"Kyoto: 21 C\"}\n{\"type\":\"FINISH\"}",
+      "eos": true,
+      "to_ms": 1789.085
+    }
+  ],
+  "old_read_released": true
+}

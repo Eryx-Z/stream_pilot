@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>事件时间线 · StreamPilot</title>
+<style><!--agent.css--></style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><svg viewBox="0 0 42 34" width="42" height="34" aria-hidden="true"><path d="M2 7h19M11 17h29M2 27h27" stroke="currentColor" stroke-width="5"/><path d="M24 0v34" stroke="var(--edit)" stroke-width="3"/></svg>StreamPilot <span>事件时间线</span></h1>
+    <span id="index"></span>
+  </header>
+  <nav aria-label="选择运行记录">
+    <div class="choice">
+      <button id="prev" aria-label="上一组">←</button>
+      <select id="group" aria-label="运行组"></select>
+      <button id="next" aria-label="下一组">→</button>
+    </div>
+    <div class="modes" role="group" aria-label="对齐方式">
+      <button id="start">起点对齐</button><button id="edit">改口对齐</button>
+    </div>
+  </nav>
+  <div id="legend" aria-label="图例">
+    <span class="inference">模型</span><span class="tool">读取</span><span class="idle">空闲</span>
+    <span class="write">对账</span><span class="revision">用户改口</span><span class="cut">未完成</span>
+  </div>
+  <div id="charts" aria-live="polite"></div>
+  <footer>时间来自运行时单调时钟。点选区间可查看起止事件，极短区间用细线标出。对账结果以服务账本为准。</footer>
+</main>
+<script id="records" type="application/json"><!--records--></script>
+<script><!--agent.js--></script>
+</body>
+</html>

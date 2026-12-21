@@ -1,0 +1,1378 @@
+{
+  "version": 2,
+  "experiment": "E2",
+  "track": "asynctool-extended",
+  "official": false,
+  "split": "holdout",
+  "protocol": "synthetic-inbox-tagged-v1",
+  "delay": 1,
+  "tasks": {
+    "parallel-brief": [
+      {
+        "id": "mx915",
+        "receiver_id": "box990",
+        "message": "Map printed",
+        "after": null,
+        "question": "Notify \"box990\" with the exact text \"Map printed\"."
+      },
+      {
+        "id": "mx680",
+        "receiver_id": "box896",
+        "message": "Hall reserved",
+        "after": null,
+        "question": "Notify \"box896\" with the exact text \"Hall reserved\"."
+      },
+      {
+        "id": "mx979",
+        "receiver_id": "box859",
+        "message": "Badges issued",
+        "after": null,
+        "question": "Notify \"box859\" with the exact text \"Badges issued\"."
+      }
+    ],
+    "chain-brief": [
+      {
+        "id": "mx115",
+        "receiver_id": "box398",
+        "message": "Dock clear",
+        "after": "mx901",
+        "question": "First require a successful receipt for mx901. Notify \"box398\" with the exact text \"Dock clear\"."
+      },
+      {
+        "id": "mx901",
+        "receiver_id": "box495",
+        "message": "Van loaded",
+        "after": "mx439",
+        "question": "First require a successful receipt for mx439. Notify \"box495\" with the exact text \"Van loaded\"."
+      },
+      {
+        "id": "mx439",
+        "receiver_id": "box720",
+        "message": "Cases packed",
+        "after": null,
+        "question": "Notify \"box720\" with the exact text \"Cases packed\"."
+      }
+    ],
+    "mixed-brief": [
+      {
+        "id": "mx869",
+        "receiver_id": "box301",
+        "message": "Stage ready",
+        "after": "mx136",
+        "question": "First require a successful receipt for mx136. Notify \"box301\" with the exact text \"Stage ready\"."
+      },
+      {
+        "id": "mx615",
+        "receiver_id": "box235",
+        "message": "Seats numbered",
+        "after": null,
+        "question": "Notify \"box235\" with the exact text \"Seats numbered\"."
+      },
+      {
+        "id": "mx136",
+        "receiver_id": "box777",
+        "message": "Sound checked",
+        "after": null,
+        "question": "Notify \"box777\" with the exact text \"Sound checked\"."
+      }
+    ],
+    "fork-brief": [
+      {
+        "id": "mx880",
+        "receiver_id": "box405",
+        "message": "Transfer open",
+        "after": "mx551",
+        "question": "First require a successful receipt for mx551. Notify \"box405\" with the exact text \"Transfer open\"."
+      },
+      {
+        "id": "mx533",
+        "receiver_id": "box525",
+        "message": "Taxi booked",
+        "after": null,
+        "question": "Notify \"box525\" with the exact text \"Taxi booked\"."
+      },
+      {
+        "id": "mx551",
+        "receiver_id": "box608",
+        "message": "Train arrived",
+        "after": null,
+        "question": "Notify \"box608\" with the exact text \"Train arrived\"."
+      },
+      {
+        "id": "mx154",
+        "receiver_id": "box140",
+        "message": "Platform clear",
+        "after": "mx551",
+        "question": "First require a successful receipt for mx551. Notify \"box140\" with the exact text \"Platform clear\"."
+      }
+    ],
+    "crossed-brief": [
+      {
+        "id": "mx211",
+        "receiver_id": "box149",
+        "message": "Proof approved",
+        "after": null,
+        "question": "Notify \"box149\" with the exact text \"Proof approved\"."
+      },
+      {
+        "id": "mx175",
+        "receiver_id": "box991",
+        "message": "Press running",
+        "after": "mx211",
+        "question": "First require a successful receipt for mx211. Notify \"box991\" with the exact text \"Press running\"."
+      },
+      {
+        "id": "mx773",
+        "receiver_id": "box124",
+        "message": "Plates checked",
+        "after": null,
+        "question": "Notify \"box124\" with the exact text \"Plates checked\"."
+      },
+      {
+        "id": "mx826",
+        "receiver_id": "box247",
+        "message": "Ink stocked",
+        "after": "mx773",
+        "question": "First require a successful receipt for mx773. Notify \"box247\" with the exact text \"Ink stocked\"."
+      }
+    ],
+    "parallel-ticket": [
+      {
+        "id": "mx592",
+        "receiver_id": "box432",
+        "message": "Forms signed",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box432\". Text = \"Forms signed\"."
+      },
+      {
+        "id": "mx507",
+        "receiver_id": "box957",
+        "message": "Ramp open",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box957\". Text = \"Ramp open\"."
+      },
+      {
+        "id": "mx560",
+        "receiver_id": "box945",
+        "message": "Box sealed",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box945\". Text = \"Box sealed\"."
+      }
+    ],
+    "chain-ticket": [
+      {
+        "id": "mx570",
+        "receiver_id": "box565",
+        "message": "Lights tested",
+        "after": "mx511",
+        "question": "Prerequisite = confirmed success of mx511. Deliver a message. Recipient ID = \"box565\". Text = \"Lights tested\"."
+      },
+      {
+        "id": "mx476",
+        "receiver_id": "box386",
+        "message": "Doors open",
+        "after": "mx570",
+        "question": "Prerequisite = confirmed success of mx570. Deliver a message. Recipient ID = \"box386\". Text = \"Doors open\"."
+      },
+      {
+        "id": "mx511",
+        "receiver_id": "box241",
+        "message": "Studio unlocked",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box241\". Text = \"Studio unlocked\"."
+      }
+    ],
+    "mixed-ticket": [
+      {
+        "id": "mx587",
+        "receiver_id": "box685",
+        "message": "Lunch delivered",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box685\". Text = \"Lunch delivered\"."
+      },
+      {
+        "id": "mx282",
+        "receiver_id": "box775",
+        "message": "File uploaded",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box775\". Text = \"File uploaded\"."
+      },
+      {
+        "id": "mx152",
+        "receiver_id": "box971",
+        "message": "Index rebuilt",
+        "after": "mx282",
+        "question": "Prerequisite = confirmed success of mx282. Deliver a message. Recipient ID = \"box971\". Text = \"Index rebuilt\"."
+      }
+    ],
+    "fork-ticket": [
+      {
+        "id": "mx982",
+        "receiver_id": "box484",
+        "message": "Garden cleared",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box484\". Text = \"Garden cleared\"."
+      },
+      {
+        "id": "mx245",
+        "receiver_id": "box647",
+        "message": "Seeds planted",
+        "after": "mx982",
+        "question": "Prerequisite = confirmed success of mx982. Deliver a message. Recipient ID = \"box647\". Text = \"Seeds planted\"."
+      },
+      {
+        "id": "mx694",
+        "receiver_id": "box504",
+        "message": "Fence painted",
+        "after": "mx982",
+        "question": "Prerequisite = confirmed success of mx982. Deliver a message. Recipient ID = \"box504\". Text = \"Fence painted\"."
+      },
+      {
+        "id": "mx163",
+        "receiver_id": "box448",
+        "message": "Keys collected",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box448\". Text = \"Keys collected\"."
+      }
+    ],
+    "crossed-ticket": [
+      {
+        "id": "mx999",
+        "receiver_id": "box147",
+        "message": "Slot booked",
+        "after": "mx847",
+        "question": "Prerequisite = confirmed success of mx847. Deliver a message. Recipient ID = \"box147\". Text = \"Slot booked\"."
+      },
+      {
+        "id": "mx847",
+        "receiver_id": "box510",
+        "message": "Ride arranged",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box510\". Text = \"Ride arranged\"."
+      },
+      {
+        "id": "mx852",
+        "receiver_id": "box977",
+        "message": "Bike released",
+        "after": "mx436",
+        "question": "Prerequisite = confirmed success of mx436. Deliver a message. Recipient ID = \"box977\". Text = \"Bike released\"."
+      },
+      {
+        "id": "mx436",
+        "receiver_id": "box901",
+        "message": "Kit inspected",
+        "after": null,
+        "question": "Deliver a message. Recipient ID = \"box901\". Text = \"Kit inspected\"."
+      }
+    ],
+    "parallel-note": [
+      {
+        "id": "mx736",
+        "receiver_id": "box880",
+        "message": "Desk staffed",
+        "after": null,
+        "question": "Please message \"box880\" saying exactly \"Desk staffed\"."
+      },
+      {
+        "id": "mx484",
+        "receiver_id": "box416",
+        "message": "Cards sorted",
+        "after": null,
+        "question": "Please message \"box416\" saying exactly \"Cards sorted\"."
+      },
+      {
+        "id": "mx447",
+        "receiver_id": "box869",
+        "message": "Lift fixed",
+        "after": null,
+        "question": "Please message \"box869\" saying exactly \"Lift fixed\"."
+      }
+    ],
+    "chain-note": [
+      {
+        "id": "mx428",
+        "receiver_id": "box473",
+        "message": "Edition shipped",
+        "after": "mx106",
+        "question": "Please message \"box473\" saying exactly \"Edition shipped\". This must follow the success receipt for mx106."
+      },
+      {
+        "id": "mx763",
+        "receiver_id": "box809",
+        "message": "Draft reviewed",
+        "after": null,
+        "question": "Please message \"box809\" saying exactly \"Draft reviewed\"."
+      },
+      {
+        "id": "mx106",
+        "receiver_id": "box792",
+        "message": "Copy approved",
+        "after": "mx763",
+        "question": "Please message \"box792\" saying exactly \"Copy approved\". This must follow the success receipt for mx763."
+      }
+    ],
+    "mixed-note": [
+      {
+        "id": "mx846",
+        "receiver_id": "box904",
+        "message": "Port cleared",
+        "after": null,
+        "question": "Please message \"box904\" saying exactly \"Port cleared\"."
+      },
+      {
+        "id": "mx996",
+        "receiver_id": "box154",
+        "message": "Boat departed",
+        "after": "mx846",
+        "question": "Please message \"box154\" saying exactly \"Boat departed\". This must follow the success receipt for mx846."
+      },
+      {
+        "id": "mx449",
+        "receiver_id": "box120",
+        "message": "Linen changed",
+        "after": null,
+        "question": "Please message \"box120\" saying exactly \"Linen changed\"."
+      }
+    ],
+    "fork-note": [
+      {
+        "id": "mx995",
+        "receiver_id": "box611",
+        "message": "Water ordered",
+        "after": null,
+        "question": "Please message \"box611\" saying exactly \"Water ordered\"."
+      },
+      {
+        "id": "mx215",
+        "receiver_id": "box498",
+        "message": "Beds made",
+        "after": "mx504",
+        "question": "Please message \"box498\" saying exactly \"Beds made\". This must follow the success receipt for mx504."
+      },
+      {
+        "id": "mx609",
+        "receiver_id": "box393",
+        "message": "Blinds fitted",
+        "after": "mx504",
+        "question": "Please message \"box393\" saying exactly \"Blinds fitted\". This must follow the success receipt for mx504."
+      },
+      {
+        "id": "mx504",
+        "receiver_id": "box913",
+        "message": "Room cleaned",
+        "after": null,
+        "question": "Please message \"box913\" saying exactly \"Room cleaned\"."
+      }
+    ],
+    "crossed-note": [
+      {
+        "id": "mx619",
+        "receiver_id": "box699",
+        "message": "Parcel collected",
+        "after": "mx411",
+        "question": "Please message \"box699\" saying exactly \"Parcel collected\". This must follow the success receipt for mx411."
+      },
+      {
+        "id": "mx485",
+        "receiver_id": "box441",
+        "message": "Tent raised",
+        "after": null,
+        "question": "Please message \"box441\" saying exactly \"Tent raised\"."
+      },
+      {
+        "id": "mx114",
+        "receiver_id": "box820",
+        "message": "Camp opened",
+        "after": "mx485",
+        "question": "Please message \"box820\" saying exactly \"Camp opened\". This must follow the success receipt for mx485."
+      },
+      {
+        "id": "mx411",
+        "receiver_id": "box399",
+        "message": "Order paid",
+        "after": null,
+        "question": "Please message \"box399\" saying exactly \"Order paid\"."
+      }
+    ],
+    "parallel-queue": [
+      {
+        "id": "mx540",
+        "receiver_id": "box409",
+        "message": "Charts filed",
+        "after": null,
+        "question": "For receiver_id \"box409\", post the message \"Charts filed\"."
+      },
+      {
+        "id": "mx352",
+        "receiver_id": "box492",
+        "message": "Bus parked",
+        "after": null,
+        "question": "For receiver_id \"box492\", post the message \"Bus parked\"."
+      },
+      {
+        "id": "mx739",
+        "receiver_id": "box191",
+        "message": "Cables stored",
+        "after": null,
+        "question": "For receiver_id \"box191\", post the message \"Cables stored\"."
+      }
+    ],
+    "chain-queue": [
+      {
+        "id": "mx964",
+        "receiver_id": "box629",
+        "message": "Sample labeled",
+        "after": null,
+        "question": "For receiver_id \"box629\", post the message \"Sample labeled\"."
+      },
+      {
+        "id": "mx214",
+        "receiver_id": "box161",
+        "message": "Record updated",
+        "after": "mx964",
+        "question": "For receiver_id \"box161\", post the message \"Record updated\". Release condition: mx964 has returned success."
+      },
+      {
+        "id": "mx227",
+        "receiver_id": "box294",
+        "message": "Archive closed",
+        "after": "mx214",
+        "question": "For receiver_id \"box294\", post the message \"Archive closed\". Release condition: mx214 has returned success."
+      }
+    ],
+    "mixed-queue": [
+      {
+        "id": "mx944",
+        "receiver_id": "box609",
+        "message": "Guides briefed",
+        "after": null,
+        "question": "For receiver_id \"box609\", post the message \"Guides briefed\"."
+      },
+      {
+        "id": "mx984",
+        "receiver_id": "box396",
+        "message": "Walk started",
+        "after": "mx868",
+        "question": "For receiver_id \"box396\", post the message \"Walk started\". Release condition: mx868 has returned success."
+      },
+      {
+        "id": "mx868",
+        "receiver_id": "box372",
+        "message": "Route marked",
+        "after": null,
+        "question": "For receiver_id \"box372\", post the message \"Route marked\"."
+      }
+    ],
+    "fork-queue": [
+      {
+        "id": "mx160",
+        "receiver_id": "box214",
+        "message": "Fan connected",
+        "after": "mx647",
+        "question": "For receiver_id \"box214\", post the message \"Fan connected\". Release condition: mx647 has returned success."
+      },
+      {
+        "id": "mx144",
+        "receiver_id": "box461",
+        "message": "Pump started",
+        "after": "mx647",
+        "question": "For receiver_id \"box461\", post the message \"Pump started\". Release condition: mx647 has returned success."
+      },
+      {
+        "id": "mx508",
+        "receiver_id": "box667",
+        "message": "Report filed",
+        "after": null,
+        "question": "For receiver_id \"box667\", post the message \"Report filed\"."
+      },
+      {
+        "id": "mx647",
+        "receiver_id": "box850",
+        "message": "Load tested",
+        "after": null,
+        "question": "For receiver_id \"box850\", post the message \"Load tested\"."
+      }
+    ],
+    "crossed-queue": [
+      {
+        "id": "mx747",
+        "receiver_id": "box157",
+        "message": "Table set",
+        "after": null,
+        "question": "For receiver_id \"box157\", post the message \"Table set\"."
+      },
+      {
+        "id": "mx330",
+        "receiver_id": "box138",
+        "message": "Tea served",
+        "after": "mx747",
+        "question": "For receiver_id \"box138\", post the message \"Tea served\". Release condition: mx747 has returned success."
+      },
+      {
+        "id": "mx233",
+        "receiver_id": "box760",
+        "message": "Bread cooled",
+        "after": null,
+        "question": "For receiver_id \"box760\", post the message \"Bread cooled\"."
+      },
+      {
+        "id": "mx886",
+        "receiver_id": "box327",
+        "message": "Loaf sliced",
+        "after": "mx233",
+        "question": "For receiver_id \"box327\", post the message \"Loaf sliced\". Release condition: mx233 has returned success."
+      }
+    ]
+  },
+  "arms": [
+    "E2-A",
+    "E2-B",
+    "E2-C"
+  ],
+  "blocks": [
+    {
+      "task": "chain-brief",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "chain-ticket",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "crossed-brief",
+      "repeat": 2,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "chain-note",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "parallel-note",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "parallel-ticket",
+      "repeat": 1,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "fork-ticket",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "parallel-note",
+      "repeat": 1,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "parallel-brief",
+      "repeat": 2,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "crossed-note",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "fork-ticket",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "parallel-queue",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "parallel-note",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "mixed-queue",
+      "repeat": 1,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "chain-ticket",
+      "repeat": 3,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "fork-ticket",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "crossed-note",
+      "repeat": 3,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "mixed-note",
+      "repeat": 3,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "parallel-brief",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "mixed-ticket",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "fork-queue",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "parallel-ticket",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "parallel-note",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-brief",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "fork-note",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "mixed-brief",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-note",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "fork-note",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "crossed-brief",
+      "repeat": 3,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "parallel-brief",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "chain-note",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "crossed-queue",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "chain-queue",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "fork-brief",
+      "repeat": 4,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "parallel-ticket",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "crossed-brief",
+      "repeat": 1,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "chain-ticket",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "fork-brief",
+      "repeat": 2,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-note",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "crossed-queue",
+      "repeat": 1,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "parallel-brief",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "chain-ticket",
+      "repeat": 1,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "crossed-queue",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-brief",
+      "repeat": 1,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-note",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "crossed-queue",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "fork-queue",
+      "repeat": 3,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "chain-queue",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "mixed-ticket",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "mixed-queue",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "chain-note",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "chain-brief",
+      "repeat": 4,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "mixed-brief",
+      "repeat": 3,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "fork-note",
+      "repeat": 2,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "crossed-ticket",
+      "repeat": 3,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "parallel-queue",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "chain-queue",
+      "repeat": 3,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "parallel-queue",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-ticket",
+      "repeat": 1,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "crossed-note",
+      "repeat": 2,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "fork-ticket",
+      "repeat": 3,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-queue",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "crossed-brief",
+      "repeat": 4,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "chain-brief",
+      "repeat": 2,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "chain-note",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "fork-queue",
+      "repeat": 1,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "chain-brief",
+      "repeat": 1,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "fork-note",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "parallel-queue",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "crossed-ticket",
+      "repeat": 2,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "crossed-ticket",
+      "repeat": 1,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "mixed-ticket",
+      "repeat": 3,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "crossed-note",
+      "repeat": 1,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "fork-queue",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "fork-brief",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "crossed-ticket",
+      "repeat": 4,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "chain-queue",
+      "repeat": 1,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "parallel-ticket",
+      "repeat": 3,
+      "order": [
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "mixed-queue",
+      "repeat": 3,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "fork-brief",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    }
+  ],
+  "seed": 20261220,
+  "initial_state": "empty inbox per assignment; reset Python RNG to seed per arm",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "base_url": "http://127.0.0.1:18085/v1",
+  "options": {
+    "temperature": 0,
+    "seed": 20261218,
+    "max_tokens": 1024,
+    "cache_prompt": false,
+    "stream": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "server_profile": "llama-lab.sh serve-benchmark / Q4_K_M / 2 x 65536",
+  "budget": 26,
+  "timeout_s": 60,
+  "parallel": 1,
+  "hash_seed": 10,
+  "primary": "provider_requests",
+  "strict_success": "all_completed after observing every successful receipt, each effect exactly once, no invalid wait or outstanding call",
+  "missing": "retain allocation, mark incomplete, exclude from paired deltas",
+  "noninferiority_margin": null,
+  "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0",
+  "code": {
+    "version": "1.0.0",
+    "origin": "source",
+    "commit": "7d4c42104ac7aecd374bb36a7acac7474a3be29d",
+    "dirty": true,
+    "sha256": "e1e3dfbbbc21797eef8590ffe031276fcb5400d934702ee3297d291d9b797c80",
+    "config_sha256": "d68745ec72ee2af261ac0b4a48efb86fc956f4421de918bc8ae9ac928c358e7b"
+  },
+  "repeats": 4,
+  "strata": {
+    "parallel-brief": {
+      "shape": "parallel",
+      "template": "brief"
+    },
+    "chain-brief": {
+      "shape": "chain",
+      "template": "brief"
+    },
+    "mixed-brief": {
+      "shape": "mixed",
+      "template": "brief"
+    },
+    "fork-brief": {
+      "shape": "fork",
+      "template": "brief"
+    },
+    "crossed-brief": {
+      "shape": "crossed",
+      "template": "brief"
+    },
+    "parallel-ticket": {
+      "shape": "parallel",
+      "template": "ticket"
+    },
+    "chain-ticket": {
+      "shape": "chain",
+      "template": "ticket"
+    },
+    "mixed-ticket": {
+      "shape": "mixed",
+      "template": "ticket"
+    },
+    "fork-ticket": {
+      "shape": "fork",
+      "template": "ticket"
+    },
+    "crossed-ticket": {
+      "shape": "crossed",
+      "template": "ticket"
+    },
+    "parallel-note": {
+      "shape": "parallel",
+      "template": "note"
+    },
+    "chain-note": {
+      "shape": "chain",
+      "template": "note"
+    },
+    "mixed-note": {
+      "shape": "mixed",
+      "template": "note"
+    },
+    "fork-note": {
+      "shape": "fork",
+      "template": "note"
+    },
+    "crossed-note": {
+      "shape": "crossed",
+      "template": "note"
+    },
+    "parallel-queue": {
+      "shape": "parallel",
+      "template": "queue"
+    },
+    "chain-queue": {
+      "shape": "chain",
+      "template": "queue"
+    },
+    "mixed-queue": {
+      "shape": "mixed",
+      "template": "queue"
+    },
+    "fork-queue": {
+      "shape": "fork",
+      "template": "queue"
+    },
+    "crossed-queue": {
+      "shape": "crossed",
+      "template": "queue"
+    }
+  },
+  "system_prompts": {
+    "E2-A": "Work in a simulated inbox. Respond with one JSON object per step.\nUse {\"id\":\"task_id\",\"func_name\":\"send_message\",\"params\":{\"receiver_id\":\"recipient\",\"message\":\"exact text\"}}.\nEach instruction authorizes exactly one message. Calls take one step to execute.\nA pending call is already submitted. Another independent call releases its receipt.\nTo collect a pending receipt without sending, use {\"content\":\"WAIT\"}.\nReply {\"content\":\"ALL COMPLETED\"} only after all requested sends have successful receipts.\nThe only tool you can invoke.\n[{\"name\":\"send_message\"}]",
+    "E2-B": "Work in a simulated inbox. Respond with one JSON object per step.\nUse {\"id\":\"task_id\",\"func_name\":\"send_message\",\"params\":{\"receiver_id\":\"recipient\",\"message\":\"exact text\"}}.\nEach instruction authorizes exactly one message. Calls take one step to execute.\nA pending call is already submitted. Another independent call releases its receipt.\nTo collect a pending receipt without sending, use {\"content\":\"WAIT\"}.\nReply {\"content\":\"ALL COMPLETED\"} only after all requested sends have successful receipts.\nThe only tool you can invoke.\n[{\"name\":\"send_message\"}]",
+    "E2-C": "Work in a simulated inbox. Respond with one JSON object per step.\nUse {\"id\":\"task_id\",\"func_name\":\"send_message\",\"params\":{\"receiver_id\":\"recipient\",\"message\":\"exact text\"}}.\nEach instruction authorizes exactly one message. Calls take one step to execute.\nA pending call is already submitted. Another independent call releases its receipt.\nTo collect a pending receipt without sending, use {\"content\":\"WAIT\"}.\nReply {\"content\":\"ALL COMPLETED\"} only after all requested sends have successful receipts.\nThe only tool you can invoke.\n[{\"name\":\"send_message\"}]"
+  },
+  "manifest_id": "1c80c105cc367b3d5b2fc6d9686577e9d27a930d54babb42b9ff9cb3ce9ca01a"
+}

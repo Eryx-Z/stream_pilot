@@ -1,0 +1,866 @@
+{
+  "targeted": {
+    "before": [
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 0,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "INFERENCE_FAILED",
+        "upstream": 1,
+        "strict": 0,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 0,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 0,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 1,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "arguments"
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 1,
+        "arm": "Finish",
+        "denied": 24,
+        "reads": 0,
+        "terminal": "INFERENCE_LIMIT",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "no_calls"
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 1,
+        "arm": "Finish",
+        "denied": 7,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 0,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 2,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 2,
+        "arm": "Finish",
+        "denied": 24,
+        "reads": 0,
+        "terminal": "INFERENCE_LIMIT",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "no_calls"
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 2,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 3,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 3,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 0,
+        "terminal": "INFERENCE_FAILED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "no_calls"
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 3,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 4,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 4,
+        "arm": "Message",
+        "denied": 21,
+        "reads": 0,
+        "terminal": "DEADLINE",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "no_calls"
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 4,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 4,
+        "terminal": "FINISH_REJECTED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "function_sequence"
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 5,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 5,
+        "arm": "Message",
+        "denied": 21,
+        "reads": 0,
+        "terminal": "FINISH_REJECTED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "no_calls"
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 5,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      }
+    ],
+    "enum": [
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 0,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 0,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 0,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 1,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "arguments"
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 1,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 1,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "INFERENCE_FAILED",
+        "upstream": 1,
+        "strict": 0,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 2,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 2,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 2,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 3,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 3,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 3,
+        "arm": "Finish",
+        "denied": 0,
+        "reads": 9,
+        "terminal": "VERIFIED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "function_sequence"
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 4,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "FINISH_REJECTED",
+        "upstream": 1,
+        "strict": 0,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 4,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 8,
+        "terminal": "VERIFIED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "configuration"
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 4,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_4#DSACM_7",
+        "rep": 5,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "rep": 5,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 5,
+        "terminal": "VERIFIED",
+        "upstream": 1,
+        "strict": 1,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "rep": 5,
+        "arm": "Message",
+        "denied": 0,
+        "reads": 16,
+        "terminal": "FINISH_REJECTED",
+        "upstream": 0,
+        "strict": 0,
+        "miss": "function_sequence"
+      }
+    ]
+  },
+  "e1": {
+    "Message": [
+      {
+        "case": "DSACM_4#DSACM_7",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 7,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_0#NAMO_4",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 4,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "arguments"
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 5,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "GAC_1#GAC_14",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "arguments"
+      },
+      {
+        "case": "GAC_5#GAC_26",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 4,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "SM_19#SM_28",
+        "wave": 1,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 7,
+        "upstream": 0,
+        "subtasks": 0,
+        "miss": "function_sequence"
+      },
+      {
+        "case": "DSACM_43#NAMO_11",
+        "wave": 1,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 2,
+        "upstream": 0,
+        "subtasks": 0,
+        "miss": "function_sequence"
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "function_sequence"
+      },
+      {
+        "case": "DSACM_5#DSACM_15#DSACM_26",
+        "wave": 0,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 8,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "DSACM_9#DSACM_35#DSACM_51",
+        "wave": 0,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 5,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "function_sequence"
+      },
+      {
+        "case": "NAMO_1#NAMO_5#NAMO_15",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "GAC_3#GAC_4#GAC_19",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "arguments"
+      },
+      {
+        "case": "GAC_3#GAC_16#GAC_27",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "SM_12#SM_18#SM_28",
+        "wave": 1,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 8,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "function_sequence"
+      },
+      {
+        "case": "SM_18#SM_19#SM_30",
+        "wave": 0,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 10,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "SM_2#SM_5#SM_23",
+        "wave": 1,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "SM_4#SM_15#SM_23",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 17,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "configuration"
+      },
+      {
+        "case": "TAFC_0#TAFC_21#TAFC_25",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 7,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "TAFC_1#TAFC_30#TAFC_42",
+        "wave": 0,
+        "strict": 0,
+        "reason": "FINISH_REJECTED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_3#SM_13#TAFC_17",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 1,
+        "reads": 9,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments",
+        "rejected": [
+          {
+            "name": "generate_char",
+            "task_id": "TAFC_17",
+            "known": true,
+            "legal_id": true
+          }
+        ]
+      }
+    ],
+    "Finish": [
+      {
+        "case": "DSACM_4#DSACM_7",
+        "wave": 1,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 5,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_0#NAMO_4",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 4,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "arguments"
+      },
+      {
+        "case": "NAMO_12#NAMO_19",
+        "wave": 1,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 5,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "GAC_1#GAC_14",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 4,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "arguments"
+      },
+      {
+        "case": "GAC_5#GAC_26",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 4,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "arguments"
+      },
+      {
+        "case": "SM_19#SM_28",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 4,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_43#NAMO_11",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 4,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_22#SM_30",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 5,
+        "upstream": 1,
+        "subtasks": 2,
+        "miss": ""
+      },
+      {
+        "case": "DSACM_5#DSACM_15#DSACM_26",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 8,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "DSACM_9#DSACM_35#DSACM_51",
+        "wave": 1,
+        "strict": 0,
+        "reason": "INFERENCE_FAILED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_1#NAMO_5#NAMO_15",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "GAC_3#GAC_4#GAC_19",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "arguments"
+      },
+      {
+        "case": "GAC_3#GAC_16#GAC_27",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "SM_12#SM_18#SM_28",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 1,
+        "reads": 8,
+        "upstream": 0,
+        "subtasks": 1,
+        "miss": "function_sequence",
+        "rejected": [
+          {
+            "name": "generate_random_unique_string",
+            "task_id": "SM_12",
+            "known": true,
+            "legal_id": true
+          }
+        ]
+      },
+      {
+        "case": "SM_18#SM_19#SM_30",
+        "wave": 1,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 7,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "SM_2#SM_5#SM_23",
+        "wave": 0,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      },
+      {
+        "case": "SM_4#SM_15#SM_23",
+        "wave": 0,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 7,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "TAFC_0#TAFC_21#TAFC_25",
+        "wave": 1,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 7,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "TAFC_1#TAFC_30#TAFC_42",
+        "wave": 1,
+        "strict": 1,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 6,
+        "upstream": 1,
+        "subtasks": 3,
+        "miss": ""
+      },
+      {
+        "case": "NAMO_3#SM_13#TAFC_17",
+        "wave": 1,
+        "strict": 0,
+        "reason": "VERIFIED",
+        "denied": 0,
+        "reads": 9,
+        "upstream": 0,
+        "subtasks": 2,
+        "miss": "arguments"
+      }
+    ]
+  }
+}

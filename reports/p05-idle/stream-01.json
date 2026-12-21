@@ -1,0 +1,791 @@
+{
+  "provider": "Qwen/Qwen4-35B-A3B",
+  "options": {
+    "temperature": 0,
+    "seed": 20261218,
+    "max_tokens": 1024,
+    "cache_prompt": false,
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "turns": [
+    {
+      "id": "m1",
+      "input_seq": 1,
+      "request": "9ad4de3e9103ef2061a6414f34947bb5ba65f8f47ca640373606bc4e14598d68",
+      "deltas": [
+        [
+          337830545,
+          "{\""
+        ],
+        [
+          355246706,
+          "type"
+        ],
+        [
+          374508323,
+          "\":\""
+        ],
+        [
+          392387964,
+          "TO"
+        ],
+        [
+          412853887,
+          "OL"
+        ],
+        [
+          428893889,
+          "_CALL"
+        ],
+        [
+          448800373,
+          "\",\""
+        ],
+        [
+          466408681,
+          "name"
+        ],
+        [
+          484524843,
+          "\":\""
+        ],
+        [
+          501460035,
+          "flight"
+        ],
+        [
+          520377143,
+          "\",\""
+        ],
+        [
+          537452900,
+          "arguments"
+        ],
+        [
+          556008727,
+          "\":{\""
+        ],
+        [
+          574405626,
+          "city"
+        ],
+        [
+          591804478,
+          "\":\""
+        ],
+        [
+          610354874,
+          "Os"
+        ],
+        [
+          628352235,
+          "aka"
+        ],
+        [
+          646554777,
+          "\"}}"
+        ],
+        [
+          664112784,
+          "\n"
+        ],
+        [
+          680623041,
+          "{\""
+        ],
+        [
+          698985782,
+          "type"
+        ],
+        [
+          716993590,
+          "\":\""
+        ],
+        [
+          735164212,
+          "TO"
+        ],
+        [
+          752852806,
+          "OL"
+        ],
+        [
+          770834963,
+          "_CALL"
+        ],
+        [
+          789156977,
+          "\",\""
+        ],
+        [
+          807408608,
+          "name"
+        ],
+        [
+          826161832,
+          "\":\""
+        ],
+        [
+          843310458,
+          "weather"
+        ],
+        [
+          861657214,
+          "\",\""
+        ],
+        [
+          878315037,
+          "arguments"
+        ],
+        [
+          896984966,
+          "\":{\""
+        ],
+        [
+          915029532,
+          "city"
+        ],
+        [
+          933086338,
+          "\":\""
+        ],
+        [
+          949954071,
+          "Os"
+        ],
+        [
+          968152500,
+          "aka"
+        ],
+        [
+          985666919,
+          "\"}}"
+        ],
+        [
+          1004146558,
+          "\n"
+        ],
+        [
+          1023351246,
+          "{\""
+        ],
+        [
+          1040862378,
+          "type"
+        ],
+        [
+          1062009941,
+          "\":\""
+        ],
+        [
+          1078529737,
+          "TO"
+        ],
+        [
+          1095977465,
+          "OL"
+        ],
+        [
+          1113618937,
+          "_CALL"
+        ],
+        [
+          1132597972,
+          "\",\""
+        ],
+        [
+          1149960834,
+          "name"
+        ],
+        [
+          1168521017,
+          "\":\""
+        ],
+        [
+          1186568197,
+          "hotel"
+        ],
+        [
+          1204545646,
+          "\",\""
+        ],
+        [
+          1225267411,
+          "arguments"
+        ],
+        [
+          1239742337,
+          "\":{\""
+        ],
+        [
+          1258768766,
+          "city"
+        ],
+        [
+          1276458863,
+          "\":\""
+        ],
+        [
+          1294049178,
+          "Os"
+        ],
+        [
+          1311746331,
+          "aka"
+        ],
+        [
+          1330349248,
+          "\"}}"
+        ]
+      ],
+      "usage": {
+        "input_tokens": 126,
+        "output_tokens": 57,
+        "total_tokens": 183,
+        "cached_tokens": 0
+      },
+      "eos_ns": 1351644113
+    },
+    {
+      "id": "m2",
+      "input_seq": 26,
+      "request": "dd82812ab57aeaf462474ec3f8184cb8086e05517d519dcad79a7c2a9575c561",
+      "deltas": [
+        [
+          1647607196,
+          "{\""
+        ],
+        [
+          1669470398,
+          "type"
+        ],
+        [
+          1688178688,
+          "\":\""
+        ],
+        [
+          1704610052,
+          "TEXT"
+        ],
+        [
+          1724819116,
+          "\",\""
+        ],
+        [
+          1742286572,
+          "text"
+        ],
+        [
+          1760524786,
+          "\":\""
+        ],
+        [
+          1777688838,
+          "Here"
+        ],
+        [
+          1796468799,
+          " are"
+        ],
+        [
+          1814527218,
+          " the"
+        ],
+        [
+          1833424253,
+          " results"
+        ],
+        [
+          1850125318,
+          " for"
+        ],
+        [
+          1869071122,
+          " Osaka"
+        ],
+        [
+          1887322496,
+          ":\\"
+        ],
+        [
+          1905055578,
+          "n"
+        ],
+        [
+          1924011299,
+          "\\n"
+        ],
+        [
+          1940467091,
+          "1"
+        ],
+        [
+          1959278915,
+          "."
+        ],
+        [
+          1978992899,
+          " Flight"
+        ],
+        [
+          1995136815,
+          ":"
+        ],
+        [
+          2020254597,
+          " SP"
+        ],
+        [
+          2031006824,
+          "4"
+        ],
+        [
+          2049541675,
+          "1"
+        ],
+        [
+          2067509567,
+          "7"
+        ],
+        [
+          2086247956,
+          "\\n"
+        ],
+        [
+          2103926637,
+          "2"
+        ],
+        [
+          2121603154,
+          "."
+        ],
+        [
+          2139231173,
+          " Weather"
+        ],
+        [
+          2157753449,
+          ":"
+        ],
+        [
+          2176508004,
+          " "
+        ],
+        [
+          2193618399,
+          "1"
+        ],
+        [
+          2214351189,
+          "8"
+        ],
+        [
+          2230247540,
+          " C"
+        ],
+        [
+          2249344032,
+          "\\n"
+        ],
+        [
+          2268486441,
+          "3"
+        ],
+        [
+          2285880790,
+          "."
+        ],
+        [
+          2304271166,
+          " Hotel"
+        ],
+        [
+          2321591727,
+          ":"
+        ],
+        [
+          2340094933,
+          " Harbor"
+        ],
+        [
+          2357268978,
+          " Inn"
+        ],
+        [
+          2376382193,
+          "\"}"
+        ],
+        [
+          2392589927,
+          "\n"
+        ],
+        [
+          2413359586,
+          "{\""
+        ],
+        [
+          2428963642,
+          "type"
+        ],
+        [
+          2447133926,
+          "\":\""
+        ],
+        [
+          2465549202,
+          "FIN"
+        ],
+        [
+          2482698069,
+          "ISH"
+        ],
+        [
+          2500267171,
+          "\"}"
+        ]
+      ],
+      "usage": {
+        "input_tokens": 183,
+        "output_tokens": 49,
+        "total_tokens": 232,
+        "cached_tokens": 0
+      },
+      "eos_ns": 2521181780
+    }
+  ],
+  "events": [
+    {
+      "seq": 1,
+      "at_ns": 66310,
+      "kind": "user.message",
+      "revision": 1,
+      "source": "user",
+      "detail": ""
+    },
+    {
+      "seq": 2,
+      "at_ns": 94879,
+      "kind": "inference.started",
+      "revision": 1,
+      "source": "m1",
+      "detail": "1"
+    },
+    {
+      "seq": 3,
+      "at_ns": 114403,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1"
+    },
+    {
+      "seq": 4,
+      "at_ns": 664259969,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 5,
+      "at_ns": 664297427,
+      "kind": "tool.proposed",
+      "revision": 1,
+      "source": "m1.t1",
+      "detail": "flight"
+    },
+    {
+      "seq": 6,
+      "at_ns": 664340901,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1,m1.t1"
+    },
+    {
+      "seq": 7,
+      "at_ns": 664518300,
+      "kind": "tool.started",
+      "revision": 1,
+      "source": "m1.t1",
+      "detail": "flight"
+    },
+    {
+      "seq": 8,
+      "at_ns": 664568351,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "tool.completed"
+    },
+    {
+      "seq": 9,
+      "at_ns": 664575391,
+      "kind": "tool.completed",
+      "revision": 1,
+      "source": "m1.t1",
+      "detail": ""
+    },
+    {
+      "seq": 10,
+      "at_ns": 664578157,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1"
+    },
+    {
+      "seq": 11,
+      "at_ns": 1004365895,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 12,
+      "at_ns": 1004411365,
+      "kind": "tool.proposed",
+      "revision": 1,
+      "source": "m1.t2",
+      "detail": "weather"
+    },
+    {
+      "seq": 13,
+      "at_ns": 1004486266,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1,m1.t2"
+    },
+    {
+      "seq": 14,
+      "at_ns": 1004747736,
+      "kind": "tool.started",
+      "revision": 1,
+      "source": "m1.t2",
+      "detail": "weather"
+    },
+    {
+      "seq": 15,
+      "at_ns": 1004816499,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "tool.completed"
+    },
+    {
+      "seq": 16,
+      "at_ns": 1004825947,
+      "kind": "tool.completed",
+      "revision": 1,
+      "source": "m1.t2",
+      "detail": ""
+    },
+    {
+      "seq": 17,
+      "at_ns": 1004829841,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1"
+    },
+    {
+      "seq": 18,
+      "at_ns": 1351792582,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 19,
+      "at_ns": 1351827002,
+      "kind": "tool.proposed",
+      "revision": 1,
+      "source": "m1.t3",
+      "detail": "hotel"
+    },
+    {
+      "seq": 20,
+      "at_ns": 1351864847,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1,m1.t3"
+    },
+    {
+      "seq": 21,
+      "at_ns": 1351974759,
+      "kind": "tool.started",
+      "revision": 1,
+      "source": "m1.t3",
+      "detail": "hotel"
+    },
+    {
+      "seq": 22,
+      "at_ns": 1352009994,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "inference.completed"
+    },
+    {
+      "seq": 23,
+      "at_ns": 1352021353,
+      "kind": "inference.completed",
+      "revision": 1,
+      "source": "m1",
+      "detail": ""
+    },
+    {
+      "seq": 24,
+      "at_ns": 1352029149,
+      "kind": "idle.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m1.t3"
+    },
+    {
+      "seq": 25,
+      "at_ns": 1352058721,
+      "kind": "idle.end",
+      "revision": 1,
+      "source": "",
+      "detail": "tool.completed"
+    },
+    {
+      "seq": 26,
+      "at_ns": 1352063186,
+      "kind": "tool.completed",
+      "revision": 1,
+      "source": "m1.t3",
+      "detail": ""
+    },
+    {
+      "seq": 27,
+      "at_ns": 1352080568,
+      "kind": "inference.started",
+      "revision": 1,
+      "source": "m2",
+      "detail": "26"
+    },
+    {
+      "seq": 28,
+      "at_ns": 1352093294,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m2"
+    },
+    {
+      "seq": 29,
+      "at_ns": 2392712624,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 30,
+      "at_ns": 2392738021,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m2"
+    },
+    {
+      "seq": 31,
+      "at_ns": 2521305664,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "proposal"
+    },
+    {
+      "seq": 32,
+      "at_ns": 2521329979,
+      "kind": "finish.proposed",
+      "revision": 1,
+      "source": "m2",
+      "detail": ""
+    },
+    {
+      "seq": 33,
+      "at_ns": 2521339039,
+      "kind": "park.start",
+      "revision": 1,
+      "source": "",
+      "detail": "m2"
+    },
+    {
+      "seq": 34,
+      "at_ns": 2521402104,
+      "kind": "park.end",
+      "revision": 1,
+      "source": "",
+      "detail": "inference.completed"
+    },
+    {
+      "seq": 35,
+      "at_ns": 2521420884,
+      "kind": "inference.completed",
+      "revision": 1,
+      "source": "m2",
+      "detail": ""
+    },
+    {
+      "seq": 36,
+      "at_ns": 2521600249,
+      "kind": "run.completed",
+      "revision": 1,
+      "source": "",
+      "detail": "VERIFIED"
+    }
+  ],
+  "receipts": [
+    {
+      "call_id": "m1.t1",
+      "call": {
+        "name": "flight",
+        "arguments": {
+          "city": "Osaka"
+        }
+      },
+      "value": "SP417",
+      "error": null
+    },
+    {
+      "call_id": "m1.t2",
+      "call": {
+        "name": "weather",
+        "arguments": {
+          "city": "Osaka"
+        }
+      },
+      "value": "18 C",
+      "error": null
+    },
+    {
+      "call_id": "m1.t3",
+      "call": {
+        "name": "hotel",
+        "arguments": {
+          "city": "Osaka"
+        }
+      },
+      "value": "Harbor Inn",
+      "error": null
+    }
+  ],
+  "result": "COMPLETED",
+  "reason": "VERIFIED",
+  "answer": "Here are the results for Osaka:\n\n1. Flight: SP417\n2. Weather: 18 C\n3. Hotel: Harbor Inn",
+  "elapsed_ns": 2521827980
+}

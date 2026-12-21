@@ -1,0 +1,1570 @@
+{
+  "e1": {
+    "cases": 20,
+    "calls": 114,
+    "pairs": {
+      "allowed": 283,
+      "no_parameters": 6,
+      "unsupported": 21
+    },
+    "conflicting_calls": 10,
+    "conflicting_cases": 8,
+    "conflicting_subtasks": 10,
+    "issues": [
+      {
+        "case": "DSACM_4#DSACM_7",
+        "task": "DSACM_4",
+        "step": 3,
+        "tool": "in_place_sort",
+        "conflicts": [
+          [
+            "lst",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_1#GAC_14",
+        "task": "GAC_14",
+        "step": 2,
+        "tool": "combine_and_format_string_list",
+        "conflicts": [
+          [
+            "str_list",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_5#GAC_26",
+        "task": "GAC_26",
+        "step": 2,
+        "tool": "remove_dups",
+        "conflicts": [
+          [
+            "input_list",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_43#NAMO_11",
+        "task": "DSACM_43",
+        "step": 2,
+        "tool": "get_meaningful_chars",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_5#DSACM_15#DSACM_26",
+        "task": "DSACM_5",
+        "step": 3,
+        "tool": "count_ngrams",
+        "conflicts": [
+          [
+            "words",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_5#DSACM_15#DSACM_26",
+        "task": "DSACM_26",
+        "step": 3,
+        "tool": "format_initializer_list",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_9#DSACM_35#DSACM_51",
+        "task": "DSACM_9",
+        "step": 2,
+        "tool": "retrieve_cyclic_elements",
+        "conflicts": [
+          [
+            "ls",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_4#GAC_19",
+        "task": "GAC_4",
+        "step": 2,
+        "tool": "generate_pair_of_numbers",
+        "conflicts": [
+          [
+            "random_seed",
+            "['integer', 'null']",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_4#GAC_19",
+        "task": "GAC_19",
+        "step": 2,
+        "tool": "top_three",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "dict"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_16#GAC_27",
+        "task": "GAC_27",
+        "step": 2,
+        "tool": "generate_slack_message",
+        "conflicts": [
+          [
+            "events",
+            "string",
+            "int"
+          ]
+        ]
+      }
+    ]
+  },
+  "all": {
+    "cases": 180,
+    "calls": 998,
+    "pairs": {
+      "allowed": 2484,
+      "no_parameters": 60,
+      "unsupported": 211
+    },
+    "conflicting_calls": 106,
+    "conflicting_cases": 79,
+    "conflicting_subtasks": 106,
+    "issues": [
+      {
+        "case": "DSACM_4#DSACM_7",
+        "task": "DSACM_4",
+        "step": 3,
+        "tool": "in_place_sort",
+        "conflicts": [
+          [
+            "lst",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_0#DSACM_52",
+        "task": "DSACM_0",
+        "step": 2,
+        "tool": "convert_to_float_or_string",
+        "conflicts": [
+          [
+            "input_string",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_0#DSACM_52",
+        "task": "DSACM_52",
+        "step": 2,
+        "tool": "json_encode",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_38#DSACM_56",
+        "task": "DSACM_38",
+        "step": 2,
+        "tool": "find_first_geq",
+        "conflicts": [
+          [
+            "nums",
+            "integer",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_9#DSACM_25",
+        "task": "DSACM_9",
+        "step": 2,
+        "tool": "retrieve_cyclic_elements",
+        "conflicts": [
+          [
+            "ls",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_5#DSACM_11",
+        "task": "DSACM_5",
+        "step": 3,
+        "tool": "count_ngrams",
+        "conflicts": [
+          [
+            "words",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_5#DSACM_11",
+        "task": "DSACM_11",
+        "step": 2,
+        "tool": "disjoint",
+        "conflicts": [
+          [
+            "list1",
+            "integer",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_38#DSACM_46",
+        "task": "DSACM_38",
+        "step": 2,
+        "tool": "find_first_geq",
+        "conflicts": [
+          [
+            "nums",
+            "integer",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_1#GAC_14",
+        "task": "GAC_14",
+        "step": 2,
+        "tool": "combine_and_format_string_list",
+        "conflicts": [
+          [
+            "str_list",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_5#GAC_26",
+        "task": "GAC_26",
+        "step": 2,
+        "tool": "remove_dups",
+        "conflicts": [
+          [
+            "input_list",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_15#GAC_17",
+        "task": "GAC_17",
+        "step": 2,
+        "tool": "make_lists",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_7#GAC_18",
+        "task": "GAC_18",
+        "step": 2,
+        "tool": "concatenate_one_by_one",
+        "conflicts": [
+          [
+            "string",
+            "['object', 'string']",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_13#GAC_23",
+        "task": "GAC_23",
+        "step": 2,
+        "tool": "replace_dog_with_cat",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_18#GAC_28",
+        "task": "GAC_18",
+        "step": 2,
+        "tool": "concatenate_one_by_one",
+        "conflicts": [
+          [
+            "string",
+            "['object', 'string']",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_18#GAC_28",
+        "task": "GAC_28",
+        "step": 2,
+        "tool": "generate_label",
+        "conflicts": [
+          [
+            "label",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_14#SM_17",
+        "task": "SM_17",
+        "step": 2,
+        "tool": "first_occurrence_index",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_5#SM_17",
+        "task": "SM_17",
+        "step": 2,
+        "tool": "first_occurrence_index",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_10#TAFC_31",
+        "task": "TAFC_10",
+        "step": 2,
+        "tool": "convert_lists",
+        "conflicts": [
+          [
+            "input_list",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_34#TAFC_39",
+        "task": "TAFC_39",
+        "step": 2,
+        "tool": "generate_numpy_boilerplate",
+        "conflicts": [
+          [
+            "dtype",
+            "object",
+            "str"
+          ],
+          [
+            "shape",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_39#TAFC_40",
+        "task": "TAFC_39",
+        "step": 2,
+        "tool": "generate_numpy_boilerplate",
+        "conflicts": [
+          [
+            "dtype",
+            "object",
+            "str"
+          ],
+          [
+            "shape",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_11#NAMO_19",
+        "task": "DSACM_11",
+        "step": 2,
+        "tool": "disjoint",
+        "conflicts": [
+          [
+            "list1",
+            "integer",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_43#NAMO_11",
+        "task": "DSACM_43",
+        "step": 2,
+        "tool": "get_meaningful_chars",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_53#GAC_10",
+        "task": "GAC_10",
+        "step": 2,
+        "tool": "generate_random_features",
+        "conflicts": [
+          [
+            "features",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_9#SM_21",
+        "task": "DSACM_9",
+        "step": 2,
+        "tool": "retrieve_cyclic_elements",
+        "conflicts": [
+          [
+            "ls",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_9#SM_21",
+        "task": "SM_21",
+        "step": 2,
+        "tool": "sort_by_len_and_lex",
+        "conflicts": [
+          [
+            "list_of_strings",
+            "array",
+            "dict"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_43#TAFC_25",
+        "task": "DSACM_43",
+        "step": 2,
+        "tool": "get_meaningful_chars",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "NAMO_3#GAC_0",
+        "task": "GAC_0",
+        "step": 3,
+        "tool": "add_1",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "NAMO_17#GAC_4",
+        "task": "GAC_4",
+        "step": 2,
+        "tool": "generate_pair_of_numbers",
+        "conflicts": [
+          [
+            "random_seed",
+            "['integer', 'null']",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "NAMO_16#SM_1",
+        "task": "SM_1",
+        "step": 2,
+        "tool": "max_len_substring_same_char",
+        "conflicts": [
+          [
+            "s",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_0#SM_21",
+        "task": "GAC_0",
+        "step": 3,
+        "tool": "add_1",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_0#SM_21",
+        "task": "SM_21",
+        "step": 2,
+        "tool": "sort_by_len_and_lex",
+        "conflicts": [
+          [
+            "list_of_strings",
+            "array",
+            "dict"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_17#SM_24",
+        "task": "GAC_17",
+        "step": 2,
+        "tool": "make_lists",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_10#TAFC_28",
+        "task": "GAC_10",
+        "step": 2,
+        "tool": "generate_random_features",
+        "conflicts": [
+          [
+            "features",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_46#DSACM_49#DSACM_55",
+        "task": "DSACM_49",
+        "step": 2,
+        "tool": "remove_nonalnum",
+        "conflicts": [
+          [
+            "s",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_9#DSACM_16#DSACM_28",
+        "task": "DSACM_9",
+        "step": 2,
+        "tool": "retrieve_cyclic_elements",
+        "conflicts": [
+          [
+            "ls",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_20#DSACM_37#DSACM_58",
+        "task": "DSACM_20",
+        "step": 2,
+        "tool": "find_first_substring",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_24#DSACM_34#DSACM_43",
+        "task": "DSACM_43",
+        "step": 2,
+        "tool": "get_meaningful_chars",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_2#DSACM_9#DSACM_26",
+        "task": "DSACM_9",
+        "step": 2,
+        "tool": "retrieve_cyclic_elements",
+        "conflicts": [
+          [
+            "ls",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_2#DSACM_9#DSACM_26",
+        "task": "DSACM_26",
+        "step": 3,
+        "tool": "format_initializer_list",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_5#DSACM_15#DSACM_26",
+        "task": "DSACM_5",
+        "step": 3,
+        "tool": "count_ngrams",
+        "conflicts": [
+          [
+            "words",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_5#DSACM_15#DSACM_26",
+        "task": "DSACM_26",
+        "step": 3,
+        "tool": "format_initializer_list",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_4#DSACM_5#DSACM_10",
+        "task": "DSACM_4",
+        "step": 3,
+        "tool": "in_place_sort",
+        "conflicts": [
+          [
+            "lst",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_4#DSACM_5#DSACM_10",
+        "task": "DSACM_5",
+        "step": 3,
+        "tool": "count_ngrams",
+        "conflicts": [
+          [
+            "words",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_3#DSACM_49#DSACM_53",
+        "task": "DSACM_49",
+        "step": 2,
+        "tool": "remove_nonalnum",
+        "conflicts": [
+          [
+            "s",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_10#DSACM_26#DSACM_42",
+        "task": "DSACM_26",
+        "step": 3,
+        "tool": "format_initializer_list",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_2#DSACM_38#DSACM_53",
+        "task": "DSACM_38",
+        "step": 2,
+        "tool": "find_first_geq",
+        "conflicts": [
+          [
+            "nums",
+            "integer",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_9#DSACM_35#DSACM_51",
+        "task": "DSACM_9",
+        "step": 2,
+        "tool": "retrieve_cyclic_elements",
+        "conflicts": [
+          [
+            "ls",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_6#DSACM_7#DSACM_52",
+        "task": "DSACM_52",
+        "step": 2,
+        "tool": "json_encode",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_7#GAC_24#GAC_26",
+        "task": "GAC_24",
+        "step": 3,
+        "tool": "sleep_and_return",
+        "conflicts": [
+          [
+            "items",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_7#GAC_24#GAC_26",
+        "task": "GAC_26",
+        "step": 2,
+        "tool": "remove_dups",
+        "conflicts": [
+          [
+            "input_list",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_7#GAC_9#GAC_17",
+        "task": "GAC_17",
+        "step": 2,
+        "tool": "make_lists",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_17#GAC_25",
+        "task": "GAC_17",
+        "step": 2,
+        "tool": "make_lists",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_4#GAC_19",
+        "task": "GAC_4",
+        "step": 2,
+        "tool": "generate_pair_of_numbers",
+        "conflicts": [
+          [
+            "random_seed",
+            "['integer', 'null']",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_4#GAC_19",
+        "task": "GAC_19",
+        "step": 2,
+        "tool": "top_three",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "dict"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_10#GAC_14#GAC_25",
+        "task": "GAC_10",
+        "step": 2,
+        "tool": "generate_random_features",
+        "conflicts": [
+          [
+            "features",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_10#GAC_14#GAC_25",
+        "task": "GAC_14",
+        "step": 2,
+        "tool": "combine_and_format_string_list",
+        "conflicts": [
+          [
+            "str_list",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_11#GAC_19#GAC_24",
+        "task": "GAC_19",
+        "step": 2,
+        "tool": "top_three",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "dict"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_11#GAC_19#GAC_24",
+        "task": "GAC_24",
+        "step": 3,
+        "tool": "sleep_and_return",
+        "conflicts": [
+          [
+            "items",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_16#GAC_27",
+        "task": "GAC_27",
+        "step": 2,
+        "tool": "generate_slack_message",
+        "conflicts": [
+          [
+            "events",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_2#GAC_16#GAC_18",
+        "task": "GAC_18",
+        "step": 2,
+        "tool": "concatenate_one_by_one",
+        "conflicts": [
+          [
+            "string",
+            "['object', 'string']",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_4#GAC_24#GAC_26",
+        "task": "GAC_4",
+        "step": 2,
+        "tool": "generate_pair_of_numbers",
+        "conflicts": [
+          [
+            "random_seed",
+            "['integer', 'null']",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_4#GAC_24#GAC_26",
+        "task": "GAC_24",
+        "step": 3,
+        "tool": "sleep_and_return",
+        "conflicts": [
+          [
+            "items",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_4#GAC_24#GAC_26",
+        "task": "GAC_26",
+        "step": 2,
+        "tool": "remove_dups",
+        "conflicts": [
+          [
+            "input_list",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_1#GAC_8#GAC_26",
+        "task": "GAC_26",
+        "step": 2,
+        "tool": "remove_dups",
+        "conflicts": [
+          [
+            "input_list",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_10#GAC_15#GAC_20",
+        "task": "GAC_10",
+        "step": 2,
+        "tool": "generate_random_features",
+        "conflicts": [
+          [
+            "features",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_10#GAC_15#GAC_20",
+        "task": "GAC_20",
+        "step": 2,
+        "tool": "collapse_duplicate_characters",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_9#GAC_19#GAC_23",
+        "task": "GAC_19",
+        "step": 2,
+        "tool": "top_three",
+        "conflicts": [
+          [
+            "numbers",
+            "array",
+            "dict"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_9#GAC_19#GAC_23",
+        "task": "GAC_23",
+        "step": 2,
+        "tool": "replace_dog_with_cat",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_3#GAC_12#GAC_23",
+        "task": "GAC_23",
+        "step": 2,
+        "tool": "replace_dog_with_cat",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_5#GAC_23#GAC_28",
+        "task": "GAC_23",
+        "step": 2,
+        "tool": "replace_dog_with_cat",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_5#GAC_23#GAC_28",
+        "task": "GAC_28",
+        "step": 2,
+        "tool": "generate_label",
+        "conflicts": [
+          [
+            "label",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_12#GAC_23#GAC_24",
+        "task": "GAC_23",
+        "step": 2,
+        "tool": "replace_dog_with_cat",
+        "conflicts": [
+          [
+            "string",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_12#GAC_23#GAC_24",
+        "task": "GAC_24",
+        "step": 3,
+        "tool": "sleep_and_return",
+        "conflicts": [
+          [
+            "items",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_0#GAC_15#GAC_26",
+        "task": "GAC_0",
+        "step": 3,
+        "tool": "add_1",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_0#GAC_15#GAC_26",
+        "task": "GAC_26",
+        "step": 2,
+        "tool": "remove_dups",
+        "conflicts": [
+          [
+            "input_list",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_0#GAC_2#GAC_14",
+        "task": "GAC_0",
+        "step": 3,
+        "tool": "add_1",
+        "conflicts": [
+          [
+            "numbers",
+            "integer",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_0#GAC_2#GAC_14",
+        "task": "GAC_14",
+        "step": 2,
+        "tool": "combine_and_format_string_list",
+        "conflicts": [
+          [
+            "str_list",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_5#GAC_25#GAC_26",
+        "task": "GAC_26",
+        "step": 2,
+        "tool": "remove_dups",
+        "conflicts": [
+          [
+            "input_list",
+            "integer",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "SM_0#SM_3#SM_5",
+        "task": "SM_0",
+        "step": 2,
+        "tool": "format_string_with_padding",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "SM_0#SM_3#SM_5",
+        "task": "SM_3",
+        "step": 2,
+        "tool": "convert_to_opposite_case",
+        "conflicts": [
+          [
+            "text",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "SM_18#SM_22#SM_31",
+        "task": "SM_31",
+        "step": 2,
+        "tool": "hex_str",
+        "conflicts": [
+          [
+            "n",
+            "['integer', 'number']",
+            "bool"
+          ]
+        ]
+      },
+      {
+        "case": "SM_5#SM_10#SM_31",
+        "task": "SM_10",
+        "step": 2,
+        "tool": "output_string_formatted",
+        "conflicts": [
+          [
+            "text_list",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_5#SM_10#SM_31",
+        "task": "SM_31",
+        "step": 2,
+        "tool": "hex_str",
+        "conflicts": [
+          [
+            "n",
+            "['integer', 'number']",
+            "bool"
+          ]
+        ]
+      },
+      {
+        "case": "SM_1#SM_14#SM_29",
+        "task": "SM_1",
+        "step": 2,
+        "tool": "max_len_substring_same_char",
+        "conflicts": [
+          [
+            "s",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_1#SM_20#SM_33",
+        "task": "SM_1",
+        "step": 2,
+        "tool": "max_len_substring_same_char",
+        "conflicts": [
+          [
+            "s",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_1#SM_16#SM_22",
+        "task": "SM_1",
+        "step": 2,
+        "tool": "max_len_substring_same_char",
+        "conflicts": [
+          [
+            "s",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_1#SM_16#SM_22",
+        "task": "SM_16",
+        "step": 2,
+        "tool": "scale_string",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "SM_12#SM_17#SM_32",
+        "task": "SM_17",
+        "step": 2,
+        "tool": "first_occurrence_index",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_3#SM_13#SM_25",
+        "task": "SM_3",
+        "step": 2,
+        "tool": "convert_to_opposite_case",
+        "conflicts": [
+          [
+            "text",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "SM_3#SM_13#SM_25",
+        "task": "SM_25",
+        "step": 2,
+        "tool": "pad_string_left",
+        "conflicts": [
+          [
+            "s",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "SM_3#SM_10#SM_30",
+        "task": "SM_3",
+        "step": 2,
+        "tool": "convert_to_opposite_case",
+        "conflicts": [
+          [
+            "text",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "SM_3#SM_10#SM_30",
+        "task": "SM_10",
+        "step": 2,
+        "tool": "output_string_formatted",
+        "conflicts": [
+          [
+            "text_list",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "SM_20#SM_21#SM_33",
+        "task": "SM_21",
+        "step": 2,
+        "tool": "sort_by_len_and_lex",
+        "conflicts": [
+          [
+            "list_of_strings",
+            "array",
+            "dict"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_32#TAFC_35#TAFC_36",
+        "task": "TAFC_36",
+        "step": 3,
+        "tool": "swap_left_right",
+        "conflicts": [
+          [
+            "lst",
+            "integer",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_4#TAFC_7#TAFC_10",
+        "task": "TAFC_10",
+        "step": 2,
+        "tool": "convert_lists",
+        "conflicts": [
+          [
+            "input_list",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_28#TAFC_39#TAFC_42",
+        "task": "TAFC_39",
+        "step": 2,
+        "tool": "generate_numpy_boilerplate",
+        "conflicts": [
+          [
+            "dtype",
+            "object",
+            "str"
+          ],
+          [
+            "shape",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_13#TAFC_38#TAFC_43",
+        "task": "TAFC_38",
+        "step": 2,
+        "tool": "convert_bits",
+        "conflicts": [
+          [
+            "n",
+            "integer",
+            "bool"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_8#TAFC_34#TAFC_39",
+        "task": "TAFC_39",
+        "step": 2,
+        "tool": "generate_numpy_boilerplate",
+        "conflicts": [
+          [
+            "dtype",
+            "object",
+            "str"
+          ],
+          [
+            "shape",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_9#TAFC_11#TAFC_35",
+        "task": "TAFC_9",
+        "step": 2,
+        "tool": "serialize_base64_pickle_zlib",
+        "conflicts": [
+          [
+            "data",
+            "object",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "TAFC_9#TAFC_11#TAFC_35",
+        "task": "TAFC_11",
+        "step": 2,
+        "tool": "type_checker",
+        "conflicts": [
+          [
+            "arg",
+            "['boolean', 'integer', 'string', 'null']",
+            "float"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_20#GAC_6#TAFC_41",
+        "task": "DSACM_20",
+        "step": 2,
+        "tool": "find_first_substring",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "list"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_10#SM_31#TAFC_10",
+        "task": "SM_31",
+        "step": 2,
+        "tool": "hex_str",
+        "conflicts": [
+          [
+            "n",
+            "['integer', 'number']",
+            "bool"
+          ]
+        ]
+      },
+      {
+        "case": "DSACM_10#SM_31#TAFC_10",
+        "task": "TAFC_10",
+        "step": 2,
+        "tool": "convert_lists",
+        "conflicts": [
+          [
+            "input_list",
+            "array",
+            "str"
+          ]
+        ]
+      },
+      {
+        "case": "NAMO_15#GAC_22#SM_16",
+        "task": "SM_16",
+        "step": 2,
+        "tool": "scale_string",
+        "conflicts": [
+          [
+            "string",
+            "string",
+            "int"
+          ]
+        ]
+      },
+      {
+        "case": "NAMO_19#GAC_8#TAFC_38",
+        "task": "TAFC_38",
+        "step": 2,
+        "tool": "convert_bits",
+        "conflicts": [
+          [
+            "n",
+            "integer",
+            "bool"
+          ]
+        ]
+      },
+      {
+        "case": "GAC_18#SM_12#TAFC_4",
+        "task": "GAC_18",
+        "step": 2,
+        "tool": "concatenate_one_by_one",
+        "conflicts": [
+          [
+            "string",
+            "['object', 'string']",
+            "list"
+          ]
+        ]
+      }
+    ]
+  },
+  "zero_argument_probe": {
+    "sha256": "d860510c7cdbe853d52f48296f2ebaef7aeae8885fb3744195be9487fdee7721",
+    "base": {
+      "replies": 36,
+      "calls": 30,
+      "missing_params": 6
+    },
+    "schema": {
+      "replies": 36,
+      "calls": 30
+    }
+  }
+}

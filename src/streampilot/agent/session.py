@@ -1,0 +1,116 @@
+"""Bind a model protocol once per session and give the runtime its proposal stream."""
+
+import asyncio
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import suppress
+from copy import deepcopy
+from typing import Self
+
+from streampilot.execution.limits import Limits
+
+from .jsonl import Chat, JsonlProtocol
+from .protocol import Event, ModelAdapter, ModelProtocol, ReadTool, Result, Turn
+from .runtime import AgentRuntime
+from .snapshot import catalog
+from .writes import WriteTool
+
+__all__ = ["Agent", "Chat", "Session"]
+
+
+class Agent[Model]:
+    """Create independent sessions. Streaming JSONL chat is the default protocol."""
+
+    def __init__(
+        self,
+        model: Model,
+        tools: Mapping[str, ReadTool],
+        *,
+        verify: Callable[[Turn, str], bool],
+        protocol: ModelProtocol[Model] | None = None,
+        instructions: str = "",
+        concurrency: int = 4,
+        capacity: int = 8,
+        wake_on_partial: bool = False,
+        partial_grace_s: float = 0,
+        limits: Limits | None = None,
+    ):
+        self._model = model
+        self._tools = dict(tools)
+        self._catalog = catalog(self._tools)
+        self._protocol = JsonlProtocol() if protocol is None else protocol
+        self._reuse = any(tool.reuse is not None for tool in self._tools.values())
+        self._instructions = instructions
+        self._options = {
+            "verify": verify,
+            "concurrency": concurrency,
+            "capacity": capacity,
+            "wake_on_partial": wake_on_partial,
+            "partial_grace_s": partial_grace_s,
+            "limits": limits,
+        }
+
+    def adapter(self, *, write: WriteTool | None = None) -> ModelAdapter:
+        """Bind a fresh stream adapter, also usable by an offline replay or baseline."""
+        if write is not None and (
+            type(write) is not WriteTool or write.name in self._tools
+        ):
+            raise ValueError("a dedicated write needs a distinct name")
+        return self._protocol.bind(
+            self._model,
+            deepcopy(self._catalog),
+            instructions=self._instructions,
+            reuse=self._reuse,
+            write=None
+            if write is None
+            else {
+                "name": write.name,
+                "description": write.description,
+            },
+        )
+
+    def start(
+        self, message: str, *, timeout: float = 60, write: WriteTool | None = None
+    ) -> "Session":
+        runtime = AgentRuntime(
+            self.adapter(write=write), self._tools, write=write, **self._options
+        )
+        return Session(runtime, message, timeout)
+
+
+class Session:
+    """A running goal. Events can be followed live or read after completion."""
+
+    def __init__(self, runtime: AgentRuntime, message: str, timeout: float):
+        self._runtime = runtime
+        runtime._begin(message, timeout)
+        self._task = asyncio.create_task(runtime._serve())
+
+    def revise(self, message: str) -> int:
+        """Replace the entire goal. The next snapshot starts with this message."""
+        return self._runtime.revise(message)
+
+    def amend(self, message: str) -> int:
+        """Append an edit. Only explicitly revalidated reads can survive."""
+        return self._runtime.amend(message)
+
+    def cancel(self) -> None:
+        self._runtime.cancel()
+
+    def reply(self, question_seq: int, message: str) -> None:
+        self._runtime.reply(question_seq, message)
+
+    def events(self) -> AsyncIterator[Event]:
+        return self._runtime.listen()
+
+    async def result(self) -> Result:
+        return await asyncio.shield(self._task)
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc) -> None:
+        if not self._task.done():
+            # A terminal event, another cancel or a deadline can precede cleanup.
+            with suppress(RuntimeError):
+                self.cancel()
+        await self.result()

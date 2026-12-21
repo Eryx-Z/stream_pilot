@@ -2,7 +2,6 @@
 
 import asyncio
 import ssl
-from collections.abc import AsyncIterator
 from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
@@ -12,170 +11,19 @@ import certifi
 import httpcore
 
 from streampilot.core.journal import digest
-from streampilot.execution.semantic import ProviderError, Telemetry
-from streampilot.planning import ProposalError, parse_proposal
 
 from . import profiles, prompts
 from .billing import CONTEXT, Ledger, Permit, Rates, acquire, check_price, cleanup, usd
+from .streaming import chat_deltas, content, events, provider_json, usage
+from .telemetry import ProviderError, Telemetry
 
-
-async def content(response: httpcore.Response) -> AsyncIterator[bytes]:
-    size = 0
-    async for chunk in response.aiter_stream():
-        size += len(chunk)
-        if size > 4 * 1024 * 1024:
-            raise ProviderError("PROVIDER_ERROR")
-        yield chunk
-        # A perpetually readable socket must not defeat task deadlines or user control.
-        await asyncio.sleep(0)
-
-
-async def events(response: httpcore.Response) -> AsyncIterator[bytes]:
-    """Line endings can cross reads. Decode UTF-8 only after a complete SSE event."""
-    pending = b""
-    data = []
-    async for chunk in content(response):
-        lines = (pending + chunk).split(b"\n")
-        pending = lines.pop()
-        if len(pending) > 65536:
-            raise ProviderError("PROVIDER_ERROR")
-        for line in lines:
-            line = line.removesuffix(b"\r")
-            if not line:
-                if data:
-                    yield b"\n".join(data)
-                    data.clear()
-            elif line.startswith(b"data:"):
-                data.append(line[5:].removeprefix(b" "))
-            elif not line.startswith(b":"):
-                raise ProviderError("PROVIDER_ERROR")
-    if pending or data:
-        raise ProviderError("PROVIDER_ERROR")
-
-
-def _json(data: bytes) -> dict:
-    try:
-        return parse_proposal(data)
-    except ProposalError:
-        raise ProviderError("PROVIDER_ERROR") from None
-
-
-def usage(raw: dict, *, chat: bool) -> dict:
-    """Translate validated counters. Cached and reasoning tokens are subsets."""
-    inp, out = ("prompt", "completion") if chat else ("input", "output")
-    if not isinstance(raw, dict):
-        raise ProviderError("USAGE_MISSING")
-    result = {
-        "input_tokens": raw.get(inp + "_tokens"),
-        "output_tokens": raw.get(out + "_tokens"),
-        "total_tokens": raw.get("total_tokens"),
-    }
-    for prefix, name in ((inp, "cached_tokens"), (out, "reasoning_tokens")):
-        details = raw.get(prefix + "_tokens_details", {})
-        if details is None:
-            continue
-        if not isinstance(details, dict):
-            raise ProviderError("USAGE_MISSING")
-        if name in details:
-            result[name] = details[name]
-    if (
-        any(type(n) is not int or not 0 <= n < 2**63 for n in result.values())
-        or result["total_tokens"] != result["input_tokens"] + result["output_tokens"]
-        or result.get("cached_tokens", 0) > result["input_tokens"]
-        or result.get("reasoning_tokens", 0) > result["output_tokens"]
-    ):
-        raise ProviderError("USAGE_MISSING")
-    return result
+__all__ = ["chat_deltas", "content", "events", "post", "usage"]
 
 
 async def _chat(
     response: httpcore.Response, profile: dict, telemetry: Telemetry
 ) -> str:
-    parts = []
-    stream_id = None
-    stopped = done = metered = False
-    failure = None
-    async for event in events(response):
-        if done:
-            raise ProviderError("PROVIDER_ERROR")
-        if event == b"[DONE]":
-            done = True
-            if telemetry.stream_finished_ns is None:
-                telemetry.stream_finished_ns = telemetry.clock()
-            continue
-        frame = _json(event)
-        if frame.get("model") != profile["model"]:
-            raise ProviderError("MODEL_MISMATCH")
-        if stream_id is None:
-            stream_id = frame.get("id")
-        if (
-            frame.get("object") != "chat.completion.chunk"
-            or not isinstance(stream_id, str)
-            or not stream_id
-            or frame.get("id") != stream_id
-            or frame.get("error") is not None
-        ):
-            raise ProviderError("PROVIDER_ERROR")
-        choices = frame.get("choices")
-        if frame.get("usage") is not None:
-            if not stopped or metered or choices != []:
-                raise ProviderError("PROVIDER_ERROR")
-            counts = usage(frame["usage"], chat=True)
-            if not counts["input_tokens"] or (parts and not counts["output_tokens"]):
-                raise ProviderError("USAGE_MISSING")
-            telemetry.usage(token_usage=counts)
-            if (
-                counts["output_tokens"] > profile["max_output_tokens"]
-                or counts["total_tokens"] > 8192
-            ):
-                raise ProviderError("BUDGET_EXHAUSTED")
-            metered = True
-            continue
-        if (
-            stopped
-            or not isinstance(choices, list)
-            or len(choices) != 1
-            or not isinstance(choices[0], dict)
-        ):
-            raise ProviderError("PROVIDER_ERROR")
-        choice = choices[0]
-        delta = choice.get("delta")
-        if (
-            type(choice.get("index")) is not int
-            or choice["index"] != 0
-            or not isinstance(delta, dict)
-            or delta.get("role", "assistant") != "assistant"
-            or delta.get("tool_calls") is not None
-            or delta.get("function_call") is not None
-            or choice.get("finish_reason")
-            not in (None, "stop", "length", "content_filter")
-        ):
-            raise ProviderError("PROVIDER_ERROR")
-        if (
-            delta.get("refusal") is not None
-            or choice.get("finish_reason") == "content_filter"
-        ):
-            failure = "MODEL_REFUSAL"
-        if not failure and (text := delta.get("content")) is not None:
-            if not isinstance(text, str):
-                raise ProviderError("PROVIDER_ERROR")
-            if text:
-                telemetry.first_token()
-                parts.append(text)
-        if choice.get("finish_reason") == "length" and not failure:
-            failure = "OUTPUT_LIMIT"
-        stopped = choice.get("finish_reason") is not None
-        if stopped:
-            telemetry.stream_finished_ns = telemetry.clock()
-    if failure:
-        raise ProviderError(failure)
-    if not done or not stopped or not parts:
-        raise ProviderError("PROVIDER_ERROR")
-    if not metered:
-        raise ProviderError("USAGE_MISSING")
-    if not counts["input_tokens"] or not counts["output_tokens"]:
-        raise ProviderError("INCOMPLETE_RESPONSE")
-    return "".join(parts)
+    return "".join([part async for part in chat_deltas(response, profile, telemetry)])
 
 
 @dataclass
@@ -411,7 +259,7 @@ async def post(
                     if chat:
                         return await _chat(response, profile, telemetry)
                     raw = b"".join([piece async for piece in content(response)])
-                    return _responses(_json(raw), profile, telemetry, dispatch)
+                    return _responses(provider_json(raw), profile, telemetry, dispatch)
             except (OSError, httpcore.NetworkError, httpcore.ProtocolError):
                 raise ProviderError("MODEL_UNAVAILABLE") from None
     finally:

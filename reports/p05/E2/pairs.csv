@@ -1,0 +1,25 @@
+contrast,task,repeat,paired,delta_passed,delta_requests,delta_latency_s,first_request_change,first_behavior_change
+E2-B - E2-A,parallel,3,True,0,0,-0.08791882899822667,1,
+E2-B - E2-A,solo,1,True,0,0,0.11479872799827717,1,
+E2-B - E2-A,mixed,1,True,0,0,0.5090232479997212,1,1
+E2-B - E2-A,chain,1,True,0,0,0.09334364900132641,1,
+E2-B - E2-A,solo,2,True,0,0,0.005122441987623461,1,
+E2-B - E2-A,chain,3,True,0,0,0.07632688799640164,1,
+E2-B - E2-A,mixed,2,True,0,0,0.602265752007952,1,1
+E2-B - E2-A,chain,2,True,0,0,-0.22954338698764332,1,
+E2-B - E2-A,solo,3,True,0,0,0.009818587001063861,1,
+E2-B - E2-A,parallel,1,True,0,0,0.010069192008813843,1,
+E2-B - E2-A,parallel,2,True,0,0,0.09919710201211274,1,
+E2-B - E2-A,mixed,3,True,0,0,0.533518690004712,1,1
+E2-C - E2-B,parallel,3,True,0,-1,-0.5306330150051508,3,3
+E2-C - E2-B,solo,1,True,0,-1,-0.5269210639962694,2,2
+E2-C - E2-B,mixed,1,True,0,0,0.03637031800462864,,
+E2-C - E2-B,chain,1,True,0,-2,-1.1268684249953367,2,2
+E2-C - E2-B,solo,2,True,0,-1,-0.5079983119940152,2,2
+E2-C - E2-B,chain,3,True,0,-2,-1.2157903930055909,2,2
+E2-C - E2-B,mixed,2,True,0,0,-0.09132304800732527,,
+E2-C - E2-B,chain,2,True,0,-2,-1.1464952710084617,2,2
+E2-C - E2-B,solo,3,True,0,-1,-0.4921957839978859,2,2
+E2-C - E2-B,parallel,1,True,0,-1,0.09034163699834608,3,3
+E2-C - E2-B,parallel,2,True,0,-1,-0.6022925940051209,3,3
+E2-C - E2-B,mixed,3,True,0,0,0.013925917010055855,,

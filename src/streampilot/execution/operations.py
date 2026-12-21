@@ -7,11 +7,16 @@ from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
+from types import MethodType
 from typing import Protocol, Self
 from uuid import uuid4
 
+from .contracts import REPLACE
+
 
 class Readback(Protocol):
+    """Both records must include their source service ID for scoped operations."""
+
     def lookup(self, operation_id: str) -> dict: ...
     def read(self, target: str) -> dict: ...
 
@@ -33,12 +38,18 @@ def _digest(value: object) -> str:
 class LocalService:
     """One independent operation namespace per synthetic service instance."""
 
+    _contract = REPLACE
+
     def __init__(self, path: Path):
         self._lock = Lock()
         self._db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript("""
             PRAGMA synchronous=FULL;
+            CREATE TABLE IF NOT EXISTS service_identity (
+              singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+              service_id TEXT NOT NULL, kind TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS resources (
               target TEXT PRIMARY KEY, etag INTEGER NOT NULL, value TEXT NOT NULL
             );
@@ -52,9 +63,23 @@ class LocalService:
               etag TEXT NOT NULL, attempt_id TEXT NOT NULL
             );
         """)
+        kind = self._contract.completion_validator
+        self._db.execute(
+            "INSERT OR IGNORE INTO service_identity VALUES(1,?,?)", (uuid4().hex, kind)
+        )
+        identity = self._db.execute("SELECT * FROM service_identity").fetchone()
+        if identity["kind"] != kind:
+            self.close()
+            raise ValueError("database belongs to a different service contract")
+        self._service_id = identity["service_id"]
+
+    @property
+    def service_id(self) -> str:
+        return self._service_id
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:
+            self._db.close()
 
     def __enter__(self) -> Self:
         return self
@@ -103,7 +128,26 @@ class LocalService:
         with self._lock:
             return self._read(target)
 
+    def snapshot(self, target: str) -> dict:
+        """Include the stable service namespace when authorizing a change."""
+        with self._lock:
+            return {
+                **self._read(target),
+                "service_id": self.service_id,
+                "contract": self._contract.completion_validator,
+            }
+
+    def _accepts(self, operation: dict) -> bool:
+        # Older synthetic operations predate the explicit ledger contract.
+        if "contract" not in operation:
+            return self._contract is REPLACE
+        return operation.get(
+            "service_id"
+        ) == self.service_id and self._contract.matches(operation["contract"])
+
     def handoff(self, envelope: dict) -> None:
+        if not self._accepts(envelope["operation"]):
+            raise ValueError("operation does not match this service")
         with self._write():
             self._db.execute(
                 "INSERT INTO deliveries VALUES(?,?,'PENDING',?)",
@@ -173,7 +217,7 @@ class LocalService:
                 "SELECT * FROM commits WHERE operation_id=?", (operation_id,)
             ).fetchone()
             if row:
-                return {"state": "APPLIED", **row}
+                return {"state": "APPLIED", "service_id": self.service_id, **row}
             records = self._db.execute(
                 """SELECT state, attempt_id FROM deliveries
                 WHERE operation_id=? ORDER BY rowid""",
@@ -183,10 +227,15 @@ class LocalService:
             if records and all(r["state"] in ("REJECTED", "CONFLICT") for r in records):
                 return {
                     "state": "ABSENT",
+                    "service_id": self.service_id,
                     "operation_id": operation_id,
                     "attempt_id": records[-1]["attempt_id"],
                 }
-            return {"state": "UNKNOWN", "operation_id": operation_id}
+            return {
+                "state": "UNKNOWN",
+                "operation_id": operation_id,
+                "service_id": self.service_id,
+            }
 
     def deliveries(self) -> list[dict]:
         with self._lock:
@@ -199,3 +248,20 @@ class LocalService:
                 dict(r)
                 for r in self._db.execute("SELECT * FROM commits ORDER BY rowid")
             ]
+
+
+def misrouted(handoff: object, operation: dict) -> bool:
+    """Preflight only direct local endpoints. An opaque callback may deliver before raising."""
+    return (
+        isinstance(handoff, MethodType)
+        and handoff.__func__ in (LocalService.send, LocalService.handoff)
+        and isinstance(handoff.__self__, LocalService)
+        and not handoff.__self__._accepts(operation)
+    )
+
+
+def observe(service: Readback, operation: dict) -> dict:
+    """Preserve the older plain read API. Scoped adapters must return a source ID."""
+    if "contract" in operation and isinstance(service, LocalService):
+        return service.snapshot(operation["target"])
+    return service.read(operation["target"])

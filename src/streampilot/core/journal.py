@@ -184,6 +184,7 @@ CREATE TABLE IF NOT EXISTS operations (
   spec TEXT NOT NULL, attempt_id TEXT REFERENCES attempts, send_count INTEGER NOT NULL,
   token TEXT, confirmed_epoch INTEGER, confirmed_commit TEXT, PRIMARY KEY (run_id,operation_id)
 );
+CREATE INDEX IF NOT EXISTS operation_states ON operations(state);
 CREATE TABLE IF NOT EXISTS residuals (
   run_id TEXT, operation_id TEXT, server_commit_id TEXT, seq INTEGER NOT NULL,
   PRIMARY KEY (run_id, operation_id, server_commit_id),

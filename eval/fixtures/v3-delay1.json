@@ -1,0 +1,436 @@
+[
+  {
+    "id": "NAMO_0#NAMO_4",
+    "stop": "all_completed",
+    "calls": 4,
+    "passed": 1,
+    "original_requests_sha256": "3903f8db73021e364548e564070cbe894ae7eaf9a7ed9bc7060049c3e2707df9",
+    "prompt": [
+      {
+        "role": "system",
+        "content": "Redacted fixture"
+      },
+      {
+        "role": "user",
+        "content": "{id:'NAMO_0',question:'...'} {id:'NAMO_4',question:'...'}"
+      }
+    ],
+    "turns": [
+      {
+        "request_sha256": "d233b42ba00f6ed4ba34fbd6e41512daa0fce78060473589361b315b9d349446",
+        "proposal": {
+          "id": "NAMO_0",
+          "func_name": "math_sqrt",
+          "params": {
+            "ref": 0
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "wait": true
+        }
+      },
+      {
+        "request_sha256": "b94385ebc52d457e9501719596fc7c480600d013c851667507ac863ddbb023fb",
+        "proposal": {
+          "id": "NAMO_4",
+          "func_name": "number_of_gates",
+          "params": {
+            "ref": 1
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "NAMO_0",
+          "function name": "math_sqrt(ref=0)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "2c2ac75105c475b917a81699dca3148cf5251b58afddca6f6519254967d0474a",
+        "proposal": {
+          "id": "NAMO_0",
+          "func_name": "add_leading_zeros",
+          "params": {
+            "ref": 2
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "NAMO_4",
+          "function name": "number_of_gates(ref=1)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "b8c8ae4a93ed2e1e83dc9d370b1b74a03470663523bf1083da59904c4aad9ef1",
+        "proposal": {
+          "id": "NAMO_4",
+          "func_name": "divide_int",
+          "params": {
+            "ref": 3
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "NAMO_0",
+          "function name": "add_leading_zeros(ref=2)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "725b956e02ac3437010516deb37c20ff1bdf067be019635ece2d36e83044318b",
+        "proposal": {
+          "content": "ALL COMPLETED"
+        },
+        "dispatch": "all_completed"
+      }
+    ]
+  },
+  {
+    "id": "SM_4#travel_16",
+    "stop": "guard_stalled",
+    "calls": 8,
+    "passed": 0,
+    "original_requests_sha256": "02ba72143e84dc5394ccf888962bbebd6472147a72fbf2ddb5133a49d6167236",
+    "prompt": [
+      {
+        "role": "system",
+        "content": "Redacted fixture"
+      },
+      {
+        "role": "user",
+        "content": "{id:'SM_4',question:'...'} {id:'travel_16',question:'...'}"
+      }
+    ],
+    "turns": [
+      {
+        "request_sha256": "088859ba870f1c981086621d9866eea716550f5e281a40e4edbb0abd87ec2dd5",
+        "proposal": {
+          "id": "SM_4",
+          "func_name": "reduce_whitespace",
+          "params": {
+            "ref": 0
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "wait": true
+        }
+      },
+      {
+        "request_sha256": "37cb831c450200e81e65debd986ba9e017bad22b754a7816df6ab2715a1abc9c",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "get_credit_card_balance",
+          "params": {
+            "ref": 1
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "SM_4",
+          "function name": "reduce_whitespace(ref=0)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "8f4c7ba3ea99a5f1bd7b55b4f9120db45a445dd3ed3e31b99ec99dd999e9ccbf",
+        "proposal": {
+          "id": "SM_4",
+          "func_name": "split_string_by_delimiter",
+          "params": {
+            "ref": 2
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "travel_16",
+          "function name": "get_credit_card_balance(ref=1)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "d221e7d645ae9e5ed2a2109de5c95c4766e1bfcbc957de6f8647fb380bb3f90a",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "book_flight",
+          "params": {
+            "ref": 3
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "SM_4",
+          "function name": "split_string_by_delimiter(ref=2)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "2427351e844ce5d5495877c233564b1168f11ab21dc303a7d372800d7ad5e0aa",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "retrieve_invoice",
+          "params": {
+            "ref": 4
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "travel_16",
+          "function name": "book_flight(ref=3)",
+          "response": "{\"error\":\"failed\"}"
+        }
+      },
+      {
+        "request_sha256": "07897a3f788c10db99ed7950dbbdbe03d863c78d42884277e1303e2cdbbc62f6",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "get_nearest_airport_by_city",
+          "params": {
+            "ref": 5
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "travel_16",
+          "function name": "retrieve_invoice(ref=4)",
+          "response": "{\"error\":\"failed\"}"
+        }
+      },
+      {
+        "request_sha256": "01db63083fc1ef58b6a132420047704b13b5365344bf76f069f61a7572fb9bed",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "get_nearest_airport_by_city",
+          "params": {
+            "ref": 6
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "travel_16",
+          "function name": "get_nearest_airport_by_city(ref=5)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "a0502ad9919789f8f85606c2c11e0aac40a4eba114762857fea9da340843674a",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "book_flight",
+          "params": {
+            "ref": 7
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "travel_16",
+          "function name": "get_nearest_airport_by_city(ref=6)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "44ff6e9aee8ce99df79667fc70ebc2d1892ed9bfe009209cbf784e063c03518e",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "book_flight",
+          "params": {
+            "ref": 7
+          }
+        },
+        "dispatch": "skip"
+      },
+      {
+        "request_sha256": "08014c924b6e4e378a92b3ffe69a86aa3472dbebc0d663de8e5811d331bac69c",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "book_flight",
+          "params": {
+            "ref": 7
+          }
+        },
+        "dispatch": "skip"
+      },
+      {
+        "request_sha256": "a7466214718a010a4ac20cf41f563dcf1ffce8731cba713ede2a5bdf544611ed",
+        "proposal": {
+          "id": "travel_16",
+          "func_name": "book_flight",
+          "params": {
+            "ref": 7
+          }
+        },
+        "dispatch": "guard_stalled"
+      }
+    ]
+  },
+  {
+    "id": "message_10#TAFC_38",
+    "stop": "all_completed",
+    "calls": 9,
+    "passed": 0,
+    "original_requests_sha256": "ceca49acd25dd9160e1337ec826bdef19de0a31ffbd8cb6a214b8192503bc0ce",
+    "prompt": [
+      {
+        "role": "system",
+        "content": "Redacted fixture"
+      },
+      {
+        "role": "user",
+        "content": "{id:'message_10',question:'...'} {id:'TAFC_38',question:'...'}"
+      }
+    ],
+    "turns": [
+      {
+        "request_sha256": "854b312f0015534c7bc9ac8b8a9663fc135fa54fb2f429eb3cb8ea28a0993bbd",
+        "proposal": {
+          "id": "message_10",
+          "func_name": "add_contact",
+          "params": {
+            "ref": 0
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "wait": true
+        }
+      },
+      {
+        "request_sha256": "deb2740764fd875f1e59a9dc7b4905cbd70b39cd536222e407ba2ebfe8747600",
+        "proposal": {
+          "id": "TAFC_38",
+          "func_name": "is_all_even",
+          "params": {
+            "ref": 1
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "message_10",
+          "function name": "add_contact(ref=0)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "1d13898541696b902ea6ba9413cff2d35d19652eff190594128414435a4ecd9d",
+        "proposal": {
+          "id": "message_10",
+          "func_name": "send_message",
+          "params": {
+            "ref": 2
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "TAFC_38",
+          "function name": "is_all_even(ref=1)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "529d088211de44cb51bb196cf7a11edcb3f35a38ddfd536f113239901c1ea486",
+        "proposal": {
+          "id": "TAFC_38",
+          "func_name": "convert_bits",
+          "params": {
+            "ref": 3
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "message_10",
+          "function name": "send_message(ref=2)",
+          "response": "{\"error\":\"failed\"}"
+        }
+      },
+      {
+        "request_sha256": "b9ab7498155d0bb4211561d008d6c47e615559622a0e232a236874ed7f5d3ece",
+        "proposal": {
+          "id": "message_10",
+          "func_name": "message_login",
+          "params": {
+            "ref": 4
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "TAFC_38",
+          "function name": "convert_bits(ref=3)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "d1ad8f84e325f564820a3e48763d8e803c907c3bae26ed2c689353aa35bf907c",
+        "proposal": {
+          "id": "TAFC_38",
+          "func_name": "convert_bits",
+          "params": {
+            "ref": 5
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "message_10",
+          "function name": "message_login(ref=4)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "0b05b706342caebf7c9f55956f14f8decc8d5c0f3ea64b4e823095fe21ba0627",
+        "proposal": {
+          "id": "message_10",
+          "func_name": "send_message",
+          "params": {
+            "ref": 2
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "TAFC_38",
+          "function name": "convert_bits(ref=5)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "561dd893e18fedabd6edf88be7ddd6d7e04e1d7bc602afc47f74417391d65578",
+        "proposal": {
+          "id": "TAFC_38",
+          "func_name": "convert_bits",
+          "params": {
+            "ref": 6
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "message_10",
+          "function name": "send_message(ref=2)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "7134b550dbda445ad9092212540e620c8e7f7416e2e48c6c6f02cdec17a9fff6",
+        "proposal": {
+          "id": "TAFC_38",
+          "func_name": "convert_bits",
+          "params": {
+            "ref": 7
+          }
+        },
+        "dispatch": "submit",
+        "feedback": {
+          "id": "TAFC_38",
+          "function name": "convert_bits(ref=6)",
+          "response": "{}"
+        }
+      },
+      {
+        "request_sha256": "72f6756ee0480b4983e333163a0e7445aa6a155b5c62ac984b8c80185eedbfe3",
+        "proposal": {
+          "content": "ALL COMPLETED"
+        },
+        "dispatch": "all_completed"
+      }
+    ]
+  }
+]

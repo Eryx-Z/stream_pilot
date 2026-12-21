@@ -1,0 +1,256 @@
+{
+  "historical_denials": {
+    "NAMO_22#SM_30": 19,
+    "NAMO_12#NAMO_19": 24,
+    "DSACM_4#DSACM_7": 16
+  },
+  "reruns": [
+    {
+      "case": "DSACM_4#DSACM_7",
+      "arm": "Finish",
+      "rep": 0,
+      "termination": "INFERENCE_FAILED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "DSACM_4#DSACM_7",
+      "arm": "Finish",
+      "rep": 1,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "DSACM_4#DSACM_7",
+      "arm": "Finish",
+      "rep": 2,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "DSACM_4#DSACM_7",
+      "arm": "Finish",
+      "rep": 3,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "DSACM_4#DSACM_7",
+      "arm": "Message",
+      "rep": 4,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "DSACM_4#DSACM_7",
+      "arm": "Message",
+      "rep": 5,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "NAMO_12#NAMO_19",
+      "arm": "Finish",
+      "rep": 0,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "NAMO_12#NAMO_19",
+      "arm": "Finish",
+      "rep": 1,
+      "termination": "INFERENCE_LIMIT",
+      "executions": 0,
+      "denied": 24,
+      "repeats": 21,
+      "visible_next_turn": 21,
+      "invalid_ids": [
+        "NAMO_12_diff",
+        "NAMO_12_sum",
+        "NAMO_19_rotate"
+      ]
+    },
+    {
+      "case": "NAMO_12#NAMO_19",
+      "arm": "Finish",
+      "rep": 2,
+      "termination": "INFERENCE_LIMIT",
+      "executions": 0,
+      "denied": 24,
+      "repeats": 21,
+      "visible_next_turn": 21,
+      "invalid_ids": [
+        "NAMO_12_diff",
+        "NAMO_12_sum",
+        "NAMO_19_rotate"
+      ]
+    },
+    {
+      "case": "NAMO_12#NAMO_19",
+      "arm": "Finish",
+      "rep": 3,
+      "termination": "INFERENCE_FAILED",
+      "executions": 0,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "NAMO_12#NAMO_19",
+      "arm": "Message",
+      "rep": 4,
+      "termination": "DEADLINE",
+      "executions": 0,
+      "denied": 21,
+      "repeats": 18,
+      "visible_next_turn": 21,
+      "invalid_ids": [
+        "NAMO_12_part1",
+        "NAMO_12_part2",
+        "NAMO_19_part1"
+      ]
+    },
+    {
+      "case": "NAMO_12#NAMO_19",
+      "arm": "Message",
+      "rep": 5,
+      "termination": "FINISH_REJECTED",
+      "executions": 0,
+      "denied": 21,
+      "repeats": 18,
+      "visible_next_turn": 21,
+      "invalid_ids": [
+        "NAMO_12_diff",
+        "NAMO_12_sum",
+        "NAMO_19_rotate"
+      ]
+    },
+    {
+      "case": "NAMO_22#SM_30",
+      "arm": "Finish",
+      "rep": 0,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "NAMO_22#SM_30",
+      "arm": "Finish",
+      "rep": 1,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 7,
+      "repeats": 2,
+      "visible_next_turn": 7,
+      "invalid_ids": [
+        "NAMO_22_count",
+        "NAMO_22_dot",
+        "NAMO_22_remove",
+        "SM_30_count",
+        "SM_30_csv"
+      ]
+    },
+    {
+      "case": "NAMO_22#SM_30",
+      "arm": "Finish",
+      "rep": 2,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "NAMO_22#SM_30",
+      "arm": "Finish",
+      "rep": 3,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "NAMO_22#SM_30",
+      "arm": "Message",
+      "rep": 4,
+      "termination": "FINISH_REJECTED",
+      "executions": 4,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    },
+    {
+      "case": "NAMO_22#SM_30",
+      "arm": "Message",
+      "rep": 5,
+      "termination": "VERIFIED",
+      "executions": 5,
+      "denied": 0,
+      "repeats": 0,
+      "visible_next_turn": 0,
+      "invalid_ids": []
+    }
+  ],
+  "dsacm_additional_first_turns": {
+    "requests": 8,
+    "denied_batches": 1
+  },
+  "next_turn": {
+    "base": {
+      "outputs": 10,
+      "all_authorized_nonempty": 0,
+      "empty": 1,
+      "calls": 25,
+      "denied": 25
+    },
+    "reason": {
+      "outputs": 10,
+      "all_authorized_nonempty": 10,
+      "empty": 0,
+      "calls": 26,
+      "denied": 0
+    },
+    "enum": {
+      "outputs": 10,
+      "all_authorized_nonempty": 10,
+      "empty": 0,
+      "calls": 28,
+      "denied": 0
+    }
+  }
+}

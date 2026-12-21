@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>StreamPilot · 事件循环回放</title>
+<style>
+:root{--ink:#142d44;--blue:#1456b5;--green:#007467;--red:#a53821;--mist:#edf4fa;--paper:#fff;--muted:#536a80;--rule:#cfdeea;--mono:"SFMono-Regular",Consolas,"DejaVu Sans Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 "PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--paper)}
+main{width:min(1140px,94%);margin:0 auto 56px}
+header,.row,.pair,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:22px 0;gap:16px}
+.brand{font:750 20px/1 "Avenir Next","DejaVu Sans",sans-serif;letter-spacing:-.8px}
+.brand svg{margin-right:8px;vertical-align:-5px;color:var(--blue)}
+#provider{margin-left:auto;text-align:right}
+small,.quiet,footer{font-size:13px;color:var(--muted)}
+button,a{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:6px 12px}
+button:hover,a{color:var(--blue)}
+button:disabled{opacity:.35;cursor:default;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+nav{display:flex;gap:20px;border-bottom:1px solid var(--rule)}
+nav button{border-bottom:3px solid transparent;padding:10px 6px}
+nav [aria-pressed=true]{color:var(--blue);border-color:currentColor;font-weight:700}
+h1{margin:0 0 5px;font-size:clamp(24px,3.2vw,34px);line-height:1.35;letter-spacing:-.025em}
+h2{font-size:17px;margin:0}
+p{margin:0}
+.hero{margin:28px 0 22px}
+#result{font:650 16px var(--mono);color:var(--green);text-align:right}
+#result small{display:block;font-weight:400;margin-top:6px}
+#result.stopped,.red{color:var(--red)}
+figure{margin:0;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+figcaption,.legend{padding:10px 20px;background:var(--mist)}
+.actions{gap:4px}
+.actions button{font-size:13px;border-radius:6px}
+.actions [aria-pressed=true]{background:var(--blue);color:var(--paper)}
+#scroll{overflow:auto;padding:10px 0}
+#plot{min-width:620px;margin-right:24px}
+.track{display:grid;grid-template-columns:96px 1fr;align-items:stretch}
+.track b{font-size:14px;font-weight:500;display:flex;align-items:center;padding-left:20px;position:sticky;left:0;z-index:3;background:white}
+.lane{position:relative;min-height:50px;background:repeating-linear-gradient(to right,var(--mist) 0 1px, transparent 1px 10%);border-bottom:1px solid var(--mist)}
+.track:last-child .lane{border-bottom:0}
+.segment{display:flex;align-items:center;justify-content:center;position:absolute;top:11px;height:28px;min-width:3px;border-radius:4px;background:var(--blue);color:white;font:700 13px var(--mono);padding:0}
+.segment.tool{background:var(--green)}
+.segment.cancelled,.segment.old{background:repeating-linear-gradient(125deg,#f9e5e0 0 6px,#fff5f3 6px 12px);border:1px solid var(--red);color:var(--red)}
+.segment.idle{border:1px solid #aac7e2;background:#e1edfb;color:#23415c}
+.segment.idle[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white;z-index:2}
+.segment.idle:hover{box-shadow:0 0 0 2px var(--ink);z-index:2}
+.tick{display:block;height:22px;position:absolute;top:14px;border-left:2px solid var(--red);font-size:12px;line-height:22px;white-space:nowrap;padding-left:5px;color:var(--red)}
+.tick.end{transform:translateX(-100%);border-left:0;border-right:2px solid var(--red);padding:0 5px 0 0}
+.track .mark{position:absolute;top:0;bottom:0;border-left:1px dashed var(--blue);pointer-events:none;z-index:1}
+.legend{flex-wrap:wrap;gap:6px 18px}
+.legend span:first-child{flex:1 1 280px}
+#time{font:13px var(--mono)}
+#evidence{display:grid;grid-template-columns:1.12fr 1fr;gap:32px;margin-top:26px}
+.heading{height:40px}
+#evidence section{min-width:0}
+#entries button,.labels{padding:10px 12px;border-bottom:1px solid var(--rule);text-align:left;display:grid;grid-template-columns:37px 1fr 23% 27%;width:100%;align-items:center;font-size:14px}
+.labels{font-size:12px;color:var(--muted);padding-block:6px}
+#entries button[aria-pressed=true]{background:var(--mist);color:var(--blue);box-shadow:3px 0 var(--blue) inset}
+#entries i,.mono{font:13px var(--mono);font-variant-numeric:tabular-nums}
+#entries i:last-child,.labels span:last-child{text-align:right}
+#readout{border-left:1px solid var(--rule);padding-left:28px}
+#readout p{margin:12px 0;min-height:44px}
+dl{display:grid;grid-template-columns:92px 1fr;gap:8px 4px;font-size:14px}
+dt{color:var(--muted)}
+dd{margin:0;overflow-wrap:anywhere}
+summary{font-size:14px;cursor:pointer;color:var(--blue)}
+pre{font:12px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--mist);padding:12px;border-radius:6px}
+footer{margin-top:24px;border-top:1px solid var(--rule);padding:16px 0}
+#none{padding:26px 20px}
+[hidden]{display:none!important}
+@media(max-width:800px){
+  #evidence{grid-template-columns:1fr;gap:18px} #readout{border-left:0;padding-left:0}
+  #plot{margin-right:14px;min-width:0} header{gap:10px} .brand{font-size:17px}
+}
+@media(max-width:560px){
+  main{width:92%} nav{gap:0;justify-content:space-between} nav button{font-size:14px;padding:8px 3px}
+  header{flex-wrap:wrap;padding:16px 0 10px} #provider{order:3;width:100%;text-align:left}
+  .hero{margin:20px 0 16px;display:block} #result{margin-top:12px;text-align:left;font-size:14px}
+  #result small{display:inline;margin-left:10px} figcaption,.legend{padding:10px}
+  .actions button{padding:6px 8px}
+  .track{grid-template-columns:51px 1fr}.track b{padding-left:10px;font-size:13px}
+  .segment{font-size:10px}.tick{font-size:11px}
+  #entries button,.labels{padding:10px 7px;grid-template-columns:34px 1fr 22% 29%;font-size:13px}
+  #entries i{font-size:11px}
+}
+</style>
+<main>
+<header>
+<div class="brand"><svg width="28" height="24" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M0 17H6V6H16V17H28M0 22H21V2H28"/></svg>StreamPilot</div>
+<small id="provider"></small><a class="quiet" href="trace.json" download>下载轨迹 JSON ↓</a>
+</header>
+<nav aria-label="场景" id="cases"></nav>
+<div class="hero row"><div><h1 id="title"></h1><p id="lead"></p></div><div id="result"></div></div>
+<figure>
+<figcaption class="row"><h2>事件循环</h2>
+<div class="actions" id="scale"><button id="order">事件顺序</button><button id="real">实际时长</button></div>
+</figcaption>
+<div id="scroll"><div id="plot"></div><p id="none" hidden>没有已登记的工作，也没有在途票据。调度器直接报告阻塞。</p></div>
+<div class="row legend quiet"><span id="note"></span><span id="time"></span></div>
+</figure>
+<div id="evidence">
+<section>
+<div class="heading row"><h2 id="count"></h2><small>选择一行查看依据</small></div>
+<div class="labels"><span>序号</span><span>唤醒事件</span><span>来源</span><span>空闲时长</span></div>
+<div id="entries"></div>
+</section>
+<section id="readout">
+<div class="row heading"><h2 id="selected"></h2><div class="actions"><button id="prev">← 上一段</button><button id="next">下一段 →</button></div></div>
+<div aria-live="polite"><p id="why"></p><dl id="fields"></dl></div>
+<details><summary>查看原始证据</summary><pre id="raw"></pre></details>
+</section>
+</div>
+<footer id="foot"></footer>
+</main>
+<script id="trace" type="application/json">{"version": 1, "provider": "fixture", "options": null, "cases": [{"name": "overlap", "elapsed_ns": 2765386, "result": "RETURN", "reason": "verified", "jobs": [{"id": "a259cb52c7ed4bb68b37fc7dbc538504", "node": "M", "worker": "model", "generation": 1, "inputs": [], "start_ns": 1068960, "receipt": "41c69be2bcb18fee57a6043e19a5f71181b2beb5dcf0061613062788f8f3417d", "cancelled": false, "question": "Where is my parcel?", "request": "863b71792df3bdb9455eb7f4a1f5591e80d835679237c8b2e66b001daccd9a43", "request_start_ns": 1077786, "request_end_ns": 1404120, "raw": "{\"category\": \"shipping\"}", "end_ns": 1408181}, {"id": "93de6d78c9d6427887255a4fd65d78bc", "node": "T", "worker": "tool", "generation": 1, "inputs": [], "start_ns": 1238517, "receipt": "e1ecd10e14bcc887815c0a9b6b5d6bfbf57bc88fe4036aad3a4d50a809cfa17b", "cancelled": false, "read_ns": 1239528, "raw": {"shipping": "S-04", "billing": "B-17"}, "end_ns": 1240202}, {"id": "7adafe544bb04b4e96a2ae27dbce6504", "node": "J", "worker": "tool", "generation": 1, "inputs": ["41c69be2bcb18fee57a6043e19a5f71181b2beb5dcf0061613062788f8f3417d", "e1ecd10e14bcc887815c0a9b6b5d6bfbf57bc88fe4036aad3a4d50a809cfa17b"], "start_ns": 1823119, "receipt": "c126ed01a0279b6d2db120c3a874b2ae90e95ded872a3cc7dbab6ca621ceddd3", "cancelled": false, "raw": {"queue": "S-04"}, "end_ns": 1825302}], "controls": [], "idle": [{"revision": 1, "seq": 2, "reason": "await receipts", "sources": ["model:a259cb52c7ed4bb68b37fc7dbc538504", "tool:93de6d78c9d6427887255a4fd65d78bc"], "start_ns": 1221555, "end_ns": 1299955, "wake": "tool_completed", "attempt_id": "93de6d78c9d6427887255a4fd65d78bc"}, {"revision": 1, "seq": 3, "reason": "await receipts", "sources": ["model:a259cb52c7ed4bb68b37fc7dbc538504"], "start_ns": 1378604, "end_ns": 1482145, "wake": "model_completed", "attempt_id": "a259cb52c7ed4bb68b37fc7dbc538504"}, {"revision": 1, "seq": 5, "reason": "await receipts", "sources": ["tool:7adafe544bb04b4e96a2ae27dbce6504"], "start_ns": 1814581, "end_ns": 1878041, "wake": "tool_completed", "attempt_id": "7adafe544bb04b4e96a2ae27dbce6504"}], "receipts": ["41c69be2bcb18fee57a6043e19a5f71181b2beb5dcf0061613062788f8f3417d", "e1ecd10e14bcc887815c0a9b6b5d6bfbf57bc88fe4036aad3a4d50a809cfa17b", "c126ed01a0279b6d2db120c3a874b2ae90e95ded872a3cc7dbab6ca621ceddd3"]}, {"name": "revision", "elapsed_ns": 6062687, "result": "RETURN", "reason": "verified", "jobs": [{"id": "2a3aa948b4ec46c18a55895bb6089b85", "node": "M", "worker": "model", "generation": 1, "inputs": [], "start_ns": 1143678, "receipt": null, "cancelled": false, "question": "Where is my parcel?", "request": "863b71792df3bdb9455eb7f4a1f5591e80d835679237c8b2e66b001daccd9a43", "request_start_ns": 1188700, "request_end_ns": 3740761, "raw": "{\"category\": \"shipping\"}", "end_ns": 3756897}, {"id": "f7e6322100f54fe2a87b0c884eead95f", "node": "T", "worker": "tool", "generation": 1, "inputs": [], "start_ns": 1739747, "receipt": "a9af4d686993ade4eb5e87a86ca2c92156d98585186042f630d72ab48351a53b", "cancelled": false, "read_ns": 1745615, "raw": {"shipping": "S-04", "billing": "B-17"}, "end_ns": 1748280}, {"id": "915c0c8fbce04f119d2bca7877547edf", "node": "M", "worker": "model", "generation": 2, "inputs": [], "start_ns": 4562903, "receipt": "591658affda473ff6ee10c5613dfd51defe30bb37e44ad1970f839558daad4c3", "cancelled": false, "question": "Why was I charged twice?", "request": "d2fc24a099f29ce3a13948dce3aec2018a5cc71bef5a146eb917a7a270780184", "request_start_ns": 4580916, "request_end_ns": 4582526, "raw": "{\"category\": \"billing\"}", "end_ns": 4589008}, {"id": "31d7fd84ddda450aace7689b2cc4b06e", "node": "J", "worker": "tool", "generation": 2, "inputs": ["591658affda473ff6ee10c5613dfd51defe30bb37e44ad1970f839558daad4c3", "a9af4d686993ade4eb5e87a86ca2c92156d98585186042f630d72ab48351a53b"], "start_ns": 5451432, "receipt": "e27e6bff0ec5752c5c54a7371f6573934eff5362b0b532f88c4fb1b475de79db", "cancelled": false, "raw": {"queue": "B-17"}, "end_ns": 5454851}], "controls": [{"kind": "revision", "at_ns": 2359512}, {"kind": "plan_installed", "at_ns": 2850863}], "idle": [{"revision": 1, "seq": 2, "reason": "await receipts", "sources": ["model:2a3aa948b4ec46c18a55895bb6089b85", "tool:f7e6322100f54fe2a87b0c884eead95f"], "start_ns": 1668169, "end_ns": 1982432, "wake": "tool_completed", "attempt_id": "f7e6322100f54fe2a87b0c884eead95f"}, {"revision": 1, "seq": 3, "reason": "await receipts", "sources": ["model:2a3aa948b4ec46c18a55895bb6089b85"], "start_ns": 2262541, "end_ns": 2403955, "wake": "revision", "attempt_id": null}, {"revision": 1, "seq": 4, "reason": "control", "sources": ["install:2"], "start_ns": 2579672, "end_ns": 3394537, "wake": "plan_installed", "attempt_id": null}, {"revision": 2, "seq": 5, "reason": "slots", "sources": ["model:2a3aa948b4ec46c18a55895bb6089b85"], "start_ns": 3697207, "end_ns": 3797678, "wake": "quarantined", "attempt_id": "2a3aa948b4ec46c18a55895bb6089b85"}, {"revision": 2, "seq": 7, "reason": "await receipts", "sources": ["model:915c0c8fbce04f119d2bca7877547edf"], "start_ns": 4534498, "end_ns": 4742009, "wake": "model_completed", "attempt_id": "915c0c8fbce04f119d2bca7877547edf"}, {"revision": 2, "seq": 9, "reason": "await receipts", "sources": ["tool:31d7fd84ddda450aace7689b2cc4b06e"], "start_ns": 5435927, "end_ns": 5551579, "wake": "tool_completed", "attempt_id": "31d7fd84ddda450aace7689b2cc4b06e"}], "receipts": ["591658affda473ff6ee10c5613dfd51defe30bb37e44ad1970f839558daad4c3", "a9af4d686993ade4eb5e87a86ca2c92156d98585186042f630d72ab48351a53b", "e27e6bff0ec5752c5c54a7371f6573934eff5362b0b532f88c4fb1b475de79db"]}, {"name": "stall", "elapsed_ns": 55947, "result": "BLOCK", "reason": "unresolved requirement", "jobs": [], "controls": [], "idle": [], "receipts": []}, {"name": "deadline", "elapsed_ns": 101005062, "result": "BLOCK", "reason": "deadline", "jobs": [{"id": "3fe966ff69904e4ca3799d9846e8375f", "node": "T", "worker": "tool", "generation": 1, "inputs": [], "start_ns": 194541, "receipt": null, "cancelled": true, "end_ns": 100681590}], "controls": [], "idle": [{"revision": 1, "seq": 1, "reason": "await receipts", "sources": ["tool:3fe966ff69904e4ca3799d9846e8375f"], "start_ns": 178349, "end_ns": 100543694, "wake": "deadline", "attempt_id": null}], "receipts": []}]}</script>
+<script>
+"use strict";
+const record = JSON.parse(document.querySelector("#trace").textContent);
+const $ = id => document.getElementById(id);
+const put = (parent, tag, value, cls="") => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  if(value != null) e.textContent = value;
+  parent.append(e);
+  return e;
+};
+const scenarios = {
+  overlap:["并行执行","模型推理期间，工具已读完目录","分类结果和目录分别通过核验，合并后选中物流队列 S-04。"],
+  revision:["用户改口","问题变了，目录只读了一次","用户把物流问题改成重复扣款。旧分类被隔离，新分类复用同一份目录，选中账务队列 B-17。"],
+  stall:["缺少规则","目标缺少执行规则，立即阻塞","没有可执行动作，也没有可用的规划路径。这一轮没有调用模型或工具。"],
+  deadline:["到达时限","截止时间到了，取消未完成的读取","演示工具一直没有返回，调度器按本轮 100 毫秒的期限停止，未接纳任何回执。"]
+};
+const words = {
+  tool_completed:"工具完成", model_completed:"模型完成", revision:"收到改口",
+  plan_installed:"新计划生效", quarantined:"旧答案已隔离", deadline:"达到时限"
+};
+const explanations = {
+  revision:"旧分类仍在计算。收到新问题后，立即冻结新任务的分发，等待更新后的计划。",
+  plan_installed:"目录的读取范围没有变化。新计划保留它的回执，并使旧分类及其下游结果失效。",
+  quarantined:"第一代模型任务释放了槽位。旧答案未进入验收，也没有传给合并步骤。",
+  model_completed:"分类结果经过独立校验。此时目录也已就绪，调度器可以直接执行合并。",
+  deadline:"计时器打断空闲，取消读取。到期时没有结果，调度器无法判定目标已满足。"
+};
+const label = job => job.node + (job.generation === 2 ? "₂" : "₁");
+const dur = t => t < 1000 ? t+" ns" : t < 1e6 ? (t/1e3).toFixed(1)+" µs" : (t/1e6).toFixed(2)+" ms";
+const fmt = t => (t/1e6).toFixed(4)+" ms";
+const toggle = (el, on) => el.setAttribute("aria-pressed",String(on));
+let current = record.cases[1], active=0, actual=false;
+const isLive = record.provider!=="fixture";
+$("provider").textContent = isLive ? record.provider+" · 在线采样，离线回放" : "确定性夹具 · 离线回放";
+const jobFor = id => current.jobs.find(job => job.id===id);
+const wakeName = span => span.attempt_id ? label(jobFor(span.attempt_id)) :
+  ({revision:"用户",plan_installed:"计划",deadline:"时钟"})[span.wake];
+const source = s => s==="install:2" ? "安装第 2 版计划" : label(jobFor(s.split(":")[1]));
+record.cases.forEach(c=>{
+  const button=put($("cases"),"button",scenarios[c.name][0]);
+  button.onclick=()=>{current=c; active=c.name==="revision"?3:0; draw();};
+});
+function plot() {
+  const c=current;
+  $("plot").replaceChildren();
+  if(!c.jobs.length) return;
+  const times=[0,c.elapsed_ns,...c.controls.map(e=>e.at_ns)];
+  for(const e of [...c.jobs,...c.idle]) times.push(e.start_ns,e.end_ns);
+  const distinct=[...new Set(times)].sort((a,b)=>a-b);
+  const x = t => actual ? 100*t/c.elapsed_ns : 100*distinct.indexOf(t)/(distinct.length-1);
+  const lanes={};
+  for (const [key,name] of [["model","模型"],["tool","工具"],["control","控制"],["idle","Idle"]]) {
+    const track=put($("plot"),"div",null,"track");
+    put(track,"b",name);
+    lanes[key]=put(track,"div",null,"lane");
+    const mark=put(lanes[key],"div",null,"mark");
+    mark.style.left=x(c.idle[active].end_ns)+"%";
+  }
+  function segment(lane,e,text,cls,title,interactive=false){
+    const width=x(e.end_ns)-x(e.start_ns);
+    const elem=put(lanes[lane],interactive?"button":"div",width>=4 ? text : "","segment "+cls);
+    elem.style.left="min("+x(e.start_ns)+"%,calc(100% - 3px))";
+    elem.style.width=width+"%";
+    elem.title=title;
+    elem.setAttribute("aria-label",title);
+    return elem;
+  }
+  for (const j of c.jobs) {
+    const state = j.cancelled ? "cancelled" : j.receipt ? j.worker : "old";
+    const role = ({T:"读取目录",M:"分类",J:"合并"})[j.node];
+    segment(j.worker,j,label(j),state,label(j)+" "+role+" · "+dur(j.end_ns-j.start_ns));
+  }
+  for (const e of c.controls) {
+    const isEdit=e.kind==="revision";
+    const merged=actual && x(c.controls[1].at_ns)-x(c.controls[0].at_ns)<4;
+    if(merged && !isEdit) continue;
+    const tick=put(lanes.control,"span",merged?"改口 → 新计划":isEdit?"改口":"新计划","tick"+(!merged && isEdit?" end":""));
+    tick.style.left=x(e.at_ns)+"%";
+    tick.title=fmt(e.at_ns);
+  }
+  c.idle.forEach((s,i)=>{
+    const b=segment("idle",s,i+1,"idle","空闲 "+(i+1)+" · "+words[s.wake]+" · "+dur(s.end_ns-s.start_ns),true);
+    toggle(b,i===active);
+    b.onclick=()=>select(i,b);
+  });
+}
+function detail(){
+  const c=current,s=c.idle[active];
+  $("prev").disabled=active<=0;
+  $("next").disabled=active>=c.idle.length-1;
+  $("fields").replaceChildren();
+  const field=(k,v)=>{put($("fields"),"dt",k);put($("fields"),"dd",v,"mono");};
+  if(!s){
+    $("selected").textContent="未进入 idle";
+    $("why").textContent="目标中存在未映射的要求。需要补充规则或显式重规划。单独一个截止时间无法让任务取得进展。";
+    field("原因",c.reason);
+    field("登记任务",0);
+    $("raw").textContent=JSON.stringify(c,null,2);
+    return;
+  }
+  $("selected").textContent=(active+1)+" / "+c.idle.length+"　"+words[s.wake];
+  const job=jobFor(s.attempt_id);
+  $("why").textContent=explanations[s.wake] || (job.node==="T"
+    ? "独立目录已经可用。分类仍在执行，调度器保留读取结果，等待分类完成。"
+    : "合并步骤引用了已核验的分类和目录。所有目标条件都已满足，可以结束。");
+  field("起止时间",fmt(s.start_ns)+" → "+fmt(s.end_ns));
+  field("版本与序号","rev "+s.revision+" / seq "+s.seq);
+  field("阻塞原因",({"slots":"模型槽位被占用","control":"控制更新中","await receipts":"等待回执"})[s.reason]);
+  field("唤醒来源",s.sources.map(source).join("、"));
+  field("实际事件",wakeName(s)+" · "+s.wake);
+  if(job && job.raw) field(job.receipt?"已校验结果":"未采纳结果",typeof job.raw==="string"?job.raw:JSON.stringify(job.raw));
+  if(job && job.inputs.length) field("合并输入",job.inputs.map(ref=>label(c.jobs.find(x=>x.receipt===ref))).join(" + "));
+  $("raw").textContent=JSON.stringify({idle:s,job,control:!job?c.controls:undefined},null,2);
+}
+function select(i,button){
+  const bar=button && button.classList.contains("segment");
+  active=i;
+  plot();
+  [...$("entries").children].forEach((el,index)=>toggle(el,index===active));
+  detail();
+  if(bar) $("plot").querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+}
+function draw(){
+  const c=current;
+  const [,title,lead]=scenarios[c.name];
+  [...$("cases").children].forEach((el,i)=>toggle(el,c===record.cases[i]));
+  $("title").textContent=title;
+  $("lead").textContent=lead;
+  $("result").className=c.result==="BLOCK"?"stopped":"";
+  $("result").textContent=c.result;
+  put($("result"),"small",c.reason);
+  $("none").hidden=!!c.jobs.length;
+  $("scale").hidden=$("plot").hidden=!c.jobs.length;
+  toggle($("order"),!actual);toggle($("real"),actual);
+  $("note").textContent=!c.jobs.length?"没有空闲区间。":(actual?"横轴按本轮单调时钟绘制，极短区间最少显示 3 像素。":"横轴按事件先后等距排列。虚线标出本段调度恢复的时刻。");
+  const n = c.jobs.filter(j=>j.worker==="model").length;
+  $("time").textContent="模型任务 "+n+"　总时长 "+dur(c.elapsed_ns);
+  $("count").textContent="空闲区间 · "+c.idle.length;
+  $("entries").replaceChildren();
+  c.idle.forEach((s,i)=>{
+    const b=put($("entries"),"button");
+    put(b,"i",String(i+1).padStart(2,"0"));
+    put(b,"span",words[s.wake]);
+    put(b,"span",wakeName(s));
+    put(b,"i",dur(s.end_ns-s.start_ns));
+    b.onclick=()=>select(i,b);
+  });
+  if(!c.idle.length) put($("entries"),"p","无记录","quiet");
+  $("foot").textContent=c.jobs.length && n ?
+    "M 为模型分类，T 为本地目录读取，J 为合并。下标表示任务代次。蓝色为已采纳的模型任务，斜纹为隔离或取消。调度器空闲期间，工作任务仍可继续。"+(isLive?"推理通过回环转发完成，轨迹单列客户端请求起止时间。":"模型回答由测试夹具提供。") :
+    "本场景不发起模型请求。时间来自当前运行的单调时钟，不能与其他机器的时间戳直接比较。";
+  select(active);
+}
+$("order").onclick=()=>{actual=false;draw();};
+$("real").onclick=()=>{actual=true;draw();};
+$("prev").onclick=()=>select(active-1);
+$("next").onclick=()=>select(active+1);
+active=3;draw();
+</script>
+</html>

@@ -9,7 +9,7 @@
 | 真实任务执行 | `not_run` | 未接入通用工作流工具、线性批量交付或实际容器工作区。还需独立端到端验证 |
 | 正式 conformance 和外部评分 | `not_run`、`judge_unavailable` | 缺少兼容的 [judge bundle](https://github.com/pope8zdt/Async-RBench/blob/526773fa96604f613f91ef397272979e8f86f0e2/docs/judge-bundle.md)，摘要未知。没有任务成功率或 DRS |
 
-本页的测试数不计入 StreamPilot 本地实验样本。拿到 `command-boundaries-v1` 后，需核对包摘要与 `async-rbench-runtime-boundaries-1` 评分策略，按[规范 §11](../StreamPilot-Spec-v1.0.md)进行包验证、发布认证和正式 conformance。自定义适配器属于开发轨道。上游参考运行时和论文成绩另列。
+本页的测试数不计入 StreamPilot 本地实验样本。拿到 `command-boundaries-v1` 后，需核对包摘要与 `async-rbench-runtime-boundaries-1` 评分策略，按[规范 §11](archive/StreamPilot-Spec-v1.0.md#11-外部-benchmark-接入规范)进行包验证、发布认证和正式 conformance。自定义适配器属于开发轨道。上游参考运行时和论文成绩另列。
 
 ## 离线复核
 

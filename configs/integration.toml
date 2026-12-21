@@ -1,0 +1,21 @@
+[run]
+profile = "integrated-v1"
+track = "local"
+provider = "fixture-replay"
+policy = "patch_async"
+seed = 20261220
+
+[scheduler]
+mode = "dependency"
+max_inflight_reads = 3
+allow_receipt_tick = false
+
+[effects]
+backend = "local-service"
+require_reconciliation = true
+max_resends = 1
+
+[context]
+mode = "full"
+cache_mode = "off"
+require_sealed_blocks = true

@@ -1,0 +1,291 @@
+{
+  "version": 2,
+  "experiment": "E2",
+  "track": "asynctool-extended",
+  "official": false,
+  "split": "dev",
+  "protocol": "synthetic-inbox-tagged-v2",
+  "delay": 1,
+  "tasks": {
+    "solo": [
+      {
+        "id": "sp51",
+        "receiver_id": "A",
+        "message": "Draft ready",
+        "after": null
+      }
+    ],
+    "parallel": [
+      {
+        "id": "sp52",
+        "receiver_id": "B",
+        "message": "Room 4",
+        "after": null
+      },
+      {
+        "id": "sp53",
+        "receiver_id": "C",
+        "message": "Gate 6",
+        "after": null
+      }
+    ],
+    "chain": [
+      {
+        "id": "sp54",
+        "receiver_id": "D",
+        "message": "Open",
+        "after": null
+      },
+      {
+        "id": "sp55",
+        "receiver_id": "E",
+        "message": "Proceed",
+        "after": "sp54"
+      }
+    ],
+    "mixed": [
+      {
+        "id": "sp56",
+        "receiver_id": "F",
+        "message": "Shift 2",
+        "after": null
+      },
+      {
+        "id": "sp57",
+        "receiver_id": "G",
+        "message": "Confirmed",
+        "after": "sp56"
+      },
+      {
+        "id": "sp58",
+        "receiver_id": "H",
+        "message": "Route 5",
+        "after": null
+      }
+    ]
+  },
+  "arms": [
+    "E2-A",
+    "E2-B",
+    "E2-C",
+    "E2-D"
+  ],
+  "blocks": [
+    {
+      "task": "chain",
+      "repeat": 3,
+      "order": [
+        "E2-A",
+        "E2-B",
+        "E2-D",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "chain",
+      "repeat": 2,
+      "order": [
+        "E2-D",
+        "E2-A",
+        "E2-C",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "mixed",
+      "repeat": 4,
+      "order": [
+        "E2-D",
+        "E2-A",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "parallel",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-C",
+        "E2-D"
+      ]
+    },
+    {
+      "task": "mixed",
+      "repeat": 3,
+      "order": [
+        "E2-B",
+        "E2-D",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "solo",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-B",
+        "E2-D"
+      ]
+    },
+    {
+      "task": "mixed",
+      "repeat": 1,
+      "order": [
+        "E2-A",
+        "E2-C",
+        "E2-D",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "solo",
+      "repeat": 2,
+      "order": [
+        "E2-C",
+        "E2-D",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "mixed",
+      "repeat": 2,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-A",
+        "E2-D"
+      ]
+    },
+    {
+      "task": "solo",
+      "repeat": 3,
+      "order": [
+        "E2-D",
+        "E2-B",
+        "E2-C",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "solo",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-A",
+        "E2-D",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "parallel",
+      "repeat": 1,
+      "order": [
+        "E2-D",
+        "E2-C",
+        "E2-A",
+        "E2-B"
+      ]
+    },
+    {
+      "task": "chain",
+      "repeat": 1,
+      "order": [
+        "E2-C",
+        "E2-D",
+        "E2-B",
+        "E2-A"
+      ]
+    },
+    {
+      "task": "parallel",
+      "repeat": 4,
+      "order": [
+        "E2-A",
+        "E2-D",
+        "E2-B",
+        "E2-C"
+      ]
+    },
+    {
+      "task": "chain",
+      "repeat": 4,
+      "order": [
+        "E2-B",
+        "E2-C",
+        "E2-A",
+        "E2-D"
+      ]
+    },
+    {
+      "task": "parallel",
+      "repeat": 2,
+      "order": [
+        "E2-C",
+        "E2-B",
+        "E2-D",
+        "E2-A"
+      ]
+    }
+  ],
+  "seed": 20261220,
+  "initial_state": "empty inbox per assignment; reset Python RNG to seed per arm",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "base_url": "http://127.0.0.1:18085/v1",
+  "options": {
+    "temperature": 0,
+    "seed": 20261218,
+    "max_tokens": 1024,
+    "cache_prompt": false,
+    "stream": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "server_profile": "llama-lab.sh serve-benchmark / Q4_K_M / 2 x 65536",
+  "budget": 26,
+  "timeout_s": 60,
+  "parallel": 1,
+  "hash_seed": 10,
+  "primary": "provider_requests",
+  "strict_success": "all_completed after observing every successful receipt, each effect exactly once, no invalid wait or outstanding call",
+  "missing": "retain allocation, mark incomplete, exclude from paired deltas",
+  "noninferiority_margin": null,
+  "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0",
+  "code": {
+    "version": "1.0.0",
+    "origin": "source",
+    "commit": "7d4c42104ac7aecd374bb36a7acac7474a3be29d",
+    "dirty": true,
+    "sha256": "02ef68f6baec0271471a69c859681dcaa51303932ff0cd6e61248248c8b396f6",
+    "config_sha256": "d68745ec72ee2af261ac0b4a48efb86fc956f4421de918bc8ae9ac928c358e7b"
+  },
+  "repeats": 4,
+  "strata": {},
+  "system_prompts": {
+    "E2-A": "Work in a simulated inbox. Respond with one JSON object per step.\nUse {\"id\":\"task_id\",\"func_name\":\"send_message\",\"params\":{\"receiver_id\":\"recipient\",\"message\":\"exact text\"}}.\nEach instruction authorizes exactly one message. Calls take one step to execute.\nA pending call is already submitted. Another independent call releases its receipt.\nTo collect a pending receipt without sending, use {\"content\":\"WAIT\"}.\nReply {\"content\":\"ALL COMPLETED\"} only after all requested sends have successful receipts.\nWhen a send can proceed, output one send_message call now, using its instruction id.\nThe only tool you can invoke.\n[{\"name\":\"send_message\"}]",
+    "E2-B": "Work in a simulated inbox. Respond with one JSON object per step.\nUse {\"id\":\"task_id\",\"func_name\":\"send_message\",\"params\":{\"receiver_id\":\"recipient\",\"message\":\"exact text\"}}.\nEach instruction authorizes exactly one message. Calls take one step to execute.\nA pending call is already submitted. Another independent call releases its receipt.\nTo collect a pending receipt without sending, use {\"content\":\"WAIT\"}.\nReply {\"content\":\"ALL COMPLETED\"} only after all requested sends have successful receipts.\nWhen a send can proceed, output one send_message call now, using its instruction id.\nThe only tool you can invoke.\n[{\"name\":\"send_message\"}]",
+    "E2-C": "Work in a simulated inbox. Respond with one JSON object per step.\nUse {\"id\":\"task_id\",\"func_name\":\"send_message\",\"params\":{\"receiver_id\":\"recipient\",\"message\":\"exact text\"}}.\nEach instruction authorizes exactly one message. Calls take one step to execute.\nA pending call is already submitted. Another independent call releases its receipt.\nTo collect a pending receipt without sending, use {\"content\":\"WAIT\"}.\nReply {\"content\":\"ALL COMPLETED\"} only after all requested sends have successful receipts.\nWhen a send can proceed, output one send_message call now, using its instruction id.\nThe only tool you can invoke.\n[{\"name\":\"send_message\"}]",
+    "E2-D": "Work in a simulated inbox. Respond with one JSON object per step.\nUse {\"id\":\"task_id\",\"func_name\":\"send_message\",\"params\":{\"receiver_id\":\"recipient\",\"message\":\"exact text\"}}.\nEach instruction authorizes exactly one message. A pending call is already submitted.\nReply {\"content\":\"ALL COMPLETED\"} only after all requested sends have successful receipts.\nWhen a send can proceed, output one send_message call now, using its instruction id.\nThe only tool you can invoke.\n[{\"name\":\"send_message\"}]"
+  },
+  "runtime_only": {
+    "contrast": "E2-D - E2-C",
+    "primary": "strict_success",
+    "checks": [
+      "all assignments observed",
+      "at least one joint success and automatic receipt tick",
+      "all D assignments strictly pass, no omissions",
+      "no paired losses or newly omitted actions",
+      "no accepted or rejected model waits, incorrect automatic waits or duplicate effects",
+      "no unverified evidence"
+    ]
+  },
+  "manifest_id": "6c16daa826b5ffb891be6a5e3ba0b198a51baee6f50be058d28ca268c5a7b438"
+}

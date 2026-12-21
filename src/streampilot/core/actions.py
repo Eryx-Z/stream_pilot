@@ -5,6 +5,8 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
+from streampilot.execution.operations import misrouted
+
 from . import effects
 from .journal import CoordinatorError, Journal, digest, encode, uid
 
@@ -85,7 +87,14 @@ def inputs(j: Journal, run: dict) -> dict:
     return available
 
 
-def issue(j: Journal, run: dict, node_id: str, deadline_ns: int | None) -> dict:
+def issue(
+    j: Journal,
+    run: dict,
+    node_id: str,
+    deadline_ns: int | None,
+    *,
+    dedicated: bool = False,
+) -> dict:
     if deadline_ns is not None and (
         type(deadline_ns) is not int or not 0 <= deadline_ns < 2**63
     ):
@@ -118,7 +127,17 @@ def issue(j: Journal, run: dict, node_id: str, deadline_ns: int | None) -> dict:
         if n.get("background"):
             permit["background"] = True
     if n["effect_class"] == "write":
+        if j.db.execute(
+            """SELECT 1 FROM permits WHERE run_id=?
+               AND json_extract(envelope,'$.dedicated')=1 LIMIT 1""",
+            (run["run_id"],),
+        ).fetchone():
+            raise CoordinatorError(409, "WRITE_UNAVAILABLE", "此写入已绑定会话", run)
+        if dedicated:
+            permit["dedicated"] = True
         op = n["operation"]
+        if "contract" in op:
+            permit["retry_after"] = effects.retry_after(j, run, op)
         permit.update(
             operation=op,
             operation_id=op["operation_id"],
@@ -236,7 +255,7 @@ def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
     if reason := deny_reason(j, run, permit):
         return reason
     if permit["effect_class"] == "write":
-        return effects.deny_reason(j, run, permit["operation"])
+        return effects.deny_reason(j, run, permit)
     if permit["effect_class"] not in ("read", "compute"):
         return "WRONG_EFFECT"
     if (
@@ -275,6 +294,12 @@ def dispatch(
         with j.transaction():
             run = j.run(permit["run_id"])
             reason = _reserve(j, run, permit)
+            if (
+                not reason
+                and permit["effect_class"] == "write"
+                and misrouted(handoff, permit["operation"])
+            ):
+                reason = "SERVICE_MISMATCH"
             if not reason and reservation_expired and permit["effect_class"] == "read":
                 reason = "EXPIRED"
             if reason:
@@ -319,6 +344,9 @@ def dispatch(
             j.checkpoint("dispatch.before_handoff")
             expired = (
                 permit["deadline_ns"] is not None and j.clock() >= permit["deadline_ns"]
+            ) or (
+                permit["effect_class"] == "write"
+                and effects.expired(permit["operation"])
             )
             if not expired:
                 try:

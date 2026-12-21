@@ -1,10 +1,12 @@
 """The only tool templates available to a financial report proposal."""
 
+from dataclasses import asdict, replace
 from graphlib import CycleError, TopologicalSorter
 
 from streampilot.core.journal import digest
 
 from .catalog import Catalog
+from .requirements import Plan
 from .validation import ProposalError
 
 TOOLS = {"revenue": "revenue", "gross_margin": "margin", "revenue_yoy": "yoy"}
@@ -255,3 +257,41 @@ def validate_graph(nodes: list[dict]) -> None:
                 "INVALID_FINGERPRINT", f"$.nodes[{i}]", "代次或指纹无效"
             )
         hashes[node["node_id"]] = (node["input_hash"], node["generation"])
+
+
+def stamp_requirements(
+    plan: Plan, previous: dict, generations: dict[str, int], invalid: set[str]
+) -> tuple[Plan, dict]:
+    """Stamp an offline adapter graph, leaving the financial tool allowlist intact."""
+    nodes = {}
+    ids = {}
+    for step in plan.steps:
+        spec = step.spec
+        key = spec.node_id
+        versions = dict(spec.read_set)
+        if len(versions) != len(spec.read_set) or any(
+            not name or not version for name, version in spec.read_set
+        ):
+            raise ValueError("missing or ambiguous resource version")
+        # Keep the last invalidation across unrelated edits. A goal revision alone
+        # is not part of the signature. Generations belong to the coordinator.
+        barrier = previous.get(key, {}).get("barrier", 0) + int(key in invalid)
+        nodes[key] = {
+            "node_id": key,
+            "requirement": step.requirement_id,
+            "params": asdict(replace(spec, generation=1)),
+            "authorized": step.authorized,
+            "barrier": barrier,
+            "deps": [ids[d] for d in spec.deps if d in ids],
+            "read_set": versions,
+            "effect_class": "compute",
+        }
+        ids[step.requirement_id] = key
+    stamp(list(nodes.values()), list(previous.values()), generations, set())
+    steps = tuple(
+        replace(
+            step, spec=replace(step.spec, generation=generations[step.spec.node_id])
+        )
+        for step in plan.steps
+    )
+    return replace(plan, steps=steps), nodes

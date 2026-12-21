@@ -44,12 +44,14 @@ def asynctool(baseline: Path, streampilot: Path, delay: int) -> dict:
     ):
         if settings.pop("policy") != policy:
             raise ValueError("AsyncTool 对照组或实验组策略不符")
+        version = settings.pop("policy_version", None)
         runner = read(root / "config.json")["runner"]
         settings["runner"] = {
             k: v for k, v in runner.items() if k not in ("input_path", "save_path_dir")
         }
         agents[policy] = {
             **totals,
+            **({"policy_version": version} if version is not None else {}),
             **{
                 key: sum(r[key] for r in rows.values())
                 for key in ("turns", "input_tokens", "output_tokens")

@@ -8,7 +8,7 @@
 
 **Tech Stack** — CPython 3.12, SQLite, asyncio, openpyxl, pytest, uv. Keep offline operation the default. Use standard Python packaging with src/streampilot and a locked environment.
 
-**Spec** — [StreamPilot-Spec-v1.0.md](../../../StreamPilot-Spec-v1.0.md), particularly §§2, 4–7, 9–14. The source spec stays unchanged.
+**Spec** — [StreamPilot-Spec-v1.0.md](../../archive/StreamPilot-Spec-v1.0.md), particularly §§2, 4–7, 9–14. The source spec stays unchanged.
 
 ## Global Constraints
 

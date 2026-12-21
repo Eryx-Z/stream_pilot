@@ -135,6 +135,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = _Parser(prog="python -m streampilot", description="本地合成财报实验")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("benchmarks", help="准备或运行 AsyncTool 与 SWE-Shift")
+    from .integration import register
+
+    register(commands)
     demo = commands.add_parser("demo", help="演示改口、晚到结果处置和实际工作簿")
     demo.add_argument("--case", default="report-switch-01.B")
     demo.add_argument("--policy", choices=cases.POLICIES, default="patch_async")
@@ -487,6 +490,10 @@ def main(argv: list[str] | None = None) -> int:
         return benchmarks.main(argv[1:])
     args = _parser().parse_args(argv)
     try:
+        if args.command == "integration":
+            from .integration import execute
+
+            return asyncio.run(execute(args))
         asyncio.run(_run(args))
     except KeyboardInterrupt:
         if args.command == "serve":

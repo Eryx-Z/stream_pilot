@@ -1,12 +1,20 @@
 """External writes: durable possible send, evidence-based reconciliation and bounded retry."""
 
+import asyncio
 import json
 import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
+from time import time_ns
 
-from streampilot.execution.operations import Readback
+from streampilot._json import load_object
+from streampilot.execution.contracts import validator_for
+from streampilot.execution.operations import Readback, observe
 
 from . import conflicts
 from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
+
+_PENDING = ("POSSIBLE", "UNKNOWN", "CONFLICT", "RECHECK")
 
 
 def operations(j: Journal, run: dict) -> list[dict]:
@@ -33,11 +41,17 @@ def operations(j: Journal, run: dict) -> list[dict]:
 
 
 def pending(j: Journal, run: dict) -> list[dict]:
-    return [
-        op
-        for op in operations(j, run)
-        if op["state"] in ("POSSIBLE", "UNKNOWN", "CONFLICT", "RECHECK")
-    ]
+    return [op for op in operations(j, run) if op["state"] in _PENDING]
+
+
+def any_pending(j: Journal) -> bool:
+    """Check the journal-wide write fence without loading other runs' data."""
+    return (
+        j.db.execute(
+            "SELECT 1 FROM operations WHERE state IN (?,?,?,?) LIMIT 1", _PENDING
+        ).fetchone()
+        is not None
+    )
 
 
 def _record(j: Journal, run: dict, operation_id: str) -> sqlite3.Row | None:
@@ -91,7 +105,29 @@ def valid(n: dict) -> bool:
     )
 
 
-def deny_reason(j: Journal, run: dict, op: dict) -> str | None:
+def expired(op: dict) -> bool:
+    return "contract" in op and time_ns() >= op["expires_ns"]
+
+
+def retry_after(j: Journal, run: dict, op: dict) -> str | None:
+    previous = _record(j, run, op["operation_id"])
+    if previous and previous["state"] == "ABSENT":
+        return previous["attempt_id"]
+    return None
+
+
+def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
+    op = permit["operation"]
+    if "contract" in op:
+        contract = op["contract"] or {}
+        if not isinstance(contract, dict) or not contract.get(
+            "supports_conditional_write"
+        ):
+            return "CONDITIONAL_WRITE_REQUIRED"
+        if not registered(op):
+            return "UNSUPPORTED_CONTRACT"
+        if expired(op):
+            return "DEADLINE"
     previous = _record(j, run, op["operation_id"])
     if previous:
         if previous["spec"] != encode(op):
@@ -100,11 +136,18 @@ def deny_reason(j: Journal, run: dict, op: dict) -> str | None:
             return "ALREADY_APPLIED"
         if previous["state"] not in ("READY", "ABSENT"):
             return "RECONCILE_REQUIRED"
+        if (
+            "contract" in op
+            and previous["state"] == "ABSENT"
+            and (permit.get("retry_after") != previous["attempt_id"])
+        ):
+            return "STALE_ATTEMPT"
         if previous["send_count"] and (
             not op["idempotent"] or previous["send_count"] >= 2
         ):
             return "RETRY_UNSAFE"
-    if pending(j, run):
+    blocked = any_pending(j) if "contract" in op else pending(j, run)
+    if blocked:
         return "PENDING_WRITE"
     return None
 
@@ -210,7 +253,188 @@ def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str |
     return "ABSENT", None
 
 
-def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> dict:
+@dataclass(frozen=True)
+class Effect:
+    primary_effect: str
+    reason: str | None
+    secondary_failures: tuple[str, ...] = ()
+    evidence_refs: tuple[str, ...] = ()
+    retry_eligible: bool = False
+
+
+def registered(op: dict, *, readback: bool = False) -> bool:
+    contract = op.get("contract")
+    return (
+        isinstance(contract, dict)
+        and type(op.get("expires_ns")) is int
+        and bool(_identifier(op.get("intent_id")))
+        # Already-sent operations from older journals may predate service IDs.
+        and (
+            bool(_identifier(op.get("service_id")))
+            or (readback and "service_id" not in op)
+        )
+        and validator_for(contract) is not None
+        and contract.get("supports_lookup") is True
+        and contract.get("supports_conditional_write") is True
+        and contract.get("supports_idempotency", False) is op.get("idempotent")
+    )
+
+
+def _same_service(op: dict, receipt: dict, observation: dict) -> bool:
+    # A historical operation may have no service ID. Its two records must still
+    # agree when the adapter supplies IDs. Never combine scoped and plain data.
+    if not any("service_id" in record for record in (op, receipt, observation)):
+        return True
+    source = _identifier(receipt.get("service_id"))
+    return source is not None and source == op.get(
+        "service_id", source
+    ) == observation.get("service_id")
+
+
+def classify_effect(operation: dict, receipt: dict | str, observation: dict) -> Effect:
+    """Interpret trusted service readback only. A status flag alone never proves delivery."""
+    unknown = Effect("UNKNOWN", "UNKNOWN_EFFECT")
+    if (
+        not registered(operation, readback=True)
+        or not isinstance(observation, dict)
+        or not _identifier(operation.get("attempt_id"))
+        or type(operation.get("send_count")) is not int
+        or operation["send_count"] < 1
+        or not {"before", "body", "expected_etag", "target", "operation_id"}
+        <= operation.keys()
+    ):
+        return unknown
+    if isinstance(receipt, str):
+        try:
+            receipt = load_object(receipt)
+        except ValueError:
+            return unknown
+    if not isinstance(receipt, dict):
+        return unknown
+    if not _same_service(operation, receipt, observation):
+        return unknown
+    validate = validator_for(operation["contract"])
+    if validate is None or receipt.get("state") not in ("APPLIED", "ABSENT"):
+        return unknown
+    check = validate(receipt)
+    if check.error:
+        return (
+            unknown
+            if check.error == "UNKNOWN_EFFECT"
+            else Effect("CONFLICT", check.error)
+        )
+    item = {
+        **operation,
+        "confirmed_commit": operation.get("confirmed_commit"),
+        "body_hash": digest(operation["body"]),
+    }
+    state, reason = _classify(item, operation, receipt, observation)
+    return Effect(
+        state,
+        reason,
+        check.secondary_failures,
+        (digest(receipt), digest(observation)),
+        state == "ABSENT" and reason is None and time_ns() < operation["expires_ns"],
+    )
+
+
+def _check_signal(
+    j: Journal, item, op: dict, signal_id: str | None, epoch: int
+) -> str | None:
+    """Two checks for an uncertain attempt. Revalidate settled attempts once per new epoch."""
+    if not registered(op, readback=True):
+        return "UNSUPPORTED_CONTRACT"
+    if time_ns() >= op["expires_ns"]:
+        return "DEADLINE"
+    rows = j.db.execute(
+        """SELECT json_extract(payload,'$.signal_id'), epoch FROM events
+        WHERE run_id=? AND type='reconcile.started' AND json_extract(payload,'$.attempt_id')=?""",
+        (item["run_id"], item["attempt_id"]),
+    ).fetchall()
+    if rows and (not _identifier(signal_id) or any(r[0] == signal_id for r in rows)):
+        return "CHECK_SIGNAL_REQUIRED"
+    # The attempt keeps the authoritative outcome even when the process dies
+    # during a later lookup and leaves the operation in UNKNOWN.
+    refresh = (
+        item["state"] in ("RECHECK", "UNKNOWN")
+        and item["confirmed_epoch"] != epoch
+        and all(r[1] != epoch for r in rows)
+        and j.db.execute(
+            """SELECT 1 FROM attempts WHERE attempt_id=? AND run_id=?
+               AND status IN ('APPLIED','ABSENT')""",
+            (item["attempt_id"], item["run_id"]),
+        ).fetchone()
+        is not None
+    )
+    if len(rows) >= 2 and not refresh:
+        return "CHECK_LIMIT"
+    if item["state"] in ("APPLIED", "ABSENT") or item["token"]:
+        return "ALREADY_CHECKED"
+    return None
+
+
+@dataclass(frozen=True)
+class _Check:
+    item: sqlite3.Row
+    op: dict
+    observed_epoch: int
+    token: str
+
+
+def _readback(fetch: Callable[[], dict]) -> dict:
+    """Freeze service data before using it as evidence or storing it in SQLite."""
+    try:
+        return load_object(encode(fetch()))
+    except (Exception, asyncio.CancelledError):  # noqa: BLE001 - unavailable evidence
+        return {}
+
+
+def reconcile(
+    j: Journal,
+    run_id: str,
+    operation_id: str,
+    service: Readback,
+    *,
+    signal_id: str | None = None,
+) -> dict:
+    check = _begin_check(j, run_id, operation_id, signal_id)
+    if not isinstance(check, _Check):
+        return check
+    receipt = _readback(lambda: service.lookup(operation_id))
+    observed = _readback(lambda: observe(service, check.op))
+    return _finish_check(j, check, receipt, observed)
+
+
+async def reconcile_async(
+    j: Journal,
+    run_id: str,
+    operation_id: str,
+    service: Readback,
+    *,
+    signal_id: str | None = None,
+) -> dict:
+    """Only the service calls run off-loop. A late worker never owns the journal."""
+    check = _begin_check(j, run_id, operation_id, signal_id)
+    if not isinstance(check, _Check):
+        return check
+    try:
+        receipt = await asyncio.to_thread(
+            _readback, lambda: service.lookup(operation_id)
+        )
+        observed = await asyncio.to_thread(
+            _readback, lambda: observe(service, check.op)
+        )
+    except asyncio.CancelledError:
+        _finish_check(j, check, {}, {})
+        raise
+    except Exception:  # noqa: BLE001 - the executor itself may be unavailable
+        return _finish_check(j, check, {}, {})
+    return _finish_check(j, check, receipt, observed)
+
+
+def _begin_check(
+    j: Journal, run_id: str, operation_id: str, signal_id: str | None
+) -> _Check | dict:
     key = run_id, operation_id
     with j.gate(), j.transaction():
         run = j.run(run_id)
@@ -226,6 +450,18 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
                 reason="NO_PENDING_WRITE",
             )
         op = json.loads(item["spec"])
+        extended = "contract" in op
+        if extended and (
+            denied := _check_signal(j, item, op, signal_id, observed_epoch)
+        ):
+            return j.emit(
+                run,
+                "reconcile.discarded",
+                operation_id=operation_id,
+                reason=denied,
+                attempt_id=item["attempt_id"],
+                signal_id=_identifier(signal_id),
+            )
         token = uid()
         j.db.execute(
             """UPDATE operations SET token=?,state='UNKNOWN'
@@ -235,24 +471,27 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
         j.emit(
             run,
             "reconcile.started",
+            **({"signal_id": signal_id} if extended else {}),
             operation_id=operation_id,
             attempt_id=item["attempt_id"],
         )
-    # No coordinator gate or SQLite transaction spans the readback.
-    try:
-        receipt = service.lookup(operation_id)
-    except (OSError, KeyError, sqlite3.Error):
-        receipt = None
-    if not isinstance(receipt, dict) or (
-        not receipt.get("operation_id") and receipt.get("state") in (None, "UNKNOWN")
-    ):
+    return _Check(item, op, observed_epoch, token)
+
+
+def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> dict:
+    item, op = check.item, check.op
+    observed_epoch, token = check.observed_epoch, check.token
+    run_id, operation_id = key = item["run_id"], item["operation_id"]
+    extended = "contract" in op
+    # Never retain a mismatched service's response in a receipt or a conflict.
+    if extended and not _same_service(op, receipt, observed):
+        receipt, observed = {}, {}
+    if receipt.get("operation_id") != operation_id:
+        receipt = {}
+    if observed.get("target") != op["target"]:
+        observed = {}
+    if not receipt.get("operation_id") and receipt.get("state") in (None, "UNKNOWN"):
         receipt = {"operation_id": operation_id, "state": "UNKNOWN"}
-    try:
-        observed = service.read(op["target"])
-    except (OSError, KeyError, sqlite3.Error):
-        observed = {}
-    if not isinstance(observed, dict):
-        observed = {}
     with j.gate(), j.transaction():
         run = j.run(run_id)
         if _record(j, run, operation_id)["token"] != token:
@@ -262,7 +501,22 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
                 operation_id=operation_id,
                 reason="STALE_READBACK",
             )
-        state, reason = _classify(item, op, receipt, observed)
+        if extended:
+            effect = classify_effect(
+                {
+                    **op,
+                    "attempt_id": item["attempt_id"],
+                    "confirmed_commit": item["confirmed_commit"],
+                    "send_count": item["send_count"],
+                },
+                receipt,
+                observed,
+            )
+            if time_ns() >= op["expires_ns"]:
+                effect = Effect("UNKNOWN", "UNKNOWN_EFFECT")
+            state, reason = effect.primary_effect, effect.reason
+        else:
+            state, reason = _classify(item, op, receipt, observed)
         # The service was read outside the gate. An intervening command makes
         # these facts historical, even when the incoming plan keeps this write.
         stale = observed_epoch != run["epoch"] and run["status"] not in TERMINAL
@@ -307,6 +561,18 @@ def reconcile(j: Journal, run_id: str, operation_id: str, service: Readback) -> 
         return j.emit(
             run,
             "reconcile.completed",
+            **(
+                {
+                    "secondary_failures": list(effect.secondary_failures),
+                    "evidence_refs": list(effect.evidence_refs),
+                    "retry_eligible": effect.retry_eligible
+                    and not stale
+                    and run["status"] == "RUNNING"
+                    and not _withdrawn(j, run, op),
+                }
+                if extended
+                else {}
+            ),
             operation_id=operation_id,
             attempt_id=item["attempt_id"],
             reason=reason,

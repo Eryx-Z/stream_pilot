@@ -1,0 +1,9 @@
+delay,subtasks,cross_domain,tasks,base_passed,base_subtasks_passed,base_turns,base_calls,base_repeated_calls,base_duplicate_events,base_pending_events,base_returned_events,base_retry_events,base_continued_subtasks,base_post_success_calls,base_post_success_events,base_damaged_subtasks,base_isolated_damaged,base_isolated_disagreements,base_blocked_proposals,base_input_tokens,base_output_tokens,v3_passed,v3_subtasks_passed,v3_turns,v3_calls,v3_repeated_calls,v3_duplicate_events,v3_pending_events,v3_returned_events,v3_retry_events,v3_continued_subtasks,v3_post_success_calls,v3_post_success_events,v3_damaged_subtasks,v3_isolated_damaged,v3_isolated_disagreements,v3_blocked_proposals,v3_input_tokens,v3_output_tokens,gained,lost,stalled
+0,2,0,120,54,156,797,677,26,1,0,1,0,10,10,1,2,2,0,0,1222043,27467,65,167,787,667,13,0,0,0,0,1,1,0,1,1,0,0,1278126,25843,13,2,0
+0,2,1,132,62,176,875,743,9,0,0,0,0,3,4,0,0,0,0,0,1341930,29868,60,173,885,753,9,1,0,0,1,0,0,0,0,0,0,0,1462370,29257,4,6,0
+0,3,0,240,84,489,2298,2058,49,2,0,0,2,17,24,0,2,2,0,0,5311883,81051,86,507,2287,2045,21,2,0,0,2,1,1,0,0,0,0,3,5516040,77856,14,12,1
+0,3,1,220,75,447,2060,1841,42,1,0,0,1,14,15,0,0,0,0,0,4489899,72200,75,452,2096,1876,30,2,0,0,2,1,1,0,0,0,0,0,4847752,71844,7,7,0
+1,2,0,120,49,149,1117,1001,323,15,14,1,0,69,145,6,8,8,0,0,2063757,38257,60,161,884,746,76,0,0,0,0,24,37,0,3,3,0,23,1580116,29599,16,5,5
+1,2,1,132,55,164,1272,1145,364,27,26,0,1,89,158,9,8,7,3,0,2381108,43427,54,166,978,820,65,1,0,0,1,17,26,0,1,1,0,36,1757322,33017,8,9,9
+1,3,0,240,74,448,3201,2972,879,104,100,0,4,199,282,34,19,24,9,0,8750714,114849,77,485,2451,2163,158,3,0,0,3,64,99,0,7,7,0,65,6300710,84324,18,15,15
+1,3,1,220,62,411,2896,2689,786,125,121,3,1,193,291,50,18,30,14,0,7477638,106760,67,442,2256,1965,126,3,0,0,3,40,50,0,3,3,0,95,5607451,78569,16,11,23

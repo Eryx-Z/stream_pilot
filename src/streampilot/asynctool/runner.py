@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import fmean
 
 from .agent import OPTIONS, Calls, Local, Offline, reference_steps
-from .policy import StreamPilot, policy_of
+from .policy import StreamPilot, is_skip, policy_of, skipped_usage
 
 METRICS = ("acc_task", "acc_config", "acc_final", "func_f1score", "param_f1score")
 
@@ -82,7 +82,11 @@ def trace(result: dict, delay: int, max_turns: int) -> dict:
     log = simple["interaction_log"]
     if any("error" in event for event in log["current_interaction_log"]):
         raise RuntimeError("模型调用或执行异常，请检查 result_simple.json")
-    turns = len(simple["result"])
+    entries = log.get("streampilot", [])
+    skipped = [skipped_usage(t) for t in entries if is_skip(t)]
+    submitted = len(simple["result"])
+    turns = submitted + len(skipped)
+    decision = entries[-1].get("guard", {}).get("decision") if entries else None
     calls = result["history_valid"]["valid"]["valid_data"][
         "current_model_response_extract"
     ]
@@ -96,17 +100,21 @@ def trace(result: dict, delay: int, max_turns: int) -> dict:
     ]
     returned = sum("id" in tool for tool in tools)
     if (
-        turns != count + int(result["stop"] != "turn_limit")
+        submitted != count + int(result["stop"] != "turn_limit")
+        or turns > max_turns
+        or (decision == "limit") != (result["stop"] == "guard_limit")
+        or (decision == "stalled") != (result["stop"] == "guard_stalled")
+        or (decision == "stalled" and turns >= max_turns)
         or (result["stop"] == "output_limit") != (log.get("finish_reason") == "length")
         or (
             result["stop"] == "output_limit"
             and simple["output_token_count"][-1:] != [OPTIONS["max_tokens"]]
         )
-        or (result["stop"] == "turn_limit" and turns != max_turns)
+        or (result["stop"] in ("turn_limit", "guard_limit") and turns != max_turns)
         or returned != max(count - delay, 0)
         or len(tools) != returned + count * delay
         or any(
-            len(simple[k]) != turns
+            len(simple[k]) != submitted
             for k in ("input_token_count", "output_token_count", "latency")
         )
     ):
@@ -116,9 +124,12 @@ def trace(result: dict, delay: int, max_turns: int) -> dict:
         "turns": turns,
         "calls": count,
         "returned": returned,
-        "input_tokens": sum(simple["input_token_count"]),
-        "output_tokens": sum(simple["output_token_count"]),
-        "inference_seconds": sum(simple["latency"]),
+        "input_tokens": sum(simple["input_token_count"])
+        + sum(t["input_tokens"] for t in skipped),
+        "output_tokens": sum(simple["output_token_count"])
+        + sum(t["output_tokens"] for t in skipped),
+        "inference_seconds": sum(simple["latency"])
+        + sum(t["latency"] for t in skipped),
     }
 
 
@@ -145,11 +156,26 @@ def execute(
         def run_one_task(self, query, pool, model, extractor, process):
             steps = [reference_steps(task) for task in query["raw_data"]]
             calls = Calls(extractor, steps)
+            # Upstream counts only submitted turns. Debit a declined model
+            # decision from this task's remaining allowance before dispatch.
+            max_epoch = self.runner_max_interact_epoch
+
+            def debit():
+                self.runner_max_interact_epoch -= 1
+
             if mode != "model":
                 model = Offline(steps if mode == "reference" else [])
             elif policy_of(self.config) == "streampilot":
-                model = StreamPilot(model)
-            result = super().run_one_task(query, pool, model, calls, process)
+                model = StreamPilot(
+                    model,
+                    version=self.config.get("policy_version", 1),
+                    max_turns=max_epoch + 1,
+                    on_skip=debit,
+                )
+            try:
+                result = super().run_one_task(query, pool, model, calls, process)
+            finally:
+                self.runner_max_interact_epoch = max_epoch
             result["stop"] = calls.stop
             log = result["history_simple"]["interaction_log"]
             if isinstance(model, StreamPilot):

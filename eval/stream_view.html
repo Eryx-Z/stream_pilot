@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>流式调度配对评测 · StreamPilot</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#fafbf9,#15181b);--ink:light-dark(#19292b,#edf4f2);--dim:light-dark(#516063,#abbab7);--line:light-dark(#d7dedb,#394440);--llm:light-dark(#5368c7,#9caaff);--tool:light-dark(#06816f,#49cbad);--bad:light-dark(#a23f25,#f49c7b);--pre:color-mix(in srgb,var(--llm) 22%,var(--paper));--left:140px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:36px clamp(16px,4vw,60px)}
+header,nav,.label,.legend,.switch{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.label{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,4vw,29px);letter-spacing:-.03em}h2{font-size:17px}
+.sub,small,.legend,summary,.axis{color:var(--dim);font-size:13px}
+.brand{font-size:12px;letter-spacing:.12em;font-weight:700;color:var(--tool)}
+button,select{color:inherit;font:inherit;padding:7px 11px;min-height:40px;background:var(--paper);border:1px solid var(--line);border-radius:7px;cursor:pointer;min-width:0;max-width:100%}
+button:not(:disabled):hover,select:hover{border-color:var(--llm)}button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.switch{gap:5px}
+.stats{display:flex;flex-wrap:wrap;gap:14px 25px;border-block:1px solid var(--line);padding:18px 0;margin:19px 0 8px}
+.stats>div{flex:1 1 215px}strong{font-weight:620}.stats strong{font-size:clamp(19px,2.5vw,25px);display:block}
+.good{color:var(--tool)}.bad{color:var(--bad)}#note,#choice{overflow-wrap:anywhere}
+nav{margin:28px 0 12px;gap:8px}#case{flex:1 1 210px}#prev,#next{font-size:17px;line-height:1.1}
+.legend{gap:16px;margin:17px 0}.legend i{display:inline-block;width:18px;height:10px;margin-right:5px;border-radius:2px}
+.pre{background:var(--pre)}.model{background:var(--llm)}.tool{background:var(--tool)}
+.arm{border-top:1px solid var(--line);padding:14px 0 20px}.label{margin-bottom:10px;gap:4px}
+.axis{margin-left:var(--left);position:relative;font-size:12px;height:20px}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}.axis span:first-child{transform:none}.axis span:last-child{transform:translateX(-100%)}
+.lane{display:grid;grid-template-columns:var(--left) 1fr;align-items:center;min-height:30px}
+.lane small{overflow-wrap:anywhere;padding-right:5px;line-height:1.3}
+.plot{position:relative;min-height:30px;background:linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/25% 100%;border-right:1px solid var(--line)}
+.plot i{position:absolute;height:14px;min-width:1px;border-radius:2px}
+details{border-top:1px solid var(--line);padding-block:12px}summary{cursor:pointer}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:13px;margin:.7em 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 3px;text-align:right;overflow-wrap:anywhere}
+th:first-child,td:first-child{text-align:left;width:50%}
+@media(max-width:640px){:root{--left:89px}main{padding-block:20px}.stats>div{flex:1 1 165px}#choice{font-size:13px}#outcome{flex-basis:100%}#case{flex-basis:120px}.legend{gap:10px}.label{display:block}.lane small,.legend,.axis{font-size:11px}.sub{font-size:12px}button,select{min-height:44px}}
+</style>
+<main>
+ <header>
+   <div><div class="brand">STREAMPILOT / M5</div><h1>流式调度配对评测</h1></div>
+   <div class="switch" role="group" aria-label="工具耗时">
+     <button id="skew" aria-pressed="true">注入慢工具</button><button id="native" aria-pressed="false">原始耗时</button>
+   </div>
+ </header>
+ <div id="stats" class="stats" aria-live="polite"></div>
+ <p id="verdict" aria-live="polite"></p>
+ <p id="note" class="sub"></p>
+ <nav aria-label="查看配对记录">
+   <select id="outcome" aria-label="按严格成功筛选"></select>
+   <button id="prev" aria-label="上一题">←</button>
+   <select id="case" aria-label="组合题"></select>
+   <button id="next" aria-label="下一题">→</button>
+ </nav>
+ <p id="choice" aria-live="polite"></p>
+ <div class="legend"><span><i class="pre"></i>请求其余时间</span><span><i class="model"></i>接收生成文本</span><span><i class="tool"></i>工具执行</span></div>
+ <div id="tracks"></div>
+ <details><summary>每次请求和工具的起止时间（秒）</summary><div id="detail"></div></details>
+ <p class="sub">两组共用时间轴。重叠取文本接收区间与工具执行区间的交集，并行部分只计一次。短于一像素的调用用竖线表示。图中为实际耗时，失败统一按 60 秒计分。</p>
+ <p class="sub" id="source">Qwen4-35B-A3B · AsyncTool 计算子集 · 扩展协议 · 离线记录</p>
+</main>
+<script id="test" type="application/json"><!--test--></script>
+<script id="records" type="application/json"><!--records--></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), data = JSON.parse($("records").textContent);
+const test = JSON.parse($("test").textContent);
+const position = data[0].profile==="first" || data[0].profile==="last";
+const profiles = position ? {skew:"first",native:"last"} : {skew:"skew",native:"native"};
+if(position){
+  document.querySelector("h1").textContent="慢工具位置对照";
+  $("skew").textContent="慢工具在首行";$("native").textContent="慢工具在末行";
+  $("source").textContent="Qwen4-35B-A3B · 固定顺序的独立计算 · 合成对照 · 不计入 AsyncTool";
+}
+const arms = {buffered:"整轮提交", stream:"流式提交"};
+const reasons = {no_calls:"未启动工具",function_sequence:"未覆盖函数顺序",arguments:"未覆盖参考参数",configuration:"配置不符"};
+const sec = ms => (ms/1000).toFixed(2);
+function change(ms){
+  const t=Math.abs(ms);
+  if(t<.05)return "差异 < 0.1 毫秒";
+  return (ms<0?"多用 ":"节省 ")+(t<100?t.toFixed(1)+" 毫秒":sec(t)+" 秒");
+}
+const median = values => {const a=values.slice().sort((x,y)=>x-y), i=Math.floor(a.length/2);return a.length%2?a[i]:(a[i-1]+a[i])/2};
+const sum = (rows, key) => rows.reduce((s,r)=>s+key(r),0);
+const saved = r => r.buffered.time-r.stream.time;
+const result = r => r.buffered.strict*2 + r.stream.strict;
+const name = ["双方均未通过","仅流式通过","仅整轮通过","双方均通过"];
+const node = (parent, tag, text="", cls="") => {
+  const el = document.createElement(tag); el.textContent=text; el.className=cls; parent.append(el); return el;
+};
+let group=[], visible=[];
+function stat(label, value, note, cls=""){
+  const box=node($("stats"),"div");node(box,"small",label);node(box,"strong",value,cls);node(box,"small",note);
+}
+function configure(profile){
+  const previous=$("case").value, target=$("outcome").value || "all";
+  for(const id of ["skew","native"]) $(id).setAttribute("aria-pressed",String(profile===id));
+  group=data.filter(r=>r.profile===profiles[profile]);
+  const n=group.length,both=group.filter(r=>result(r)===3);
+  const average = fn => sum(group,fn)/n;
+  const b=average(r=>r.buffered.cost),s=average(r=>r.stream.cost);
+  $("stats").replaceChildren();
+  stat(`每题平均计分耗时 · ${n} 对`,change(b-s),`整轮 ${sec(b)} 秒 → 流式 ${sec(s)} 秒`,s<b?"good":s>b?"bad":"");
+  stat("严格成功题数 · 整轮 → 流式",`${sum(group,r=>r.buffered.strict)} → ${sum(group,r=>r.stream.strict)}`,
+    `仅流式 ${group.filter(r=>result(r)===1).length} 题 · 仅整轮 ${group.filter(r=>result(r)===2).length} 题`);
+  stat("双方都通过时的耗时差中位数",both.length?change(median(both.map(saved))):"—",`共 ${both.length} 对，仅用于解释调度效果`);
+  $("verdict").textContent=position?"补充对照 · 比较慢调用所在行对耗时的影响。":
+    !test?"采集中 · 仅展示已完成的配对，尚未进行主检验。":
+    profile==="native"?"辅助分析 · 观察无注入延迟时的实际开销。":
+    `主分析 · 双侧随机化检验 p = ${test.p_two_sided.toPrecision(3)} · ${test.stable?"达到":"未达到"}预设的稳定收益标准。`;
+  const description=position?"模型需依次提交 A、B、C 三个独立调用。一个调用加 1.2 秒，其余各加 0.1 秒。":
+    profile==="skew"?"每题随机选一个子任务，每次调用加 1.2 秒，其余各加 0.1 秒。":"工具按原始速度执行，无注入延迟。";
+  $("note").textContent=description+"上方汇总覆盖该条件全部题目。下方筛选只改变逐题记录。";
+  $("outcome").replaceChildren(new Option(`全部 · ${n}`,"all"));
+  for(const code of [3,1,2,0]){
+    const count=group.filter(r=>result(r)===code).length;
+    const opt=new Option(`${name[code]} · ${count}`,String(code));opt.disabled=!count;$("outcome").add(opt);
+  }
+  if(group.some(r=>r.case===previous && String(result(r))===target)) $("outcome").value=target;
+  choose(previous);
+}
+function choose(previous){
+  const filter=$("outcome").value;
+  visible=group.filter(r=>filter==="all"||String(result(r))===filter);
+  $("case").replaceChildren(...visible.map((r,i)=>new Option(`${i+1} / ${visible.length}　${r.case}`,r.case)));
+  if(visible.some(r=>r.case===previous)) $("case").value=previous;
+  else{
+    const both=visible.filter(r=>result(r)===3);
+    if(both.length){
+      const m=median(both.map(saved));
+      $("case").value=both.sort((a,b)=>Math.abs(saved(a)-m)-Math.abs(saved(b)-m))[0].case;
+    }
+  }
+  draw();
+}
+function timeline(r, key, limit){
+  const a=r[key], panel=node($("tracks"),"section","","arm"), label=node(panel,"div","","label");
+  const verdict=a.strict?"通过":(reasons[a.miss]||"未通过");
+  node(label,"h2",`${arms[key]} · ${sec(a.time)} 秒 · ${verdict}`,a.strict?"":"bad");
+  node(label,"small",`子任务 ${a.subtasks}/${Object.keys(r.delays).length}　推理 ${a.wire.length} 次　工具 ${a.calls.length} 次　重叠 ${sec(a.overlap)} 秒`);
+  const axis=node(panel,"div","","axis");
+  for(let i=0;i<5;i++) node(axis,"span",+(limit*i/4000).toFixed(2)+(i===4?" 秒":"")).style.left=(i*25)+"%";
+  function lane(title){
+    const el=node(panel,"div","","lane");node(el,"small",title);
+    return node(el,"div","","plot");
+  }
+  function bar(plot,cls,from,to,level=0){
+    const mark=node(plot,"i","",cls);
+    mark.style.left=from/limit*100+"%";mark.style.width=(to-from)/limit*100+"%";
+    mark.style.top=(8+level*18)+"px";plot.style.height=Math.max(parseInt(plot.style.height)||0,30+level*18)+"px";
+  }
+  const model=lane("模型请求");
+  for(const [start,first,last,end] of a.wire){
+    bar(model,"pre",start,end);if(first<last)bar(model,"model",first,last);
+  }
+  for(const [id,delay] of Object.entries(r.delays)){
+    const plot=lane(id+(delay?` +${delay}ms`:"")), ends=[];
+    for(const [task,,start,end] of a.calls){
+      if(task!==id)continue;
+      let level=ends.findIndex(t=>t<=start);if(level<0)level=ends.length;
+      ends[level]=end;bar(plot,"tool",start,end,level);
+    }
+  }
+  const detail=$("detail");
+  node(detail,"strong",`${arms[key]} · 第 ${a.id} 次会话 · ${a.terminal} · ${position?"调用核对":"上游"}${a.upstream?"通过":"未通过"}`+
+    (a.denied?` · 拒绝 ${a.denied} 次`:""));
+  const table=node(detail,"table"),head=node(table,"tr");
+  for(const t of ["事件","开始","结束","用时"])node(head,"th",t);
+  const events=a.wire.flatMap(([s,f,l,e],i)=>[[`请求 ${i+1}`,s,e],[`文本 ${i+1}`,f,l]]);
+  for(const [id,fn,s,e] of a.calls) events.push([`${id} · ${fn}`,s,e]);
+  for(const [title,s,e] of events.sort((a,b)=>a[1]-b[1])){
+    const tr=node(table,"tr");node(tr,"td",title);
+    for(const time of [s,e,e-s])node(tr,"td",(time/1000).toFixed(4));
+  }
+}
+function draw(){
+  const i=$("case").selectedIndex,r=visible[i];
+  $("prev").disabled=i===0;$("next").disabled=i===visible.length-1;
+  $("choice").textContent=`${r.case} · ${name[result(r)]} · 计分${change(r.buffered.cost-r.stream.cost)} · ${r.same_turns?"逐轮输入输出相同":"逐轮输入或输出有差异"}`+
+    (r.sensitive?" · 参考中间结果随种子变化":"");
+  $("tracks").replaceChildren();$("detail").replaceChildren();
+  const limit=Math.ceil(Math.max(r.buffered.time,r.stream.time)/1000)*1000;
+  for(const key of Object.keys(arms))timeline(r,key,limit);
+}
+for(const mode of ["native","skew"]) $(mode).onclick=()=>configure(mode);
+$("outcome").onchange=()=>choose($("case").value);
+$("case").onchange=draw;
+for(const [id,d] of [["prev",-1],["next",1]]) $(id).onclick=()=>{$("case").selectedIndex+=d;draw()};
+configure("skew");
+</script>
+</html>

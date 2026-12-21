@@ -22,6 +22,8 @@ def _verify_usage(simple: dict, valid: dict, row: dict, delay: int, limit: int) 
         "all_completed",
         "invalid_action",
         "turn_limit",
+        "guard_limit",
+        "guard_stalled",
         "output_limit",
     }:
         raise ValueError(f"模型轮数或停止原因错误 {row['id']}")
@@ -45,7 +47,14 @@ def _verify_usage(simple: dict, valid: dict, row: dict, delay: int, limit: int) 
 
 
 def _check_records(
-    folder: Path, rows: dict, policy: str, delay: int, limit: int, require_trace: bool
+    folder: Path,
+    rows: dict,
+    policy: str,
+    delay: int,
+    limit: int,
+    require_trace: bool,
+    *,
+    version: int,
 ) -> int:
     """Join upstream scores to saved actions. Repetition is literal within a subtask."""
     (history,) = folder.glob("*/result_valid.json")
@@ -56,7 +65,7 @@ def _check_records(
         if [item["id"] for item in interactions] != list(rows):
             raise ValueError(f"推理记录与汇总任务不一致 {folder}")
         for item in interactions:
-            verify_policy(item, policy)
+            verify_policy(item, policy, version=version, max_turns=limit)
     actions = json.loads(history.read_bytes())["items"]
     groups = json.loads((folder / "process_list.json").read_bytes())
     scored = [item for group in groups for item in group]
@@ -102,7 +111,11 @@ def _load(
     raw = json.loads((folder / "summary.json").read_bytes())
     config = json.loads((folder / "config.json").read_bytes())
     policy = policy_of(raw)
-    if policy != policy_of(config) or ("policy" in raw) != ("policy" in config):
+    if (
+        policy != policy_of(config)
+        or ("policy" in raw) != ("policy" in config)
+        or raw.get("policy_version") != config.get("policy_version")
+    ):
         raise ValueError(f"运行配置和汇总策略不一致 {folder}")
     settings = {
         key: raw[key]
@@ -115,6 +128,8 @@ def _load(
             "base_url",
         )
     }
+    if "policy_version" in raw:
+        settings["policy_version"] = raw["policy_version"]
     expected = {**settings, "mode": "model", "offline": False, "delay": delay}
     rows = {row["id"]: row for row in raw["tasks"]}
     if (
@@ -152,7 +167,13 @@ def _load(
             "calls": sum(row["calls"] for row in rows.values()),
             "returned": sum(row["returned"] for row in rows.values()),
             "repeated_calls": _check_records(
-                folder, rows, policy, delay, settings["max_turns"], require_trace
+                folder,
+                rows,
+                policy,
+                delay,
+                settings["max_turns"],
+                require_trace,
+                version=raw.get("policy_version", 1),
             ),
             "stops": dict(Counter(row["stop"] for row in rows.values())),
             "summary_canonical_sha256": digest(raw),

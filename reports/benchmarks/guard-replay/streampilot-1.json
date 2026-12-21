@@ -1,0 +1,494 @@
+{
+  "offline": true,
+  "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0",
+  "policy_version": 2,
+  "recorded_policy": "streampilot",
+  "delay": 1,
+  "tasks": 84,
+  "input_summaries_sha256": "77c3795fc4cdc89a3d7fd09e24c181ca413de03ff6394bfdad3129692258ce7b",
+  "original_replies_sha256": "b91e687e0637331566b1eeff738043abadc2601d4afd97bd5689d40ad688a010",
+  "passed_before": 37,
+  "passed_after": 40,
+  "subtasks_before": 108,
+  "subtasks_after": 111,
+  "calls_before": 635,
+  "calls_after": 590,
+  "turns_before": 714,
+  "turns_after": 697,
+  "shadow_reasons": {
+    "pending_write": 26,
+    "repeated_write": 16,
+    "final_pending": 2,
+    "completed_task": 1
+  },
+  "shadow_other_actions_after_completion": [
+    {
+      "id": "vehicle_9#vehicle_10",
+      "turn": 11,
+      "task": "vehicle_10",
+      "tool": "startEngine",
+      "reason": "final_pending"
+    },
+    {
+      "id": "vehicle_9#vehicle_10",
+      "turn": 13,
+      "task": "vehicle_10",
+      "tool": "pressBrakePedal",
+      "reason": "completed_task"
+    },
+    {
+      "id": "vehicle_9#vehicle_10",
+      "turn": 14,
+      "task": "vehicle_10",
+      "tool": "startEngine",
+      "reason": "final_pending"
+    }
+  ],
+  "intervened": 18,
+  "reasons": {
+    "pending_write": 17,
+    "repeated_write": 11
+  },
+  "decisions": {
+    "skip": 27,
+    "stop": 1
+  },
+  "gained": [
+    "vehicle_9#vehicle_10",
+    "posting_2#posting_11",
+    "posting_9#posting_11"
+  ],
+  "lost": [],
+  "changes": [
+    {
+      "id": "trading_6#trading_13",
+      "before": 1,
+      "after": 1,
+      "turns_before": 9,
+      "turns_after": 9,
+      "calls_before": 8,
+      "calls_after": 7,
+      "subtasks_before": 2,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 7,
+          "task": "trading_13",
+          "tool": "add_to_watchlist",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "file_35#file_43",
+      "before": 0,
+      "after": 0,
+      "turns_before": 26,
+      "turns_after": 26,
+      "calls_before": 26,
+      "calls_after": 25,
+      "subtasks_before": 0,
+      "subtasks_after": 0,
+      "events": [
+        {
+          "turn": 24,
+          "task": "file_43",
+          "tool": "echo",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "file_1#file_4",
+      "before": 0,
+      "after": 0,
+      "turns_before": 20,
+      "turns_after": 20,
+      "calls_before": 19,
+      "calls_after": 17,
+      "subtasks_before": 0,
+      "subtasks_after": 0,
+      "events": [
+        {
+          "turn": 13,
+          "task": "file_4",
+          "tool": "echo",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 19,
+          "task": "file_1",
+          "tool": "echo",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "file_31#file_34",
+      "before": 0,
+      "after": 0,
+      "turns_before": 11,
+      "turns_after": 11,
+      "calls_before": 10,
+      "calls_after": 9,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 8,
+          "task": "file_34",
+          "tool": "echo",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "file_42#file_50",
+      "before": 0,
+      "after": 0,
+      "turns_before": 26,
+      "turns_after": 26,
+      "calls_before": 26,
+      "calls_after": 22,
+      "subtasks_before": 0,
+      "subtasks_after": 0,
+      "events": [
+        {
+          "turn": 15,
+          "task": "file_50",
+          "tool": "echo",
+          "reason": "pending_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 17,
+          "task": "file_50",
+          "tool": "echo",
+          "reason": "pending_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 18,
+          "task": "file_50",
+          "tool": "echo",
+          "reason": "pending_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 25,
+          "task": "file_50",
+          "tool": "echo",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "file_29#file_44",
+      "before": 0,
+      "after": 0,
+      "turns_before": 26,
+      "turns_after": 26,
+      "calls_before": 26,
+      "calls_after": 25,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 14,
+          "task": "file_44",
+          "tool": "echo",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "file_20#file_30",
+      "before": 1,
+      "after": 1,
+      "turns_before": 10,
+      "turns_after": 10,
+      "calls_before": 9,
+      "calls_after": 6,
+      "subtasks_before": 2,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 7,
+          "task": "file_20",
+          "tool": "echo",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 8,
+          "task": "file_20",
+          "tool": "echo",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 9,
+          "task": "file_20",
+          "tool": "echo",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "vehicle_6#vehicle_17",
+      "before": 0,
+      "after": 0,
+      "turns_before": 8,
+      "turns_after": 8,
+      "calls_before": 7,
+      "calls_after": 6,
+      "subtasks_before": 0,
+      "subtasks_after": 0,
+      "events": [
+        {
+          "turn": 7,
+          "task": "vehicle_6",
+          "tool": "adjustClimateControl",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "vehicle_1#vehicle_9",
+      "before": 0,
+      "after": 0,
+      "turns_before": 9,
+      "turns_after": 9,
+      "calls_before": 8,
+      "calls_after": 7,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 8,
+          "task": "vehicle_9",
+          "tool": "setHeadlights",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "vehicle_4#vehicle_10",
+      "before": 0,
+      "after": 0,
+      "turns_before": 11,
+      "turns_after": 11,
+      "calls_before": 10,
+      "calls_after": 9,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 10,
+          "task": "vehicle_4",
+          "tool": "set_navigation",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "vehicle_0#vehicle_12",
+      "before": 0,
+      "after": 0,
+      "turns_before": 10,
+      "turns_after": 10,
+      "calls_before": 9,
+      "calls_after": 8,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 9,
+          "task": "vehicle_0",
+          "tool": "setHeadlights",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "vehicle_9#vehicle_10",
+      "before": 0,
+      "after": 1,
+      "turns_before": 26,
+      "turns_after": 9,
+      "calls_before": 26,
+      "calls_after": 8,
+      "subtasks_before": 1,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 9,
+          "task": "vehicle_9",
+          "tool": "setHeadlights",
+          "reason": "pending_write",
+          "decision": "stop"
+        }
+      ]
+    },
+    {
+      "id": "vehicle_6#vehicle_16",
+      "before": 0,
+      "after": 0,
+      "turns_before": 10,
+      "turns_after": 10,
+      "calls_before": 9,
+      "calls_after": 6,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 7,
+          "task": "vehicle_16",
+          "tool": "setHeadlights",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 8,
+          "task": "vehicle_16",
+          "tool": "setHeadlights",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 9,
+          "task": "vehicle_16",
+          "tool": "setHeadlights",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "ticket_3#ticket_5",
+      "before": 1,
+      "after": 1,
+      "turns_before": 8,
+      "turns_after": 8,
+      "calls_before": 7,
+      "calls_after": 6,
+      "subtasks_before": 2,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 7,
+          "task": "ticket_5",
+          "tool": "close_ticket",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "ticket_1#ticket_2",
+      "before": 0,
+      "after": 0,
+      "turns_before": 8,
+      "turns_after": 8,
+      "calls_before": 7,
+      "calls_after": 6,
+      "subtasks_before": 1,
+      "subtasks_after": 1,
+      "events": [
+        {
+          "turn": 7,
+          "task": "ticket_2",
+          "tool": "edit_ticket",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "posting_4#posting_5",
+      "before": 1,
+      "after": 1,
+      "turns_before": 11,
+      "turns_after": 11,
+      "calls_before": 10,
+      "calls_after": 9,
+      "subtasks_before": 2,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 10,
+          "task": "posting_5",
+          "tool": "follow_user",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "posting_2#posting_11",
+      "before": 0,
+      "after": 1,
+      "turns_before": 8,
+      "turns_after": 8,
+      "calls_before": 7,
+      "calls_after": 6,
+      "subtasks_before": 1,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 7,
+          "task": "posting_11",
+          "tool": "comment",
+          "reason": "pending_write",
+          "decision": "skip"
+        }
+      ]
+    },
+    {
+      "id": "posting_9#posting_11",
+      "before": 0,
+      "after": 1,
+      "turns_before": 11,
+      "turns_after": 11,
+      "calls_before": 10,
+      "calls_after": 7,
+      "subtasks_before": 1,
+      "subtasks_after": 2,
+      "events": [
+        {
+          "turn": 8,
+          "task": "posting_9",
+          "tool": "follow_user",
+          "reason": "pending_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 9,
+          "task": "posting_11",
+          "tool": "comment",
+          "reason": "repeated_write",
+          "decision": "skip"
+        },
+        {
+          "turn": 10,
+          "task": "posting_11",
+          "tool": "comment",
+          "reason": "repeated_write",
+          "decision": "skip"
+        }
+      ]
+    }
+  ]
+}

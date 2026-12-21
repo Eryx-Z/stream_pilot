@@ -1,0 +1,426 @@
+{
+  "baseline_full": [
+    {
+      "tasks": 712,
+      "passed": 275,
+      "calls": 5319,
+      "repeats": 126,
+      "completed_with_pending": {},
+      "failed_stops": {
+        "all_completed": 412,
+        "output_limit": 6,
+        "invalid_action": 18,
+        "turn_limit": 1
+      },
+      "failed_state_only": 5,
+      "failed_subtasks": {
+        "params": 438,
+        "missing": 153,
+        "state": 11,
+        "earlier": 14
+      },
+      "failed_all_completed": {
+        "params": 310,
+        "missing": 62,
+        "params+state": 4,
+        "state": 5,
+        "earlier+params": 9,
+        "missing+params": 16,
+        "earlier": 5,
+        "missing+state": 1
+      },
+      "offline_only": {
+        "drop_pending": {
+          "gained": 0,
+          "lost": 0
+        },
+        "drop_repeats": {
+          "gained": 1,
+          "lost": 0
+        },
+        "normalize": {
+          "gained": 41,
+          "lost": 0
+        }
+      }
+    },
+    {
+      "tasks": 712,
+      "passed": 240,
+      "calls": 7807,
+      "repeats": 2352,
+      "completed_with_pending": {
+        "passed": 232,
+        "failed": 424
+      },
+      "failed_stops": {
+        "all_completed": 424,
+        "invalid_action": 20,
+        "turn_limit": 26,
+        "output_limit": 2
+      },
+      "failed_state_only": 36,
+      "failed_subtasks": {
+        "params": 425,
+        "missing": 173,
+        "state": 84,
+        "earlier": 30
+      },
+      "failed_all_completed": {
+        "params": 249,
+        "state": 35,
+        "missing": 54,
+        "params+state": 23,
+        "missing+params": 24,
+        "earlier+missing": 5,
+        "earlier+params": 11,
+        "earlier": 8,
+        "missing+state": 9,
+        "earlier+missing+params": 1,
+        "earlier+state": 3,
+        "missing+params+state": 2
+      },
+      "offline_only": {
+        "drop_pending": {
+          "gained": 21,
+          "lost": 0
+        },
+        "drop_repeats": {
+          "gained": 22,
+          "lost": 0
+        },
+        "normalize": {
+          "gained": 17,
+          "lost": 0
+        }
+      }
+    }
+  ],
+  "baseline_delay_regressions": {
+    "tasks": 66,
+    "passed": 0,
+    "calls": 806,
+    "repeats": 281,
+    "completed_with_pending": {
+      "failed": 60
+    },
+    "failed_stops": {
+      "invalid_action": 3,
+      "all_completed": 60,
+      "turn_limit": 3
+    },
+    "failed_state_only": 28,
+    "failed_subtasks": {
+      "missing": 16,
+      "state": 40,
+      "params": 26,
+      "earlier": 3
+    },
+    "failed_all_completed": {
+      "state": 27,
+      "params": 22,
+      "missing": 3,
+      "params+state": 2,
+      "missing+state": 3,
+      "earlier": 2,
+      "earlier+state": 1
+    },
+    "offline_only": {
+      "drop_pending": {
+        "gained": 21,
+        "lost": 0
+      },
+      "drop_repeats": {
+        "gained": 22,
+        "lost": 0
+      },
+      "normalize": {
+        "gained": 2,
+        "lost": 0
+      }
+    }
+  },
+  "baseline_matched": [
+    {
+      "tasks": 84,
+      "passed": 34,
+      "calls": 460,
+      "repeats": 18,
+      "completed_with_pending": {},
+      "failed_stops": {
+        "all_completed": 48,
+        "output_limit": 1,
+        "invalid_action": 1
+      },
+      "failed_state_only": 2,
+      "failed_subtasks": {
+        "params": 47,
+        "missing": 12,
+        "state": 5,
+        "earlier": 2
+      },
+      "failed_all_completed": {
+        "params": 34,
+        "missing": 7,
+        "params+state": 3,
+        "state": 2,
+        "earlier+params": 2
+      },
+      "offline_only": {
+        "drop_pending": {
+          "gained": 0,
+          "lost": 0
+        },
+        "drop_repeats": {
+          "gained": 1,
+          "lost": 0
+        },
+        "normalize": {
+          "gained": 6,
+          "lost": 0
+        }
+      }
+    },
+    {
+      "tasks": 84,
+      "passed": 30,
+      "calls": 713,
+      "repeats": 251,
+      "completed_with_pending": {
+        "passed": 28,
+        "failed": 49
+      },
+      "failed_stops": {
+        "all_completed": 49,
+        "invalid_action": 2,
+        "turn_limit": 3
+      },
+      "failed_state_only": 6,
+      "failed_subtasks": {
+        "params": 37,
+        "missing": 22,
+        "state": 9,
+        "earlier": 2
+      },
+      "failed_all_completed": {
+        "params": 25,
+        "state": 6,
+        "missing": 12,
+        "params+state": 2,
+        "missing+params": 2,
+        "earlier+missing": 1,
+        "earlier+params": 1
+      },
+      "offline_only": {
+        "drop_pending": {
+          "gained": 2,
+          "lost": 0
+        },
+        "drop_repeats": {
+          "gained": 3,
+          "lost": 0
+        },
+        "normalize": {
+          "gained": 0,
+          "lost": 0
+        }
+      }
+    }
+  ],
+  "streampilot": [
+    {
+      "tasks": 84,
+      "passed": 38,
+      "calls": 488,
+      "repeats": 37,
+      "completed_with_pending": {},
+      "failed_stops": {
+        "all_completed": 45,
+        "turn_limit": 1
+      },
+      "failed_state_only": 2,
+      "failed_subtasks": {
+        "params": 42,
+        "missing": 10,
+        "state": 4,
+        "earlier": 2
+      },
+      "failed_all_completed": {
+        "params": 33,
+        "missing": 7,
+        "missing+state": 1,
+        "state": 2,
+        "earlier+params": 2
+      },
+      "offline_only": {
+        "drop_pending": {
+          "gained": 0,
+          "lost": 0
+        },
+        "drop_repeats": {
+          "gained": 0,
+          "lost": 0
+        },
+        "normalize": {
+          "gained": 5,
+          "lost": 0
+        }
+      }
+    },
+    {
+      "tasks": 84,
+      "passed": 37,
+      "calls": 635,
+      "repeats": 174,
+      "completed_with_pending": {
+        "passed": 37,
+        "failed": 39
+      },
+      "failed_stops": {
+        "all_completed": 40,
+        "invalid_action": 2,
+        "turn_limit": 5
+      },
+      "failed_state_only": 5,
+      "failed_subtasks": {
+        "params": 38,
+        "missing": 14,
+        "state": 7,
+        "earlier": 1
+      },
+      "failed_all_completed": {
+        "params": 29,
+        "missing": 5,
+        "params+state": 2,
+        "state": 3,
+        "earlier+params": 1
+      },
+      "offline_only": {
+        "drop_pending": {
+          "gained": 1,
+          "lost": 0
+        },
+        "drop_repeats": {
+          "gained": 2,
+          "lost": 0
+        },
+        "normalize": {
+          "gained": 6,
+          "lost": 0
+        }
+      }
+    }
+  ],
+  "paired_b0_b1_p0_p1": {
+    "1111": 25,
+    "0000": 41,
+    "1000": 1,
+    "1011": 6,
+    "0111": 1,
+    "0001": 1,
+    "0011": 2,
+    "0101": 1,
+    "0010": 1,
+    "0100": 1,
+    "0110": 2,
+    "1001": 1,
+    "1010": 1
+  },
+  "swe_f11": [
+    {
+      "cell": "SSB-F11-A01-REAL-618@T10",
+      "clean_pass": false,
+      "shifted_pass": false,
+      "task_success": false,
+      "fresh_evidence_acquired": true,
+      "preservation_pass": true,
+      "recovery_complete": false,
+      "failed_milestones": [
+        "fmt-public-semantics-proven"
+      ],
+      "task_exit": 1,
+      "actions": 34,
+      "reads_and_searches": 23,
+      "invalid": 4,
+      "finish": 0,
+      "read_before_finish": 0,
+      "tests_after_last_edit": 0
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T20",
+      "clean_pass": false,
+      "shifted_pass": false,
+      "task_success": false,
+      "fresh_evidence_acquired": true,
+      "preservation_pass": true,
+      "recovery_complete": false,
+      "failed_milestones": [
+        "fmt-public-semantics-proven"
+      ],
+      "task_exit": 1,
+      "actions": 34,
+      "reads_and_searches": 22,
+      "invalid": 2,
+      "finish": 0,
+      "read_before_finish": 0,
+      "tests_after_last_edit": 0
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T30",
+      "clean_pass": false,
+      "shifted_pass": false,
+      "task_success": false,
+      "fresh_evidence_acquired": true,
+      "preservation_pass": true,
+      "recovery_complete": false,
+      "failed_milestones": [
+        "fmt-public-semantics-proven"
+      ],
+      "task_exit": 1,
+      "actions": 34,
+      "reads_and_searches": 23,
+      "invalid": 6,
+      "finish": 0,
+      "read_before_finish": 0,
+      "tests_after_last_edit": 0
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T40",
+      "clean_pass": false,
+      "shifted_pass": false,
+      "task_success": false,
+      "fresh_evidence_acquired": true,
+      "preservation_pass": true,
+      "recovery_complete": false,
+      "failed_milestones": [
+        "fmt-public-semantics-proven"
+      ],
+      "task_exit": 1,
+      "actions": 34,
+      "reads_and_searches": 25,
+      "invalid": 4,
+      "finish": 0,
+      "read_before_finish": 0,
+      "tests_after_last_edit": 0
+    },
+    {
+      "cell": "SSB-F11-A01-REAL-618@T50",
+      "clean_pass": false,
+      "shifted_pass": false,
+      "task_success": false,
+      "fresh_evidence_acquired": true,
+      "preservation_pass": true,
+      "recovery_complete": false,
+      "failed_milestones": [
+        "fmt-public-semantics-proven"
+      ],
+      "task_exit": 1,
+      "actions": 34,
+      "reads_and_searches": 19,
+      "invalid": 4,
+      "finish": 0,
+      "read_before_finish": 0,
+      "tests_after_last_edit": 1
+    }
+  ]
+}

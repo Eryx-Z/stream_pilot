@@ -1,0 +1,189 @@
+"""Supplement to M6 for a shared, already-running vLLM endpoint on loopback."""
+
+import argparse
+import asyncio
+import json
+import os
+from concurrent.futures import ProcessPoolExecutor
+from itertools import batched
+from pathlib import Path
+from time import monotonic_ns
+
+from architecture import SLOTS
+from architecture_plan import STAGES
+from architecture_report import audit, read_trials
+from architecture_trial import manifest, measure
+from stream_benchmark import inputs
+from stream_trial import ROOT, calculate, checksum, seal
+
+from streampilot.agent.local import chat_text
+
+CLIENTS = 32
+ENDPOINT = "http://127.0.0.1:18086/v1"
+PROTOCOL = Path("eval/fixtures/architecture-load.md")
+
+
+def tag(backend):
+    return (
+        f"M6-load/{CLIENTS} {ENDPOINT} {backend} "
+        f"runner={checksum(Path(__file__))} protocol={checksum(PROTOCOL)}"
+    )
+
+
+def transport(messages, *, base_url, **kwargs):
+    return chat_text(messages, base_url=ENDPOINT, **kwargs)
+
+
+def restore(path, jobs, stamp):
+    results = [None] * len(jobs)
+    with path.open("rb") as journal:
+        for line in journal:
+            row = json.loads(line)
+            i = row["index"]
+            if (
+                not line.endswith(b"\n")
+                or type(i) is not int
+                or not 0 <= i < len(jobs)
+                or results[i] is not None
+                or (i % 8 and not results[i - 1])
+                or row["manifest"] != stamp
+                or row["names"] != jobs[i]
+                or row["case"] != jobs[i]["case"]
+                or not row["trace"]["events"][-1]["kind"].startswith("run.")
+            ):
+                raise ValueError("invalid case prefix")
+            results[i] = line
+    return results
+
+
+async def collect(folder, jobs, stamp, run, *, clients=CLIENTS, resume=False):
+    """A slot owns one entire case. Journal completion order before sorting for M6."""
+    slots = asyncio.Semaphore(clients)
+    path = folder / "journal.jsonl"
+    if (folder / "trials.jsonl").exists():
+        raise FileExistsError("already collected")
+    results = restore(path, jobs, stamp) if resume else [None] * len(jobs)
+    done = sum(map(bool, results))
+    with path.open("ab" if resume else "xb") as journal:
+
+        async def block(indices):
+            nonlocal done
+            async with slots:
+                for i in indices:
+                    if results[i] is not None:
+                        continue
+                    job = jobs[i]
+                    start = monotonic_ns()
+                    row = await run(job)
+                    row.update(index=i, manifest=stamp, load_ns=[start, monotonic_ns()])
+                    data = (
+                        json.dumps(
+                            row,
+                            ensure_ascii=False,
+                            allow_nan=False,
+                            separators=(",", ":"),
+                        ).encode()
+                        + b"\n"
+                    )
+                    results[i] = data
+                    journal.write(data)
+                    journal.flush()
+                    os.fsync(journal.fileno())
+                    done += 1
+                    print(
+                        done,
+                        len(jobs),
+                        i,
+                        job["case"],
+                        row["trace"]["events"][-1]["detail"],
+                        flush=True,
+                    )
+                    if any(not t["output"] and not t["eos"] for t in row["turns"]):
+                        raise RuntimeError("empty transport failure in journal")
+
+        async with asyncio.TaskGroup() as group:
+            for indices in batched(range(len(jobs)), 8):
+                group.create_task(block(indices))
+    with (folder / "trials.jsonl").open("xb") as out:
+        out.writelines(results)
+
+
+def validate_load(rows, *, clients=CLIENTS):
+    """Check case order and the cross-session peak using one monotonic clock."""
+    events = []
+    for block in batched(rows, 8):
+        if len(block) != 8 or len({r["case"] for r in block}) != 1:
+            raise ValueError("broken case block")
+        prev = 0
+        for row in block:
+            start, end = row["load_ns"]
+            elapsed = row["trace"]["events"][-1]["at_ns"]
+            if not prev <= start < end or end - start < elapsed:
+                raise ValueError("overlap or invalid case clock")
+            prev = end
+            events.extend([(start, 1), (end, -1)])
+    peak = active = 0
+    for _, change in sorted(events):
+        active += change
+        peak = max(peak, active)
+    if peak > clients:
+        raise ValueError("client budget exceeded")
+    return peak
+
+
+async def check(folder, *, create):
+    path = folder / "manifest.json"
+    plan = json.loads(path.read_bytes())
+    if plan["server_tag"] != tag(json.loads((folder / "backend.json").read_bytes())):
+        raise ValueError("changed concurrent protocol")
+    rows = read_trials(folder / "trials.jsonl", plan, checksum(path))
+    print("peak concurrent cases", validate_load(rows), flush=True)
+    summary = await audit(folder, create=create)
+    print(json.dumps(summary["primary"], indent=2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--live", action="store_true")
+    modes.add_argument("--create", action="store_true")
+    modes.add_argument("--verify", action="store_true")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--stage", choices=STAGES)
+    parser.add_argument("--backend")
+    parser.add_argument("--root", type=Path, required=True)
+    args = parser.parse_args()
+    if os.getenv("PYTHONHASHSEED") != "10":
+        parser.error("set PYTHONHASHSEED=10")
+    if not args.live:
+        asyncio.run(check(args.root, create=args.create))
+        return
+    if not args.stage or not (args.backend or "").strip():
+        parser.error("supply --stage and --backend for collection")
+    public, tasks = inputs(ROOT / "asynctool")
+    del tasks
+    cases = {case.name: case for case in public}
+    plan = manifest(public, args.stage, tag(args.backend))
+    if not args.resume:
+        args.root.mkdir(parents=True, exist_ok=False)
+    seal(args.root / "backend.json", args.backend, create=not args.resume)
+    path = args.root / "manifest.json"
+    seal(path, plan, create=not args.resume)
+    with ProcessPoolExecutor(max_workers=SLOTS) as pool:
+        list(pool.map(abs, range(SLOTS)))
+
+        async def compute(*args):
+            return await asyncio.get_running_loop().run_in_executor(
+                pool, calculate, *args
+            )
+
+        async def run(job):
+            return await measure(cases[job["case"]], job, compute, transport)
+
+        asyncio.run(
+            collect(args.root, plan["jobs"], checksum(path), run, resume=args.resume)
+        )
+
+
+if __name__ == "__main__":
+    main()

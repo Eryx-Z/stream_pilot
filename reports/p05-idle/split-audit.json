@@ -1,0 +1,37 @@
+{
+  "manifests": [
+    "6c16daa826b5ffb891be6a5e3ba0b198a51baee6f50be058d28ca268c5a7b438",
+    "8b98ca112512d22f26e7e3b3ea3e2c5da6a9e836ac2365e4c7a57880e1dee12a",
+    "1c80c105cc367b3d5b2fc6d9686577e9d27a930d54babb42b9ff9cb3ce9ca01a"
+  ],
+  "upstream_sha256": "8c481b72c82d383fbcb0d7bcee0d658e921f3497ff1c984e96bc4a80b0288e49",
+  "holdout_graphs": 20,
+  "holdout_unique": {
+    "id": 68,
+    "receiver_id": 68,
+    "message": 68,
+    "question": 68,
+    "template": 8
+  },
+  "development": {
+    "distinct_ids": 8,
+    "message_occurrences": 8,
+    "normalized_overlaps": {
+      "id": 0,
+      "receiver_id": 0,
+      "message": 0,
+      "question": 0,
+      "template": 0
+    }
+  },
+  "upstream": {
+    "distinct_ids": 349,
+    "message_occurrences": 168,
+    "normalized_overlaps": {
+      "id": 0,
+      "receiver_id": 0,
+      "message": 0,
+      "question": 0
+    }
+  }
+}
