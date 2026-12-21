@@ -31,6 +31,8 @@ uv run --frozen python eval/m3_report.py reports/m3 --out runs/agent-replay.html
 
 **架构对照。** [新版全量评测](reports/m6-full/README.md)对比传统串行、传统并行、流式派发和部分回执唤醒。eryx 上的 1,440 个 E2 会话未能证明整体提速。在本仓库同时运行检查和定位符号时，按 pytest 和 Ruff 各占一半计算，流式派发加部分唤醒比传统并行省时 7.59%，多用 16.7% 的推理请求。备好依赖后运行 `python3 scripts/verify_m6_full.py` 可离线复核。
 
+[自适应部分唤醒](docs/event-runtime.md#自适应部分唤醒)可按会话启用。在 [72 个真实仓库会话](reports/adaptive/README.md)中，慢检查组相对固定窗口少发 25% 的模型请求，12 次行号查询仍全部与检查重叠。相对等齐回执，平均节省 0.340 秒。快速检查没有触发提前唤醒。
+
 [M6 脚本实验](reports/m6/README.md)用虚拟时钟重现提前唤醒节省时间和拖慢任务的两类案例。另见[第一版暂停记录](reports/eryx-32/README.md)、[两轮 320 个会话的结果](reports/eryx-mini/README.md)和[随机回执与评分核对](reports/m6/README.md#随机回执与评分)。
 
 [Pi SDK 接入与对照](integrations/pi/README.md) 复用 Pi 的原生工具调用和 Python 调度器。装好依赖后运行 `npm --prefix integrations/pi run demo`，比较串行、原生并行和流式提前读取，同时查看 Python 冷启动与会话复用的时间差。示例使用内存中的 SSE 数据，不启动模型。另见 [Qwen4 真实调用的同步和错峰结果](reports/eryx-32/pi.md)。

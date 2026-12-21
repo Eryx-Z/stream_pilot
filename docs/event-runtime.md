@@ -256,6 +256,27 @@ flowchart LR
 - **完成前先校验。** 文本先缓冲。`FINISH` 必须是最后一帧。正常 EOS 后，若版本已变、存在未完成的调用或本轮未看到最新回执，旧答案不能发布。只有 `verify(turn, text)` 显式通过才会返回 `COMPLETED`。无新输入、无工作、无有效完成或明确问题时返回 `BLOCKED / NO_PROGRESS`。
 - **调度器自动挂起。** 模型运行时调度器挂起记作 `park.start/end`。模型空闲、仍有工具或明确问题时记作 `idle.start/end`。起点记录唤醒源，终点记录原因。两者都用单调时钟，不产生额外模型请求。模型没有等待指令。
 
+## 自适应部分唤醒
+
+当慢检查和查询可以并行，而且查询结果能解锁另一次读取时，可以对单次会话使用 [`adaptive_start`](../src/streampilot/scheduling.py)。它接受普通 `Agent` 和 `guarded_agent` 返回的实例。下面将最短等待设为 200 毫秒，与[仓库对照实验](../reports/adaptive/README.md)一致。
+
+```python
+from streampilot.agent import Agent
+from streampilot.scheduling import adaptive_start
+
+agent = Agent(model, tools, verify=verify, partial_grace_s=0.2)
+async with adaptive_start(agent, "运行检查并查询指定符号的定义行") as session:
+    result = await session.result()
+```
+
+直接使用 `agent.start(...)` 仍遵循原来的 `wake_on_partial` 设置。`adaptive_start` 为本次会话打开部分唤醒，沿用原有模型、权限、并发限制、超时和请求预算。
+
+1. 上轮推理开始后至少有一次读取成功、仍有读取在途、尚有空闲读取槽位且没有排队的读取时，才考虑提前推理。只收到拒绝、失败或超时会继续等待。
+2. 等待秒数取 `partial_grace_s`（默认 0）和上轮推理开始至首个工具提议耗时中的较大值。从首次符合条件时计时。等待中收齐回执便立即推理，取消或改口也无需等窗口结束。
+3. 只要上次推理看到的在途读取还有一项未返回，就不再提前推理。这能避免反复尝试提交尚不能交付的答案，也可能推迟长依赖链的第三步。仍须为收齐回执保留一次请求。
+
+调度只使用事件时间、调用编号、完成状态和资源余量。它不读用户文本、工具参数或回执值，也不在不同会话间共享估计。首个提议耗时只能近似反映模型响应速度，无法预测在途工具还要运行多久。
+
 ## 在运行中改口
 
 在同一 asyncio 循环使用控制方法。下面演示从应用传入改口消息和澄清回答。模型和工具需要支持对应的城市及日期。
