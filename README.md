@@ -39,6 +39,8 @@ uv run --frozen python eval/m3_report.py reports/m3 --out runs/agent-replay.html
 
 [新版目录和两轮实测](reports/protocol-e1/ordered/README.md)核对了 JSONL 与 Native 的工具参数、回执传递和完成条件。固定同一段模型输出时，提前派发的收益主要取决于慢工具在输出中的位置。两轮真实会话仍未证明部分回执唤醒能稳定缩短整题耗时。备好固定版 AsyncTool 环境后，运行 `bash scripts/verify_ordered_e1.sh` 可离线复核。
 
+[回执传递提示的独立验证](reports/handoff/README.md)覆盖 48 道新题和 74 道与 E1 无共同子任务的历史题。新题中直接传值的通过数一降一升，历史题两轮均下降。保留原提示。运行 `bash scripts/verify_handoff.sh novel` 可离线复核新题，备好 AsyncTool 后去掉 `novel` 即可复核全部 488 个会话。
+
 ## 财报和写入实验
 
 用户在报表生成途中改口时，哪些读取还能复用，哪些结果必须隔离？既有合成财报实验生成可溯源的 XLSX，再独立核对每次发布、写入和复用。它和新会话的写入路径共用持久化协调器。通用 Agent 的指令、推理和读取仍在内存中调度。
