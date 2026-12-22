@@ -1,0 +1,557 @@
+{
+  "archive_sha256": "e0b6bbeddc80371f84a798d3468c7c2661e6ab58d3473a78ccc8b30f524cd207",
+  "levels": {
+    "1": {
+      "A": {
+        "batches": 12,
+        "mean_ms": 5346.84,
+        "median_ms": 4876.09,
+        "p95_ms": 10008.65,
+        "passed": 12,
+        "post_ms": 965.46,
+        "post_n": 12,
+        "pytest_ms": 3773.9,
+        "seconds": 64.509,
+        "sessions": 12,
+        "success_per_min": 11.16,
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 73975,
+          "failed": 0,
+          "formal": 36,
+          "formal_tokens": 73975,
+          "generated": 1009,
+          "hit": 0,
+          "local": 0,
+          "preemptions": 0,
+          "prefill_count": 36,
+          "prefill_us": 12629514,
+          "prompt": 73975,
+          "queried": 73975,
+          "remote": 0,
+          "requests": 36,
+          "skipped": 0
+        }
+      },
+      "F": {
+        "batches": 12,
+        "mean_ms": 5015.16,
+        "median_ms": 4078.24,
+        "p95_ms": 12136.04,
+        "passed": 12,
+        "post_ms": 438.32,
+        "post_n": 12,
+        "pytest_ms": 3989.14,
+        "seconds": 60.421,
+        "sessions": 12,
+        "success_per_min": 11.92,
+        "totals": {
+          "cancelled": 1,
+          "completed": 6,
+          "computed": 73975,
+          "failed": 0,
+          "formal": 36,
+          "formal_tokens": 73975,
+          "generated": 1016,
+          "hit": 41344,
+          "local": 12,
+          "preemptions": 0,
+          "prefill_count": 43,
+          "prefill_us": 12997745,
+          "prompt": 115319,
+          "queried": 115319,
+          "remote": 14,
+          "requests": 43,
+          "skipped": 5
+        }
+      },
+      "P": {
+        "batches": 12,
+        "mean_ms": 5634.28,
+        "median_ms": 4121.61,
+        "p95_ms": 11888.82,
+        "passed": 12,
+        "post_ms": 462.19,
+        "post_n": 12,
+        "pytest_ms": 4580.91,
+        "seconds": 67.934,
+        "sessions": 12,
+        "success_per_min": 10.6,
+        "totals": {
+          "cancelled": 1,
+          "completed": 6,
+          "computed": 73975,
+          "failed": 0,
+          "formal": 36,
+          "formal_tokens": 73975,
+          "generated": 1016,
+          "hit": 41344,
+          "local": 0,
+          "preemptions": 0,
+          "prefill_count": 43,
+          "prefill_us": 12972939,
+          "prompt": 115319,
+          "queried": 115319,
+          "remote": 19,
+          "requests": 43,
+          "skipped": 5
+        }
+      },
+      "length": {
+        "long": {
+          "A": {
+            "mean_ms": 5586.75,
+            "n": 8,
+            "post_ms": 1179.68,
+            "post_n": 8,
+            "pytest_ms": 3768.92,
+            "remote": 0
+          },
+          "F": {
+            "mean_ms": 4489.35,
+            "n": 8,
+            "post_ms": 392.39,
+            "post_n": 8,
+            "pytest_ms": 3495.53,
+            "remote": 14
+          },
+          "P": {
+            "mean_ms": 5458.1,
+            "n": 8,
+            "post_ms": 430.85,
+            "post_n": 8,
+            "pytest_ms": 4409.78,
+            "remote": 15
+          }
+        },
+        "short": {
+          "A": {
+            "mean_ms": 4867.03,
+            "n": 4,
+            "post_ms": 537.03,
+            "post_n": 4,
+            "pytest_ms": 3783.85,
+            "remote": 0
+          },
+          "F": {
+            "mean_ms": 6066.8,
+            "n": 4,
+            "post_ms": 530.16,
+            "post_n": 4,
+            "pytest_ms": 4976.37,
+            "remote": 0
+          },
+          "P": {
+            "mean_ms": 5986.64,
+            "n": 4,
+            "post_ms": 524.87,
+            "post_n": 4,
+            "pytest_ms": 4923.16,
+            "remote": 4
+          }
+        }
+      },
+      "paired_batches": {
+        "F_vs_A": {
+          "faster": 8,
+          "median_saved_ms": 435.3,
+          "n": 12
+        },
+        "F_vs_P": {
+          "faster": 7,
+          "median_saved_ms": 53.95,
+          "n": 12
+        },
+        "P_vs_A": {
+          "faster": 7,
+          "median_saved_ms": 130.83,
+          "n": 12
+        }
+      },
+      "preview_comparisons": 12,
+      "same_batch_hits_PF": 12,
+      "same_output_PF": 12,
+      "same_preview_length_PF": 12,
+      "same_prompt_PF": 12,
+      "short_preview": {
+        "crossed_after_tool": 1,
+        "mean_prefill_ms": {
+          "F": 1.94,
+          "P": 127.4
+        },
+        "n": 5,
+        "remote_F": 0,
+        "remote_P": 5
+      }
+    },
+    "2": {
+      "A": {
+        "batches": 6,
+        "mean_ms": 5652.28,
+        "median_ms": 5761.98,
+        "p95_ms": 6245.14,
+        "passed": 12,
+        "post_ms": 1525.46,
+        "post_n": 12,
+        "pytest_ms": 3204.22,
+        "seconds": 34.385,
+        "sessions": 12,
+        "success_per_min": 20.94,
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 73975,
+          "failed": 0,
+          "formal": 36,
+          "formal_tokens": 73975,
+          "generated": 1009,
+          "hit": 0,
+          "local": 0,
+          "preemptions": 0,
+          "prefill_count": 36,
+          "prefill_us": 20207953,
+          "prompt": 73975,
+          "queried": 73975,
+          "remote": 0,
+          "requests": 36,
+          "skipped": 0
+        }
+      },
+      "F": {
+        "batches": 6,
+        "mean_ms": 4593.8,
+        "median_ms": 4569.85,
+        "p95_ms": 4903.03,
+        "passed": 12,
+        "post_ms": 623.33,
+        "post_n": 12,
+        "pytest_ms": 3185.55,
+        "seconds": 27.955,
+        "sessions": 12,
+        "success_per_min": 25.76,
+        "totals": {
+          "cancelled": 2,
+          "completed": 5,
+          "computed": 73975,
+          "failed": 0,
+          "formal": 36,
+          "formal_tokens": 73975,
+          "generated": 1016,
+          "hit": 41344,
+          "local": 12,
+          "preemptions": 0,
+          "prefill_count": 43,
+          "prefill_us": 16977672,
+          "prompt": 115319,
+          "queried": 115319,
+          "remote": 14,
+          "requests": 43,
+          "skipped": 5
+        }
+      },
+      "P": {
+        "batches": 6,
+        "mean_ms": 4649.27,
+        "median_ms": 4648.76,
+        "p95_ms": 4945.58,
+        "passed": 12,
+        "post_ms": 559.18,
+        "post_n": 12,
+        "pytest_ms": 3236.71,
+        "seconds": 28.233,
+        "sessions": 12,
+        "success_per_min": 25.5,
+        "totals": {
+          "cancelled": 2,
+          "completed": 5,
+          "computed": 73975,
+          "failed": 0,
+          "formal": 36,
+          "formal_tokens": 73975,
+          "generated": 1015,
+          "hit": 41344,
+          "local": 0,
+          "preemptions": 0,
+          "prefill_count": 43,
+          "prefill_us": 15229593,
+          "prompt": 106615,
+          "queried": 115319,
+          "remote": 19,
+          "requests": 43,
+          "skipped": 5
+        }
+      },
+      "length": {
+        "long": {
+          "A": {
+            "mean_ms": 5706.23,
+            "n": 8,
+            "post_ms": 1561.7,
+            "post_n": 8,
+            "pytest_ms": 3219.49,
+            "remote": 0
+          },
+          "F": {
+            "mean_ms": 4602.07,
+            "n": 8,
+            "post_ms": 623.03,
+            "post_n": 8,
+            "pytest_ms": 3176.36,
+            "remote": 14
+          },
+          "P": {
+            "mean_ms": 4672.6,
+            "n": 8,
+            "post_ms": 496.16,
+            "post_n": 8,
+            "pytest_ms": 3237.86,
+            "remote": 15
+          }
+        },
+        "short": {
+          "A": {
+            "mean_ms": 5544.37,
+            "n": 4,
+            "post_ms": 1452.98,
+            "post_n": 4,
+            "pytest_ms": 3173.67,
+            "remote": 0
+          },
+          "F": {
+            "mean_ms": 4577.26,
+            "n": 4,
+            "post_ms": 623.93,
+            "post_n": 4,
+            "pytest_ms": 3203.92,
+            "remote": 0
+          },
+          "P": {
+            "mean_ms": 4602.61,
+            "n": 4,
+            "post_ms": 685.2,
+            "post_n": 4,
+            "pytest_ms": 3234.4,
+            "remote": 4
+          }
+        }
+      },
+      "paired_batches": {
+        "F_vs_A": {
+          "faster": 6,
+          "median_saved_ms": 1210.97,
+          "n": 6
+        },
+        "F_vs_P": {
+          "faster": 4,
+          "median_saved_ms": 34.1,
+          "n": 6
+        },
+        "P_vs_A": {
+          "faster": 6,
+          "median_saved_ms": 1241.93,
+          "n": 6
+        }
+      },
+      "preview_comparisons": 12,
+      "same_batch_hits_PF": 6,
+      "same_output_PF": 12,
+      "same_preview_length_PF": 12,
+      "same_prompt_PF": 12,
+      "short_preview": {
+        "crossed_after_tool": 1,
+        "mean_prefill_ms": {
+          "F": 0.43,
+          "P": 162.27
+        },
+        "n": 5,
+        "remote_F": 0,
+        "remote_P": 5
+      }
+    },
+    "4": {
+      "A": {
+        "batches": 6,
+        "mean_ms": 7529.98,
+        "median_ms": 7505.32,
+        "p95_ms": 8228.02,
+        "passed": 24,
+        "post_ms": 2756.86,
+        "post_n": 24,
+        "pytest_ms": 3351.35,
+        "seconds": 45.883,
+        "sessions": 24,
+        "success_per_min": 31.38,
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 147950,
+          "failed": 0,
+          "formal": 72,
+          "formal_tokens": 147950,
+          "generated": 2018,
+          "hit": 0,
+          "local": 0,
+          "preemptions": 0,
+          "prefill_count": 72,
+          "prefill_us": 74007784,
+          "prompt": 147950,
+          "queried": 147950,
+          "remote": 0,
+          "requests": 72,
+          "skipped": 0
+        }
+      },
+      "F": {
+        "batches": 6,
+        "mean_ms": 6151.62,
+        "median_ms": 6039.4,
+        "p95_ms": 6732.23,
+        "passed": 24,
+        "post_ms": 1677.61,
+        "post_n": 24,
+        "pytest_ms": 3456.4,
+        "seconds": 37.424,
+        "sessions": 24,
+        "success_per_min": 38.48,
+        "totals": {
+          "cancelled": 10,
+          "completed": 4,
+          "computed": 147950,
+          "failed": 0,
+          "formal": 72,
+          "formal_tokens": 147950,
+          "generated": 2022,
+          "hit": 82688,
+          "local": 24,
+          "preemptions": 0,
+          "prefill_count": 86,
+          "prefill_us": 50467937,
+          "prompt": 156654,
+          "queried": 230638,
+          "remote": 28,
+          "requests": 86,
+          "skipped": 10
+        }
+      },
+      "P": {
+        "batches": 6,
+        "mean_ms": 6384.6,
+        "median_ms": 6488.74,
+        "p95_ms": 6792.98,
+        "passed": 24,
+        "post_ms": 1787.86,
+        "post_n": 24,
+        "pytest_ms": 3476.92,
+        "seconds": 38.974,
+        "sessions": 24,
+        "success_per_min": 36.95,
+        "totals": {
+          "cancelled": 11,
+          "completed": 3,
+          "computed": 147950,
+          "failed": 0,
+          "formal": 72,
+          "formal_tokens": 147950,
+          "generated": 2023,
+          "hit": 82688,
+          "local": 0,
+          "preemptions": 0,
+          "prefill_count": 86,
+          "prefill_us": 52689570,
+          "prompt": 165358,
+          "queried": 230638,
+          "remote": 38,
+          "requests": 86,
+          "skipped": 10
+        }
+      },
+      "length": {
+        "long": {
+          "A": {
+            "mean_ms": 7632.44,
+            "n": 16,
+            "post_ms": 2762.98,
+            "post_n": 16,
+            "pytest_ms": 3363.45,
+            "remote": 0
+          },
+          "F": {
+            "mean_ms": 6234.86,
+            "n": 16,
+            "post_ms": 1710.85,
+            "post_n": 16,
+            "pytest_ms": 3459.02,
+            "remote": 28
+          },
+          "P": {
+            "mean_ms": 6434.71,
+            "n": 16,
+            "post_ms": 1794.11,
+            "post_n": 16,
+            "pytest_ms": 3496.4,
+            "remote": 30
+          }
+        },
+        "short": {
+          "A": {
+            "mean_ms": 7325.07,
+            "n": 8,
+            "post_ms": 2744.62,
+            "post_n": 8,
+            "pytest_ms": 3327.17,
+            "remote": 0
+          },
+          "F": {
+            "mean_ms": 5985.16,
+            "n": 8,
+            "post_ms": 1611.12,
+            "post_n": 8,
+            "pytest_ms": 3451.15,
+            "remote": 0
+          },
+          "P": {
+            "mean_ms": 6284.37,
+            "n": 8,
+            "post_ms": 1775.35,
+            "post_n": 8,
+            "pytest_ms": 3437.94,
+            "remote": 8
+          }
+        }
+      },
+      "paired_batches": {
+        "F_vs_A": {
+          "faster": 6,
+          "median_saved_ms": 1298.04,
+          "n": 6
+        },
+        "F_vs_P": {
+          "faster": 6,
+          "median_saved_ms": 146.22,
+          "n": 6
+        },
+        "P_vs_A": {
+          "faster": 6,
+          "median_saved_ms": 1219.2,
+          "n": 6
+        }
+      },
+      "preview_comparisons": 24,
+      "same_batch_hits_PF": 6,
+      "same_output_PF": 24,
+      "same_preview_length_PF": 24,
+      "same_prompt_PF": 24,
+      "short_preview": {
+        "crossed_after_tool": 2,
+        "mean_prefill_ms": {
+          "F": 0.56,
+          "P": 164.49
+        },
+        "n": 10,
+        "remote_F": 0,
+        "remote_P": 10
+      }
+    }
+  }
+}
