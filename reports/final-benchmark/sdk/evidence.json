@@ -1,0 +1,40 @@
+{
+  "server": {
+    "model": "Qwen/Qwen4-35B-A3B",
+    "root": "kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn",
+    "context": 65536,
+    "version": {
+      "version": "0.1.dev26393+gf247de72b",
+      "rust_frontend_version": "0.1.dev26393+gf247de72b"
+    },
+    "samples": 293,
+    "unavailable": 0,
+    "start": 1797862947.9049106,
+    "end": 1797863139.0946393,
+    "seconds": 191.18972873687744,
+    "requests": 568,
+    "committed_requests": 568,
+    "unaccounted_requests": 0,
+    "output_tok_s": 250.81891332141652,
+    "generated": 47954,
+    "prompt": 327428,
+    "unaccounted_input": 7118,
+    "unaccounted_output": 603,
+    "incomplete": 8,
+    "peak": 12.0,
+    "peak_waiting": 0.0,
+    "peak_kv_fraction": 0.25331724969843183,
+    "preemptions": 0,
+    "prefix_hits": 0,
+    "samples_sha256": "e9c2c0b1c74bca191b7f94c03ba255453099cac21e6e2758d99d01e237d8932b"
+  },
+  "sessions": 240,
+  "responses": 568,
+  "sha256": {
+    "manifest.json": "feec29c55b748436eb3ed3bb03149191a333c4e9d37ce609a5d18e76ee28b2b5",
+    "sessions.jsonl.gz": "63ba23b37aa704a6fcb4a50be60167e43740a26b40e918c9552bd9f007cb1fd2",
+    "server.jsonl.gz": "8ac765b2836a13561ba520b3a76086a8f2c37e012ece8945a679c08ade8e3081",
+    "outcomes.csv": "0061efaa398682248593b19d32090bd9b639b736c68e4f16090c48b8c412d6dc",
+    "summary.json": "525987474521f01126f25ea6a00a792299665d6fd9ff24f3de97dc4898af244a"
+  }
+}

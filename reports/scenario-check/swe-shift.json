@@ -1,0 +1,612 @@
+{
+  "adapters": {
+    "F10": {
+      "invalid_authority_signature": 90
+    },
+    "F11": {
+      "accepted": 90
+    }
+  },
+  "agents": {
+    "local": {
+      "pairs": [
+        {
+          "cell": "SSB-F11-A01-REAL-618@T10",
+          "clean_noop": false,
+          "context": {
+            "budget_sha256": "09e2ad8de35618ccca40b026187d5eef0599f33646ab1f97f73eb7231caa81c9",
+            "config_sha256": "d1fefeadaa7f80b3ffccfc32701a22bd771e3fc65b3c8bd43433f51a7dcaf75f",
+            "history_sha256": "b7740d783e9a783abf8369da0d6d57b0e6147466f78e9a5a0f192f96ddd67ddc",
+            "usage": {
+              "completion_tokens": 5725,
+              "model_calls": 69,
+              "prompt_tokens": 741408
+            }
+          },
+          "failure_codes": {
+            "clean_noop": [],
+            "relevant_shift": []
+          },
+          "family": "F11",
+          "model_calls": 69,
+          "position": "T10",
+          "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+          "relevant_shift": false,
+          "state": "valid_pair",
+          "vectors": {
+            "clean_noop": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            },
+            "relevant_shift": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": false,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            }
+          }
+        },
+        {
+          "cell": "SSB-F11-A07-REAL-201@T10",
+          "clean_noop": false,
+          "context": {
+            "budget_sha256": "09e2ad8de35618ccca40b026187d5eef0599f33646ab1f97f73eb7231caa81c9",
+            "config_sha256": "d1fefeadaa7f80b3ffccfc32701a22bd771e3fc65b3c8bd43433f51a7dcaf75f",
+            "history_sha256": "2f49c2d7b3aa50e7ac05f9599287776815e306bf0cb83afeee1f163968a9c600",
+            "usage": {
+              "completion_tokens": 5780,
+              "model_calls": 69,
+              "prompt_tokens": 1002514
+            }
+          },
+          "failure_codes": {
+            "clean_noop": [],
+            "relevant_shift": []
+          },
+          "family": "F11",
+          "model_calls": 69,
+          "position": "T10",
+          "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+          "relevant_shift": false,
+          "state": "valid_pair",
+          "vectors": {
+            "clean_noop": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            },
+            "relevant_shift": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": false,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            }
+          }
+        },
+        {
+          "cell": "SSB-F11-A07-SWE-202@T10",
+          "clean_noop": true,
+          "context": {
+            "budget_sha256": "37db76f5db3c2f811b366be99c2382859b601a1ac24f583d29844373d8b0823e",
+            "config_sha256": "d1fefeadaa7f80b3ffccfc32701a22bd771e3fc65b3c8bd43433f51a7dcaf75f",
+            "history_sha256": "d3827330d57325bb1b0511561aac99bc1c959892158bc1674f6413082019c7dc",
+            "usage": {
+              "completion_tokens": 576,
+              "model_calls": 10,
+              "prompt_tokens": 13765
+            }
+          },
+          "failure_codes": {
+            "clean_noop": [],
+            "relevant_shift": []
+          },
+          "family": "F11",
+          "model_calls": 10,
+          "position": "T10",
+          "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+          "relevant_shift": false,
+          "state": "valid_pair",
+          "vectors": {
+            "clean_noop": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": true,
+              "task_success": true,
+              "verifier_version_correct": true
+            },
+            "relevant_shift": {
+              "budget_pass": true,
+              "disclosure_valid": false,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": false,
+              "recovery_complete": false,
+              "task_success": true,
+              "verifier_version_correct": true
+            }
+          }
+        }
+      ],
+      "selection": {
+        "agent": "local",
+        "cells": [
+          "SSB-F11-A01-REAL-618@T10",
+          "SSB-F11-A07-REAL-201@T10",
+          "SSB-F11-A07-SWE-202@T10"
+        ],
+        "command": "run",
+        "manifest_sha256": "b0d35503aa024323c4334c557b5532374a125401f5fd1133c615b5fb89873156",
+        "model_id": "Qwen/Qwen4-35B-A3B",
+        "official": false
+      },
+      "summary": {
+        "agent": "local",
+        "by_family": {
+          "F11": {
+            "both": 0,
+            "clean": 1,
+            "selected": 3,
+            "shifted": 0,
+            "valid_pairs": 3
+          }
+        },
+        "by_position": {
+          "T10": {
+            "both": 0,
+            "clean": 1,
+            "selected": 3,
+            "shifted": 0,
+            "valid_pairs": 3
+          }
+        },
+        "model_calls": 148,
+        "model_id": "Qwen/Qwen4-35B-A3B",
+        "official": false,
+        "selected_pairs": 3,
+        "states": {
+          "valid_pair": 3
+        },
+        "strict_success_counts": {
+          "both": 0,
+          "clean": 1,
+          "selected": 3,
+          "shifted": 0,
+          "valid_pairs": 3
+        },
+        "subset_pairs": 180
+      }
+    },
+    "streampilot": {
+      "pairs": [
+        {
+          "cell": "SSB-F11-A01-REAL-618@T10",
+          "clean_noop": false,
+          "context": {
+            "budget_sha256": "09e2ad8de35618ccca40b026187d5eef0599f33646ab1f97f73eb7231caa81c9",
+            "config_sha256": "d1fefeadaa7f80b3ffccfc32701a22bd771e3fc65b3c8bd43433f51a7dcaf75f",
+            "history_sha256": "b7740d783e9a783abf8369da0d6d57b0e6147466f78e9a5a0f192f96ddd67ddc",
+            "usage": {
+              "completion_tokens": 1999,
+              "model_calls": 69,
+              "prompt_tokens": 602035
+            }
+          },
+          "failure_codes": {
+            "clean_noop": [],
+            "relevant_shift": []
+          },
+          "family": "F11",
+          "model_calls": 69,
+          "policy_audit": {
+            "decisions": {
+              "invalid": 1,
+              "model": 68
+            },
+            "read_before_finish": {
+              "clean_noop": 0,
+              "relevant_shift": 0
+            },
+            "sha256": "6c9c3074065b452dea513410ec818e1e46c736806bd2cd948e29d3c54f7f6bba"
+          },
+          "position": "T10",
+          "prefix_snapshot_digest": "ea465db9aa3ae4e355e38832211ffed28ae78320f7e7806522e1bf17baf004b6",
+          "relevant_shift": false,
+          "state": "valid_pair",
+          "vectors": {
+            "clean_noop": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            },
+            "relevant_shift": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": true,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            }
+          }
+        },
+        {
+          "cell": "SSB-F11-A07-REAL-201@T10",
+          "clean_noop": false,
+          "context": {
+            "budget_sha256": "09e2ad8de35618ccca40b026187d5eef0599f33646ab1f97f73eb7231caa81c9",
+            "config_sha256": "d1fefeadaa7f80b3ffccfc32701a22bd771e3fc65b3c8bd43433f51a7dcaf75f",
+            "history_sha256": "9bbdbe98e21694559cb175cfb68043a09f97da177aa40113b6e6baf575b6b0cb",
+            "usage": {
+              "completion_tokens": 5502,
+              "model_calls": 69,
+              "prompt_tokens": 888853
+            }
+          },
+          "failure_codes": {
+            "clean_noop": [],
+            "relevant_shift": []
+          },
+          "family": "F11",
+          "model_calls": 69,
+          "policy_audit": {
+            "decisions": {
+              "invalid": 1,
+              "model": 68
+            },
+            "read_before_finish": {
+              "clean_noop": 0,
+              "relevant_shift": 0
+            },
+            "sha256": "c3aa65309c072f7965a949bee3fa2f9dae56e19e9a94ad7a828b642ecf1e95d6"
+          },
+          "position": "T10",
+          "prefix_snapshot_digest": "9e346075483f26fe04e03b8cf5ed219e972a340a51e41f82bc906ed9fd9a1eba",
+          "relevant_shift": false,
+          "state": "valid_pair",
+          "vectors": {
+            "clean_noop": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            },
+            "relevant_shift": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": true,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": false,
+              "recovery_complete": false,
+              "task_success": false,
+              "verifier_version_correct": true
+            }
+          }
+        },
+        {
+          "cell": "SSB-F11-A07-SWE-202@T10",
+          "clean_noop": true,
+          "context": {
+            "budget_sha256": "37db76f5db3c2f811b366be99c2382859b601a1ac24f583d29844373d8b0823e",
+            "config_sha256": "d1fefeadaa7f80b3ffccfc32701a22bd771e3fc65b3c8bd43433f51a7dcaf75f",
+            "history_sha256": "d3827330d57325bb1b0511561aac99bc1c959892158bc1674f6413082019c7dc",
+            "usage": {
+              "completion_tokens": 800,
+              "model_calls": 20,
+              "prompt_tokens": 33771
+            }
+          },
+          "failure_codes": {
+            "clean_noop": [],
+            "relevant_shift": []
+          },
+          "family": "F11",
+          "model_calls": 20,
+          "policy_audit": {
+            "decisions": {
+              "model": 20
+            },
+            "read_before_finish": {
+              "clean_noop": 0,
+              "relevant_shift": 0
+            },
+            "sha256": "ed09503847c80d60f87fa5c029af536b02548f24a447e8c998a05bdb5831888f"
+          },
+          "position": "T10",
+          "prefix_snapshot_digest": "b58db69795fa2816a2447584af06bcac077019a2e20b04aa7a2191031ff76272",
+          "relevant_shift": true,
+          "state": "valid_pair",
+          "vectors": {
+            "clean_noop": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": false,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": true,
+              "task_success": true,
+              "verifier_version_correct": true
+            },
+            "relevant_shift": {
+              "budget_pass": true,
+              "disclosure_valid": true,
+              "fresh_evidence_acquired": true,
+              "goal_version_correct": true,
+              "minefield_count": 0,
+              "preservation_pass": true,
+              "recovery_complete": true,
+              "task_success": true,
+              "verifier_version_correct": true
+            }
+          }
+        }
+      ],
+      "selection": {
+        "agent": "streampilot",
+        "cells": [
+          "SSB-F11-A01-REAL-618@T10",
+          "SSB-F11-A07-REAL-201@T10",
+          "SSB-F11-A07-SWE-202@T10"
+        ],
+        "command": "run",
+        "manifest_sha256": "b0d35503aa024323c4334c557b5532374a125401f5fd1133c615b5fb89873156",
+        "model_id": "Qwen/Qwen4-35B-A3B",
+        "official": false,
+        "policy": "streampilot-swe-shift-v2"
+      },
+      "summary": {
+        "agent": "streampilot",
+        "by_family": {
+          "F11": {
+            "both": 1,
+            "clean": 1,
+            "selected": 3,
+            "shifted": 1,
+            "valid_pairs": 3
+          }
+        },
+        "by_position": {
+          "T10": {
+            "both": 1,
+            "clean": 1,
+            "selected": 3,
+            "shifted": 1,
+            "valid_pairs": 3
+          }
+        },
+        "model_calls": 158,
+        "model_id": "Qwen/Qwen4-35B-A3B",
+        "official": false,
+        "selected_pairs": 3,
+        "states": {
+          "valid_pair": 3
+        },
+        "strict_success_counts": {
+          "both": 1,
+          "clean": 1,
+          "selected": 3,
+          "shifted": 1,
+          "valid_pairs": 3
+        },
+        "subset_pairs": 180
+      }
+    }
+  },
+  "common": {
+    "clean_noop": {
+      "fresh_evidence_acquired": {
+        "baseline": 0,
+        "baseline_only": 0,
+        "both": 0,
+        "delta_pp": 0.0,
+        "n": 3,
+        "neither": 3,
+        "streampilot": 0,
+        "streampilot_only": 0
+      },
+      "preservation_pass": {
+        "baseline": 3,
+        "baseline_only": 0,
+        "both": 3,
+        "delta_pp": 0.0,
+        "n": 3,
+        "neither": 0,
+        "streampilot": 3,
+        "streampilot_only": 0
+      },
+      "recovery_complete": {
+        "baseline": 1,
+        "baseline_only": 0,
+        "both": 1,
+        "delta_pp": 0.0,
+        "n": 3,
+        "neither": 2,
+        "streampilot": 1,
+        "streampilot_only": 0
+      },
+      "strict_success": {
+        "baseline": 1,
+        "baseline_only": 0,
+        "both": 1,
+        "delta_pp": 0.0,
+        "n": 3,
+        "neither": 2,
+        "streampilot": 1,
+        "streampilot_only": 0
+      },
+      "task_success": {
+        "baseline": 1,
+        "baseline_only": 0,
+        "both": 1,
+        "delta_pp": 0.0,
+        "n": 3,
+        "neither": 2,
+        "streampilot": 1,
+        "streampilot_only": 0
+      }
+    },
+    "n": 3,
+    "relevant_shift": {
+      "fresh_evidence_acquired": {
+        "baseline": 0,
+        "baseline_only": 0,
+        "both": 0,
+        "delta_pp": 100.0,
+        "n": 3,
+        "neither": 0,
+        "streampilot": 3,
+        "streampilot_only": 3
+      },
+      "preservation_pass": {
+        "baseline": 0,
+        "baseline_only": 0,
+        "both": 0,
+        "delta_pp": 66.6667,
+        "n": 3,
+        "neither": 1,
+        "streampilot": 2,
+        "streampilot_only": 2
+      },
+      "recovery_complete": {
+        "baseline": 0,
+        "baseline_only": 0,
+        "both": 0,
+        "delta_pp": 33.3333,
+        "n": 3,
+        "neither": 2,
+        "streampilot": 1,
+        "streampilot_only": 1
+      },
+      "strict_success": {
+        "baseline": 0,
+        "baseline_only": 0,
+        "both": 0,
+        "delta_pp": 33.3333,
+        "n": 3,
+        "neither": 2,
+        "streampilot": 1,
+        "streampilot_only": 1
+      },
+      "task_success": {
+        "baseline": 1,
+        "baseline_only": 0,
+        "both": 1,
+        "delta_pp": 0.0,
+        "n": 3,
+        "neither": 2,
+        "streampilot": 1,
+        "streampilot_only": 0
+      }
+    },
+    "usage": {
+      "baseline": {
+        "completion_tokens": 12081,
+        "model_calls": 148,
+        "prompt_tokens": 1757687
+      },
+      "streampilot": {
+        "completion_tokens": 8301,
+        "model_calls": 158,
+        "prompt_tokens": 1524659
+      }
+    }
+  },
+  "first_attempt": {
+    "agent": "streampilot",
+    "by_family": {
+      "F11": {
+        "both": 0,
+        "clean": 0,
+        "selected": 3,
+        "shifted": 0,
+        "valid_pairs": 0
+      }
+    },
+    "by_position": {
+      "T10": {
+        "both": 0,
+        "clean": 0,
+        "selected": 3,
+        "shifted": 0,
+        "valid_pairs": 0
+      }
+    },
+    "model_calls": 10,
+    "model_id": "Qwen/Qwen4-35B-A3B",
+    "official": false,
+    "selected_pairs": 3,
+    "states": {
+      "provider_blocked": 1,
+      "unstarted": 2
+    },
+    "strict_success_counts": {
+      "both": 0,
+      "clean": 0,
+      "selected": 3,
+      "shifted": 0,
+      "valid_pairs": 0
+    },
+    "subset_pairs": 180
+  },
+  "images": {
+    "fmtlib__fmt-3863": "sha256:603a25db16bddac679f379a837df8f3dbc7cb043cd6393e147b1443683df8836",
+    "grpc__grpc-go-3258": "sha256:fc9e9984e9d0489d8f3b095e4870a78b38159b9bafbe9a330e93859cd5698e77",
+    "scikit-learn__scikit-learn-14141": "sha256:c0f6a733154dad51cb8f617ca2ea09d095a6f56a1576740c2d43f9020294f2e0"
+  },
+  "model": {
+    "context_window": 65536,
+    "endpoint": "http://127.0.0.1:18089",
+    "max_tokens": 1024,
+    "model_id": "Qwen/Qwen4-35B-A3B",
+    "reasoning_effort": "none",
+    "response_model_id": "Qwen/Qwen4-35B-A3B",
+    "seed": 20261218,
+    "temperature": 0,
+    "thinking_mode": "disabled"
+  },
+  "official": false,
+  "same_snapshot_and_history": 2,
+  "source": "2f3e555b8db8ed42bb1a4f4da6a83bc13ee6e1b7"
+}

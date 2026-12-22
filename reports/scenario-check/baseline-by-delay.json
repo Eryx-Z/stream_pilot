@@ -1,0 +1,75 @@
+{
+  "delayed": {
+    "calls": 171,
+    "passed": 4,
+    "repeated_calls": 51,
+    "returned": 155,
+    "stops": {
+      "all_completed": 16
+    },
+    "subtask_count": 42,
+    "subtasks_passed": 25,
+    "summary_canonical_sha256": "d66e72a677e01e251ab52ab94ffb0bd9cf3e280d520e737b665929136e9e68a7",
+    "task_count": 16
+  },
+  "immediate": {
+    "calls": 138,
+    "passed": 2,
+    "repeated_calls": 26,
+    "returned": 138,
+    "stops": {
+      "all_completed": 14,
+      "invalid_action": 1,
+      "turn_limit": 1
+    },
+    "subtask_count": 42,
+    "subtasks_passed": 23,
+    "summary_canonical_sha256": "5aa70d308cecdbdecf2b23b7bf74404d4f2338b84cba483a72444dc883ed0382",
+    "task_count": 16
+  },
+  "paired_task_ids": {
+    "both": [
+      "DSACM_3#DSACM_42",
+      "NAMO_1#NAMO_14#NAMO_21"
+    ],
+    "delayed_only": [
+      "DSACM_8#DSACM_30",
+      "posting_3#posting_12"
+    ],
+    "immediate_only": [],
+    "neither": [
+      "trading_11#NAMO_0#SM_1",
+      "trading_0#trading_1#trading_9",
+      "SM_21#message_1",
+      "DSACM_40#posting_2#message_11",
+      "vehicle_9#GAC_24#TAFC_11",
+      "file_24#travel_13",
+      "vehicle_2#GAC_4#ticket_18",
+      "DSACM_33#message_22",
+      "travel_2#travel_8#travel_10",
+      "file_39#SM_33#TAFC_33",
+      "message_3#message_12#message_22",
+      "DSACM_13#DSACM_19#DSACM_54"
+    ]
+  },
+  "settings": {
+    "base_url": "http://127.0.0.1:18086/v1",
+    "generation": {
+      "cache_prompt": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "max_tokens": 1024,
+      "response_format": {
+        "type": "json_object"
+      },
+      "seed": 20261218,
+      "stream": false,
+      "temperature": 0
+    },
+    "input_sha256": "c050f52aafa6426bc559abd25fd02c172fc42ee414ba13558f28211c04e2e1a0",
+    "max_turns": 26,
+    "model": "Qwen/Qwen4-35B-A3B",
+    "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0"
+  }
+}

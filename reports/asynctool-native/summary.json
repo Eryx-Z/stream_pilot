@@ -1,0 +1,1060 @@
+{
+  "0": {
+    "all": {
+      "n": 712,
+      "baseline": {
+        "acc_final": 265,
+        "false_finish": 437,
+        "attempted_false_finish": 437,
+        "finished_pass": 265,
+        "turns": 6251,
+        "calls": 5541,
+        "repeats": 145,
+        "duplicate_events": 0,
+        "input_tokens": 15573262,
+        "output_tokens": 325700,
+        "tokens": 15898962,
+        "elapsed": 53004.22959081177,
+        "subtask_count": 1884,
+        "subtasks_passed": 1264,
+        "finish": 702,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 642,
+        "blocked_events": 0,
+        "retry_events": 2,
+        "stops": {
+          "all_completed": 702,
+          "turn_limit": 2,
+          "invalid_action": 8
+        },
+        "p50": 69.07892370299669,
+        "p95": 133.15804242299055,
+        "mean": 74.4441426837244
+      },
+      "streampilot": {
+        "acc_final": 246,
+        "false_finish": 455,
+        "attempted_false_finish": 455,
+        "finished_pass": 246,
+        "turns": 6160,
+        "calls": 5451,
+        "repeats": 176,
+        "duplicate_events": 0,
+        "input_tokens": 16151889,
+        "output_tokens": 323664,
+        "tokens": 16475553,
+        "elapsed": 50936.69500731489,
+        "subtask_count": 1884,
+        "subtasks_passed": 1211,
+        "finish": 701,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 649,
+        "blocked_events": 0,
+        "retry_events": 3,
+        "stops": {
+          "all_completed": 701,
+          "turn_limit": 3,
+          "invalid_action": 7,
+          "output_limit": 1
+        },
+        "p50": 66.17428792350256,
+        "p95": 123.72136226200382,
+        "mean": 71.54030197656586
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 28,
+          "only_baseline": 47,
+          "delta_pp": -2.668539325842697,
+          "p": 0.03695490402736831
+        },
+        "false_finish": {
+          "only_pilot": 49,
+          "only_baseline": 31,
+          "delta_pp": 2.5280898876404496,
+          "p": 0.05666442634512114
+        },
+        "attempted_false_finish": {
+          "only_pilot": 49,
+          "only_baseline": 31,
+          "delta_pp": 2.5280898876404496,
+          "p": 0.05666442634512114
+        },
+        "finished_pass": {
+          "only_pilot": 28,
+          "only_baseline": 47,
+          "delta_pp": -2.668539325842697,
+          "p": 0.03695490402736831
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": -0.12780898876404495,
+          "lower": -0.26685393258426965,
+          "upper": 0.0056179775280898875
+        },
+        "calls": {
+          "delta_mean": -0.12640449438202248,
+          "lower": -0.2696629213483146,
+          "upper": 0.012640449438202247
+        },
+        "repeats": {
+          "delta_mean": 0.04353932584269663,
+          "lower": -0.06741573033707865,
+          "upper": 0.1601123595505618
+        },
+        "duplicate_events": {
+          "delta_mean": 0.0,
+          "lower": 0.0,
+          "upper": 0.0
+        },
+        "input_tokens": {
+          "delta_mean": 812.6783707865169,
+          "lower": 310.7457865168539,
+          "upper": 1315.198033707865
+        },
+        "output_tokens": {
+          "delta_mean": -2.859550561797753,
+          "lower": -10.22191011235955,
+          "upper": 4.485955056179775
+        },
+        "tokens": {
+          "delta_mean": 809.818820224719,
+          "lower": 300.42837078651684,
+          "upper": 1318.4648876404494
+        },
+        "elapsed": {
+          "delta_mean": -2.9038407071585333,
+          "lower": -4.185496682725846,
+          "upper": -1.6418427438597412
+        }
+      }
+    },
+    "after_112": {
+      "n": 600,
+      "baseline": {
+        "acc_final": 213,
+        "false_finish": 379,
+        "attempted_false_finish": 379,
+        "finished_pass": 213,
+        "turns": 5491,
+        "calls": 4892,
+        "repeats": 116,
+        "duplicate_events": 0,
+        "input_tokens": 14200797,
+        "output_tokens": 287934,
+        "tokens": 14488731,
+        "elapsed": 46932.333807755815,
+        "subtask_count": 1660,
+        "subtasks_passed": 1115,
+        "finish": 592,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 578,
+        "blocked_events": 0,
+        "retry_events": 2,
+        "stops": {
+          "all_completed": 592,
+          "turn_limit": 1,
+          "invalid_action": 7
+        },
+        "p50": 73.0191586774963,
+        "p95": 135.59208003401,
+        "mean": 78.22055634625968
+      },
+      "streampilot": {
+        "acc_final": 193,
+        "false_finish": 398,
+        "attempted_false_finish": 398,
+        "finished_pass": 193,
+        "turns": 5409,
+        "calls": 4811,
+        "repeats": 143,
+        "duplicate_events": 0,
+        "input_tokens": 14708897,
+        "output_tokens": 286685,
+        "tokens": 14995582,
+        "elapsed": 45130.956649366926,
+        "subtask_count": 1660,
+        "subtasks_passed": 1063,
+        "finish": 591,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 587,
+        "blocked_events": 0,
+        "retry_events": 3,
+        "stops": {
+          "all_completed": 591,
+          "output_limit": 1,
+          "turn_limit": 2,
+          "invalid_action": 6
+        },
+        "p50": 69.921334536004,
+        "p95": 127.06355839199387,
+        "mean": 75.2182610822782
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 24,
+          "only_baseline": 44,
+          "delta_pp": -3.3333333333333335,
+          "p": 0.02052693371370707
+        },
+        "false_finish": {
+          "only_pilot": 46,
+          "only_baseline": 27,
+          "delta_pp": 3.1666666666666665,
+          "p": 0.034415913668175036
+        },
+        "attempted_false_finish": {
+          "only_pilot": 46,
+          "only_baseline": 27,
+          "delta_pp": 3.1666666666666665,
+          "p": 0.034415913668175036
+        },
+        "finished_pass": {
+          "only_pilot": 24,
+          "only_baseline": 44,
+          "delta_pp": -3.3333333333333335,
+          "p": 0.02052693371370707
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": -0.13666666666666666,
+          "lower": -0.27166666666666667,
+          "upper": -0.0016666666666666668
+        },
+        "calls": {
+          "delta_mean": -0.135,
+          "lower": -0.2733333333333333,
+          "upper": 0.0033333333333333335
+        },
+        "repeats": {
+          "delta_mean": 0.045,
+          "lower": -0.06,
+          "upper": 0.155
+        },
+        "duplicate_events": {
+          "delta_mean": 0.0,
+          "lower": 0.0,
+          "upper": 0.0
+        },
+        "input_tokens": {
+          "delta_mean": 846.8333333333334,
+          "lower": 337.1333333333333,
+          "upper": 1366.605
+        },
+        "output_tokens": {
+          "delta_mean": -2.0816666666666666,
+          "lower": -9.545,
+          "upper": 5.63
+        },
+        "tokens": {
+          "delta_mean": 844.7516666666667,
+          "lower": 329.68833333333333,
+          "upper": 1370.7366666666667
+        },
+        "elapsed": {
+          "delta_mean": -3.0022952639814804,
+          "lower": -4.326500919467896,
+          "upper": -1.6887971041271763
+        }
+      }
+    },
+    "without_posting": {
+      "n": 605,
+      "baseline": {
+        "acc_final": 216,
+        "false_finish": 381,
+        "attempted_false_finish": 381,
+        "finished_pass": 216,
+        "turns": 5153,
+        "calls": 4550,
+        "repeats": 125,
+        "duplicate_events": 0,
+        "input_tokens": 12339960,
+        "output_tokens": 271703,
+        "tokens": 12611663,
+        "elapsed": 43836.37469869874,
+        "subtask_count": 1595,
+        "subtasks_passed": 1050,
+        "finish": 597,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 528,
+        "blocked_events": 0,
+        "retry_events": 2,
+        "stops": {
+          "all_completed": 597,
+          "turn_limit": 2,
+          "invalid_action": 6
+        },
+        "p50": 66.98759600899939,
+        "p95": 128.5585823959991,
+        "mean": 72.45681768379957
+      },
+      "streampilot": {
+        "acc_final": 201,
+        "false_finish": 395,
+        "attempted_false_finish": 395,
+        "finished_pass": 201,
+        "turns": 5090,
+        "calls": 4488,
+        "repeats": 160,
+        "duplicate_events": 0,
+        "input_tokens": 12881696,
+        "output_tokens": 271075,
+        "tokens": 13152771,
+        "elapsed": 42307.33329971088,
+        "subtask_count": 1595,
+        "subtasks_passed": 1004,
+        "finish": 596,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 534,
+        "blocked_events": 0,
+        "retry_events": 3,
+        "stops": {
+          "all_completed": 596,
+          "turn_limit": 3,
+          "invalid_action": 5,
+          "output_limit": 1
+        },
+        "p50": 63.9862469649961,
+        "p95": 122.40346826400491,
+        "mean": 69.92947652844774
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 21,
+          "only_baseline": 36,
+          "delta_pp": -2.479338842975207,
+          "p": 0.0627366803558285
+        },
+        "false_finish": {
+          "only_pilot": 38,
+          "only_baseline": 24,
+          "delta_pp": 2.3140495867768593,
+          "p": 0.09795444051950737
+        },
+        "attempted_false_finish": {
+          "only_pilot": 38,
+          "only_baseline": 24,
+          "delta_pp": 2.3140495867768593,
+          "p": 0.09795444051950737
+        },
+        "finished_pass": {
+          "only_pilot": 21,
+          "only_baseline": 36,
+          "delta_pp": -2.479338842975207,
+          "p": 0.0627366803558285
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": -0.10413223140495868,
+          "lower": -0.2578512396694215,
+          "upper": 0.047933884297520664
+        },
+        "calls": {
+          "delta_mean": -0.1024793388429752,
+          "lower": -0.2628099173553719,
+          "upper": 0.05619834710743802
+        },
+        "repeats": {
+          "delta_mean": 0.05785123966942149,
+          "lower": -0.06776859504132231,
+          "upper": 0.19669421487603306
+        },
+        "duplicate_events": {
+          "delta_mean": 0.0,
+          "lower": 0.0,
+          "upper": 0.0
+        },
+        "input_tokens": {
+          "delta_mean": 895.4314049586777,
+          "lower": 345.80495867768593,
+          "upper": 1472.8462809917355
+        },
+        "output_tokens": {
+          "delta_mean": -1.0380165289256198,
+          "lower": -9.300826446280992,
+          "upper": 7.507438016528925
+        },
+        "tokens": {
+          "delta_mean": 894.3933884297521,
+          "lower": 338.0082644628099,
+          "upper": 1477.8495867768595
+        },
+        "elapsed": {
+          "delta_mean": -2.5273411553518312,
+          "lower": -3.9128991732610996,
+          "upper": -1.0911311708693296
+        }
+      }
+    },
+    "both_pass": {
+      "n": 218,
+      "baseline": {
+        "acc_final": 218,
+        "false_finish": 0,
+        "attempted_false_finish": 0,
+        "finished_pass": 218,
+        "turns": 1758,
+        "calls": 1540,
+        "repeats": 32,
+        "duplicate_events": 0,
+        "input_tokens": 4079107,
+        "output_tokens": 88388,
+        "tokens": 4167495,
+        "elapsed": 14442.707189118912,
+        "subtask_count": 542,
+        "subtasks_passed": 542,
+        "finish": 218,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 182,
+        "blocked_events": 0,
+        "retry_events": 1,
+        "stops": {
+          "all_completed": 218
+        },
+        "p50": 61.03632557950186,
+        "p95": 108.50278539500141,
+        "mean": 66.25095040880235
+      },
+      "streampilot": {
+        "acc_final": 218,
+        "false_finish": 0,
+        "attempted_false_finish": 0,
+        "finished_pass": 218,
+        "turns": 1764,
+        "calls": 1546,
+        "repeats": 36,
+        "duplicate_events": 0,
+        "input_tokens": 4318307,
+        "output_tokens": 89279,
+        "tokens": 4407586,
+        "elapsed": 14140.20984092899,
+        "subtask_count": 542,
+        "subtasks_passed": 542,
+        "finish": 218,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 186,
+        "blocked_events": 0,
+        "retry_events": 0,
+        "stops": {
+          "all_completed": 218
+        },
+        "p50": 60.77912048299913,
+        "p95": 105.16605596500449,
+        "mean": 64.86334789416968
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        },
+        "false_finish": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        },
+        "attempted_false_finish": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        },
+        "finished_pass": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": 0.027522935779816515,
+          "lower": -0.05504587155963303,
+          "upper": 0.13761467889908258
+        },
+        "calls": {
+          "delta_mean": 0.027522935779816515,
+          "lower": -0.05504587155963303,
+          "upper": 0.13761467889908258
+        },
+        "repeats": {
+          "delta_mean": 0.01834862385321101,
+          "lower": -0.03669724770642202,
+          "upper": 0.10550458715596331
+        },
+        "duplicate_events": {
+          "delta_mean": 0.0,
+          "lower": 0.0,
+          "upper": 0.0
+        },
+        "input_tokens": {
+          "delta_mean": 1097.2477064220184,
+          "lower": 848.0321100917431,
+          "upper": 1403.5412844036698
+        },
+        "output_tokens": {
+          "delta_mean": 4.087155963302752,
+          "lower": -2.238532110091743,
+          "upper": 11.963302752293577
+        },
+        "tokens": {
+          "delta_mean": 1101.334862385321,
+          "lower": 846.1926605504588,
+          "upper": 1414.8577981651376
+        },
+        "elapsed": {
+          "delta_mean": -1.3876025146326674,
+          "lower": -2.7460697398073366,
+          "upper": 0.04182754273449205
+        }
+      }
+    },
+    "by_first_arm": {
+      "baseline": -4.013224637935196,
+      "streampilot": -1.79445677638187
+    }
+  },
+  "1": {
+    "all": {
+      "n": 712,
+      "baseline": {
+        "acc_final": 202,
+        "false_finish": 496,
+        "attempted_false_finish": 497,
+        "finished_pass": 202,
+        "turns": 6974,
+        "calls": 6268,
+        "repeats": 664,
+        "duplicate_events": 86,
+        "input_tokens": 18621987,
+        "output_tokens": 365717,
+        "tokens": 18987704,
+        "elapsed": 62031.87713069985,
+        "subtask_count": 1884,
+        "subtasks_passed": 1134,
+        "finish": 698,
+        "blocked": 0,
+        "invalid_finish": 1,
+        "event_calls": 767,
+        "blocked_events": 0,
+        "retry_events": 3,
+        "stops": {
+          "all_completed": 698,
+          "turn_limit": 6,
+          "invalid_action": 8
+        },
+        "p50": 76.19878923999204,
+        "p95": 178.1375065040047,
+        "mean": 87.1234229363762
+      },
+      "streampilot": {
+        "acc_final": 222,
+        "false_finish": 476,
+        "attempted_false_finish": 476,
+        "finished_pass": 222,
+        "turns": 6190,
+        "calls": 5469,
+        "repeats": 165,
+        "duplicate_events": 0,
+        "input_tokens": 16670674,
+        "output_tokens": 323398,
+        "tokens": 16994072,
+        "elapsed": 53123.941915145,
+        "subtask_count": 1884,
+        "subtasks_passed": 1175,
+        "finish": 698,
+        "blocked": 14,
+        "invalid_finish": 0,
+        "event_calls": 632,
+        "blocked_events": 3,
+        "retry_events": 8,
+        "stops": {
+          "all_completed": 698,
+          "guard_stalled": 3,
+          "invalid_action": 9,
+          "turn_limit": 2
+        },
+        "p50": 70.38154162700084,
+        "p95": 128.91103321399714,
+        "mean": 74.61227797070927
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 63,
+          "only_baseline": 43,
+          "delta_pp": 2.808988764044944,
+          "p": 0.06446359198949372
+        },
+        "false_finish": {
+          "only_pilot": 49,
+          "only_baseline": 69,
+          "delta_pp": -2.808988764044944,
+          "p": 0.07983431282819978
+        },
+        "attempted_false_finish": {
+          "only_pilot": 48,
+          "only_baseline": 69,
+          "delta_pp": -2.949438202247191,
+          "p": 0.063995910646795
+        },
+        "finished_pass": {
+          "only_pilot": 63,
+          "only_baseline": 43,
+          "delta_pp": 2.808988764044944,
+          "p": 0.06446359198949372
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": -1.101123595505618,
+          "lower": -1.3103932584269662,
+          "upper": -0.9044943820224719
+        },
+        "calls": {
+          "delta_mean": -1.122191011235955,
+          "lower": -1.3328651685393258,
+          "upper": -0.922752808988764
+        },
+        "repeats": {
+          "delta_mean": -0.7008426966292135,
+          "lower": -0.8918539325842697,
+          "upper": -0.526685393258427
+        },
+        "duplicate_events": {
+          "delta_mean": -0.12078651685393259,
+          "lower": -0.16432584269662923,
+          "upper": -0.08286516853932584
+        },
+        "input_tokens": {
+          "delta_mean": -2740.608146067416,
+          "lower": -3604.8848314606744,
+          "upper": -1922.688202247191
+        },
+        "output_tokens": {
+          "delta_mean": -59.436797752808985,
+          "lower": -70.92275280898876,
+          "upper": -48.34691011235955
+        },
+        "tokens": {
+          "delta_mean": -2800.044943820225,
+          "lower": -3674.300561797753,
+          "upper": -1971.2120786516855
+        },
+        "elapsed": {
+          "delta_mean": -12.511144965666931,
+          "lower": -14.559862932435168,
+          "upper": -10.535441381475547
+        }
+      }
+    },
+    "after_112": {
+      "n": 600,
+      "baseline": {
+        "acc_final": 157,
+        "false_finish": 431,
+        "attempted_false_finish": 432,
+        "finished_pass": 157,
+        "turns": 6149,
+        "calls": 5554,
+        "repeats": 597,
+        "duplicate_events": 83,
+        "input_tokens": 17056128,
+        "output_tokens": 324687,
+        "tokens": 17380815,
+        "elapsed": 55241.14324783691,
+        "subtask_count": 1660,
+        "subtasks_passed": 994,
+        "finish": 588,
+        "blocked": 0,
+        "invalid_finish": 1,
+        "event_calls": 702,
+        "blocked_events": 0,
+        "retry_events": 3,
+        "stops": {
+          "all_completed": 588,
+          "turn_limit": 5,
+          "invalid_action": 7
+        },
+        "p50": 80.40127247900818,
+        "p95": 182.59173811599612,
+        "mean": 92.06857207972818
+      },
+      "streampilot": {
+        "acc_final": 174,
+        "false_finish": 414,
+        "attempted_false_finish": 414,
+        "finished_pass": 174,
+        "turns": 5425,
+        "calls": 4818,
+        "repeats": 145,
+        "duplicate_events": 0,
+        "input_tokens": 15164930,
+        "output_tokens": 285104,
+        "tokens": 15450034,
+        "elapsed": 46922.04639428905,
+        "subtask_count": 1660,
+        "subtasks_passed": 1035,
+        "finish": 588,
+        "blocked": 11,
+        "invalid_finish": 0,
+        "event_calls": 565,
+        "blocked_events": 3,
+        "retry_events": 7,
+        "stops": {
+          "guard_stalled": 2,
+          "all_completed": 588,
+          "turn_limit": 2,
+          "invalid_action": 8
+        },
+        "p50": 73.65523724599916,
+        "p95": 132.5417649759911,
+        "mean": 78.20341065714841
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 53,
+          "only_baseline": 36,
+          "delta_pp": 2.8333333333333335,
+          "p": 0.08932073673118934
+        },
+        "false_finish": {
+          "only_pilot": 41,
+          "only_baseline": 58,
+          "delta_pp": -2.8333333333333335,
+          "p": 0.1073515865331888
+        },
+        "attempted_false_finish": {
+          "only_pilot": 40,
+          "only_baseline": 58,
+          "delta_pp": -3.0,
+          "p": 0.08541058911280434
+        },
+        "finished_pass": {
+          "only_pilot": 53,
+          "only_baseline": 36,
+          "delta_pp": 2.8333333333333335,
+          "p": 0.08932073673118934
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": -1.2066666666666668,
+          "lower": -1.4366666666666668,
+          "upper": -0.9833333333333333
+        },
+        "calls": {
+          "delta_mean": -1.2266666666666666,
+          "lower": -1.4583333333333333,
+          "upper": -1.0016666666666667
+        },
+        "repeats": {
+          "delta_mean": -0.7533333333333333,
+          "lower": -0.96,
+          "upper": -0.5533333333333333
+        },
+        "duplicate_events": {
+          "delta_mean": -0.13833333333333334,
+          "lower": -0.18833333333333332,
+          "upper": -0.09333333333333334
+        },
+        "input_tokens": {
+          "delta_mean": -3151.9966666666664,
+          "lower": -4137.466666666666,
+          "upper": -2207.221666666667
+        },
+        "output_tokens": {
+          "delta_mean": -65.97166666666666,
+          "lower": -78.73666666666666,
+          "upper": -53.333333333333336
+        },
+        "tokens": {
+          "delta_mean": -3217.9683333333332,
+          "lower": -4212.168333333333,
+          "upper": -2260.7933333333335
+        },
+        "elapsed": {
+          "delta_mean": -13.865161422579767,
+          "lower": -16.103600517776457,
+          "upper": -11.631543449537881
+        }
+      }
+    },
+    "without_posting": {
+      "n": 605,
+      "baseline": {
+        "acc_final": 163,
+        "false_finish": 430,
+        "attempted_false_finish": 431,
+        "finished_pass": 163,
+        "turns": 5733,
+        "calls": 5134,
+        "repeats": 560,
+        "duplicate_events": 75,
+        "input_tokens": 14730510,
+        "output_tokens": 304128,
+        "tokens": 15034638,
+        "elapsed": 51114.64681678283,
+        "subtask_count": 1595,
+        "subtasks_passed": 938,
+        "finish": 593,
+        "blocked": 0,
+        "invalid_finish": 1,
+        "event_calls": 626,
+        "blocked_events": 0,
+        "retry_events": 3,
+        "stops": {
+          "all_completed": 593,
+          "turn_limit": 6,
+          "invalid_action": 6
+        },
+        "p50": 73.85231841499626,
+        "p95": 178.46261569600028,
+        "mean": 84.48701953187245
+      },
+      "streampilot": {
+        "acc_final": 179,
+        "false_finish": 414,
+        "attempted_false_finish": 414,
+        "finished_pass": 179,
+        "turns": 5107,
+        "calls": 4493,
+        "repeats": 142,
+        "duplicate_events": 0,
+        "input_tokens": 13264095,
+        "output_tokens": 270311,
+        "tokens": 13534406,
+        "elapsed": 44009.961752579984,
+        "subtask_count": 1595,
+        "subtasks_passed": 974,
+        "finish": 593,
+        "blocked": 14,
+        "invalid_finish": 0,
+        "event_calls": 520,
+        "blocked_events": 3,
+        "retry_events": 8,
+        "stops": {
+          "all_completed": 593,
+          "guard_stalled": 3,
+          "invalid_action": 7,
+          "turn_limit": 2
+        },
+        "p50": 67.55743661099405,
+        "p95": 124.18383552400337,
+        "mean": 72.7437384340165
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 49,
+          "only_baseline": 33,
+          "delta_pp": 2.644628099173554,
+          "p": 0.09703091129729906
+        },
+        "false_finish": {
+          "only_pilot": 39,
+          "only_baseline": 55,
+          "delta_pp": -2.644628099173554,
+          "p": 0.12137111297242877
+        },
+        "attempted_false_finish": {
+          "only_pilot": 38,
+          "only_baseline": 55,
+          "delta_pp": -2.809917355371901,
+          "p": 0.09656519729770464
+        },
+        "finished_pass": {
+          "only_pilot": 49,
+          "only_baseline": 33,
+          "delta_pp": 2.644628099173554,
+          "p": 0.09703091129729906
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": -1.034710743801653,
+          "lower": -1.256198347107438,
+          "upper": -0.8181818181818182
+        },
+        "calls": {
+          "delta_mean": -1.059504132231405,
+          "lower": -1.284297520661157,
+          "upper": -0.8396694214876033
+        },
+        "repeats": {
+          "delta_mean": -0.6909090909090909,
+          "lower": -0.8925619834710744,
+          "upper": -0.49421487603305786
+        },
+        "duplicate_events": {
+          "delta_mean": -0.12396694214876033,
+          "lower": -0.171900826446281,
+          "upper": -0.08099173553719008
+        },
+        "input_tokens": {
+          "delta_mean": -2423.8264462809916,
+          "lower": -3345.7371900826447,
+          "upper": -1518.9223140495867
+        },
+        "output_tokens": {
+          "delta_mean": -55.89586776859504,
+          "lower": -68.26611570247934,
+          "upper": -43.87768595041322
+        },
+        "tokens": {
+          "delta_mean": -2479.7223140495867,
+          "lower": -3412.8578512396693,
+          "upper": -1563.9421487603306
+        },
+        "elapsed": {
+          "delta_mean": -11.74328109785594,
+          "lower": -13.922241153887377,
+          "upper": -9.665394612971582
+        }
+      }
+    },
+    "both_pass": {
+      "n": 159,
+      "baseline": {
+        "acc_final": 159,
+        "false_finish": 0,
+        "attempted_false_finish": 0,
+        "finished_pass": 159,
+        "turns": 1353,
+        "calls": 1194,
+        "repeats": 89,
+        "duplicate_events": 7,
+        "input_tokens": 3202546,
+        "output_tokens": 67910,
+        "tokens": 3270456,
+        "elapsed": 11463.752298100968,
+        "subtask_count": 391,
+        "subtasks_passed": 391,
+        "finish": 159,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 108,
+        "blocked_events": 0,
+        "retry_events": 0,
+        "stops": {
+          "all_completed": 159
+        },
+        "p50": 64.73998826900788,
+        "p95": 138.75641707799514,
+        "mean": 72.09907105723879
+      },
+      "streampilot": {
+        "acc_final": 159,
+        "false_finish": 0,
+        "attempted_false_finish": 0,
+        "finished_pass": 159,
+        "turns": 1249,
+        "calls": 1090,
+        "repeats": 25,
+        "duplicate_events": 0,
+        "input_tokens": 3070598,
+        "output_tokens": 62940,
+        "tokens": 3133538,
+        "elapsed": 10323.862034562058,
+        "subtask_count": 391,
+        "subtasks_passed": 391,
+        "finish": 159,
+        "blocked": 0,
+        "invalid_finish": 0,
+        "event_calls": 98,
+        "blocked_events": 0,
+        "retry_events": 0,
+        "stops": {
+          "all_completed": 159
+        },
+        "p50": 58.17046296499029,
+        "p95": 115.1557573809987,
+        "mean": 64.92994990290603
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        },
+        "false_finish": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        },
+        "attempted_false_finish": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        },
+        "finished_pass": {
+          "only_pilot": 0,
+          "only_baseline": 0,
+          "delta_pp": 0.0,
+          "p": 1.0
+        }
+      },
+      "paired": {
+        "turns": {
+          "delta_mean": -0.6540880503144654,
+          "lower": -0.9245283018867925,
+          "upper": -0.4025157232704403
+        },
+        "calls": {
+          "delta_mean": -0.6540880503144654,
+          "lower": -0.9245283018867925,
+          "upper": -0.4025157232704403
+        },
+        "repeats": {
+          "delta_mean": -0.4025157232704403,
+          "lower": -0.6477987421383647,
+          "upper": -0.18867924528301888
+        },
+        "duplicate_events": {
+          "delta_mean": -0.0440251572327044,
+          "lower": -0.10062893081761007,
+          "upper": -0.006289308176100629
+        },
+        "input_tokens": {
+          "delta_mean": -829.8616352201258,
+          "lower": -1853.1698113207547,
+          "upper": 98.96855345911949
+        },
+        "output_tokens": {
+          "delta_mean": -31.257861635220127,
+          "lower": -45.60377358490566,
+          "upper": -17.169811320754718
+        },
+        "tokens": {
+          "delta_mean": -861.1194968553459,
+          "lower": -1895.314465408805,
+          "upper": 80.84276729559748
+        },
+        "elapsed": {
+          "delta_mean": -7.169121154332764,
+          "lower": -9.845093238980267,
+          "upper": -4.6060104781949205
+        }
+      }
+    },
+    "by_first_arm": {
+      "baseline": -12.955289884940928,
+      "streampilot": -12.067000046392934
+    }
+  }
+}

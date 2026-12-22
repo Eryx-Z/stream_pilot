@@ -1,0 +1,112 @@
+{
+  "acc_final": {
+    "baseline": 2,
+    "baseline_only": 1,
+    "both": 1,
+    "delta_pp": 6.25,
+    "n": 16,
+    "neither": 12,
+    "streampilot": 3,
+    "streampilot_only": 2
+  },
+  "agents": {
+    "baseline": {
+      "calls": 138,
+      "input_tokens": 322927,
+      "output_tokens": 5622,
+      "passed": 2,
+      "repeated_calls": 26,
+      "returned": 138,
+      "stops": {
+        "all_completed": 14,
+        "invalid_action": 1,
+        "turn_limit": 1
+      },
+      "subtask_count": 42,
+      "subtasks_passed": 23,
+      "summary_canonical_sha256": "5aa70d308cecdbdecf2b23b7bf74404d4f2338b84cba483a72444dc883ed0382",
+      "task_count": 16,
+      "turns": 153
+    },
+    "streampilot": {
+      "calls": 105,
+      "input_tokens": 248437,
+      "output_tokens": 4260,
+      "passed": 3,
+      "policy_version": 3,
+      "repeated_calls": 3,
+      "returned": 105,
+      "stops": {
+        "all_completed": 16
+      },
+      "subtask_count": 42,
+      "subtasks_passed": 23,
+      "summary_canonical_sha256": "7d2bd5c072cebaba608101a83e121a8d170688a5dd3cf8f1bd43ddabde1cf2a7",
+      "task_count": 16,
+      "turns": 121
+    }
+  },
+  "by_subtask_count": {
+    "2": {
+      "baseline": 1,
+      "baseline_only": 1,
+      "both": 0,
+      "delta_pp": 16.6667,
+      "n": 6,
+      "neither": 3,
+      "streampilot": 2,
+      "streampilot_only": 2
+    },
+    "3": {
+      "baseline": 1,
+      "baseline_only": 0,
+      "both": 1,
+      "delta_pp": 0.0,
+      "n": 10,
+      "neither": 9,
+      "streampilot": 1,
+      "streampilot_only": 0
+    }
+  },
+  "gained": [
+    "DSACM_8#DSACM_30",
+    "posting_3#posting_12"
+  ],
+  "lost": [
+    "DSACM_3#DSACM_42"
+  ],
+  "settings": {
+    "base_url": "http://127.0.0.1:18086/v1",
+    "delay": 0,
+    "generation": {
+      "cache_prompt": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "max_tokens": 1024,
+      "response_format": {
+        "type": "json_object"
+      },
+      "seed": 20261218,
+      "stream": false,
+      "temperature": 0
+    },
+    "input_sha256": "c050f52aafa6426bc559abd25fd02c172fc42ee414ba13558f28211c04e2e1a0",
+    "max_turns": 26,
+    "model": "Qwen/Qwen4-35B-A3B",
+    "runner": {
+      "filter_func": true,
+      "is_local": true,
+      "max_interact_epoch": 25,
+      "max_time": 0,
+      "max_workers": 1,
+      "min_time": 0,
+      "model_name": "Qwen/Qwen4-35B-A3B",
+      "task_nums": 16,
+      "temperature": 0,
+      "timeout_seconds": 120
+    },
+    "source": "0177f26aa05a6a2c887d4e68382b235ca97ddce0"
+  },
+  "suite": "asynctool"
+}

@@ -1,0 +1,4290 @@
+{
+  "model": "Qwen/Qwen4-35B-A3B",
+  "seed": 20261222,
+  "context": 65536,
+  "generation": {
+    "temperature": 0,
+    "seed": 20261218,
+    "max_tokens": 1024,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "limits": {
+    "max_requests": 4,
+    "max_tools": 8,
+    "model_timeout_s": 45,
+    "read_timeout_s": 5
+  },
+  "timeout": 60,
+  "read_concurrency": 4,
+  "clients": 12,
+  "wheel_sha256": "0211666bd8f3d3029fa8c8f5a0c93bfd3e488f362a08b89881f347498392c74d",
+  "protocol_sha256": "1e7da0d3130c13661c7d3b80f6cdc195d07ebe486412834b7dc3e95a03421ee6",
+  "runner_sha256": "b63bd68bb84b4712a3af638ae99eeaff5aaa26a60ebf875de023ee6e689ac7b5",
+  "schedulers_sha256": "c440535112929703f689b40b60d8c9524ea1f751743004e8b1c6eaa217eb5313",
+  "cases": [
+    {
+      "name": "travel-00",
+      "domain": "travel",
+      "records": {
+        "FL9092": 53,
+        "FL4108": 899,
+        "FL2491": 869,
+        "FL9478": 872
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL9092、FL4108、FL2491、FL9478。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-01",
+      "domain": "travel",
+      "records": {
+        "FL4522": 927,
+        "FL8822": 371,
+        "FL9519": 185,
+        "FL9938": 325
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL4522、FL8822、FL9519、FL9938。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-02",
+      "domain": "travel",
+      "records": {
+        "FL3491": 706,
+        "FL7295": 255,
+        "FL2565": 561,
+        "FL3700": 230
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL3491、FL7295、FL2565、FL3700。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-03",
+      "domain": "travel",
+      "records": {
+        "FL6574": 876,
+        "FL3671": 182,
+        "FL8867": 284,
+        "FL4783": 255
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL6574、FL3671、FL8867、FL4783。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-04",
+      "domain": "travel",
+      "records": {
+        "FL2528": 446,
+        "FL1746": 912,
+        "FL8032": 387,
+        "FL2623": 136
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL2528、FL1746、FL8032、FL2623。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-05",
+      "domain": "travel",
+      "records": {
+        "FL4770": 299,
+        "FL3873": 749,
+        "FL2928": 392,
+        "FL3566": 825
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL4770、FL3873、FL2928、FL3566。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-06",
+      "domain": "travel",
+      "records": {
+        "FL8801": 325,
+        "FL6217": 958,
+        "FL5389": 845,
+        "FL2725": 528
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL8801、FL6217、FL5389、FL2725。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-07",
+      "domain": "travel",
+      "records": {
+        "FL2206": 743,
+        "FL1489": 932,
+        "FL1064": 514,
+        "FL1583": 423
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL2206、FL1489、FL1064、FL1583。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-08",
+      "domain": "travel",
+      "records": {
+        "FL1186": 294,
+        "FL9248": 850,
+        "FL2796": 888,
+        "FL2962": 954
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL1186、FL9248、FL2796、FL2962。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-09",
+      "domain": "travel",
+      "records": {
+        "FL2318": 326,
+        "FL9377": 572,
+        "FL8711": 678,
+        "FL7967": 316
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL2318、FL9377、FL8711、FL7967。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-10",
+      "domain": "travel",
+      "records": {
+        "FL4736": 751,
+        "FL7260": 906,
+        "FL4285": 960,
+        "FL7889": 120
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL4736、FL7260、FL4285、FL7889。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-11",
+      "domain": "travel",
+      "records": {
+        "FL1716": 484,
+        "FL2120": 495,
+        "FL1536": 880,
+        "FL3711": 367
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL1716、FL2120、FL1536、FL3711。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-12",
+      "domain": "travel",
+      "records": {
+        "FL1238": 461,
+        "FL1798": 294,
+        "FL9402": 406,
+        "FL9247": 174
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL1238、FL1798、FL9402、FL9247。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-13",
+      "domain": "travel",
+      "records": {
+        "FL5924": 327,
+        "FL4068": 845,
+        "FL9555": 123,
+        "FL8779": 130
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL5924、FL4068、FL9555、FL8779。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-14",
+      "domain": "travel",
+      "records": {
+        "FL8619": 767,
+        "FL2713": 369,
+        "FL2470": 117,
+        "FL1654": 485
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL8619、FL2713、FL2470、FL1654。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-15",
+      "domain": "travel",
+      "records": {
+        "FL9234": 793,
+        "FL1378": 875,
+        "FL9087": 104,
+        "FL1026": 117
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL9234、FL1378、FL9087、FL1026。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-16",
+      "domain": "travel",
+      "records": {
+        "FL8375": 729,
+        "FL8560": 627,
+        "FL7506": 201,
+        "FL3338": 257
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL8375、FL8560、FL7506、FL3338。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-17",
+      "domain": "travel",
+      "records": {
+        "FL2072": 603,
+        "FL7157": 508,
+        "FL8402": 889,
+        "FL7357": 295
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL2072、FL7157、FL8402、FL7357。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-18",
+      "domain": "travel",
+      "records": {
+        "FL2533": 236,
+        "FL4111": 247,
+        "FL1230": 384,
+        "FL7952": 557
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL2533、FL4111、FL1230、FL7952。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "travel-19",
+      "domain": "travel",
+      "records": {
+        "FL2473": 266,
+        "FL4050": 597,
+        "FL7197": 634,
+        "FL4384": 188
+      },
+      "goal": "请按顺序查询这四条航班记录的飞行时长（分钟），编号为FL2473、FL4050、FL7197、FL4384。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-00",
+      "domain": "library",
+      "records": {
+        "BK7037": 1330,
+        "BK8178": 759,
+        "BK3427": 696,
+        "BK5211": 1078
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK7037、BK8178、BK3427、BK5211。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-01",
+      "domain": "library",
+      "records": {
+        "BK5386": 1391,
+        "BK2427": 1182,
+        "BK4313": 947,
+        "BK7712": 219
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK5386、BK2427、BK4313、BK7712。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-02",
+      "domain": "library",
+      "records": {
+        "BK3601": 135,
+        "BK2057": 744,
+        "BK6297": 980,
+        "BK6158": 817
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK3601、BK2057、BK6297、BK6158。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-03",
+      "domain": "library",
+      "records": {
+        "BK3207": 74,
+        "BK1796": 1310,
+        "BK2818": 139,
+        "BK4031": 570
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK3207、BK1796、BK2818、BK4031。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-04",
+      "domain": "library",
+      "records": {
+        "BK6865": 1175,
+        "BK8986": 914,
+        "BK4247": 735,
+        "BK1039": 113
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK6865、BK8986、BK4247、BK1039。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-05",
+      "domain": "library",
+      "records": {
+        "BK4089": 799,
+        "BK2266": 487,
+        "BK9998": 504,
+        "BK1046": 562
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK4089、BK2266、BK9998、BK1046。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-06",
+      "domain": "library",
+      "records": {
+        "BK8727": 1153,
+        "BK9064": 1152,
+        "BK5861": 811,
+        "BK2888": 1257
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK8727、BK9064、BK5861、BK2888。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-07",
+      "domain": "library",
+      "records": {
+        "BK3579": 667,
+        "BK3567": 1140,
+        "BK5204": 543,
+        "BK7799": 1034
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK3579、BK3567、BK5204、BK7799。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-08",
+      "domain": "library",
+      "records": {
+        "BK8515": 188,
+        "BK7433": 641,
+        "BK8375": 521,
+        "BK1154": 240
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK8515、BK7433、BK8375、BK1154。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-09",
+      "domain": "library",
+      "records": {
+        "BK7179": 1301,
+        "BK6006": 761,
+        "BK2068": 1245,
+        "BK1517": 415
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK7179、BK6006、BK2068、BK1517。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-10",
+      "domain": "library",
+      "records": {
+        "BK5679": 1158,
+        "BK6861": 720,
+        "BK5173": 929,
+        "BK9041": 1339
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK5679、BK6861、BK5173、BK9041。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-11",
+      "domain": "library",
+      "records": {
+        "BK6842": 315,
+        "BK8972": 1161,
+        "BK3131": 820,
+        "BK9636": 539
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK6842、BK8972、BK3131、BK9636。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-12",
+      "domain": "library",
+      "records": {
+        "BK7167": 1258,
+        "BK8625": 1216,
+        "BK8871": 1205,
+        "BK6191": 706
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK7167、BK8625、BK8871、BK6191。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-13",
+      "domain": "library",
+      "records": {
+        "BK2038": 224,
+        "BK5385": 574,
+        "BK6125": 1031,
+        "BK6090": 1150
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK2038、BK5385、BK6125、BK6090。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-14",
+      "domain": "library",
+      "records": {
+        "BK3292": 394,
+        "BK5729": 1393,
+        "BK8545": 623,
+        "BK7208": 1300
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK3292、BK5729、BK8545、BK7208。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-15",
+      "domain": "library",
+      "records": {
+        "BK8080": 1014,
+        "BK6290": 162,
+        "BK3688": 1500,
+        "BK2360": 284
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK8080、BK6290、BK3688、BK2360。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-16",
+      "domain": "library",
+      "records": {
+        "BK7793": 1056,
+        "BK7706": 412,
+        "BK8931": 271,
+        "BK8866": 749
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK7793、BK7706、BK8931、BK8866。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-17",
+      "domain": "library",
+      "records": {
+        "BK5238": 764,
+        "BK7631": 243,
+        "BK7940": 799,
+        "BK6098": 350
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK5238、BK7631、BK7940、BK6098。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-18",
+      "domain": "library",
+      "records": {
+        "BK9546": 608,
+        "BK9260": 1403,
+        "BK5296": 557,
+        "BK4695": 1101
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK9546、BK9260、BK5296、BK4695。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "library-19",
+      "domain": "library",
+      "records": {
+        "BK8960": 152,
+        "BK1652": 310,
+        "BK5840": 874,
+        "BK5388": 1439
+      },
+      "goal": "请按顺序查询这四条图书记录的页数，编号为BK8960、BK1652、BK5840、BK5388。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-00",
+      "domain": "finance",
+      "records": {
+        "FR5540": 60002,
+        "FR1140": 21037,
+        "FR5097": 97131,
+        "FR2278": 94784
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR5540、FR1140、FR5097、FR2278。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-01",
+      "domain": "finance",
+      "records": {
+        "FR3744": 80136,
+        "FR9976": 37700,
+        "FR4478": 8195,
+        "FR7156": 50278
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR3744、FR9976、FR4478、FR7156。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-02",
+      "domain": "finance",
+      "records": {
+        "FR5782": 64904,
+        "FR2344": 14546,
+        "FR4947": 50794,
+        "FR4976": 49936
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR5782、FR2344、FR4947、FR4976。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-03",
+      "domain": "finance",
+      "records": {
+        "FR8804": 68265,
+        "FR7703": 7103,
+        "FR5207": 80799,
+        "FR4580": 36665
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR8804、FR7703、FR5207、FR4580。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-04",
+      "domain": "finance",
+      "records": {
+        "FR3439": 11256,
+        "FR5052": 4765,
+        "FR1768": 59301,
+        "FR5559": 82868
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR3439、FR5052、FR1768、FR5559。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-05",
+      "domain": "finance",
+      "records": {
+        "FR4450": 17224,
+        "FR6123": 77591,
+        "FR7684": 28710,
+        "FR8533": 36432
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR4450、FR6123、FR7684、FR8533。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-06",
+      "domain": "finance",
+      "records": {
+        "FR8470": 78396,
+        "FR8087": 87285,
+        "FR6221": 89531,
+        "FR9138": 49896
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR8470、FR8087、FR6221、FR9138。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-07",
+      "domain": "finance",
+      "records": {
+        "FR4789": 96923,
+        "FR9847": 43450,
+        "FR4349": 90793,
+        "FR4258": 75604
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR4789、FR9847、FR4349、FR4258。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-08",
+      "domain": "finance",
+      "records": {
+        "FR3434": 1789,
+        "FR9881": 57368,
+        "FR5760": 60418,
+        "FR9044": 19841
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR3434、FR9881、FR5760、FR9044。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-09",
+      "domain": "finance",
+      "records": {
+        "FR4859": 3315,
+        "FR3578": 2435,
+        "FR2858": 19075,
+        "FR4549": 87631
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR4859、FR3578、FR2858、FR4549。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-10",
+      "domain": "finance",
+      "records": {
+        "FR1261": 6716,
+        "FR8771": 79508,
+        "FR9035": 11270,
+        "FR5181": 92713
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR1261、FR8771、FR9035、FR5181。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-11",
+      "domain": "finance",
+      "records": {
+        "FR8450": 77127,
+        "FR5798": 78806,
+        "FR3560": 2349,
+        "FR3342": 26384
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR8450、FR5798、FR3560、FR3342。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-12",
+      "domain": "finance",
+      "records": {
+        "FR8851": 48312,
+        "FR4354": 54477,
+        "FR8773": 37401,
+        "FR3368": 70551
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR8851、FR4354、FR8773、FR3368。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-13",
+      "domain": "finance",
+      "records": {
+        "FR5543": 31911,
+        "FR9137": 13083,
+        "FR5402": 94731,
+        "FR5695": 27873
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR5543、FR9137、FR5402、FR5695。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-14",
+      "domain": "finance",
+      "records": {
+        "FR5950": 28649,
+        "FR5661": 85292,
+        "FR4473": 38259,
+        "FR9359": 36827
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR5950、FR5661、FR4473、FR9359。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-15",
+      "domain": "finance",
+      "records": {
+        "FR3072": 58133,
+        "FR9387": 84691,
+        "FR4666": 78312,
+        "FR7477": 88260
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR3072、FR9387、FR4666、FR7477。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-16",
+      "domain": "finance",
+      "records": {
+        "FR1603": 18753,
+        "FR1839": 12119,
+        "FR5979": 54985,
+        "FR9350": 36296
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR1603、FR1839、FR5979、FR9350。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-17",
+      "domain": "finance",
+      "records": {
+        "FR1594": 96091,
+        "FR2577": 68955,
+        "FR6767": 96173,
+        "FR3562": 35051
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR1594、FR2577、FR6767、FR3562。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-18",
+      "domain": "finance",
+      "records": {
+        "FR1223": 59987,
+        "FR4382": 64142,
+        "FR7964": 40342,
+        "FR6976": 50741
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR1223、FR4382、FR7964、FR6976。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    },
+    {
+      "name": "finance-19",
+      "domain": "finance",
+      "records": {
+        "FR6011": 15364,
+        "FR4372": 42293,
+        "FR1142": 8318,
+        "FR5708": 62488
+      },
+      "goal": "请按顺序查询这四条财报记录的营业收入（万元），编号为FR6011、FR4372、FR1142、FR5708。首轮按所列顺序同时发出四个独立查询，每个编号查询一次。收到全部结果后，按题目顺序仅输出由四个整数组成的 JSON 数组。"
+    }
+  ],
+  "jobs": [
+    {
+      "case": "travel-11",
+      "wave": 0,
+      "lane": 0,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FL1716": 0,
+        "FL2120": 0,
+        "FL1536": 0,
+        "FL3711": 0
+      }
+    },
+    {
+      "case": "finance-05",
+      "wave": 0,
+      "lane": 1,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FR4450": 1200,
+        "FR6123": 100,
+        "FR7684": 100,
+        "FR8533": 100
+      }
+    },
+    {
+      "case": "library-13",
+      "wave": 0,
+      "lane": 2,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "BK2038": 0,
+        "BK5385": 0,
+        "BK6125": 0,
+        "BK6090": 0
+      }
+    },
+    {
+      "case": "finance-08",
+      "wave": 0,
+      "lane": 3,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FR3434": 0,
+        "FR9881": 0,
+        "FR5760": 0,
+        "FR9044": 0
+      }
+    },
+    {
+      "case": "travel-14",
+      "wave": 0,
+      "lane": 4,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FL8619": 0,
+        "FL2713": 0,
+        "FL2470": 0,
+        "FL1654": 0
+      }
+    },
+    {
+      "case": "library-10",
+      "wave": 0,
+      "lane": 5,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "BK5679": 0,
+        "BK6861": 0,
+        "BK5173": 0,
+        "BK9041": 0
+      }
+    },
+    {
+      "case": "travel-06",
+      "wave": 0,
+      "lane": 6,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FL8801": 100,
+        "FL6217": 100,
+        "FL5389": 100,
+        "FL2725": 1200
+      }
+    },
+    {
+      "case": "library-08",
+      "wave": 0,
+      "lane": 7,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8515": 100,
+        "BK7433": 100,
+        "BK8375": 100,
+        "BK1154": 1200
+      }
+    },
+    {
+      "case": "library-03",
+      "wave": 0,
+      "lane": 8,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK3207": 1200,
+        "BK1796": 100,
+        "BK2818": 100,
+        "BK4031": 100
+      }
+    },
+    {
+      "case": "travel-15",
+      "wave": 0,
+      "lane": 9,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9234": 100,
+        "FL1378": 100,
+        "FL9087": 1200,
+        "FL1026": 100
+      }
+    },
+    {
+      "case": "finance-13",
+      "wave": 0,
+      "lane": 10,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5543": 100,
+        "FR9137": 1200,
+        "FR5402": 100,
+        "FR5695": 100
+      }
+    },
+    {
+      "case": "finance-03",
+      "wave": 0,
+      "lane": 11,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FR8804": 0,
+        "FR7703": 0,
+        "FR5207": 0,
+        "FR4580": 0
+      }
+    },
+    {
+      "case": "travel-11",
+      "wave": 1,
+      "lane": 0,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FL1716": 0,
+        "FL2120": 0,
+        "FL1536": 0,
+        "FL3711": 0
+      }
+    },
+    {
+      "case": "finance-05",
+      "wave": 1,
+      "lane": 1,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FR4450": 1200,
+        "FR6123": 100,
+        "FR7684": 100,
+        "FR8533": 100
+      }
+    },
+    {
+      "case": "library-13",
+      "wave": 1,
+      "lane": 2,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "BK2038": 100,
+        "BK5385": 100,
+        "BK6125": 1200,
+        "BK6090": 100
+      }
+    },
+    {
+      "case": "finance-08",
+      "wave": 1,
+      "lane": 3,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FR3434": 0,
+        "FR9881": 0,
+        "FR5760": 0,
+        "FR9044": 0
+      }
+    },
+    {
+      "case": "travel-14",
+      "wave": 1,
+      "lane": 4,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FL8619": 100,
+        "FL2713": 1200,
+        "FL2470": 100,
+        "FL1654": 100
+      }
+    },
+    {
+      "case": "library-10",
+      "wave": 1,
+      "lane": 5,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "BK5679": 0,
+        "BK6861": 0,
+        "BK5173": 0,
+        "BK9041": 0
+      }
+    },
+    {
+      "case": "travel-06",
+      "wave": 1,
+      "lane": 6,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FL8801": 0,
+        "FL6217": 0,
+        "FL5389": 0,
+        "FL2725": 0
+      }
+    },
+    {
+      "case": "library-08",
+      "wave": 1,
+      "lane": 7,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8515": 100,
+        "BK7433": 100,
+        "BK8375": 100,
+        "BK1154": 1200
+      }
+    },
+    {
+      "case": "library-03",
+      "wave": 1,
+      "lane": 8,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK3207": 0,
+        "BK1796": 0,
+        "BK2818": 0,
+        "BK4031": 0
+      }
+    },
+    {
+      "case": "travel-15",
+      "wave": 1,
+      "lane": 9,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9234": 100,
+        "FL1378": 100,
+        "FL9087": 1200,
+        "FL1026": 100
+      }
+    },
+    {
+      "case": "finance-13",
+      "wave": 1,
+      "lane": 10,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5543": 0,
+        "FR9137": 0,
+        "FR5402": 0,
+        "FR5695": 0
+      }
+    },
+    {
+      "case": "finance-03",
+      "wave": 1,
+      "lane": 11,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FR8804": 100,
+        "FR7703": 100,
+        "FR5207": 100,
+        "FR4580": 1200
+      }
+    },
+    {
+      "case": "travel-11",
+      "wave": 2,
+      "lane": 0,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FL1716": 1200,
+        "FL2120": 100,
+        "FL1536": 100,
+        "FL3711": 100
+      }
+    },
+    {
+      "case": "finance-05",
+      "wave": 2,
+      "lane": 1,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FR4450": 0,
+        "FR6123": 0,
+        "FR7684": 0,
+        "FR8533": 0
+      }
+    },
+    {
+      "case": "library-13",
+      "wave": 2,
+      "lane": 2,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "BK2038": 0,
+        "BK5385": 0,
+        "BK6125": 0,
+        "BK6090": 0
+      }
+    },
+    {
+      "case": "finance-08",
+      "wave": 2,
+      "lane": 3,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FR3434": 100,
+        "FR9881": 100,
+        "FR5760": 1200,
+        "FR9044": 100
+      }
+    },
+    {
+      "case": "travel-14",
+      "wave": 2,
+      "lane": 4,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FL8619": 0,
+        "FL2713": 0,
+        "FL2470": 0,
+        "FL1654": 0
+      }
+    },
+    {
+      "case": "library-10",
+      "wave": 2,
+      "lane": 5,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "BK5679": 100,
+        "BK6861": 1200,
+        "BK5173": 100,
+        "BK9041": 100
+      }
+    },
+    {
+      "case": "travel-06",
+      "wave": 2,
+      "lane": 6,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FL8801": 100,
+        "FL6217": 100,
+        "FL5389": 100,
+        "FL2725": 1200
+      }
+    },
+    {
+      "case": "library-08",
+      "wave": 2,
+      "lane": 7,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8515": 0,
+        "BK7433": 0,
+        "BK8375": 0,
+        "BK1154": 0
+      }
+    },
+    {
+      "case": "library-03",
+      "wave": 2,
+      "lane": 8,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK3207": 1200,
+        "BK1796": 100,
+        "BK2818": 100,
+        "BK4031": 100
+      }
+    },
+    {
+      "case": "travel-15",
+      "wave": 2,
+      "lane": 9,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9234": 0,
+        "FL1378": 0,
+        "FL9087": 0,
+        "FL1026": 0
+      }
+    },
+    {
+      "case": "finance-13",
+      "wave": 2,
+      "lane": 10,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5543": 100,
+        "FR9137": 1200,
+        "FR5402": 100,
+        "FR5695": 100
+      }
+    },
+    {
+      "case": "finance-03",
+      "wave": 2,
+      "lane": 11,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FR8804": 0,
+        "FR7703": 0,
+        "FR5207": 0,
+        "FR4580": 0
+      }
+    },
+    {
+      "case": "travel-11",
+      "wave": 3,
+      "lane": 0,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FL1716": 1200,
+        "FL2120": 100,
+        "FL1536": 100,
+        "FL3711": 100
+      }
+    },
+    {
+      "case": "finance-05",
+      "wave": 3,
+      "lane": 1,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FR4450": 0,
+        "FR6123": 0,
+        "FR7684": 0,
+        "FR8533": 0
+      }
+    },
+    {
+      "case": "library-13",
+      "wave": 3,
+      "lane": 2,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "BK2038": 100,
+        "BK5385": 100,
+        "BK6125": 1200,
+        "BK6090": 100
+      }
+    },
+    {
+      "case": "finance-08",
+      "wave": 3,
+      "lane": 3,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FR3434": 100,
+        "FR9881": 100,
+        "FR5760": 1200,
+        "FR9044": 100
+      }
+    },
+    {
+      "case": "travel-14",
+      "wave": 3,
+      "lane": 4,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FL8619": 100,
+        "FL2713": 1200,
+        "FL2470": 100,
+        "FL1654": 100
+      }
+    },
+    {
+      "case": "library-10",
+      "wave": 3,
+      "lane": 5,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "BK5679": 100,
+        "BK6861": 1200,
+        "BK5173": 100,
+        "BK9041": 100
+      }
+    },
+    {
+      "case": "travel-06",
+      "wave": 3,
+      "lane": 6,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FL8801": 0,
+        "FL6217": 0,
+        "FL5389": 0,
+        "FL2725": 0
+      }
+    },
+    {
+      "case": "library-08",
+      "wave": 3,
+      "lane": 7,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8515": 0,
+        "BK7433": 0,
+        "BK8375": 0,
+        "BK1154": 0
+      }
+    },
+    {
+      "case": "library-03",
+      "wave": 3,
+      "lane": 8,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK3207": 0,
+        "BK1796": 0,
+        "BK2818": 0,
+        "BK4031": 0
+      }
+    },
+    {
+      "case": "travel-15",
+      "wave": 3,
+      "lane": 9,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9234": 0,
+        "FL1378": 0,
+        "FL9087": 0,
+        "FL1026": 0
+      }
+    },
+    {
+      "case": "finance-13",
+      "wave": 3,
+      "lane": 10,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5543": 0,
+        "FR9137": 0,
+        "FR5402": 0,
+        "FR5695": 0
+      }
+    },
+    {
+      "case": "finance-03",
+      "wave": 3,
+      "lane": 11,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FR8804": 100,
+        "FR7703": 100,
+        "FR5207": 100,
+        "FR4580": 1200
+      }
+    },
+    {
+      "case": "library-00",
+      "wave": 4,
+      "lane": 0,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "BK7037": 0,
+        "BK8178": 0,
+        "BK3427": 0,
+        "BK5211": 0
+      }
+    },
+    {
+      "case": "travel-07",
+      "wave": 4,
+      "lane": 1,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2206": 0,
+        "FL1489": 0,
+        "FL1064": 0,
+        "FL1583": 0
+      }
+    },
+    {
+      "case": "finance-09",
+      "wave": 4,
+      "lane": 2,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR4859": 0,
+        "FR3578": 0,
+        "FR2858": 0,
+        "FR4549": 0
+      }
+    },
+    {
+      "case": "travel-13",
+      "wave": 4,
+      "lane": 3,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL5924": 0,
+        "FL4068": 0,
+        "FL9555": 0,
+        "FL8779": 0
+      }
+    },
+    {
+      "case": "finance-02",
+      "wave": 4,
+      "lane": 4,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR5782": 0,
+        "FR2344": 0,
+        "FR4947": 0,
+        "FR4976": 0
+      }
+    },
+    {
+      "case": "travel-05",
+      "wave": 4,
+      "lane": 5,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL4770": 1200,
+        "FL3873": 100,
+        "FL2928": 100,
+        "FL3566": 100
+      }
+    },
+    {
+      "case": "library-07",
+      "wave": 4,
+      "lane": 6,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK3579": 1200,
+        "BK3567": 100,
+        "BK5204": 100,
+        "BK7799": 100
+      }
+    },
+    {
+      "case": "finance-18",
+      "wave": 4,
+      "lane": 7,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1223": 100,
+        "FR4382": 100,
+        "FR7964": 1200,
+        "FR6976": 100
+      }
+    },
+    {
+      "case": "library-15",
+      "wave": 4,
+      "lane": 8,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK8080": 100,
+        "BK6290": 1200,
+        "BK3688": 100,
+        "BK2360": 100
+      }
+    },
+    {
+      "case": "finance-07",
+      "wave": 4,
+      "lane": 9,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR4789": 100,
+        "FR9847": 1200,
+        "FR4349": 100,
+        "FR4258": 100
+      }
+    },
+    {
+      "case": "library-14",
+      "wave": 4,
+      "lane": 10,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "BK3292": 0,
+        "BK5729": 0,
+        "BK8545": 0,
+        "BK7208": 0
+      }
+    },
+    {
+      "case": "travel-09",
+      "wave": 4,
+      "lane": 11,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2318": 100,
+        "FL9377": 100,
+        "FL8711": 100,
+        "FL7967": 1200
+      }
+    },
+    {
+      "case": "library-00",
+      "wave": 5,
+      "lane": 0,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "BK7037": 100,
+        "BK8178": 100,
+        "BK3427": 100,
+        "BK5211": 1200
+      }
+    },
+    {
+      "case": "travel-07",
+      "wave": 5,
+      "lane": 1,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2206": 100,
+        "FL1489": 100,
+        "FL1064": 1200,
+        "FL1583": 100
+      }
+    },
+    {
+      "case": "finance-09",
+      "wave": 5,
+      "lane": 2,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR4859": 1200,
+        "FR3578": 100,
+        "FR2858": 100,
+        "FR4549": 100
+      }
+    },
+    {
+      "case": "travel-13",
+      "wave": 5,
+      "lane": 3,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL5924": 0,
+        "FL4068": 0,
+        "FL9555": 0,
+        "FL8779": 0
+      }
+    },
+    {
+      "case": "finance-02",
+      "wave": 5,
+      "lane": 4,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR5782": 0,
+        "FR2344": 0,
+        "FR4947": 0,
+        "FR4976": 0
+      }
+    },
+    {
+      "case": "travel-05",
+      "wave": 5,
+      "lane": 5,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL4770": 0,
+        "FL3873": 0,
+        "FL2928": 0,
+        "FL3566": 0
+      }
+    },
+    {
+      "case": "library-07",
+      "wave": 5,
+      "lane": 6,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK3579": 1200,
+        "BK3567": 100,
+        "BK5204": 100,
+        "BK7799": 100
+      }
+    },
+    {
+      "case": "finance-18",
+      "wave": 5,
+      "lane": 7,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1223": 0,
+        "FR4382": 0,
+        "FR7964": 0,
+        "FR6976": 0
+      }
+    },
+    {
+      "case": "library-15",
+      "wave": 5,
+      "lane": 8,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK8080": 0,
+        "BK6290": 0,
+        "BK3688": 0,
+        "BK2360": 0
+      }
+    },
+    {
+      "case": "finance-07",
+      "wave": 5,
+      "lane": 9,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR4789": 100,
+        "FR9847": 1200,
+        "FR4349": 100,
+        "FR4258": 100
+      }
+    },
+    {
+      "case": "library-14",
+      "wave": 5,
+      "lane": 10,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "BK3292": 0,
+        "BK5729": 0,
+        "BK8545": 0,
+        "BK7208": 0
+      }
+    },
+    {
+      "case": "travel-09",
+      "wave": 5,
+      "lane": 11,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2318": 100,
+        "FL9377": 100,
+        "FL8711": 100,
+        "FL7967": 1200
+      }
+    },
+    {
+      "case": "library-00",
+      "wave": 6,
+      "lane": 0,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "BK7037": 0,
+        "BK8178": 0,
+        "BK3427": 0,
+        "BK5211": 0
+      }
+    },
+    {
+      "case": "travel-07",
+      "wave": 6,
+      "lane": 1,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2206": 0,
+        "FL1489": 0,
+        "FL1064": 0,
+        "FL1583": 0
+      }
+    },
+    {
+      "case": "finance-09",
+      "wave": 6,
+      "lane": 2,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR4859": 0,
+        "FR3578": 0,
+        "FR2858": 0,
+        "FR4549": 0
+      }
+    },
+    {
+      "case": "travel-13",
+      "wave": 6,
+      "lane": 3,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL5924": 100,
+        "FL4068": 1200,
+        "FL9555": 100,
+        "FL8779": 100
+      }
+    },
+    {
+      "case": "finance-02",
+      "wave": 6,
+      "lane": 4,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR5782": 100,
+        "FR2344": 100,
+        "FR4947": 100,
+        "FR4976": 1200
+      }
+    },
+    {
+      "case": "travel-05",
+      "wave": 6,
+      "lane": 5,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL4770": 1200,
+        "FL3873": 100,
+        "FL2928": 100,
+        "FL3566": 100
+      }
+    },
+    {
+      "case": "library-07",
+      "wave": 6,
+      "lane": 6,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK3579": 0,
+        "BK3567": 0,
+        "BK5204": 0,
+        "BK7799": 0
+      }
+    },
+    {
+      "case": "finance-18",
+      "wave": 6,
+      "lane": 7,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1223": 100,
+        "FR4382": 100,
+        "FR7964": 1200,
+        "FR6976": 100
+      }
+    },
+    {
+      "case": "library-15",
+      "wave": 6,
+      "lane": 8,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK8080": 100,
+        "BK6290": 1200,
+        "BK3688": 100,
+        "BK2360": 100
+      }
+    },
+    {
+      "case": "finance-07",
+      "wave": 6,
+      "lane": 9,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR4789": 0,
+        "FR9847": 0,
+        "FR4349": 0,
+        "FR4258": 0
+      }
+    },
+    {
+      "case": "library-14",
+      "wave": 6,
+      "lane": 10,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "BK3292": 100,
+        "BK5729": 100,
+        "BK8545": 1200,
+        "BK7208": 100
+      }
+    },
+    {
+      "case": "travel-09",
+      "wave": 6,
+      "lane": 11,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2318": 0,
+        "FL9377": 0,
+        "FL8711": 0,
+        "FL7967": 0
+      }
+    },
+    {
+      "case": "library-00",
+      "wave": 7,
+      "lane": 0,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "BK7037": 100,
+        "BK8178": 100,
+        "BK3427": 100,
+        "BK5211": 1200
+      }
+    },
+    {
+      "case": "travel-07",
+      "wave": 7,
+      "lane": 1,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2206": 100,
+        "FL1489": 100,
+        "FL1064": 1200,
+        "FL1583": 100
+      }
+    },
+    {
+      "case": "finance-09",
+      "wave": 7,
+      "lane": 2,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR4859": 1200,
+        "FR3578": 100,
+        "FR2858": 100,
+        "FR4549": 100
+      }
+    },
+    {
+      "case": "travel-13",
+      "wave": 7,
+      "lane": 3,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL5924": 100,
+        "FL4068": 1200,
+        "FL9555": 100,
+        "FL8779": 100
+      }
+    },
+    {
+      "case": "finance-02",
+      "wave": 7,
+      "lane": 4,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR5782": 100,
+        "FR2344": 100,
+        "FR4947": 100,
+        "FR4976": 1200
+      }
+    },
+    {
+      "case": "travel-05",
+      "wave": 7,
+      "lane": 5,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL4770": 0,
+        "FL3873": 0,
+        "FL2928": 0,
+        "FL3566": 0
+      }
+    },
+    {
+      "case": "library-07",
+      "wave": 7,
+      "lane": 6,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK3579": 0,
+        "BK3567": 0,
+        "BK5204": 0,
+        "BK7799": 0
+      }
+    },
+    {
+      "case": "finance-18",
+      "wave": 7,
+      "lane": 7,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1223": 0,
+        "FR4382": 0,
+        "FR7964": 0,
+        "FR6976": 0
+      }
+    },
+    {
+      "case": "library-15",
+      "wave": 7,
+      "lane": 8,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK8080": 0,
+        "BK6290": 0,
+        "BK3688": 0,
+        "BK2360": 0
+      }
+    },
+    {
+      "case": "finance-07",
+      "wave": 7,
+      "lane": 9,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR4789": 0,
+        "FR9847": 0,
+        "FR4349": 0,
+        "FR4258": 0
+      }
+    },
+    {
+      "case": "library-14",
+      "wave": 7,
+      "lane": 10,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "BK3292": 100,
+        "BK5729": 100,
+        "BK8545": 1200,
+        "BK7208": 100
+      }
+    },
+    {
+      "case": "travel-09",
+      "wave": 7,
+      "lane": 11,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2318": 0,
+        "FL9377": 0,
+        "FL8711": 0,
+        "FL7967": 0
+      }
+    },
+    {
+      "case": "finance-01",
+      "wave": 8,
+      "lane": 0,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR3744": 0,
+        "FR9976": 0,
+        "FR4478": 0,
+        "FR7156": 0
+      }
+    },
+    {
+      "case": "library-06",
+      "wave": 8,
+      "lane": 1,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK8727": 0,
+        "BK9064": 0,
+        "BK5861": 0,
+        "BK2888": 0
+      }
+    },
+    {
+      "case": "finance-17",
+      "wave": 8,
+      "lane": 2,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR1594": 100,
+        "FR2577": 100,
+        "FR6767": 1200,
+        "FR3562": 100
+      }
+    },
+    {
+      "case": "travel-12",
+      "wave": 8,
+      "lane": 3,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL1238": 0,
+        "FL1798": 0,
+        "FL9402": 0,
+        "FL9247": 0
+      }
+    },
+    {
+      "case": "finance-04",
+      "wave": 8,
+      "lane": 4,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR3439": 100,
+        "FR5052": 100,
+        "FR1768": 100,
+        "FR5559": 1200
+      }
+    },
+    {
+      "case": "finance-15",
+      "wave": 8,
+      "lane": 5,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR3072": 0,
+        "FR9387": 0,
+        "FR4666": 0,
+        "FR7477": 0
+      }
+    },
+    {
+      "case": "library-04",
+      "wave": 8,
+      "lane": 6,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK6865": 0,
+        "BK8986": 0,
+        "BK4247": 0,
+        "BK1039": 0
+      }
+    },
+    {
+      "case": "travel-04",
+      "wave": 8,
+      "lane": 7,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FL2528": 1200,
+        "FL1746": 100,
+        "FL8032": 100,
+        "FL2623": 100
+      }
+    },
+    {
+      "case": "library-11",
+      "wave": 8,
+      "lane": 8,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK6842": 100,
+        "BK8972": 100,
+        "BK3131": 1200,
+        "BK9636": 100
+      }
+    },
+    {
+      "case": "travel-00",
+      "wave": 8,
+      "lane": 9,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9092": 0,
+        "FL4108": 0,
+        "FL2491": 0,
+        "FL9478": 0
+      }
+    },
+    {
+      "case": "travel-10",
+      "wave": 8,
+      "lane": 10,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4736": 100,
+        "FL7260": 1200,
+        "FL4285": 100,
+        "FL7889": 100
+      }
+    },
+    {
+      "case": "library-02",
+      "wave": 8,
+      "lane": 11,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "BK3601": 100,
+        "BK2057": 1200,
+        "BK6297": 100,
+        "BK6158": 100
+      }
+    },
+    {
+      "case": "finance-01",
+      "wave": 9,
+      "lane": 0,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR3744": 0,
+        "FR9976": 0,
+        "FR4478": 0,
+        "FR7156": 0
+      }
+    },
+    {
+      "case": "library-06",
+      "wave": 9,
+      "lane": 1,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK8727": 0,
+        "BK9064": 0,
+        "BK5861": 0,
+        "BK2888": 0
+      }
+    },
+    {
+      "case": "finance-17",
+      "wave": 9,
+      "lane": 2,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR1594": 100,
+        "FR2577": 100,
+        "FR6767": 1200,
+        "FR3562": 100
+      }
+    },
+    {
+      "case": "travel-12",
+      "wave": 9,
+      "lane": 3,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL1238": 100,
+        "FL1798": 100,
+        "FL9402": 100,
+        "FL9247": 1200
+      }
+    },
+    {
+      "case": "finance-04",
+      "wave": 9,
+      "lane": 4,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR3439": 0,
+        "FR5052": 0,
+        "FR1768": 0,
+        "FR5559": 0
+      }
+    },
+    {
+      "case": "finance-15",
+      "wave": 9,
+      "lane": 5,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR3072": 100,
+        "FR9387": 1200,
+        "FR4666": 100,
+        "FR7477": 100
+      }
+    },
+    {
+      "case": "library-04",
+      "wave": 9,
+      "lane": 6,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK6865": 1200,
+        "BK8986": 100,
+        "BK4247": 100,
+        "BK1039": 100
+      }
+    },
+    {
+      "case": "travel-04",
+      "wave": 9,
+      "lane": 7,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FL2528": 1200,
+        "FL1746": 100,
+        "FL8032": 100,
+        "FL2623": 100
+      }
+    },
+    {
+      "case": "library-11",
+      "wave": 9,
+      "lane": 8,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK6842": 0,
+        "BK8972": 0,
+        "BK3131": 0,
+        "BK9636": 0
+      }
+    },
+    {
+      "case": "travel-00",
+      "wave": 9,
+      "lane": 9,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9092": 0,
+        "FL4108": 0,
+        "FL2491": 0,
+        "FL9478": 0
+      }
+    },
+    {
+      "case": "travel-10",
+      "wave": 9,
+      "lane": 10,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4736": 0,
+        "FL7260": 0,
+        "FL4285": 0,
+        "FL7889": 0
+      }
+    },
+    {
+      "case": "library-02",
+      "wave": 9,
+      "lane": 11,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "BK3601": 100,
+        "BK2057": 1200,
+        "BK6297": 100,
+        "BK6158": 100
+      }
+    },
+    {
+      "case": "finance-01",
+      "wave": 10,
+      "lane": 0,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR3744": 1200,
+        "FR9976": 100,
+        "FR4478": 100,
+        "FR7156": 100
+      }
+    },
+    {
+      "case": "library-06",
+      "wave": 10,
+      "lane": 1,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK8727": 100,
+        "BK9064": 100,
+        "BK5861": 100,
+        "BK2888": 1200
+      }
+    },
+    {
+      "case": "finance-17",
+      "wave": 10,
+      "lane": 2,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR1594": 0,
+        "FR2577": 0,
+        "FR6767": 0,
+        "FR3562": 0
+      }
+    },
+    {
+      "case": "travel-12",
+      "wave": 10,
+      "lane": 3,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL1238": 0,
+        "FL1798": 0,
+        "FL9402": 0,
+        "FL9247": 0
+      }
+    },
+    {
+      "case": "finance-04",
+      "wave": 10,
+      "lane": 4,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR3439": 100,
+        "FR5052": 100,
+        "FR1768": 100,
+        "FR5559": 1200
+      }
+    },
+    {
+      "case": "finance-15",
+      "wave": 10,
+      "lane": 5,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR3072": 0,
+        "FR9387": 0,
+        "FR4666": 0,
+        "FR7477": 0
+      }
+    },
+    {
+      "case": "library-04",
+      "wave": 10,
+      "lane": 6,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK6865": 0,
+        "BK8986": 0,
+        "BK4247": 0,
+        "BK1039": 0
+      }
+    },
+    {
+      "case": "travel-04",
+      "wave": 10,
+      "lane": 7,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FL2528": 0,
+        "FL1746": 0,
+        "FL8032": 0,
+        "FL2623": 0
+      }
+    },
+    {
+      "case": "library-11",
+      "wave": 10,
+      "lane": 8,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK6842": 100,
+        "BK8972": 100,
+        "BK3131": 1200,
+        "BK9636": 100
+      }
+    },
+    {
+      "case": "travel-00",
+      "wave": 10,
+      "lane": 9,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9092": 100,
+        "FL4108": 100,
+        "FL2491": 1200,
+        "FL9478": 100
+      }
+    },
+    {
+      "case": "travel-10",
+      "wave": 10,
+      "lane": 10,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4736": 100,
+        "FL7260": 1200,
+        "FL4285": 100,
+        "FL7889": 100
+      }
+    },
+    {
+      "case": "library-02",
+      "wave": 10,
+      "lane": 11,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "BK3601": 0,
+        "BK2057": 0,
+        "BK6297": 0,
+        "BK6158": 0
+      }
+    },
+    {
+      "case": "finance-01",
+      "wave": 11,
+      "lane": 0,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR3744": 1200,
+        "FR9976": 100,
+        "FR4478": 100,
+        "FR7156": 100
+      }
+    },
+    {
+      "case": "library-06",
+      "wave": 11,
+      "lane": 1,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK8727": 100,
+        "BK9064": 100,
+        "BK5861": 100,
+        "BK2888": 1200
+      }
+    },
+    {
+      "case": "finance-17",
+      "wave": 11,
+      "lane": 2,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FR1594": 0,
+        "FR2577": 0,
+        "FR6767": 0,
+        "FR3562": 0
+      }
+    },
+    {
+      "case": "travel-12",
+      "wave": 11,
+      "lane": 3,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "FL1238": 100,
+        "FL1798": 100,
+        "FL9402": 100,
+        "FL9247": 1200
+      }
+    },
+    {
+      "case": "finance-04",
+      "wave": 11,
+      "lane": 4,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR3439": 0,
+        "FR5052": 0,
+        "FR1768": 0,
+        "FR5559": 0
+      }
+    },
+    {
+      "case": "finance-15",
+      "wave": 11,
+      "lane": 5,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR3072": 100,
+        "FR9387": 1200,
+        "FR4666": 100,
+        "FR7477": 100
+      }
+    },
+    {
+      "case": "library-04",
+      "wave": 11,
+      "lane": 6,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK6865": 1200,
+        "BK8986": 100,
+        "BK4247": 100,
+        "BK1039": 100
+      }
+    },
+    {
+      "case": "travel-04",
+      "wave": 11,
+      "lane": 7,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FL2528": 0,
+        "FL1746": 0,
+        "FL8032": 0,
+        "FL2623": 0
+      }
+    },
+    {
+      "case": "library-11",
+      "wave": 11,
+      "lane": 8,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK6842": 0,
+        "BK8972": 0,
+        "BK3131": 0,
+        "BK9636": 0
+      }
+    },
+    {
+      "case": "travel-00",
+      "wave": 11,
+      "lane": 9,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FL9092": 100,
+        "FL4108": 100,
+        "FL2491": 1200,
+        "FL9478": 100
+      }
+    },
+    {
+      "case": "travel-10",
+      "wave": 11,
+      "lane": 10,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4736": 0,
+        "FL7260": 0,
+        "FL4285": 0,
+        "FL7889": 0
+      }
+    },
+    {
+      "case": "library-02",
+      "wave": 11,
+      "lane": 11,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "BK3601": 0,
+        "BK2057": 0,
+        "BK6297": 0,
+        "BK6158": 0
+      }
+    },
+    {
+      "case": "finance-10",
+      "wave": 12,
+      "lane": 0,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR1261": 100,
+        "FR8771": 100,
+        "FR9035": 100,
+        "FR5181": 1200
+      }
+    },
+    {
+      "case": "library-09",
+      "wave": 12,
+      "lane": 1,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK7179": 100,
+        "BK6006": 100,
+        "BK2068": 100,
+        "BK1517": 1200
+      }
+    },
+    {
+      "case": "travel-19",
+      "wave": 12,
+      "lane": 2,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL2473": 0,
+        "FL4050": 0,
+        "FL7197": 0,
+        "FL4384": 0
+      }
+    },
+    {
+      "case": "library-18",
+      "wave": 12,
+      "lane": 3,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK9546": 0,
+        "BK9260": 0,
+        "BK5296": 0,
+        "BK4695": 0
+      }
+    },
+    {
+      "case": "library-05",
+      "wave": 12,
+      "lane": 4,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "BK4089": 100,
+        "BK2266": 100,
+        "BK9998": 1200,
+        "BK1046": 100
+      }
+    },
+    {
+      "case": "travel-08",
+      "wave": 12,
+      "lane": 5,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL1186": 0,
+        "FL9248": 0,
+        "FL2796": 0,
+        "FL2962": 0
+      }
+    },
+    {
+      "case": "finance-11",
+      "wave": 12,
+      "lane": 6,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FR8450": 1200,
+        "FR5798": 100,
+        "FR3560": 100,
+        "FR3342": 100
+      }
+    },
+    {
+      "case": "finance-16",
+      "wave": 12,
+      "lane": 7,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1603": 0,
+        "FR1839": 0,
+        "FR5979": 0,
+        "FR9350": 0
+      }
+    },
+    {
+      "case": "library-12",
+      "wave": 12,
+      "lane": 8,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK7167": 0,
+        "BK8625": 0,
+        "BK8871": 0,
+        "BK6191": 0
+      }
+    },
+    {
+      "case": "finance-12",
+      "wave": 12,
+      "lane": 9,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR8851": 0,
+        "FR4354": 0,
+        "FR8773": 0,
+        "FR3368": 0
+      }
+    },
+    {
+      "case": "travel-01",
+      "wave": 12,
+      "lane": 10,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4522": 100,
+        "FL8822": 1200,
+        "FL9519": 100,
+        "FL9938": 100
+      }
+    },
+    {
+      "case": "travel-18",
+      "wave": 12,
+      "lane": 11,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2533": 100,
+        "FL4111": 100,
+        "FL1230": 1200,
+        "FL7952": 100
+      }
+    },
+    {
+      "case": "finance-10",
+      "wave": 13,
+      "lane": 0,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR1261": 100,
+        "FR8771": 100,
+        "FR9035": 100,
+        "FR5181": 1200
+      }
+    },
+    {
+      "case": "library-09",
+      "wave": 13,
+      "lane": 1,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK7179": 0,
+        "BK6006": 0,
+        "BK2068": 0,
+        "BK1517": 0
+      }
+    },
+    {
+      "case": "travel-19",
+      "wave": 13,
+      "lane": 2,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL2473": 1200,
+        "FL4050": 100,
+        "FL7197": 100,
+        "FL4384": 100
+      }
+    },
+    {
+      "case": "library-18",
+      "wave": 13,
+      "lane": 3,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK9546": 0,
+        "BK9260": 0,
+        "BK5296": 0,
+        "BK4695": 0
+      }
+    },
+    {
+      "case": "library-05",
+      "wave": 13,
+      "lane": 4,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "BK4089": 100,
+        "BK2266": 100,
+        "BK9998": 1200,
+        "BK1046": 100
+      }
+    },
+    {
+      "case": "travel-08",
+      "wave": 13,
+      "lane": 5,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL1186": 0,
+        "FL9248": 0,
+        "FL2796": 0,
+        "FL2962": 0
+      }
+    },
+    {
+      "case": "finance-11",
+      "wave": 13,
+      "lane": 6,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FR8450": 0,
+        "FR5798": 0,
+        "FR3560": 0,
+        "FR3342": 0
+      }
+    },
+    {
+      "case": "finance-16",
+      "wave": 13,
+      "lane": 7,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1603": 100,
+        "FR1839": 100,
+        "FR5979": 1200,
+        "FR9350": 100
+      }
+    },
+    {
+      "case": "library-12",
+      "wave": 13,
+      "lane": 8,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK7167": 100,
+        "BK8625": 1200,
+        "BK8871": 100,
+        "BK6191": 100
+      }
+    },
+    {
+      "case": "finance-12",
+      "wave": 13,
+      "lane": 9,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR8851": 0,
+        "FR4354": 0,
+        "FR8773": 0,
+        "FR3368": 0
+      }
+    },
+    {
+      "case": "travel-01",
+      "wave": 13,
+      "lane": 10,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4522": 100,
+        "FL8822": 1200,
+        "FL9519": 100,
+        "FL9938": 100
+      }
+    },
+    {
+      "case": "travel-18",
+      "wave": 13,
+      "lane": 11,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2533": 0,
+        "FL4111": 0,
+        "FL1230": 0,
+        "FL7952": 0
+      }
+    },
+    {
+      "case": "finance-10",
+      "wave": 14,
+      "lane": 0,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR1261": 0,
+        "FR8771": 0,
+        "FR9035": 0,
+        "FR5181": 0
+      }
+    },
+    {
+      "case": "library-09",
+      "wave": 14,
+      "lane": 1,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK7179": 100,
+        "BK6006": 100,
+        "BK2068": 100,
+        "BK1517": 1200
+      }
+    },
+    {
+      "case": "travel-19",
+      "wave": 14,
+      "lane": 2,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL2473": 0,
+        "FL4050": 0,
+        "FL7197": 0,
+        "FL4384": 0
+      }
+    },
+    {
+      "case": "library-18",
+      "wave": 14,
+      "lane": 3,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK9546": 1200,
+        "BK9260": 100,
+        "BK5296": 100,
+        "BK4695": 100
+      }
+    },
+    {
+      "case": "library-05",
+      "wave": 14,
+      "lane": 4,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "BK4089": 0,
+        "BK2266": 0,
+        "BK9998": 0,
+        "BK1046": 0
+      }
+    },
+    {
+      "case": "travel-08",
+      "wave": 14,
+      "lane": 5,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL1186": 100,
+        "FL9248": 100,
+        "FL2796": 100,
+        "FL2962": 1200
+      }
+    },
+    {
+      "case": "finance-11",
+      "wave": 14,
+      "lane": 6,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FR8450": 1200,
+        "FR5798": 100,
+        "FR3560": 100,
+        "FR3342": 100
+      }
+    },
+    {
+      "case": "finance-16",
+      "wave": 14,
+      "lane": 7,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1603": 0,
+        "FR1839": 0,
+        "FR5979": 0,
+        "FR9350": 0
+      }
+    },
+    {
+      "case": "library-12",
+      "wave": 14,
+      "lane": 8,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK7167": 0,
+        "BK8625": 0,
+        "BK8871": 0,
+        "BK6191": 0
+      }
+    },
+    {
+      "case": "finance-12",
+      "wave": 14,
+      "lane": 9,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR8851": 100,
+        "FR4354": 1200,
+        "FR8773": 100,
+        "FR3368": 100
+      }
+    },
+    {
+      "case": "travel-01",
+      "wave": 14,
+      "lane": 10,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4522": 0,
+        "FL8822": 0,
+        "FL9519": 0,
+        "FL9938": 0
+      }
+    },
+    {
+      "case": "travel-18",
+      "wave": 14,
+      "lane": 11,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2533": 100,
+        "FL4111": 100,
+        "FL1230": 1200,
+        "FL7952": 100
+      }
+    },
+    {
+      "case": "finance-10",
+      "wave": 15,
+      "lane": 0,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR1261": 0,
+        "FR8771": 0,
+        "FR9035": 0,
+        "FR5181": 0
+      }
+    },
+    {
+      "case": "library-09",
+      "wave": 15,
+      "lane": 1,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "BK7179": 0,
+        "BK6006": 0,
+        "BK2068": 0,
+        "BK1517": 0
+      }
+    },
+    {
+      "case": "travel-19",
+      "wave": 15,
+      "lane": 2,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL2473": 1200,
+        "FL4050": 100,
+        "FL7197": 100,
+        "FL4384": 100
+      }
+    },
+    {
+      "case": "library-18",
+      "wave": 15,
+      "lane": 3,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK9546": 1200,
+        "BK9260": 100,
+        "BK5296": 100,
+        "BK4695": 100
+      }
+    },
+    {
+      "case": "library-05",
+      "wave": 15,
+      "lane": 4,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "BK4089": 0,
+        "BK2266": 0,
+        "BK9998": 0,
+        "BK1046": 0
+      }
+    },
+    {
+      "case": "travel-08",
+      "wave": 15,
+      "lane": 5,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FL1186": 100,
+        "FL9248": 100,
+        "FL2796": 100,
+        "FL2962": 1200
+      }
+    },
+    {
+      "case": "finance-11",
+      "wave": 15,
+      "lane": 6,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "FR8450": 0,
+        "FR5798": 0,
+        "FR3560": 0,
+        "FR3342": 0
+      }
+    },
+    {
+      "case": "finance-16",
+      "wave": 15,
+      "lane": 7,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "FR1603": 100,
+        "FR1839": 100,
+        "FR5979": 1200,
+        "FR9350": 100
+      }
+    },
+    {
+      "case": "library-12",
+      "wave": 15,
+      "lane": 8,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "BK7167": 100,
+        "BK8625": 1200,
+        "BK8871": 100,
+        "BK6191": 100
+      }
+    },
+    {
+      "case": "finance-12",
+      "wave": 15,
+      "lane": 9,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "FR8851": 100,
+        "FR4354": 1200,
+        "FR8773": 100,
+        "FR3368": 100
+      }
+    },
+    {
+      "case": "travel-01",
+      "wave": 15,
+      "lane": 10,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FL4522": 0,
+        "FL8822": 0,
+        "FL9519": 0,
+        "FL9938": 0
+      }
+    },
+    {
+      "case": "travel-18",
+      "wave": 15,
+      "lane": 11,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL2533": 0,
+        "FL4111": 0,
+        "FL1230": 0,
+        "FL7952": 0
+      }
+    },
+    {
+      "case": "finance-06",
+      "wave": 16,
+      "lane": 0,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR8470": 0,
+        "FR8087": 0,
+        "FR6221": 0,
+        "FR9138": 0
+      }
+    },
+    {
+      "case": "travel-17",
+      "wave": 16,
+      "lane": 1,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2072": 100,
+        "FL7157": 100,
+        "FL8402": 100,
+        "FL7357": 1200
+      }
+    },
+    {
+      "case": "travel-03",
+      "wave": 16,
+      "lane": 2,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL6574": 0,
+        "FL3671": 0,
+        "FL8867": 0,
+        "FL4783": 0
+      }
+    },
+    {
+      "case": "library-17",
+      "wave": 16,
+      "lane": 3,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK5238": 0,
+        "BK7631": 0,
+        "BK7940": 0,
+        "BK6098": 0
+      }
+    },
+    {
+      "case": "finance-19",
+      "wave": 16,
+      "lane": 4,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR6011": 1200,
+        "FR4372": 100,
+        "FR1142": 100,
+        "FR5708": 100
+      }
+    },
+    {
+      "case": "finance-00",
+      "wave": 16,
+      "lane": 5,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR5540": 100,
+        "FR1140": 1200,
+        "FR5097": 100,
+        "FR2278": 100
+      }
+    },
+    {
+      "case": "library-01",
+      "wave": 16,
+      "lane": 6,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK5386": 0,
+        "BK2427": 0,
+        "BK4313": 0,
+        "BK7712": 0
+      }
+    },
+    {
+      "case": "library-19",
+      "wave": 16,
+      "lane": 7,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8960": 100,
+        "BK1652": 100,
+        "BK5840": 100,
+        "BK5388": 1200
+      }
+    },
+    {
+      "case": "travel-16",
+      "wave": 16,
+      "lane": 8,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "FL8375": 100,
+        "FL8560": 100,
+        "FL7506": 1200,
+        "FL3338": 100
+      }
+    },
+    {
+      "case": "library-16",
+      "wave": 16,
+      "lane": 9,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "BK7793": 1200,
+        "BK7706": 100,
+        "BK8931": 100,
+        "BK8866": 100
+      }
+    },
+    {
+      "case": "finance-14",
+      "wave": 16,
+      "lane": 10,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5950": 0,
+        "FR5661": 0,
+        "FR4473": 0,
+        "FR9359": 0
+      }
+    },
+    {
+      "case": "travel-02",
+      "wave": 16,
+      "lane": 11,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL3491": 0,
+        "FL7295": 0,
+        "FL2565": 0,
+        "FL3700": 0
+      }
+    },
+    {
+      "case": "finance-06",
+      "wave": 17,
+      "lane": 0,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR8470": 0,
+        "FR8087": 0,
+        "FR6221": 0,
+        "FR9138": 0
+      }
+    },
+    {
+      "case": "travel-17",
+      "wave": 17,
+      "lane": 1,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2072": 0,
+        "FL7157": 0,
+        "FL8402": 0,
+        "FL7357": 0
+      }
+    },
+    {
+      "case": "travel-03",
+      "wave": 17,
+      "lane": 2,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL6574": 0,
+        "FL3671": 0,
+        "FL8867": 0,
+        "FL4783": 0
+      }
+    },
+    {
+      "case": "library-17",
+      "wave": 17,
+      "lane": 3,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK5238": 100,
+        "BK7631": 100,
+        "BK7940": 1200,
+        "BK6098": 100
+      }
+    },
+    {
+      "case": "finance-19",
+      "wave": 17,
+      "lane": 4,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR6011": 1200,
+        "FR4372": 100,
+        "FR1142": 100,
+        "FR5708": 100
+      }
+    },
+    {
+      "case": "finance-00",
+      "wave": 17,
+      "lane": 5,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR5540": 0,
+        "FR1140": 0,
+        "FR5097": 0,
+        "FR2278": 0
+      }
+    },
+    {
+      "case": "library-01",
+      "wave": 17,
+      "lane": 6,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK5386": 0,
+        "BK2427": 0,
+        "BK4313": 0,
+        "BK7712": 0
+      }
+    },
+    {
+      "case": "library-19",
+      "wave": 17,
+      "lane": 7,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8960": 100,
+        "BK1652": 100,
+        "BK5840": 100,
+        "BK5388": 1200
+      }
+    },
+    {
+      "case": "travel-16",
+      "wave": 17,
+      "lane": 8,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "FL8375": 100,
+        "FL8560": 100,
+        "FL7506": 1200,
+        "FL3338": 100
+      }
+    },
+    {
+      "case": "library-16",
+      "wave": 17,
+      "lane": 9,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "BK7793": 0,
+        "BK7706": 0,
+        "BK8931": 0,
+        "BK8866": 0
+      }
+    },
+    {
+      "case": "finance-14",
+      "wave": 17,
+      "lane": 10,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5950": 100,
+        "FR5661": 100,
+        "FR4473": 100,
+        "FR9359": 1200
+      }
+    },
+    {
+      "case": "travel-02",
+      "wave": 17,
+      "lane": 11,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL3491": 100,
+        "FL7295": 1200,
+        "FL2565": 100,
+        "FL3700": 100
+      }
+    },
+    {
+      "case": "finance-06",
+      "wave": 18,
+      "lane": 0,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR8470": 100,
+        "FR8087": 100,
+        "FR6221": 1200,
+        "FR9138": 100
+      }
+    },
+    {
+      "case": "travel-17",
+      "wave": 18,
+      "lane": 1,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2072": 100,
+        "FL7157": 100,
+        "FL8402": 100,
+        "FL7357": 1200
+      }
+    },
+    {
+      "case": "travel-03",
+      "wave": 18,
+      "lane": 2,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL6574": 1200,
+        "FL3671": 100,
+        "FL8867": 100,
+        "FL4783": 100
+      }
+    },
+    {
+      "case": "library-17",
+      "wave": 18,
+      "lane": 3,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK5238": 0,
+        "BK7631": 0,
+        "BK7940": 0,
+        "BK6098": 0
+      }
+    },
+    {
+      "case": "finance-19",
+      "wave": 18,
+      "lane": 4,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR6011": 0,
+        "FR4372": 0,
+        "FR1142": 0,
+        "FR5708": 0
+      }
+    },
+    {
+      "case": "finance-00",
+      "wave": 18,
+      "lane": 5,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR5540": 100,
+        "FR1140": 1200,
+        "FR5097": 100,
+        "FR2278": 100
+      }
+    },
+    {
+      "case": "library-01",
+      "wave": 18,
+      "lane": 6,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK5386": 100,
+        "BK2427": 1200,
+        "BK4313": 100,
+        "BK7712": 100
+      }
+    },
+    {
+      "case": "library-19",
+      "wave": 18,
+      "lane": 7,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8960": 0,
+        "BK1652": 0,
+        "BK5840": 0,
+        "BK5388": 0
+      }
+    },
+    {
+      "case": "travel-16",
+      "wave": 18,
+      "lane": 8,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "FL8375": 0,
+        "FL8560": 0,
+        "FL7506": 0,
+        "FL3338": 0
+      }
+    },
+    {
+      "case": "library-16",
+      "wave": 18,
+      "lane": 9,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "BK7793": 1200,
+        "BK7706": 100,
+        "BK8931": 100,
+        "BK8866": 100
+      }
+    },
+    {
+      "case": "finance-14",
+      "wave": 18,
+      "lane": 10,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5950": 0,
+        "FR5661": 0,
+        "FR4473": 0,
+        "FR9359": 0
+      }
+    },
+    {
+      "case": "travel-02",
+      "wave": 18,
+      "lane": 11,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL3491": 0,
+        "FL7295": 0,
+        "FL2565": 0,
+        "FL3700": 0
+      }
+    },
+    {
+      "case": "finance-06",
+      "wave": 19,
+      "lane": 0,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 0,
+      "delay_ms": {
+        "FR8470": 100,
+        "FR8087": 100,
+        "FR6221": 1200,
+        "FR9138": 100
+      }
+    },
+    {
+      "case": "travel-17",
+      "wave": 19,
+      "lane": 1,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 20,
+      "delay_ms": {
+        "FL2072": 0,
+        "FL7157": 0,
+        "FL8402": 0,
+        "FL7357": 0
+      }
+    },
+    {
+      "case": "travel-03",
+      "wave": 19,
+      "lane": 2,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 0,
+      "stagger_ms": 40,
+      "delay_ms": {
+        "FL6574": 1200,
+        "FL3671": 100,
+        "FL8867": 100,
+        "FL4783": 100
+      }
+    },
+    {
+      "case": "library-17",
+      "wave": 19,
+      "lane": 3,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 2,
+      "stagger_ms": 60,
+      "delay_ms": {
+        "BK5238": 100,
+        "BK7631": 100,
+        "BK7940": 1200,
+        "BK6098": 100
+      }
+    },
+    {
+      "case": "finance-19",
+      "wave": 19,
+      "lane": 4,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 80,
+      "delay_ms": {
+        "FR6011": 0,
+        "FR4372": 0,
+        "FR1142": 0,
+        "FR5708": 0
+      }
+    },
+    {
+      "case": "finance-00",
+      "wave": 19,
+      "lane": 5,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 1,
+      "stagger_ms": 100,
+      "delay_ms": {
+        "FR5540": 0,
+        "FR1140": 0,
+        "FR5097": 0,
+        "FR2278": 0
+      }
+    },
+    {
+      "case": "library-01",
+      "wave": 19,
+      "lane": 6,
+      "policy": "B",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 120,
+      "delay_ms": {
+        "BK5386": 100,
+        "BK2427": 1200,
+        "BK4313": 100,
+        "BK7712": 100
+      }
+    },
+    {
+      "case": "library-19",
+      "wave": 19,
+      "lane": 7,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 3,
+      "stagger_ms": 140,
+      "delay_ms": {
+        "BK8960": 0,
+        "BK1652": 0,
+        "BK5840": 0,
+        "BK5388": 0
+      }
+    },
+    {
+      "case": "travel-16",
+      "wave": 19,
+      "lane": 8,
+      "policy": "B",
+      "profile": "native",
+      "slow_index": 2,
+      "stagger_ms": 160,
+      "delay_ms": {
+        "FL8375": 0,
+        "FL8560": 0,
+        "FL7506": 0,
+        "FL3338": 0
+      }
+    },
+    {
+      "case": "library-16",
+      "wave": 19,
+      "lane": 9,
+      "policy": "C",
+      "profile": "native",
+      "slow_index": 0,
+      "stagger_ms": 180,
+      "delay_ms": {
+        "BK7793": 0,
+        "BK7706": 0,
+        "BK8931": 0,
+        "BK8866": 0
+      }
+    },
+    {
+      "case": "finance-14",
+      "wave": 19,
+      "lane": 10,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 3,
+      "stagger_ms": 200,
+      "delay_ms": {
+        "FR5950": 100,
+        "FR5661": 100,
+        "FR4473": 100,
+        "FR9359": 1200
+      }
+    },
+    {
+      "case": "travel-02",
+      "wave": 19,
+      "lane": 11,
+      "policy": "C",
+      "profile": "skew",
+      "slow_index": 1,
+      "stagger_ms": 220,
+      "delay_ms": {
+        "FL3491": 100,
+        "FL7295": 1200,
+        "FL2565": 100,
+        "FL3700": 100
+      }
+    }
+  ]
+}

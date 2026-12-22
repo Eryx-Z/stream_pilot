@@ -1,0 +1,407 @@
+{
+  "write": [
+    {
+      "contract": "inbox",
+      "case": "duplicate_receipt",
+      "first_state": "RECHECK",
+      "same_proof_read_twice": true,
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 2,
+      "discarded_signals": 1
+    },
+    {
+      "contract": "inbox",
+      "case": "timeout_before_delivery",
+      "proposals": 1,
+      "handoffs": 1,
+      "agent_state": "UNKNOWN",
+      "agent_reason": "WRITE_UNCONFIRMED",
+      "deliveries": 0,
+      "commits": 0,
+      "state": "UNKNOWN",
+      "confirmed": false,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "inbox",
+      "case": "timeout_accepted",
+      "proposals": 1,
+      "handoffs": 1,
+      "agent_state": "UNKNOWN",
+      "agent_reason": "WRITE_UNCONFIRMED",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 2,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "inbox",
+      "case": "lost_ack",
+      "proposals": 1,
+      "handoffs": 1,
+      "agent_state": "APPLIED",
+      "agent_reason": "VERIFIED",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "inbox",
+      "case": "crash_before_handoff",
+      "exit_code": 69,
+      "reopened": "UNKNOWN",
+      "deliveries": 0,
+      "commits": 0,
+      "state": "UNKNOWN",
+      "confirmed": false,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "inbox",
+      "case": "crash_after_handoff",
+      "exit_code": 69,
+      "reopened": "UNKNOWN",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "inbox",
+      "case": "repeat_submit",
+      "proposals": 2,
+      "handoffs": 1,
+      "agent_state": "APPLIED",
+      "agent_reason": "WRITE_ALREADY_REQUESTED",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "replace",
+      "case": "duplicate_receipt",
+      "first_state": "RECHECK",
+      "same_proof_read_twice": true,
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 2,
+      "discarded_signals": 1
+    },
+    {
+      "contract": "replace",
+      "case": "timeout_before_delivery",
+      "proposals": 1,
+      "handoffs": 1,
+      "agent_state": "UNKNOWN",
+      "agent_reason": "WRITE_UNCONFIRMED",
+      "deliveries": 0,
+      "commits": 0,
+      "state": "UNKNOWN",
+      "confirmed": false,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "replace",
+      "case": "timeout_accepted",
+      "proposals": 1,
+      "handoffs": 1,
+      "agent_state": "UNKNOWN",
+      "agent_reason": "WRITE_UNCONFIRMED",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 2,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "replace",
+      "case": "lost_ack",
+      "proposals": 1,
+      "handoffs": 1,
+      "agent_state": "APPLIED",
+      "agent_reason": "VERIFIED",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "replace",
+      "case": "crash_before_handoff",
+      "exit_code": 69,
+      "reopened": "UNKNOWN",
+      "deliveries": 0,
+      "commits": 0,
+      "state": "UNKNOWN",
+      "confirmed": false,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "replace",
+      "case": "crash_after_handoff",
+      "exit_code": 69,
+      "reopened": "UNKNOWN",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 1,
+      "discarded_signals": 0
+    },
+    {
+      "contract": "replace",
+      "case": "repeat_submit",
+      "proposals": 2,
+      "handoffs": 1,
+      "agent_state": "APPLIED",
+      "agent_reason": "WRITE_ALREADY_REQUESTED",
+      "deliveries": 1,
+      "commits": 1,
+      "state": "APPLIED",
+      "confirmed": true,
+      "readbacks": 1,
+      "discarded_signals": 0
+    }
+  ],
+  "state": [
+    {
+      "case": "revise",
+      "late_value_returned": true,
+      "status": "COMPLETED",
+      "revision": 2,
+      "reads": 2,
+      "discarded": 2,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 1
+    },
+    {
+      "case": "cancel",
+      "late_value_returned": true,
+      "status": "CANCELLED",
+      "revision": 1,
+      "reads": 1,
+      "discarded": 2,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 0
+    },
+    {
+      "case": "late",
+      "late_value_returned": true,
+      "status": "COMPLETED",
+      "revision": 2,
+      "reads": 2,
+      "discarded": 2,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 1
+    },
+    {
+      "case": "order",
+      "order": [
+        0,
+        1,
+        2
+      ],
+      "status": "COMPLETED",
+      "revision": 1,
+      "reads": 3,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 3
+    },
+    {
+      "case": "order",
+      "order": [
+        0,
+        2,
+        1
+      ],
+      "status": "COMPLETED",
+      "revision": 1,
+      "reads": 3,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 3
+    },
+    {
+      "case": "order",
+      "order": [
+        1,
+        0,
+        2
+      ],
+      "status": "COMPLETED",
+      "revision": 1,
+      "reads": 3,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 3
+    },
+    {
+      "case": "order",
+      "order": [
+        1,
+        2,
+        0
+      ],
+      "status": "COMPLETED",
+      "revision": 1,
+      "reads": 3,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 3
+    },
+    {
+      "case": "order",
+      "order": [
+        2,
+        0,
+        1
+      ],
+      "status": "COMPLETED",
+      "revision": 1,
+      "reads": 3,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 3
+    },
+    {
+      "case": "order",
+      "order": [
+        2,
+        1,
+        0
+      ],
+      "status": "COMPLETED",
+      "revision": 1,
+      "reads": 3,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 3
+    },
+    {
+      "case": "isolation",
+      "sessions": 16,
+      "cancelled": 4,
+      "completed": 12
+    },
+    {
+      "case": "reuse",
+      "mode": "unchanged",
+      "versions_read": [
+        1
+      ],
+      "status": "COMPLETED",
+      "revision": 2,
+      "reads": 1,
+      "discarded": 0,
+      "retained": 1,
+      "rejected": 0,
+      "receipts": 0
+    },
+    {
+      "case": "reuse",
+      "mode": "changed",
+      "versions_read": [
+        1,
+        2
+      ],
+      "status": "COMPLETED",
+      "revision": 2,
+      "reads": 2,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 1,
+      "receipts": 1
+    },
+    {
+      "case": "reuse",
+      "mode": "revoked",
+      "versions_read": [
+        1
+      ],
+      "status": "COMPLETED",
+      "revision": 2,
+      "reads": 1,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 1,
+      "receipts": 0
+    },
+    {
+      "case": "reuse",
+      "mode": "no_policy",
+      "versions_read": [
+        1,
+        1
+      ],
+      "status": "COMPLETED",
+      "revision": 2,
+      "reads": 2,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 1
+    },
+    {
+      "case": "reuse",
+      "mode": "replace",
+      "versions_read": [
+        1,
+        1
+      ],
+      "status": "COMPLETED",
+      "revision": 2,
+      "reads": 2,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 1
+    },
+    {
+      "case": "reuse",
+      "mode": "skipped",
+      "versions_read": [
+        1,
+        1
+      ],
+      "status": "COMPLETED",
+      "revision": 3,
+      "reads": 2,
+      "discarded": 0,
+      "retained": 0,
+      "rejected": 0,
+      "receipts": 1
+    }
+  ]
+}
