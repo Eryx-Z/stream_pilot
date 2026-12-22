@@ -28,6 +28,7 @@ from .protocol import (
 from .runtime import AgentRuntime
 from .session import Agent, Session
 from .trace import dump_trace, replay_trace
+from .vllm import VllmChat
 from .writes import WriteTool
 
 __all__ = [
@@ -54,6 +55,7 @@ __all__ = [
     "Text",
     "ToolCall",
     "Turn",
+    "VllmChat",
     "WriteOutcome",
     "WriteTool",
     "decode",

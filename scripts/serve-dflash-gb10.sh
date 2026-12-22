@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Run on the GB10 via ssh -T eryx 'bash -s -- check' < scripts/serve-dflash-gb10.sh
 # Replace check with serve for a foreground server, or serve-offline with cached
-# weights and image. Tunnel 127.0.0.1:18086 via SSH.
+# weights and image. Append --apc for the SDK prefill benchmark.
+# Tunnel 127.0.0.1:18086 via SSH.
 # Upstream recipe: https://github.com/Djordje-Stojanovic/dgx-spark-inferencetune
 set -euo pipefail
 umask 077
 mode=${1:-check}
-case "$mode" in check|serve|serve-offline) ;; *) echo "usage: bash $0 [check|serve|serve-offline]" >&2; exit 2 ;; esac
+case "$mode" in check|serve|serve-offline) ;; *) echo "usage: bash $0 [check|serve|serve-offline] [--apc]" >&2; exit 2 ;; esac
+cache_flag=--disable-prefix-caching
+if [[ $# -eq 2 && $2 == --apc ]]; then
+    cache_flag=--enable-prefix-caching
+elif [[ $# -gt 1 ]]; then
+    echo "Expected --apc as the only optional flag." >&2
+    exit 2
+fi
 rev=b3db9795fae3293d647140df766f657002dffdfe
 sha=c5fbbf3be2a2e3d21537505d66ba749e5d85579153724b506e2293732ff1de5d
 url=https://codeload.github.com/Djordje-Stojanovic/dgx-spark-inferencetune/tar.gz/$rev
@@ -40,10 +48,11 @@ recipe=$work/$root
 (cd "$recipe/patches" && sha256sum -c SHA256SUMS)
 image=$(sed -n 's/^image=//p' "$recipe/serve.sh")
 [[ $image == myllmbox/qwen4-35b-a3b-vllm@sha256:* ]] || fail "Unexpected image."
-# Keep the StreamPilot model ID and avoid prefix reuse for independent requests.
-sed -i 's|--served-model-name qwen |--served-model-name Qwen/Qwen4-35B-A3B |;s/--enable-prefix-caching/--disable-prefix-caching/' "$recipe/serve.sh"
+# Keep independent requests uncached unless explicitly opted in.
+grep -Fq -- '--enable-prefix-caching' "$recipe/serve.sh"
+sed -i "s|--served-model-name qwen |--served-model-name Qwen/Qwen4-35B-A3B |;s/--enable-prefix-caching/$cache_flag/" "$recipe/serve.sh"
 grep -Fq -- '--served-model-name Qwen/Qwen4-35B-A3B ' "$recipe/serve.sh"
-grep -Fq -- '--disable-prefix-caching' "$recipe/serve.sh"
+grep -Fq -- "$cache_flag" "$recipe/serve.sh"
 cache=$base/huggingface
 mkdir -p "$cache"
 extra=()

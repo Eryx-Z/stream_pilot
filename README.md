@@ -51,6 +51,7 @@ flowchart LR
 
 ## 适用范围
 
+- 在本地 vLLM 上并行读取长文档和运行慢工具时，可以启用 [Append 和 Async Prefill](docs/event-runtime.md#追加上下文与异步预热)，在等待期间提前计算已到达的回执。默认仍使用快照。[三组 SDK 实测](reports/sdk-kv/README.md)同时记录整题耗时与实际计算量。
 - 会话运行在单进程 asyncio 事件循环中。模型和工具须支持协作式取消。仅注册受信任的回调。普通会话状态保存在内存中，[事件回放](docs/event-runtime.md#导出与回放)不能恢复执行。
 - [读取复用](docs/event-runtime.md#选择性复用读取)、[跨轮去重](docs/event-runtime.md#任务进度与跨轮去重)和[部分回执唤醒](docs/event-runtime.md#自适应部分唤醒)默认关闭。[单次授权写入](docs/event-runtime.md#单次授权写入)使用独立的持久化协调器，目前支持本地 JSON 条件更新和模拟收件箱。
 - 提前启动工具未必缩短整题耗时。[1,440 条会话的架构对照](reports/m6-full/README.md)未能证实整体提速。[AsyncTool 延迟组少用 27.1% 工具调用](reports/asynctool-v3.md)是专用策略 v3 的结果，不能外推到默认运行时。

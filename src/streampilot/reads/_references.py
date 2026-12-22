@@ -15,6 +15,7 @@ class References:
 
     def __init__(self, protocol, steps):
         self.protocol = protocol
+        self.supports_append = getattr(protocol, "supports_append", False)
         self.links = []
         for step in steps.values():
             if step.into:

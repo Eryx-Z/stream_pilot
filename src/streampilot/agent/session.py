@@ -4,10 +4,12 @@ import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import suppress
 from copy import deepcopy
-from typing import Self
+from dataclasses import replace
+from typing import Literal, Self
 
 from streampilot.execution.limits import Limits
 
+from ._append import AppendAdapter, PrefillStats
 from .jsonl import Chat, JsonlProtocol
 from .progress import TaskProgress
 from .protocol import (
@@ -21,6 +23,7 @@ from .protocol import (
 )
 from .runtime import AgentRuntime
 from .snapshot import catalog
+from .vllm import VllmChat
 from .writes import WriteTool
 
 __all__ = ["Agent", "Chat", "Session"]
@@ -38,6 +41,8 @@ class Agent[Model]:
         progress: Callable[[Turn], TaskProgress | None] | None = None,
         protocol: ModelProtocol[Model] | None = None,
         instructions: str = "",
+        context_mode: Literal["snapshot", "append"] = "snapshot",
+        async_prefill: bool = False,
         concurrency: int = 4,
         capacity: int = 8,
         wake_on_partial: bool = False,
@@ -48,6 +53,19 @@ class Agent[Model]:
         self._tools = dict(tools)
         self._catalog = catalog(self._tools)
         self._protocol = JsonlProtocol() if protocol is None else protocol
+        if (
+            context_mode not in ("snapshot", "append")
+            or type(async_prefill) is not bool
+        ):
+            raise ValueError("invalid context_mode or async_prefill")
+        self._append = context_mode == "append"
+        self._prefill = async_prefill
+        if self._append and not getattr(self._protocol, "supports_append", False):
+            raise ValueError("append requires the JSONL chat protocol")
+        if async_prefill and not (self._append and isinstance(model, VllmChat)):
+            raise ValueError(
+                "async_prefill requires context_mode='append' and VllmChat"
+            )
         self._reuse = any(tool.reuse is not None for tool in self._tools.values())
         self._instructions = instructions
         self._options = {
@@ -66,18 +84,22 @@ class Agent[Model]:
             type(write) is not WriteTool or write.name in self._tools
         ):
             raise ValueError("a dedicated write needs a distinct name")
-        return self._protocol.bind(
-            self._model,
-            deepcopy(self._catalog),
-            instructions=self._instructions,
-            reuse=self._reuse,
-            write=None
-            if write is None
-            else {
-                "name": write.name,
-                "description": write.description,
-            },
+        model = (
+            replace(self._model) if isinstance(self._model, VllmChat) else self._model
         )
+        tools = deepcopy(self._catalog)
+        options = {
+            "instructions": self._instructions,
+            "reuse": self._reuse,
+            "write": None
+            if write is None
+            else {"name": write.name, "description": write.description},
+        }
+        if self._append:
+            return AppendAdapter(
+                model, self._protocol, tools, warm=self._prefill, **options
+            )
+        return self._protocol.bind(model, tools, **options)
 
     def start(
         self, message: str, *, timeout: float = 60, write: WriteTool | None = None
@@ -109,6 +131,11 @@ class Session:
 
     def reply(self, question_seq: int, message: str) -> None:
         self._runtime.reply(question_seq, message)
+
+    @property
+    def prefill_stats(self) -> PrefillStats:
+        """Return a detached snapshot of this session's background activity."""
+        return self._runtime.prefill_stats
 
     def events(self) -> AsyncIterator[Event]:
         return self._runtime.listen()

@@ -12,6 +12,7 @@ from typing import NamedTuple
 
 from streampilot.execution.limits import Limits
 
+from ._append import AppendAdapter, PrefillStats
 from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
     Clarification,
@@ -99,6 +100,13 @@ class AgentRuntime:
             type(write) is not WriteTool or write.name in self._tools
         ):
             raise ValueError("a dedicated write needs a distinct name")
+        self._warmer = (
+            model
+            if isinstance(model, AppendAdapter) and model.enabled and write is None
+            else None
+        )
+        self._warming: asyncio.Task | None = None
+        self._warm_from = self._warm_until = 0
         self._progress = progress
         self._read_keys: dict[str, ReadKey] = {}
         self._action = write
@@ -178,7 +186,44 @@ class AgentRuntime:
         ):
             raise RuntimeError("run is not active on this event loop")
 
+    @property
+    def prefill_stats(self) -> PrefillStats:
+        return replace(self._warmer.stats) if self._warmer else PrefillStats()
+
+    def _cancel_prefill(self):
+        if (
+            self._warming
+            and not self._warming.done()
+            and not self._warming.cancelling()
+        ):
+            self._warming.cancel()
+
+    def _offer_prefill(self):
+        # One background request at a time. Never compete with a ready turn.
+        if (
+            self._requests >= self._limits.max_requests
+            or self._retained
+            or self._cancelled
+            or len(self._receipts) <= self._warm_until
+            or (self._warming and not self._warming.done())
+            or not any(
+                k in self._pending and not t.done() for k, t in self._running.items()
+            )
+        ):
+            return
+        self._warm_until = len(self._receipts)
+        self._warming = asyncio.create_task(self._prefill(self._revision))
+
+    async def _prefill(self, revision):
+        await asyncio.sleep(0)
+        if not self._current(revision) or not self._queue.empty() or self._active:
+            return
+        receipts = tuple(self._receipts[self._warm_from :])
+        if receipts and all(r.error is None for r in receipts):
+            await self._warmer.warm(receipts)
+
     def _user(self, kind):
+        self._cancel_prefill()
         seq = self._log(kind, "user").seq
         self._post(kind, self._revision, "user", seq, control=True)
 
@@ -232,6 +277,7 @@ class AgentRuntime:
     def cancel(self) -> None:
         self._control()
         self._cancelled = True
+        self._cancel_prefill()
         self._log("user.cancel", "user")
         self._withdraw()
         if self._settling:
@@ -434,6 +480,8 @@ class AgentRuntime:
                 self._launch(work.turn, work)
 
     def _infer(self):
+        self._cancel_prefill()
+        self._warm_from = self._warm_until = len(self._receipts)
         turn = Turn(
             self._revision,
             f"m{self._requests + 1}",
@@ -779,6 +827,8 @@ class AgentRuntime:
                             continue
                     elif not self._pending:
                         return self._terminal("NO_PROGRESS")
+                    elif self._warmer and fresh and wake_at == self._deadline:
+                        self._offer_prefill()
                 sources = list(self._running)
                 if self._settling:
                     sources.append(self._write.call_id)
@@ -849,6 +899,8 @@ class AgentRuntime:
             self._closed = True
             self._changed.set()
             tasks = tuple(self._running.values())
+            if self._warming is not None:
+                tasks += (self._warming,)
             self._running.clear()
             if tasks:
                 for task in tasks:

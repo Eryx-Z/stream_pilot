@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import asdict
 from hashlib import sha256
 from time import monotonic_ns
 
@@ -13,7 +14,13 @@ from streampilot.agent import Agent, dump_trace
 
 
 async def execute(
-    symbol: str, check_first: bool, model, warm, *, include_history=False
+    symbol: str,
+    check_first: bool,
+    model,
+    warm,
+    *,
+    include_history=False,
+    sdk_options=None,
 ) -> dict:
     """Time the session, including real pytest and an authorized full file read."""
     # Resolve the workload before timing. Neither the path nor the command
@@ -80,6 +87,7 @@ async def execute(
         limits=repo.LIMITS,
         concurrency=repo.SLOTS,
         partial_grace_s=repo.GRACE_MS / 1000,
+        **(sdk_options or {}),
     )
     async with prefill_start(
         agent,
@@ -107,5 +115,10 @@ async def execute(
         "elapsed_ms": (end_ns - start_ns) / 1e6,
         "check_end_ns": check_end_ns,
         "calls": calls,
+        **(
+            {"prefill": asdict(session.prefill_stats)}
+            if sdk_options is not None
+            else {}
+        ),
         "trace": json.loads(dump_trace(result)),
     }

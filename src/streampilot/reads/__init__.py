@@ -93,6 +93,7 @@ class _InvalidArguments(Receipt):
 class _Feedback:
     def __init__(self, protocol, checks):
         self.protocol = protocol
+        self.supports_append = getattr(protocol, "supports_append", False)
         self.checks = checks
 
     def bind(self, model, tools, *, instructions, reuse, write):

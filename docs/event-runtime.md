@@ -91,7 +91,7 @@ asyncio.run(main())
 ```
 
 - **接入其他模型。** 提供 `model(messages) -> AsyncIterator[str]`，每个片段是解码后的文本。上面的 `chat_text` 处理 SSE，正常结束时校验模型标识、用量、停止原因和流结束标记。默认上下文上限为 8192，示例按实际部署改为 65536。该参数只检查返回用量，不会改变服务器配置。尚未接入原生 `delta.tool_calls`。
-- **每轮输入。** 系统消息包含协议、按注册顺序排列的工具声明和可选的受信任 `instructions`。用户消息是 JSON 快照，包含 `goal`、`amendments`、`clarifications`、`pending`、`receipts`。有通过复核的旧读取时加入 `retained`。主写入确认后加入 `write` 并移除可调用的写入声明。上轮草稿不会追加到上下文。
+- **每轮输入。** 系统消息包含协议、按注册顺序排列的工具声明和可选的受信任 `instructions`。用户消息默认是 JSON 快照，包含 `goal`、`amendments`、`clarifications`、`pending`、`receipts`。有通过复核的旧读取时加入 `retained`。主写入确认后加入 `write` 并移除可调用的写入声明。上轮草稿不会追加到上下文。
 - **应用的责任。** 名称、描述和 `parameters` 提供给模型。运行时检查帧结构和 JSON 边界。应用在 `authorize(turn, call)` 内验证参数、访问权限和前置证据，在 `verify(turn, text)` 内检查当前目标是否满足。工具回执里的 `error` 或 `*_status` 字段留在 `receipt.value` 内，框架不推断其含义。应用要自行处理这些字段。
 - **会话隔离。** 在运行中的 asyncio 循环调用 `start`。返回后即可发出控制请求，多个会话各有独立版本、队列、并发限制和预算。模型与工具回调由同一个 `Agent` 共享，需要自行处理跨会话状态。取消一个等待 `session.result()` 的协程不会取消会话。退出 `async with` 会取消尚未结束的会话并等它清理完毕。
 
@@ -322,6 +322,35 @@ async with adaptive_start(agent, "运行检查并查询指定符号的定义行"
 3. 只要上次推理看到的在途读取还有一项未返回，就不再提前推理。这能避免反复尝试提交尚不能交付的答案，也可能推迟长依赖链的第三步。仍须为收齐回执保留一次请求。
 
 调度只使用事件时间、调用编号、完成状态和资源余量。它不读用户文本、工具参数或回执值，也不在不同会话间共享估计。首个提议耗时只能近似反映模型响应速度，无法预测在途工具还要运行多久。
+
+## 追加上下文与异步预热
+
+如果短查询占多数，保留默认的 `context_mode="snapshot", async_prefill=False`。如果长文档先到、另一个工具还要运行几秒，可以在等待时预先计算下一轮的部分输入。下面沿用应用提供的 `tools`、`verify` 和 `goal`，在异步函数里调用。
+
+```python
+from streampilot import Agent, VllmChat
+from streampilot.scheduling import adaptive_start
+
+agent = Agent(
+    VllmChat("http://127.0.0.1:18086/v1", block_tokens=2176),
+    tools,
+    verify=verify,
+    context_mode="append",
+    async_prefill=True,
+    partial_grace_s=0.2,
+)
+async with adaptive_start(agent, goal) as session:
+    result = await session.result()
+print(result.status, session.prefill_stats)
+```
+
+**仅启用 Append** 时，普通 JSONL 聊天回调也可以使用。第一轮发送完整快照，后面在同一条用户消息末尾逐行追加 JSON。每次仍发送完整消息。新增回执用 `append`，结束的在途调用用 `remove`，进度等字段用 `set` 替换或用 `clear` 清除。替换目标、撤回旧证据、系统指令改变或累计文本超过 4 MiB 时重新从当前快照开始。4 MiB 是序列化限制，应用仍需留意模型的上下文窗口。Native 和 Proposal 协议不支持此选项。
+
+**启用 Async Prefill** 需要 Append 与 `VllmChat`。请先在 vLLM 上启用自动前缀缓存（APC），支持 `/tokenize`、`/v1/completions`、`/v1/chat/completions` 和共用的 `cache_salt`。地址限回环端点或本机 SSH 转发。默认模型为 Qwen4-35B-A3B，上下文为 65,536。根据实际部署传入 `model`、`context_tokens` 和命中对齐长度 `block_tokens`。示例的 2,176 取自本次 GB10 实测。[项目启动脚本](../scripts/serve-dflash-gb10.sh)可用 `serve --apc` 或 `serve-offline --apc` 启用缓存。未启用 APC 时预热仍可能产生额外计算，但无法复用。
+
+- `agent.start` 和 `adaptive_start` 都支持。正式推理和部分唤醒优先。只读会话有新的成功回执且还有读取未结束时，运行时才会尝试预热。存在保留证据、该批有错误回执或会话绑定写入时跳过。
+- 服务端对当前预览和带后续占位项的预览分词。只提交共同前缀中能覆盖新完整块的部分。预热请求生成的一个 token 直接丢弃，不产生工具调用、不占正式推理次数。每个会话使用不同的缓存隔离值。
+- 下一轮推理、改口或取消会停止客户端预热。预热失败不改变正式流程。`session.prefill_stats` 提供完成、跳过、取消、失败次数、完成预热的输入 token 数与累计耗时。已取消的请求仍可能消耗服务端算力。实际命中和计算量请查看服务端指标，参见[三组 SDK 实测](../reports/sdk-kv/README.md)。
 
 ## 在运行中改口
 

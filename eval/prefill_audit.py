@@ -92,7 +92,7 @@ def _attempt(
         raise ValueError("wrong prefill size")
 
 
-async def _trial(row, location, encode, choose=select):
+async def _trial(row, location, encode, choose=select, *, sdk_mode=None):
     start = row["start_ns"]
     events = replay_trace(json.dumps(row["trace"]))
     if (
@@ -118,7 +118,7 @@ async def _trial(row, location, encode, choose=select):
     }
     job = {"symbol": row["case"], "check_first": row["check_first"], "check": "tests"}
     registry = repo.tools(job, None)
-    context = Context("append")
+    context = Context("append") if sdk_mode is None else None
     history, receipts = [], []
     pending, active, snapshots = {}, {}, {}
     calls, attempts = iter(row["calls"]), iter(row["attempts"])
@@ -126,18 +126,19 @@ async def _trial(row, location, encode, choose=select):
     check_end = None
 
     async def replay(messages):
-        wire = context.render(messages)
-        ids = encode(wire)
-        if (
-            fingerprint(wire) != record["prompt"]
-            or fingerprint(ids) != record["ids"]
-            or len(ids) != record["tokens"]
-        ):
+        wire = context.render(messages) if context else messages
+        if fingerprint(wire) != record["prompt"]:
             raise ValueError("formal input mismatch")
+        if context:
+            ids = encode(wire)
+            if fingerprint(ids) != record["ids"] or len(ids) != record["tokens"]:
+                raise ValueError("formal input mismatch")
         history.append(wire)
         yield record["output"]
 
-    generate = Agent(replay, registry, verify=lambda *_: False).adapter()
+    generate = Agent(
+        replay, registry, verify=lambda *_: False, context_mode=sdk_mode or "snapshot"
+    ).adapter()
     for i, event in enumerate(events):
         src, kind, now = event.source, event.kind, start + event.at_ns
         if event.revision != 1 or kind.startswith(("write.", "evidence.")):
@@ -268,6 +269,16 @@ async def _trial(row, location, encode, choose=select):
         completed and len(row["calls"]) == 3
     ):
         raise ValueError("wrong publication or strict score")
+
+
+async def audit_sdk(rows):
+    """Replay SDK prompts and tool authorization without a server or tokenizer."""
+    locations = repo.symbols()
+    for row in rows:
+        mode = "snapshot" if row["arm"] == "S" else "append"
+        await _trial(
+            row | {"attempts": []}, locations[row["case"]], None, sdk_mode=mode
+        )
 
 
 async def _audit(header, rows, encode, choose, jobs, sources):

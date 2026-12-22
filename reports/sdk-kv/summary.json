@@ -1,0 +1,372 @@
+{
+  "all": {
+    "A": {
+      "engine": {
+        "computed": 147950,
+        "formal_requests": 72,
+        "formal_tokens": 147950,
+        "generated": 2018,
+        "hit": 0,
+        "preemptions": 0,
+        "prefill_count": 72,
+        "prefill_us": 25122214,
+        "prompt": 147950,
+        "queried": 147950,
+        "requests": 72
+      },
+      "hit_sessions": 0,
+      "mean_ms": 4473.19,
+      "median_ms": 4252.37,
+      "n": 24,
+      "p95_ms": 5228.11,
+      "passed": 24,
+      "post_ms": 961.99,
+      "sdk": {
+        "cancelled": 0,
+        "completed": 0,
+        "elapsed_ms": 0,
+        "failed": 0,
+        "prompt_tokens": 0,
+        "skipped": 0
+      }
+    },
+    "P": {
+      "engine": {
+        "computed": 147950,
+        "formal_requests": 72,
+        "formal_tokens": 147950,
+        "generated": 2031,
+        "hit": 82688,
+        "preemptions": 0,
+        "prefill_count": 86,
+        "prefill_us": 24661732,
+        "prompt": 221934,
+        "queried": 230638,
+        "requests": 86
+      },
+      "hit_sessions": 14,
+      "mean_ms": 4001.66,
+      "median_ms": 3995.51,
+      "n": 24,
+      "p95_ms": 4316.04,
+      "passed": 24,
+      "post_ms": 439.8,
+      "sdk": {
+        "cancelled": 2,
+        "completed": 12,
+        "elapsed_ms": 20331.71197899999,
+        "failed": 0,
+        "prompt_tokens": 65280,
+        "skipped": 10
+      }
+    },
+    "S": {
+      "engine": {
+        "computed": 142733,
+        "formal_requests": 73,
+        "formal_tokens": 142733,
+        "generated": 2042,
+        "hit": 0,
+        "preemptions": 0,
+        "prefill_count": 73,
+        "prefill_us": 24441007,
+        "prompt": 142733,
+        "queried": 142733,
+        "requests": 73
+      },
+      "hit_sessions": 0,
+      "mean_ms": 4461.66,
+      "median_ms": 4247.24,
+      "n": 24,
+      "p95_ms": 5229.24,
+      "passed": 23,
+      "post_ms": 939.06,
+      "sdk": {
+        "cancelled": 0,
+        "completed": 0,
+        "elapsed_ms": 0,
+        "failed": 0,
+        "prompt_tokens": 0,
+        "skipped": 0
+      }
+    },
+    "paired": {
+      "A_vs_S": {
+        "ci95_ms": [
+          -62.5,
+          44.29
+        ],
+        "faster": 4,
+        "n": 12,
+        "saved_ms": -11.54
+      },
+      "P_vs_A": {
+        "ci95_ms": [
+          144.46,
+          822.58
+        ],
+        "faster": 8,
+        "n": 12,
+        "saved_ms": 471.54
+      },
+      "P_vs_S": {
+        "ci95_ms": [
+          133.55,
+          809.95
+        ],
+        "faster": 8,
+        "n": 12,
+        "saved_ms": 460.0
+      }
+    }
+  },
+  "append_prefill_equal_inputs": 24,
+  "append_prefill_equal_outputs": 24,
+  "archive_sha256": "956eceb58715ba9fb03058e84a8b9b06fb35e705bbb23bc01369b44390a6df4b",
+  "block_tokens": 2176,
+  "by_final_append_tokens": {
+    "long": {
+      "A": {
+        "engine": {
+          "computed": 119962,
+          "formal_requests": 48,
+          "formal_tokens": 119962,
+          "generated": 1342,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 48,
+          "prefill_us": 19882409,
+          "prompt": 119962,
+          "queried": 119962,
+          "requests": 48
+        },
+        "hit_sessions": 0,
+        "mean_ms": 4696.7,
+        "median_ms": 4842.0,
+        "n": 16,
+        "p95_ms": 5263.82,
+        "passed": 16,
+        "post_ms": 1179.31,
+        "sdk": {
+          "cancelled": 0,
+          "completed": 0,
+          "elapsed_ms": 0,
+          "failed": 0,
+          "prompt_tokens": 0,
+          "skipped": 0
+        }
+      },
+      "P": {
+        "engine": {
+          "computed": 119962,
+          "formal_requests": 48,
+          "formal_tokens": 119962,
+          "generated": 1355,
+          "hit": 82688,
+          "preemptions": 0,
+          "prefill_count": 62,
+          "prefill_us": 19415224,
+          "prompt": 193946,
+          "queried": 202650,
+          "requests": 62
+        },
+        "hit_sessions": 14,
+        "mean_ms": 3942.76,
+        "median_ms": 3870.44,
+        "n": 16,
+        "p95_ms": 4340.59,
+        "passed": 16,
+        "post_ms": 398.41,
+        "sdk": {
+          "cancelled": 2,
+          "completed": 12,
+          "elapsed_ms": 19493.980271999993,
+          "failed": 0,
+          "prompt_tokens": 65280,
+          "skipped": 2
+        }
+      },
+      "S": {
+        "engine": {
+          "computed": 116737,
+          "formal_requests": 49,
+          "formal_tokens": 116737,
+          "generated": 1366,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 49,
+          "prefill_us": 19514273,
+          "prompt": 116737,
+          "queried": 116737,
+          "requests": 49
+        },
+        "hit_sessions": 0,
+        "mean_ms": 4692.54,
+        "median_ms": 4807.24,
+        "n": 16,
+        "p95_ms": 5247.96,
+        "passed": 15,
+        "post_ms": 1152.26,
+        "sdk": {
+          "cancelled": 0,
+          "completed": 0,
+          "elapsed_ms": 0,
+          "failed": 0,
+          "prompt_tokens": 0,
+          "skipped": 0
+        }
+      },
+      "paired": {
+        "A_vs_S": {
+          "ci95_ms": [
+            -45.89,
+            54.82
+          ],
+          "faster": 2,
+          "n": 8,
+          "saved_ms": -4.16
+        },
+        "P_vs_A": {
+          "ci95_ms": [
+            372.33,
+            1131.22
+          ],
+          "faster": 8,
+          "n": 8,
+          "saved_ms": 753.94
+        },
+        "P_vs_S": {
+          "ci95_ms": [
+            380.86,
+            1115.71
+          ],
+          "faster": 8,
+          "n": 8,
+          "saved_ms": 749.78
+        }
+      }
+    },
+    "short": {
+      "A": {
+        "engine": {
+          "computed": 27988,
+          "formal_requests": 24,
+          "formal_tokens": 27988,
+          "generated": 676,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 24,
+          "prefill_us": 5239805,
+          "prompt": 27988,
+          "queried": 27988,
+          "requests": 24
+        },
+        "hit_sessions": 0,
+        "mean_ms": 4026.19,
+        "median_ms": 4019.18,
+        "n": 8,
+        "p95_ms": 4208.57,
+        "passed": 8,
+        "post_ms": 527.37,
+        "sdk": {
+          "cancelled": 0,
+          "completed": 0,
+          "elapsed_ms": 0,
+          "failed": 0,
+          "prompt_tokens": 0,
+          "skipped": 0
+        }
+      },
+      "P": {
+        "engine": {
+          "computed": 27988,
+          "formal_requests": 24,
+          "formal_tokens": 27988,
+          "generated": 676,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 24,
+          "prefill_us": 5246508,
+          "prompt": 27988,
+          "queried": 27988,
+          "requests": 24
+        },
+        "hit_sessions": 0,
+        "mean_ms": 4119.45,
+        "median_ms": 4143.32,
+        "n": 8,
+        "p95_ms": 4226.33,
+        "passed": 8,
+        "post_ms": 522.59,
+        "sdk": {
+          "cancelled": 0,
+          "completed": 0,
+          "elapsed_ms": 837.7317069999999,
+          "failed": 0,
+          "prompt_tokens": 0,
+          "skipped": 8
+        }
+      },
+      "S": {
+        "engine": {
+          "computed": 25996,
+          "formal_requests": 24,
+          "formal_tokens": 25996,
+          "generated": 676,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 24,
+          "prefill_us": 4926734,
+          "prompt": 25996,
+          "queried": 25996,
+          "requests": 24
+        },
+        "hit_sessions": 0,
+        "mean_ms": 3999.89,
+        "median_ms": 3996.24,
+        "n": 8,
+        "p95_ms": 4081.46,
+        "passed": 8,
+        "post_ms": 512.66,
+        "sdk": {
+          "cancelled": 0,
+          "completed": 0,
+          "elapsed_ms": 0,
+          "failed": 0,
+          "prompt_tokens": 0,
+          "skipped": 0
+        }
+      },
+      "paired": {
+        "A_vs_S": {
+          "ci95_ms": [
+            -134.11,
+            94.53
+          ],
+          "faster": 2,
+          "n": 4,
+          "saved_ms": -26.3
+        },
+        "P_vs_A": {
+          "ci95_ms": [
+            -138.48,
+            -48.04
+          ],
+          "faster": 0,
+          "n": 4,
+          "saved_ms": -93.26
+        },
+        "P_vs_S": {
+          "ci95_ms": [
+            -204.07,
+            -33.3
+          ],
+          "faster": 0,
+          "n": 4,
+          "saved_ms": -119.56
+        }
+      }
+    }
+  },
+  "pairs": 24
+}

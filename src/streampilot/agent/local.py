@@ -55,10 +55,13 @@ async def chat_text(
     model: str = QWEN4,
     context_tokens: int = 8192,
     counts: dict[str, int] | None = None,
+    cache_salt: str | None = None,
 ) -> AsyncIterator[str]:
     """Supply the application prompt. Use decode(chat_text(...)) for JSON lines."""
     url = loopback(base_url) + "/chat/completions"
     body = {"model": model, "messages": messages, **options()}
+    if cache_salt is not None:
+        body["cache_salt"] = cache_salt
     if type(context_tokens) is not int or context_tokens <= body["max_tokens"]:
         raise ValueError("context_tokens must exceed the output allowance")
     profile = {"model": model, "max_output_tokens": body["max_tokens"]}

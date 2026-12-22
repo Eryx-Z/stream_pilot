@@ -18,6 +18,7 @@ __all__ = [
     "Text",
     "ToolCall",
     "Turn",
+    "VllmChat",
     "read_tool",
 ]
 
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
         Text,
         ToolCall,
         Turn,
+        VllmChat,
     )
     from .sdk import ProposalProtocol, read_tool
 else:

@@ -1,0 +1,30 @@
+{
+  "before_and_after_cache_metric_changes": {
+    "kv_cache_max_concurrency": [
+      "23.585714285714285",
+      "23.614285714285714"
+    ],
+    "kv_cache_size_tokens": [
+      "1545713",
+      "1547585"
+    ],
+    "num_gpu_blocks": [
+      "1651",
+      "1653"
+    ]
+  },
+  "before_and_after_launch_args_sha256": "4903d176478a7767c21633088195cf7fdc773c8bc5d1776c9de8900d9fc1aa6d",
+  "requests_after_restart": 0,
+  "service_after": {
+    "config": "vllm:cache_config_info{_block_size_resolved=\"True\",_extensible_kv_cache_resolved=\"True\",block_size=\"2176\",cache_dtype=\"fp8\",cache_hit_alignment_tokens=\"1114112\",effective_attention_block_size=\"2176\",enable_extensible_kv_cache=\"True\",enable_mamba_shared_prefix_checkpoint=\"False\",enable_prefix_caching=\"False\",engine=\"0\",gpu_memory_utilization=\"0.75\",hash_block_size=\"1114112\",is_attention_free=\"False\",kv_cache_dtype_skip_layers=\"[]\",kv_cache_layout=\"BLNHC\",kv_cache_max_concurrency=\"23.614285714285714\",kv_cache_memory_bytes=\"None\",kv_cache_size_tokens=\"1547585\",kv_offloading_backend=\"native\",kv_offloading_size=\"None\",kv_sharing_fast_prefill=\"False\",mamba_block_size=\"65536\",mamba_cache_dtype=\"auto\",mamba_page_size_padded=\"2228224\",mamba_ssm_cache_dtype=\"bfloat16\",num_cpu_blocks=\"None\",num_gpu_blocks=\"1653\",num_gpu_blocks_override=\"None\",prefix_cache_retention_interval=\"0\",prefix_caching_hash_algo=\"sha256\",prefix_match_unit=\"None\",replayssm_buffer_len=\"16\",skip_page_size_padded=\"None\",sliding_window=\"None\",swa_bounded_replay=\"True\",use_recoverssm=\"False\",use_replayssm=\"False\",user_specified_block_size=\"True\"} 1.0",
+    "server": {
+      "context": 65536,
+      "model": "Qwen/Qwen4-35B-A3B",
+      "root": "kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn",
+      "version": {
+        "rust_frontend_version": "0.1.dev26393+gf247de72b",
+        "version": "0.1.dev26393+gf247de72b"
+      }
+    }
+  }
+}

@@ -28,6 +28,8 @@ Choose one response per turn:
 class JsonlProtocol:
     """Build a two-message prompt from the current turn on each inference."""
 
+    supports_append = True
+
     def bind(
         self,
         model: Chat,
