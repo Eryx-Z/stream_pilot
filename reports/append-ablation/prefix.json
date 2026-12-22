@@ -1,0 +1,144 @@
+{
+  "prefix_estimates": {
+    "append": {
+      "append": {
+        "all": {
+          "candidates_1": 176,
+          "candidates_128": 176,
+          "candidates_2176": 6,
+          "input": 414864,
+          "matched_1": 306940,
+          "matched_128": 295936,
+          "matched_2176": 13056,
+          "requests": 227,
+          "unmatched_1": 107924,
+          "unmatched_128": 118928,
+          "unmatched_2176": 401808
+        },
+        "first_amendment": {
+          "candidates_1": 51,
+          "candidates_128": 51,
+          "candidates_2176": 0,
+          "input": 89682,
+          "matched_1": 74307,
+          "matched_128": 71424,
+          "matched_2176": 0,
+          "requests": 51,
+          "unmatched_1": 15375,
+          "unmatched_128": 18258,
+          "unmatched_2176": 89682
+        }
+      },
+      "snapshot": {
+        "all": {
+          "candidates_1": 176,
+          "candidates_128": 176,
+          "candidates_2176": 3,
+          "input": 408091,
+          "matched_1": 280609,
+          "matched_128": 269952,
+          "matched_2176": 6528,
+          "requests": 227,
+          "unmatched_1": 127482,
+          "unmatched_128": 138139,
+          "unmatched_2176": 401563
+        },
+        "first_amendment": {
+          "candidates_1": 51,
+          "candidates_128": 51,
+          "candidates_2176": 0,
+          "input": 89121,
+          "matched_1": 68034,
+          "matched_128": 64896,
+          "matched_2176": 0,
+          "requests": 51,
+          "unmatched_1": 21087,
+          "unmatched_128": 24225,
+          "unmatched_2176": 89121
+        }
+      }
+    },
+    "snapshot": {
+      "append": {
+        "all": {
+          "candidates_1": 168,
+          "candidates_128": 168,
+          "candidates_2176": 6,
+          "input": 396753,
+          "matched_1": 290118,
+          "matched_128": 280064,
+          "matched_2176": 13056,
+          "requests": 219,
+          "unmatched_1": 106635,
+          "unmatched_128": 116689,
+          "unmatched_2176": 383697
+        },
+        "first_amendment": {
+          "candidates_1": 51,
+          "candidates_128": 51,
+          "candidates_2176": 0,
+          "input": 89682,
+          "matched_1": 74307,
+          "matched_128": 71424,
+          "matched_2176": 0,
+          "requests": 51,
+          "unmatched_1": 15375,
+          "unmatched_128": 18258,
+          "unmatched_2176": 89682
+        }
+      },
+      "snapshot": {
+        "all": {
+          "candidates_1": 168,
+          "candidates_128": 168,
+          "candidates_2176": 3,
+          "input": 390480,
+          "matched_1": 265087,
+          "matched_128": 254336,
+          "matched_2176": 6528,
+          "requests": 219,
+          "unmatched_1": 125393,
+          "unmatched_128": 136144,
+          "unmatched_2176": 383952
+        },
+        "first_amendment": {
+          "candidates_1": 51,
+          "candidates_128": 51,
+          "candidates_2176": 0,
+          "input": 89121,
+          "matched_1": 68034,
+          "matched_128": 64896,
+          "matched_2176": 0,
+          "requests": 51,
+          "unmatched_1": 21087,
+          "unmatched_128": 24225,
+          "unmatched_2176": 89121
+        }
+      }
+    }
+  },
+  "wire": {
+    "append": {
+      "cached_tokens_reported": 0,
+      "input_tokens": 410852,
+      "missing_usage": 2,
+      "output_tokens": 12862,
+      "reasoning_tokens": 0,
+      "sessions": 51,
+      "total_tokens": 423714,
+      "verified_fingerprints": 227,
+      "verified_lengths": 225
+    },
+    "snapshot": {
+      "cached_tokens_reported": 0,
+      "input_tokens": 386686,
+      "missing_usage": 2,
+      "output_tokens": 12324,
+      "reasoning_tokens": 0,
+      "sessions": 51,
+      "total_tokens": 399010,
+      "verified_fingerprints": 219,
+      "verified_lengths": 217
+    }
+  }
+}

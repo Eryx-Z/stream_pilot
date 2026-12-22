@@ -1,0 +1,335 @@
+{
+  "all_fixed": {
+    "arms": {
+      "append": {
+        "candidates": 38,
+        "full_previous": 0,
+        "input": 365283,
+        "matched_1": 239384,
+        "matched_128": 234752,
+        "matched_2176": 141440,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 96,
+        "sessions": 24,
+        "unmatched_2176": 223843,
+        "verified_fingerprints": 96,
+        "verified_lengths": 96
+      },
+      "snapshot": {
+        "candidates": 16,
+        "full_previous": 0,
+        "input": 362771,
+        "matched_1": 148157,
+        "matched_128": 144512,
+        "matched_2176": 47872,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 96,
+        "sessions": 24,
+        "unmatched_2176": 314899,
+        "verified_fingerprints": 96,
+        "verified_lengths": 96
+      }
+    },
+    "cross_arm_first_blocks": 0,
+    "cross_session_first_blocks": 0,
+    "distinct_first_blocks": 61
+  },
+  "long": {
+    "arms": {
+      "append": {
+        "candidates": 12,
+        "full_previous": 0,
+        "input": 136230,
+        "matched_1": 86770,
+        "matched_128": 85632,
+        "matched_2176": 67456,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 68774,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      },
+      "snapshot": {
+        "candidates": 5,
+        "full_previous": 0,
+        "input": 135602,
+        "matched_1": 44440,
+        "matched_128": 43264,
+        "matched_2176": 21760,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 113842,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      }
+    },
+    "checkpoints": {
+      "append": {
+        "actual": 67456,
+        "dense": 67456,
+        "dense_errors": 0,
+        "replay_tail": 67456,
+        "requests": 24,
+        "tail_errors": 0
+      },
+      "snapshot": {
+        "actual": 0,
+        "dense": 21760,
+        "dense_errors": 5,
+        "replay_tail": 0,
+        "requests": 24,
+        "tail_errors": 0
+      }
+    },
+    "cross_arm_first_blocks": 0,
+    "cross_session_first_blocks": 0,
+    "distinct_first_blocks": 19
+  },
+  "off": {
+    "arms": {
+      "append": {
+        "candidates": 6,
+        "full_previous": 0,
+        "input": 398561,
+        "matched_1": 291430,
+        "matched_128": 281600,
+        "matched_2176": 13056,
+        "missing_usage": 2,
+        "missing_usage_input_tokens": 3747,
+        "requests": 219,
+        "sessions": 51,
+        "unmatched_2176": 385505,
+        "verified_fingerprints": 219,
+        "verified_lengths": 217
+      },
+      "snapshot": {
+        "candidates": 2,
+        "full_previous": 0,
+        "input": 360011,
+        "matched_1": 238918,
+        "matched_128": 230272,
+        "matched_2176": 4352,
+        "missing_usage": 2,
+        "missing_usage_input_tokens": 3314,
+        "requests": 203,
+        "sessions": 51,
+        "unmatched_2176": 355659,
+        "verified_fingerprints": 203,
+        "verified_lengths": 201
+      }
+    },
+    "cross_arm_first_blocks": 0,
+    "cross_session_first_blocks": 0,
+    "distinct_first_blocks": 17,
+    "distinct_first_blocks_including_fixed": 78
+  },
+  "on": {
+    "arms": {
+      "append": {
+        "candidates": 6,
+        "full_previous": 0,
+        "input": 375010,
+        "matched_1": 268165,
+        "matched_128": 259200,
+        "matched_2176": 13056,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 206,
+        "sessions": 51,
+        "unmatched_2176": 361954,
+        "verified_fingerprints": 206,
+        "verified_lengths": 206
+      },
+      "snapshot": {
+        "candidates": 6,
+        "full_previous": 0,
+        "input": 379473,
+        "matched_1": 254829,
+        "matched_128": 245888,
+        "matched_2176": 13056,
+        "missing_usage": 1,
+        "missing_usage_input_tokens": 1957,
+        "requests": 211,
+        "sessions": 51,
+        "unmatched_2176": 366417,
+        "verified_fingerprints": 211,
+        "verified_lengths": 210
+      }
+    },
+    "cross_arm_first_blocks": 0,
+    "cross_session_first_blocks": 0,
+    "distinct_first_blocks": 22,
+    "distinct_first_blocks_including_fixed": 83
+  },
+  "size-0": {
+    "arms": {
+      "append": {
+        "candidates": 2,
+        "full_previous": 0,
+        "input": 46299,
+        "matched_1": 32840,
+        "matched_128": 31744,
+        "matched_2176": 4352,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 41947,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      },
+      "snapshot": {
+        "candidates": 1,
+        "full_previous": 0,
+        "input": 45671,
+        "matched_1": 29564,
+        "matched_128": 28800,
+        "matched_2176": 2176,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 43495,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      }
+    },
+    "checkpoints": {
+      "append": {
+        "actual": 4352,
+        "dense": 4352,
+        "dense_errors": 0,
+        "replay_tail": 4352,
+        "requests": 24,
+        "tail_errors": 0
+      },
+      "snapshot": {
+        "actual": 2176,
+        "dense": 2176,
+        "dense_errors": 0,
+        "replay_tail": 2176,
+        "requests": 24,
+        "tail_errors": 0
+      }
+    },
+    "cross_arm_first_blocks": 0,
+    "cross_session_first_blocks": 0,
+    "distinct_first_blocks": 4
+  },
+  "size-333": {
+    "arms": {
+      "append": {
+        "candidates": 12,
+        "full_previous": 0,
+        "input": 76392,
+        "matched_1": 50896,
+        "matched_128": 49664,
+        "matched_2176": 28288,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 48104,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      },
+      "snapshot": {
+        "candidates": 5,
+        "full_previous": 0,
+        "input": 75764,
+        "matched_1": 34579,
+        "matched_128": 33792,
+        "matched_2176": 10880,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 64884,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      }
+    },
+    "checkpoints": {
+      "append": {
+        "actual": 28288,
+        "dense": 28288,
+        "dense_errors": 0,
+        "replay_tail": 28288,
+        "requests": 24,
+        "tail_errors": 0
+      },
+      "snapshot": {
+        "actual": 8704,
+        "dense": 10880,
+        "dense_errors": 1,
+        "replay_tail": 8704,
+        "requests": 24,
+        "tail_errors": 0
+      }
+    },
+    "cross_arm_first_blocks": 0,
+    "cross_session_first_blocks": 0,
+    "distinct_first_blocks": 19
+  },
+  "size-666": {
+    "arms": {
+      "append": {
+        "candidates": 12,
+        "full_previous": 0,
+        "input": 106362,
+        "matched_1": 68878,
+        "matched_128": 67712,
+        "matched_2176": 41344,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 65018,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      },
+      "snapshot": {
+        "candidates": 5,
+        "full_previous": 0,
+        "input": 105734,
+        "matched_1": 39574,
+        "matched_128": 38656,
+        "matched_2176": 13056,
+        "missing_usage": 0,
+        "missing_usage_input_tokens": 0,
+        "requests": 24,
+        "sessions": 6,
+        "unmatched_2176": 92678,
+        "verified_fingerprints": 24,
+        "verified_lengths": 24
+      }
+    },
+    "checkpoints": {
+      "append": {
+        "actual": 41344,
+        "dense": 41344,
+        "dense_errors": 0,
+        "replay_tail": 41344,
+        "requests": 24,
+        "tail_errors": 0
+      },
+      "snapshot": {
+        "actual": 0,
+        "dense": 13056,
+        "dense_errors": 5,
+        "replay_tail": 0,
+        "requests": 24,
+        "tail_errors": 0
+      }
+    },
+    "cross_arm_first_blocks": 0,
+    "cross_session_first_blocks": 0,
+    "distinct_first_blocks": 19
+  }
+}

@@ -1,0 +1,40 @@
+[
+    {
+        "alignment": 2176,
+        "hashing": 2176,
+        "requested": null,
+        "scheduler": 2176,
+        "window": "DFlashSlidingWindowManager"
+    },
+    {
+        "rejected": "Invalid prefix_match_unit=128; partial cache hits would be disabled because these KV cache managers require block-aligned lookups: DFlashSlidingWindowManager. Got group block sizes=[2176, 2176, 2176, 2176, 16, 2176, 2176].",
+        "requested": 128,
+        "window": "DFlashSlidingWindowManager"
+    },
+    {
+        "alignment": 2176,
+        "hashing": 2176,
+        "requested": null,
+        "scheduler": 2176,
+        "window": "SlidingWindowManager"
+    },
+    {
+        "rejected": "Invalid prefix_match_unit=128; partial cache hits would be disabled because these KV cache managers require block-aligned lookups: SlidingWindowManager. Got group block sizes=[2176, 2176, 2176, 2176, 16, 2176, 2176].",
+        "requested": 128,
+        "window": "SlidingWindowManager"
+    },
+    {
+        "alignment": 2176,
+        "hashing": 2176,
+        "requested": null,
+        "scheduler": 2176,
+        "window": null
+    },
+    {
+        "alignment": 128,
+        "hashing": 128,
+        "requested": 128,
+        "scheduler": 2176,
+        "window": null
+    }
+]
