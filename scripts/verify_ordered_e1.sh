@@ -2,7 +2,10 @@
 # Recheck scored E1 data locally. No inference, no SSH, no writes to the reports.
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/.."
+if [[ ${1:-} != --archived ]]; then
+    cd "$(dirname "$0")/.."
+    exec bash scripts/replay_pre_progress.sh bash scripts/verify_ordered_e1.sh --archived
+fi
 export PYTHONPATH="$PWD/src:$PWD/eval" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1

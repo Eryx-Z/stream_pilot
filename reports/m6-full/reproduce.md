@@ -9,14 +9,14 @@ uv sync --locked
 uv run --frozen python -m streampilot benchmarks prepare --suite asynctool
 ```
 
-运行[复核脚本](../../scripts/verify_m6_full.py)。它把会话记录解压到临时目录，不访问推理服务，不覆盖报告。本机全量复核约需 9 分钟。可加 `--study e2`、`--study repo` 或 `--study single` 单独运行。仓库实验只需要项目的 Python 环境。
+运行[复核脚本](../../scripts/verify_m6_full.py)。它在临时目录恢复[采集时的 Agent 源码](../asynctool-revision/replay-v1.tar.gz)和会话记录，不访问推理服务，不覆盖报告。本机全量复核约需 9 分钟。可加 `--study e2`、`--study repo` 或 `--study single` 单独运行。仓库实验只需要项目的 Python 环境。
 
 ```bash
 python3 scripts/verify_m6_full.py
 ```
 
 - **E2** 使用[原采集器的校验入口](../../eval/architecture_load.py)，从题单和源码重建清单，检查同题顺序、并发上限、首轮输入、每轮可见回执、工具输入与输出和完成条件，再运行上游评分器。对照文件、每题成绩、汇总和配对区间都要与存档一致。[首轮重放](../../eval/architecture_overlap.py)和[诊断](analysis.py)单独核对。
-- **仓库** 使用[离线核对程序](../../eval/architecture_repo_report.py)重新选取符号，检查调用权限、流式派发时间和每轮模型输入，用当前源码重算文件名和行号。独立运行一次 pytest 和一次 Ruff，确认两种检查的预期结果。原会话的工具时长以采集记录为准。
+- **仓库** 使用[离线核对程序](../../eval/architecture_repo_report.py)重新选取符号，检查调用权限、流式派发时间和每轮模型输入，用采集时的源码重算文件名和行号。独立运行一次 pytest 和一次 Ruff，确认两种检查的预期结果。原会话的工具时长以采集记录为准。
 - **单客户端** 对[补充实验](single-plan.md)使用与 E2 相同的核对程序和评分器，再逐项匹配 E2 中对应的题目、时延、策略和首轮输入。校验采集时钟的并发峰值为 1。独立核对本项时仍需保留发布的 E2 数据。
 - **三次采集** 不带 `--study` 运行时，另核对三次服务采样的模型标识、权重来源、上下文上限、服务版本和时间窗口。采集按 E2、仓库、单客户端的顺序进行。
 - **共同限制** 清单绑定了采集时的源码与依赖锁文件。代码改动会触发摘要不一致，应使用对应版本复核。服务采样只能交叉核对窗口、并发和总量。客户端记录不能独立证明远端硬件配置或单请求的服务端时间。

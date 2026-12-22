@@ -3,17 +3,16 @@
 import asyncio
 import logging
 import re
-import socket
 import sqlite3
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager, suppress
 
-import uvicorn
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
+from ._loopback import local_request, serve_local
 from .core import CoordinatorError
 from .planning import ProposalError, parse_proposal, read_eligible
 from .runtime import Runtime
@@ -21,33 +20,6 @@ from .runtime import Runtime
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _RUNS = "/v1/runs"
 _RUN = _RUNS + "/{run_id}"
-
-
-def _local(request: Request) -> bool:
-    # An untrusted page can target a loopback socket. Check the actual peer,
-    # authority and browser origin independently, ignoring forwarded headers.
-    server = request.scope.get("server")
-    if (
-        not server
-        or not request.client
-        or request.client.host not in {"127.0.0.1", "::1"}
-    ):
-        return False
-    headers = request.headers
-    hosts = headers.getlist("host")
-    port = server[1] or 80
-    allowed = {f"{name}:{port}" for name in ("127.0.0.1", "localhost", "[::1]")}
-    if port == 80:
-        allowed.update(("127.0.0.1", "localhost", "[::1]"))
-    if len(hosts) != 1 or hosts[0].lower() not in allowed:
-        return False
-    return (
-        headers.getlist("origin") in ([], [f"http://{hosts[0]}"])
-        and headers.getlist("sec-fetch-site") in ([], ["same-origin"], ["none"])
-        and not any(
-            key in headers for key in ("authorization", "proxy-authorization", "cookie")
-        )
-    )
 
 
 def _invalid(message: str) -> CoordinatorError:
@@ -168,7 +140,7 @@ def create_app(runtime: Runtime) -> FastAPI:
     """The ASGI lifespan owns recovery, workers and the exclusive directory lock."""
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
         async with runtime.serving():
             yield
 
@@ -226,7 +198,10 @@ def create_app(runtime: Runtime) -> FastAPI:
     async def local_only(
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        if not _local(request):
+        if not local_request(request) or any(
+            key in request.headers
+            for key in ("authorization", "proxy-authorization", "cookie")
+        ):
             return await failure(
                 request,
                 CoordinatorError(403, "FORBIDDEN", "仅接受本机同源、无凭据的请求"),
@@ -281,24 +256,7 @@ def create_app(runtime: Runtime) -> FastAPI:
 
 
 async def serve(factory: Callable[[], Runtime], port: int) -> None:
-    # Uvicorn runs lifespan startup before its default bind. Reserve the actual
-    # socket before even opening the journal, so a failed bind cannot recover runs.
-    with socket.socket() as listener:
-        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        listener.bind(("127.0.0.1", port))
-        listener.listen()
-        host, port = listener.getsockname()
-        config = uvicorn.Config(
-            create_app(factory()),
-            host=host,
-            port=port,
-            workers=1,
-            lifespan="on",
-            ws="none",
-            proxy_headers=False,
-            access_log=False,
-            server_header=False,
-            timeout_graceful_shutdown=4,
-        )
-        logging.getLogger("uvicorn.error").info("本机控制 API http://%s:%d", host, port)
-        await uvicorn.Server(config).serve(sockets=[listener])
+    def announce(url: str) -> None:
+        logging.getLogger("uvicorn.error").info("本机控制 API %s", url)
+
+    await serve_local(lambda: create_app(factory()), port, announce)

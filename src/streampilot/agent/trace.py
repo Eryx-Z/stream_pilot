@@ -13,6 +13,7 @@ _TERMINALS = {"run.completed", "run.cancelled", "run.blocked"}
 _CALL_END = {
     "tool.completed",
     "tool.denied",
+    "tool.duplicate",
     "tool.failed",
     "tool.timeout",
     "tool.discarded",
@@ -29,6 +30,7 @@ _LATE = {
     "idle.end",
 }
 _INPUTS = {
+    "finish.incomplete",
     "write.resolved",
     "user.message",
     "user.reply",
@@ -38,6 +40,7 @@ _INPUTS = {
     "tool.timeout",
     "tool.failed",
     "tool.denied",
+    "tool.duplicate",
     "evidence.reused",
     "evidence.rejected",
 }
@@ -200,6 +203,20 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 completed.clear()
                 retained.clear()
                 invalidated = False
+        if kind == "finish.incomplete":
+            prior = events[i - 1]
+            if (
+                prior.kind != "inference.completed"
+                or prior.source != source
+                or finish != (revision, source)
+                or latest != snapshot
+                or any(state not in _CLOSED for _, state in calls.values())
+                or (write_required and resolved != (revision, "APPLIED"))
+                or invalidated
+                or event.detail
+            ):
+                raise ValueError("feedback requires a fresh finish")
+            finish = None
         if kind in _INPUTS:
             latest = event.seq
         if kind in ("evidence.reused", "evidence.rejected"):
@@ -334,7 +351,8 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 rev != event.revision
                 or prior in _CLOSED
                 or (
-                    kind in ("tool.started", "tool.denied") and prior != "tool.proposed"
+                    kind in ("tool.started", "tool.denied", "tool.duplicate")
+                    and prior != "tool.proposed"
                 )
                 or (kind == "tool.completed" and prior != "tool.started")
             ):

@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -99,6 +100,18 @@ def verify(study):
 
 
 if __name__ == "__main__":
+    # All three frozen manifests predate the task progress extension.
+    if (ROOT / "src/streampilot/agent/progress.py").exists():
+        os.execvp(
+            "bash",
+            [
+                "bash",
+                str(ROOT / "scripts/replay_pre_progress.sh"),
+                sys.executable,
+                "scripts/verify_m6_full.py",
+                *sys.argv[1:],
+            ],
+        )
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--study", choices=STUDIES, help="default: verify all")
     args = parser.parse_args()

@@ -6,6 +6,13 @@ from streampilot.agent.protocol import ToolCall, checked
 
 
 class References:
+    hint = (
+        '\nFor an exact copy into a field allowing "$ref", prefer '
+        '{"$ref":"m1.t1"} in place of the value. Use the actual call_id '
+        "of the successful prerequisite in the current receipts. "
+        "Never use a reference for a transformation."
+    )
+
     def __init__(self, protocol, steps):
         self.protocol = protocol
         self.links = []
@@ -43,13 +50,7 @@ class References:
             tools,
             reuse=reuse,
             write=write,
-            instructions=instructions
-            + (
-                '\nFor an exact copy into a field allowing "$ref", prefer '
-                '{"$ref":"m1.t1"} in place of the value. Use the actual call_id '
-                "of the successful prerequisite in the current receipts. "
-                "Never use a reference for a transformation."
-            ),
+            instructions=instructions,
         )
 
         async def run(turn):

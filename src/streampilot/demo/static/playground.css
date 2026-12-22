@@ -1,0 +1,187 @@
+:root {
+  color-scheme: light;
+  --ink: #112941;
+  --muted: #52647c;
+  --blue: #174cdf;
+  --green: #007564;
+  --rust: #ad4020;
+  --paper: #f3f6fb;
+  --line: #d7e0ee;
+  --mono: "SFMono-Regular", "Maple Mono CN", Consolas, monospace;
+  font: 16px/1.6 "Avenir Next", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* {box-sizing: border-box}
+body, h1, h2, p, ul, ol {margin: 0}
+ul, ol {padding: 0; list-style: none}
+[hidden] {display: none !important}
+.shell {width: min(1080px, 92%); margin: auto}
+svg {width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.9; fill: none; stroke-linecap: round; stroke-linejoin: round}
+header {background: white; border-bottom: 1px solid var(--line)}
+.masthead, .brand, .intro, button, .board-heading, summary, .trace-head, label, footer, #reads li {
+  display: flex; align-items: center; gap: 10px;
+}
+.masthead {min-height: 72px; gap: 17px}
+.brand {font: 750 22px/1 "Avenir Next", "Segoe UI", sans-serif; letter-spacing: -.05em}
+.tag {border-left: 1px solid var(--line); padding-left: 17px; font-size: 15px; color: var(--muted)}
+.local {margin-left: auto; font-size: 14px; color: var(--green); font-weight: 600}
+.local::before, #phase::before, #reads span::before {
+  content: ""; display: inline-block; background: currentColor; width: 7px; height: 7px;
+  margin: 0 8px 2px 0; border-radius: 50%;
+}
+.intro {justify-content: space-between; margin: clamp(30px, 6vh, 68px) 0 27px}
+h1 {font-size: clamp(28px, 3.1vw, 39px); letter-spacing: -.04em; line-height: 1.35}
+.intro p {margin-top: 9px; color: var(--muted)}
+h2 {font-size: 17px}
+button, summary, label, input {cursor: pointer}
+button {
+  appearance: none; justify-content: center; min-height: 49px; border: 1px solid transparent;
+  border-radius: 10px; background: transparent; font: inherit; font-weight: 600;
+  color: var(--ink); padding: 0 18px; transition: background .15s;
+}
+button:disabled {opacity: .6; cursor: wait}
+button:focus-visible, summary:focus-visible, input:focus-visible, #answer:focus-visible {
+  outline: 3px solid var(--blue); outline-offset: 4px;
+}
+button.primary {color: white; background: var(--blue)}
+button.primary:hover {background: #123fbb}
+button.secondary {border-color: var(--line)}
+button.quiet {font-size: 15px; min-height: 44px; padding: 0 12px; flex: none}
+button.quiet:hover, button.secondary:hover {background: #e6edfa}
+.demo, #trace {
+  background: white; border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: 0 7px 22px #11294107;
+}
+.demo {display: grid; grid-template-columns: minmax(308px, 37%) minmax(0, 1fr)}
+.task, .board {padding: clamp(22px, 3.2vw, 42px)}
+.task {display: flex; flex-direction: column; justify-content: space-between; gap: 28px}
+#step {color: var(--blue); font-size: 14px; font-weight: 650}
+#prompt, #answer {line-height: 1.55; font-size: clamp(21px, 2vw, 25px); font-weight: 680; margin-top: 16px; text-wrap: balance}
+#answer {white-space: pre-line; font-size: 16px; line-height: 2}
+#answer::first-line {font-size: clamp(20px, 2vw, 24px); color: var(--green); font-weight: 700}
+#hint {color: var(--muted); margin-top: 16px; line-height: 1.8}
+#controls {display: grid; gap: 10px}
+.board {
+  border-left: 1px solid var(--line); border-radius: 0 20px 20px 0;
+  background: radial-gradient(#dce4f1 .8px, transparent 1px) center/16px 16px, #f8faff;
+}
+.board-heading {justify-content: space-between}
+#phase, #reads span {color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap}
+#phase[data-phase="waiting"], #phase[data-phase="running"], #reads [data-state="reading"] span {color: var(--blue)}
+#phase[data-phase="completed"], #reads [data-state="done"] span, #reads [data-state="reused"] span {color: var(--green)}
+#phase[data-phase="error"], #phase[data-phase="blocked"], #reads [data-state="discarded"] span {color: var(--rust)}
+.diagram {
+  display: grid; grid-template-columns: 56px minmax(22px, 1fr) minmax(180px, 275px) minmax(22px, 1fr) 56px;
+  align-items: center; margin: 20px auto; height: 264px;
+}
+.node {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 17px;
+  background: white; border: 1px solid #bdcbe0; color: var(--muted); position: relative;
+}
+.node svg {width: 28px; height: 28px}
+.node small {font: 13px var(--mono); position: absolute; top: calc(100% + 7px); white-space: nowrap; color: var(--muted)}
+#agent {background: var(--blue); color: white; border-color: transparent}
+#verifier[data-state="done"] {background: var(--green); color: white; border-color: transparent}
+.wires {width: 100%; height: 100%; stroke: #bbcae0}
+.wires path {vector-effect: non-scaling-stroke}
+.wires [data-wire="Intel"]:not([data-state]) {stroke-dasharray: 3 6}
+.wires [data-state="reading"] {stroke: var(--blue); stroke-dasharray: 8 8; animation: move 1.2s linear infinite}
+.wires [data-state="done"], .wires [data-state="reused"] {stroke: var(--green)}
+.wires [data-state="discarded"] {stroke: var(--rust); stroke-dasharray: 2 7}
+.after [data-state="discarded"] {opacity: 0}
+@keyframes move {to {stroke-dashoffset: -32}}
+#reads {container-type: inline-size; display: grid; height: 100%; grid-template-rows: repeat(3, 1fr); align-items: center}
+#reads li {
+  justify-content: space-between; padding: 0 clamp(12px, 1.6vw, 21px); height: 72px;
+  background: white; border: 1px solid #bdcbe0; border-radius: 12px;
+  box-shadow: 0 3px 6px #11294106;
+}
+#reads strong {font: 700 19px "Avenir Next", "Segoe UI", sans-serif; letter-spacing: -.02em}
+#reads small {display: block; font: 12px/1.6 var(--mono); color: var(--muted); white-space: nowrap}
+@container (min-width: 209px) {
+  #reads small::after {content: attr(data-call)}
+}
+#reads [data-state="standby"] {border-style: dashed; background: #f8faff; box-shadow: none; color: var(--muted)}
+#reads [data-state="reading"] {border-color: var(--blue)}
+#reads [data-state="done"], #reads [data-state="reused"] {border-color: #6db7a7; background: #f3fcfa}
+#reads [data-state="discarded"] {border-color: #eab39c; background: #fff6f3}
+#reads [data-state="discarded"] span::before {content: "×"; width: 10px; background: none; font-size: 18px; line-height: 0}
+#reads [data-state="done"] span::before, #reads [data-state="reused"] span::before {content: "✓"; background: none; line-height: 0}
+.caption {font-size: 14px; color: var(--muted); text-align: center; text-wrap: pretty}
+#trace {margin: 20px 0; border-radius: 14px}
+summary {list-style: none; padding: 17px 24px; font-weight: 600; border-radius: inherit}
+summary::-webkit-details-marker {display: none}
+summary svg {color: var(--muted)}
+#count {color: var(--muted); font: 14px var(--mono)}
+.chevron {margin-left: auto}
+details[open] .chevron {transform: rotate(180deg)}
+.trace-head, #empty {padding: 0 24px 18px; color: var(--muted); font-size: 14px}
+.trace-head {justify-content: space-between; flex-wrap: wrap}
+label {gap: 5px; min-height: 32px}
+input {width: 17px; height: 17px; accent-color: var(--blue)}
+#events li {
+  display: grid; gap: 10px; grid-template-columns: 92px 48px minmax(200px, 1fr) 1.6fr;
+  font: 13px/1.6 var(--mono); color: var(--muted); padding: 10px 24px;
+  border-top: 1px solid #e7edf6; overflow-wrap: anywhere;
+}
+#events b {color: var(--ink)}
+#events [data-result="evidence.reused"] b {color: var(--green)}
+#events [data-result="tool.discarded"] b {color: var(--rust)}
+footer {justify-content: space-between; flex-wrap: wrap; gap: 4px; color: var(--muted); font-size: 13px; margin: 22px 0 40px}
+@media (max-width: 980px) {
+  .board {padding: 25px}
+  .diagram {grid-template-columns: 44px minmax(25px, 1fr) minmax(0, 2.9fr) minmax(25px, 1fr) 44px}
+  .node {border-radius: 13px}
+  .node svg {width: 24px; height: 24px}
+  #reads li {padding: 0 12px}
+}
+@media (max-width: 790px) {
+  .shell {max-width: 620px}
+  .masthead {min-height: 62px}
+  .intro {display: grid; grid-template-columns: 1fr auto; margin: 24px 0 20px; gap: 6px}
+  .intro > div {display: contents}
+  h1 {font-size: 26px}
+  .intro p {grid-row: 2; grid-column: 1/-1; margin-top: 0; font-size: 15px}
+  .demo {display: block}
+  .task, .board {padding: 22px}
+  .task {gap: 18px}
+  #prompt, #answer, #hint {margin-top: 9px}
+  #hint {line-height: 1.65; font-size: 15px}
+  .board {border-left: 0; border-top: 1px solid var(--line); border-radius: 0 0 20px 20px}
+  .diagram {height: 228px; margin: 12px auto}
+  #reads li {height: 63px}
+  #events li {grid-template-columns: 88px 1fr; gap: 3px; padding: 11px 19px}
+  #events b {grid-column: 1/-1}
+  #events li span:last-child {grid-column: 1/-1}
+  button.quiet {padding: 0 3px; font-size: 14px; gap: 4px}
+}
+@media (max-width: 460px) {
+  .tag {font-size: 13px; padding-left: 10px}
+  .brand {font-size: 19px; gap: 7px}
+  .brand img {width: 29px; height: 29px}
+  .masthead {gap: 10px}
+  .local {font-size: 12px}
+  .task, .board {padding: 17px}
+  .diagram {grid-template-columns: 31px minmax(12px, 1fr) minmax(160px, 5fr) minmax(12px, 1fr) 31px}
+  .node {border-radius: 9px}
+  .node svg {width: 19px; height: 19px}
+  .node small {font-size: 11px}
+  #reads li {padding: 0 10px; gap: 4px}
+  #reads strong {font-size: 17px}
+  #reads span, .caption {font-size: 13px}
+  #reads small {font-size: 11px}
+  #reads span::before {margin-right: 6px}
+  .trace-head, #empty, summary {padding-inline: 17px}
+  footer {font-size: 12px}
+}
+@media (max-width: 365px) {
+  h1 {font-size: 22px}
+  .tag {display: none}
+  .task, .board {padding: 14px}
+  #restart svg {display: none}
+}
+@media (prefers-reduced-motion: reduce) {
+  .wires [data-state="reading"] {animation: none}
+  button {transition: none}
+}

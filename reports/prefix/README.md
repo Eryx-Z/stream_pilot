@@ -42,7 +42,7 @@
 从仓库根目录离线执行以下命令。无需模型或 GPU。
 
 ```bash
-PYTHONPATH=src:eval .venv/bin/python -P eval/prefix_report.py --verify
+bash scripts/replay_pre_progress.sh .venv/bin/python -P eval/prefix_report.py --verify
 ```
 
 [复核脚本](../../eval/prefix_report.py)从会话重建输入指纹，检查工具授权、回执、答案、唤醒条件和计数，再核对服务、GPU 与[分词记录](tokens.json.gz)。[采集脚本](../../eval/prefix_collect.sh)仅连接现有空闲服务，使用本地 18086 端口和 SSH 主机 `GB10_HOST`（默认 eryx）。重新采集需用独立工作副本，保留本目录的实验设计，将已归档的结果移出输出路径。

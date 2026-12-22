@@ -47,7 +47,9 @@
 在仓库根目录执行，无需连接模型或重新运行检查工具。
 
 ```bash
-PYTHONPATH=src:eval .venv/bin/python -P eval/adaptive_report.py --verify
+bash scripts/replay_pre_progress.sh .venv/bin/python -P eval/adaptive_report.py --verify
 ```
+
+仓库检查会读取整个源码目录。[复核脚本](../../scripts/replay_pre_progress.sh)先在临时目录按清单还原当时的文件集合。[SDK 更新前的五个文件](pre-sdk.tar.gz)取自提交 `68f7f39`，包括包配置、包入口、本机 API、命令行和回执引用。原始清单和逐条记录保持不变。
 
 [采集脚本](../../eval/adaptive_study.py)与[冻结清单](manifest.json)指定顺序、模型、工具、预算及代码摘要。[复核脚本](../../eval/adaptive_report.py)从[原始会话](sessions.jsonl.gz)重建输入、授权、实际工具回执和答案，复核提前唤醒的时间和条件。再与[服务采样](service.jsonl.gz)核对 228 次请求、147,833 个输入 token 和 6,296 个输出 token。客户端与服务端计数一致，无缺失请求。

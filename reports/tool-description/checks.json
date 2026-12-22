@@ -1,0 +1,157 @@
+{
+  "probes": {
+    "disjoint": {
+      "invocation": "disjoint(list1=[1.25, 2], list2=[1.25])",
+      "actual": "False",
+      "previously_valid": false
+    },
+    "find_first_geq": {
+      "invocation": "find_first_geq(nums=[[2, 8], [3, 1], [2, 4]])",
+      "actual": "1",
+      "previously_valid": false
+    },
+    "add_1": {
+      "invocation": "add_1(numbers=[[4], 8])",
+      "actual": "[[4], 9]",
+      "previously_valid": false
+    },
+    "concatenate_one_by_one": {
+      "invocation": "concatenate_one_by_one(string=['cat', 'sun'])",
+      "actual": "catsun",
+      "previously_valid": false
+    },
+    "generate_label": {
+      "invocation": "generate_label(label_format_str=\"v::LABEL\", label=[42, 7])",
+      "actual": "v::[42, 7]",
+      "previously_valid": false
+    },
+    "generate_numpy_boilerplate": {
+      "invocation": "generate_numpy_boilerplate(name=\"sample\", dtype=\"np.int32\", shape=\"(2, 2)\")",
+      "actual": "import numpy as np\nsample = np.ndarray(shape=(2, 2), dtype=np.int32)",
+      "previously_valid": false
+    },
+    "generate_random_features": {
+      "invocation": "generate_random_features(features={'key': 'abc'})",
+      "actual": "{\"key\": \"c\"}",
+      "previously_valid": false
+    },
+    "retrieve_cyclic_elements": {
+      "invocation": "retrieve_cyclic_elements(ls=\"abc\", limit=4)",
+      "actual": "['a', 'b', 'c', 'a']",
+      "previously_valid": false
+    },
+    "make_lists": {
+      "invocation": "make_lists(numbers=\"abcd\", size=3)",
+      "actual": "['abc', 'd']",
+      "previously_valid": false
+    },
+    "sort_by_len_and_lex": {
+      "invocation": "sort_by_len_and_lex(list_of_strings={'tree': 3, 'x': 9})",
+      "actual": "['x', 'tree']",
+      "previously_valid": false
+    },
+    "flatten_nested_list": {
+      "invocation": "flatten_nested_list(nested_list=[0.25, ['bird']])",
+      "actual": "[0.25, 'bird']",
+      "previously_valid": false
+    },
+    "permutation": {
+      "invocation": "permutation(n=5, k=3)",
+      "actual": "60",
+      "previously_valid": true
+    },
+    "remove_trailing_slash": {
+      "invocation": "remove_trailing_slash(url=\"folder///\")",
+      "actual": "folder",
+      "previously_valid": true
+    },
+    "strip_and_replace_spaces": {
+      "invocation": "strip_and_replace_spaces(s=\"  a  b  \")",
+      "actual": "a b",
+      "previously_valid": true
+    },
+    "replace_prefix": {
+      "invocation": "replace_prefix(string=\"map\", old_prefix=\"\", new_prefix=\"a\")",
+      "actual": "map",
+      "previously_valid": true
+    },
+    "first_occurrence_index": {
+      "invocation": "first_occurrence_index(string=\"silver\", substring=\"ver\")",
+      "actual": "3",
+      "previously_valid": true
+    }
+  },
+  "conflicts": {
+    "A": [
+      [
+        "DSACM_11#NAMO_19",
+        "DSACM_11",
+        "disjoint"
+      ],
+      [
+        "DSACM_38#DSACM_46",
+        "DSACM_38",
+        "find_first_geq"
+      ],
+      [
+        "DSACM_9#SM_21",
+        "DSACM_9",
+        "retrieve_cyclic_elements"
+      ],
+      [
+        "DSACM_9#SM_21",
+        "SM_21",
+        "sort_by_len_and_lex"
+      ],
+      [
+        "GAC_10#TAFC_28",
+        "GAC_10",
+        "generate_random_features"
+      ],
+      [
+        "GAC_15#GAC_17",
+        "GAC_17",
+        "make_lists"
+      ],
+      [
+        "GAC_18#GAC_28",
+        "GAC_18",
+        "concatenate_one_by_one"
+      ],
+      [
+        "GAC_18#GAC_28",
+        "GAC_28",
+        "generate_label"
+      ],
+      [
+        "NAMO_3#GAC_0",
+        "GAC_0",
+        "add_1"
+      ],
+      [
+        "SM_5#SM_17",
+        "SM_17",
+        "first_occurrence_index"
+      ],
+      [
+        "TAFC_39#TAFC_40",
+        "TAFC_39",
+        "generate_numpy_boilerplate"
+      ]
+    ],
+    "B": [
+      [
+        "SM_5#SM_17",
+        "SM_17",
+        "first_occurrence_index"
+      ]
+    ],
+    "C": [
+      [
+        "SM_5#SM_17",
+        "SM_17",
+        "first_occurrence_index"
+      ]
+    ]
+  }
+}

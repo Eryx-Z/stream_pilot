@@ -34,7 +34,7 @@
 在项目根目录运行以下命令，无需模型服务。
 
 ```bash
-PYTHONPATH=src:eval .venv/bin/python -P eval/reference_report.py --verify
+bash scripts/replay_pre_progress.sh .venv/bin/python -P eval/reference_report.py --verify
 ```
 
 [预先固定的方案](plan.md)和[清单](manifest.json)保存题目、分组顺序、模型设置和采集代码摘要。[原始会话](sessions.jsonl.gz)包含模型输入指纹、流输出、回执、事件和用量。[复核脚本](../../eval/reference_report.py)重建每轮输入，重跑工具，核对终态和得分，逐题比较后再核对[服务采样](service.jsonl.gz)和[汇总](summary.json)。

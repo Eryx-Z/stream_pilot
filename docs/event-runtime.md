@@ -6,7 +6,19 @@
 
 ## 先跑通一个例子
 
-使用 Python 3.12。在项目根目录完成 `uv sync --locked` 后运行。默认使用离线模型桩和三项模拟查询。
+使用 Python 3.12。在项目根目录完成 `uv sync --locked` 后运行[最小示例](../examples/quickstart.py)。无需 API 密钥，最后一行应为 `COMPLETED 雪松`。
+
+```bash
+uv run --frozen python examples/quickstart.py
+```
+
+从 `streampilot` 导入常用类型即可。原有 `streampilot.agent` 的类型和导入路径保留。
+
+- `read_tool(fn, authorize=...)` 用获准的参数调用 `await fn(**call.arguments)`。用同步的 `authorize(turn, call)` 检查权限和参数。工具说明和参数声明由应用提供，SDK 不从函数名或注解推断它们。需要完整的 `ToolCall`、复用或去重策略时，直接用 `ReadTool`。
+- `Agent(model, tools, verify=...)` 将模型和工具注册在一起。应用的 `verify(turn, answer)` 决定答案是否满足当前目标。模型只提出完成请求。
+- `agent.start(goal)` 返回独立的 `Session`。在 `async with` 中读取事件、修改目标和等待结果。运行 `uv run --frozen streampilot playground` 可在浏览器里操作[中途改口示例](../src/streampilot/demo/scenario.py)。
+
+要观察生成与工具执行的先后关系，再运行下面的旅行查询和图书目录回放。
 
 ```bash
 uv run --frozen python eval/stream_01.py --timeline
@@ -29,12 +41,13 @@ uv run --frozen pytest -q tests/test_agent*.py tests/test_stream_probe.py
 ```python
 import asyncio
 from functools import partial
-from streampilot.agent import Agent, ReadTool, dump_trace, replay_trace
+from streampilot import Agent, read_tool
+from streampilot.agent import dump_trace, replay_trace
 from streampilot.agent.local import chat_text
 
 
-async def lookup(call):
-    return {"J-7": "雪松"}[call.arguments["key"]]
+async def lookup(*, key):
+    return {"J-7": "雪松"}[key]
 
 
 def verify(turn, answer):
@@ -47,7 +60,7 @@ def verify(turn, answer):
 agent = Agent(
     partial(chat_text, base_url="http://127.0.0.1:18085/v1", context_tokens=65536),
     {
-        "lookup": ReadTool(
+        "lookup": read_tool(
             lookup,
             authorize=lambda turn, call: call.arguments == {"key": "J-7"},
             description="Look up a name by its string key.",
@@ -105,12 +118,35 @@ def make_agent(model, fetch, count, verify, job_id):
     )
 ```
 
-- **完成条件**。每个 `Step` 都要有本次修订中的成功回执。匹配工具名和指定的顶层参数，其余字段由工具声明和授权函数检查。同一工具的多个步骤须用不同字段值区分。声明过步骤的工具只允许匹配这些步骤的调用。未完成就提交答案会得到 `FINISH_REJECTED`。所有步骤完成后，应用的 `verify` 仍须通过。
+- **完成条件**。每个 `Step` 都要有本次修订中的成功回执。匹配工具名和指定的顶层参数，其余字段由工具声明和授权函数检查。同一工具的多个步骤须用不同字段值区分。声明过步骤的工具只允许匹配这些步骤的调用。默认情况下，漏步就提交答案会得到 `FINISH_REJECTED`。所有步骤完成后，应用的 `verify` 仍须通过。
 - **依赖和传值**。`after` 指向先声明的步骤。只有本轮推理开始时已经看到成功回执才能执行后续步骤。同轮猜测和旧版本证据不满足依赖。`into` 指明原样传值的字段路径，要求来源唯一，区分布尔、整数、浮点、空白及数组顺序，忽略对象键序。需要转换时省略 `into`，由应用检查转换结果。
 - **类型**。工具本身返回数组时直接注册 `fetch`。`json_result` 只用于明确约定为 JSON 文本的工具，只解码一层。非法 JSON、重复键、非有限数或类型不符都会产生 `FAILED`。普通字符串即使看起来像数组也保持原样。
 - **参数纠错**。只读工具的 `parameters` 可声明 `type`、`properties`、`required`、布尔型 `additionalProperties`、`items` 和 `enum`。支持类型列表，保留描述、标题、示例和默认值作为元数据。其他关键词在注册时拒绝。未声明必填的字段保持可选。结构错误不会进入授权或执行，下一轮模型快照中的拒绝回执附有 `argument_error`，例如 `{"code":"required","path":["params","items"]}`。模型可在剩余预算内重提调用。权限拒绝不会暴露授权原因，写入也不会自动重试。
 
 步骤及字段由应用显式提供。框架不解析用户措辞、工具名或回执中的业务状态。改口不会自动改变步骤定义，若流程改变，应用应使用新的声明。参见[两步读取示例](../eval/guarded_handoff.py)。
+
+### 让模型补做缺失步骤
+
+给上例的 `guarded_agent(...)` 加上 `retry_missing=True`。若只有 `load` 完成，模型此时提交答案，运行时会丢弃草稿，在下一次推理的 `finish_feedback.missing` 中给出 `["total"]`。步骤名会公开给模型，请用能让模型辨认的名称。只有本次修订中成功的读取能满足 `Step`。若同时启用去重，声明为必做步骤的工具只在同一修订内去重。旧回执仍可供模型查看，但不会阻止必做步骤重新执行。
+
+验收条件随任务变化时，应用也可以用普通 `Agent` 的 `verify` 返回 `Incomplete`。下面的应用要求两个指定查询都有本次修订的成功回执，再校验答案。
+
+```python
+from streampilot.agent import Incomplete
+
+
+def verify(turn, text):
+    seen = {r.call.name for r in turn.receipts if r.error is None}
+    missing = tuple(name for name in ("fetch", "count") if name not in seen)
+    if missing:
+        return Incomplete(missing)
+    return check_answer(turn, text)  # 由应用实现，只有 True 允许交付
+```
+
+- `Incomplete` 接受非空元组，标签须非空、唯一，整个标签数组的 JSON 编码最多 4096 字节。只传可公开的缺项，避免带入敏感内容。框架不会从问题或工具返回值推断缺项。
+- 每个修订版本中，同一组缺项只反馈一次。换序不增加重试次数，再次报告相同集合会以 `FINISH_REJECTED` 结束。不同集合仍受原请求、工具和时间预算限制。改口或替换目标会清空反馈。
+- 反馈只进入下一次模型输入。事件 `finish.incomplete` 仅记录来源，不保存标签或草稿。补做的调用仍须逐次授权。应用返回 `False`、抛出异常或返回其他无效值都会拒绝完成。
+- [AsyncTool 补做实验](../reports/asynctool-completion/README.md)展示了最低调用数量检查的局限。已知具体步骤时，优先声明工具、匹配参数和依赖。
 
 ### 引用完整回执值
 
@@ -128,18 +164,21 @@ def make_agent(model, fetch, count, verify, job_id):
 
 ## 切换模型协议
 
-`Agent(model, tools, verify=verify)` 默认使用 `JsonlProtocol()`。更换协议时，同时换入与之匹配的模型回调。两种协议都从[同一份快照](../src/streampilot/agent/snapshot.py)构造每轮输入。Runtime 只接收 `ToolCall`、`Text` 和 `Finish`。
+`Agent(model, tools, verify=verify)` 默认使用 `JsonlProtocol()`。更换协议时，同时换入与之匹配的模型回调。JSONL 和 Native 都从[同一份公开快照](../src/streampilot/agent/snapshot.py)构造每轮输入。运行时只接收 `ToolCall`、`Text` 和 `Finish`。
 
 | 协议 | 模型回调 | 可以提前派发读取的时刻 |
 | --- | --- | --- |
 | [JsonlProtocol](../src/streampilot/agent/jsonl.py) | `model(messages)` 逐段返回字符串 | 读到完整 JSON 行，或流正常结束后读到最后一行 |
 | [NativeProtocol](../src/streampilot/agent/native.py) | `model(request)` 逐条返回 Responses 事件字典 | 收到参数完整的 `response.output_item.done`。只出现在最终数组中的调用等流正常关闭 |
+| [ProposalProtocol](../src/streampilot/sdk.py) | 可信的本地 `model(turn)` 直接返回结构化提议流 | 收到完整的 `ToolCall` |
+
+`ProposalProtocol()` 把完整的 `Turn` 副本交给本地回调，其中可能包含写入日志标识。请勿将它直接发给模型服务。此协议不构造提示词，显式传入非空 `instructions` 会报错。使用 `guarded_agent` 时，步骤校验、回执引用和授权仍然生效。
 
 下面的工厂函数可复用上例的工具表和 `verify`。`response_events` 只连接本机回环地址的 `/v1/responses`。远端服务可通过已有的 SSH 隧道接入。请按实际部署指定模型名和上下文上限。
 
 ```python
 from functools import partial
-from streampilot.agent import Agent, NativeProtocol
+from streampilot import Agent, NativeProtocol
 from streampilot.agent.local import response_events
 
 
@@ -173,7 +212,7 @@ def native_agent(tools, verify, model_name):
 
 ```python
 import asyncio
-from streampilot.agent import AgentRuntime, Finish, ReadTool, Text, ToolCall
+from streampilot import Agent, Finish, ProposalProtocol, ReadTool, Text, ToolCall
 
 
 async def model(turn):
@@ -211,9 +250,16 @@ tools = {
     "locate": ReadTool(locate, lambda turn, call: not call.arguments),
     "temperature": ReadTool(temperature, known_city),
 }
-runtime = AgentRuntime(model, tools, verify=verify)
-result = asyncio.run(runtime.run("我这里多少度？"))
-print(result.status, result.text)
+agent = Agent(model, tools, protocol=ProposalProtocol(), verify=verify)
+
+
+async def main():
+    async with agent.start("我这里多少度？") as session:
+        result = await session.result()
+        print(result.status, result.text)
+
+
+asyncio.run(main())
 ```
 
 这里的模拟事实已知。实际应用的 `verify` 应检查当前回执和用户要求。一个完整的模型答复不能证明外部操作实际生效。
@@ -364,6 +410,43 @@ asyncio.run(main())
 - **来源。** 只有修订前已接纳且 `error is None` 的读取才有资格。`Evidence` 保存 `origin_revision` 和原 `receipt`。旧版在途、失败、超时或未授权的调用不参与。`revise` 和未经复核就再次修订的候选不会跨版传递。
 - **权限与时效。** 运行时用新版本的指令和澄清重新调用 `authorize` 与 `reuse`，两者都须显式返回 `True`。复核时 `receipts`、`retained` 和 `pending` 为空，避免候选互相授权。请使用受信任的版本、权限或有效期信息。工具名和自然语言相似度不足以证明结果仍有效。
 - **交付与失效。** `turn.retained` 和 `result.retained` 单独保存通过复核的证据。应用须显式决定是否允许它们作为后续调用和完成校验的依据。初次拒绝记录为 `evidence.rejected`。已接纳的证据会在推理、读取和完成校验时反复复核。失效后，可能已有其他结果依赖它，当前版本以 `EVIDENCE_INVALIDATED` 阻塞。
+
+## 任务进度与跨轮去重
+
+两个选项相互独立，默认都关闭。应用提供任务 ID 和依赖版本。框架不从用户措辞、工具名或回执内容推断任务。以下示例沿用上面的记录和版本检查。
+
+```python
+from streampilot.agent import TaskProgress
+
+
+def progress(turn):
+    def task_id(call):
+        key = call.arguments.get("key")
+        return key if isinstance(key, str) else None
+
+    return TaskProgress(("x",), task_id)
+
+
+def identity(turn, call):
+    key = call.arguments["key"]
+    return key, str(records[key]["version"])
+
+
+tool = ReadTool(
+    lookup, lambda t, call: call.arguments == {"key": "x"},
+    reuse=current, deduplicate=identity,
+)
+runtime = AgentRuntime(
+    model, {"lookup": tool}, progress=progress,
+    verify=lambda t, text: t.revision == 2 and text == records["x"]["name"],
+)
+```
+
+- `progress(turn)` 可按修订号返回不同清单，返回 `None` 时不展示。若 A 被撤销、B 有可用回执、C 尚未调用，可返回 `TaskProgress(("B", "C"), task_id, cancelled=("A",))`。任务映射函数须能处理尚未鉴权的在途提议，不相关的调用返回 `None`。
+- JSONL 和 Native 共享 `progress.revision` 与 `progress.tasks`。任务尚无成功回执时为 `not_started`，有成功回执时为 `has_receipts`，有在途提议时为 `in_progress`。错误仍在回执列表中。仅应用指定的 `verified` 和 `cancelled` 会覆盖这些状态。进度只展示给模型，最终交付仍须通过 `verify`。
+- `deduplicate(turn, call)` 在授权后返回两个非空字符串，依次为任务 ID 和依赖版本。返回 `None` 允许本次执行。使用依赖版本稳定的只读工具。若权限、数据或输入环境有变，应用须更新版本或关闭去重。有意重复采样的工具设置 `allow_repeated=True`。
+- 只有模型已见、任务 ID、依赖版本、工具名和参数完全相同的成功回执才能拦截重读。比较时只忽略最外层参数名的顺序，保留嵌套对象、数组顺序和参数类型。实际调用仍使用原参数顺序。依赖顶层参数遍历顺序的工具请保持关闭。跨修订还须通过 `reuse` 复核。尚未返回的调用、失败、被撤销的回执和写入均不参与去重。
+- 命中时产生 `tool.duplicate` 和错误码 `DUPLICATE`，原始回执仍可见。重复提议消耗工具预算，不启动工具，不增加成功次数。同一模型流内的重复提议仍按原规则处理。
 
 ## 单次授权写入
 

@@ -1,4 +1,4 @@
-"""Local synthetic suite, with opt-in live planning and offline replay."""
+"""Local StreamPilot playground, experiments and offline replay."""
 
 import argparse
 import asyncio
@@ -6,6 +6,7 @@ import os
 import sys
 import tomllib
 from pathlib import Path
+from typing import NoReturn
 from uuid import uuid4
 
 from .core.journal import encode
@@ -122,7 +123,7 @@ class _Clarify:
 
 
 class _Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> None:
+    def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         if "--manifest" in message:
             hint = "批量运行须用 --manifest 指定冻结清单"
@@ -132,8 +133,24 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = _Parser(prog="python -m streampilot", description="本地合成财报实验")
+    parser = _Parser(
+        prog="streampilot"
+        if Path(sys.argv[0]).stem == "streampilot"
+        else "python -m streampilot",
+        description="StreamPilot · 异步 Agent 交互演示、实验与离线回放",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
+    playground = commands.add_parser(
+        "playground",
+        help="在浏览器体验并行读取、中途改口和结果复用",
+        description="在本机运行交互演示。使用合成数据和离线模型桩，无需 API 密钥。",
+    )
+    playground.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="仅监听 127.0.0.1，默认 8765，传 0 自动选择空闲端口",
+    )
     commands.add_parser("benchmarks", help="准备或运行 AsyncTool 与 SWE-Shift")
     from .integration import register
 
@@ -370,6 +387,28 @@ async def _demo(args: argparse.Namespace) -> None:
     _show(archive.read_run(root, m, m["runs"][0]))
 
 
+async def _playground(port: int) -> None:
+    if not 0 <= port <= 65535:
+        raise ValueError("本机端口须在 0 至 65535 之间")
+
+    import errno
+
+    from ._loopback import serve_local
+    from .demo import create_app
+
+    def announce(url: str) -> None:
+        print(f"在浏览器打开 {url}/  ·  按 Ctrl+C 退出", flush=True)
+
+    try:
+        await serve_local(create_app, port, announce)
+    except OSError as error:
+        if error.errno == errno.EADDRINUSE:
+            raise ValueError(
+                f"端口 {port} 已被占用，请用 --port 0 自动选择空闲端口"
+            ) from None
+        raise
+
+
 async def _serve(args: argparse.Namespace) -> None:
     from .api import serve
     from .runtime import Runtime
@@ -404,6 +443,8 @@ async def _serve(args: argparse.Namespace) -> None:
 
 async def _run(args: argparse.Namespace) -> None:
     match args.command:
+        case "playground":
+            await _playground(args.port)
         case "serve":
             await _serve(args)
         case "demo":
@@ -496,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(execute(args))
         asyncio.run(_run(args))
     except KeyboardInterrupt:
-        if args.command == "serve":
+        if args.command in ("serve", "playground"):
             return 130
         raise
     except (ValueError, OSError) as error:

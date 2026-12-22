@@ -43,6 +43,13 @@ def snapshot(turn: Turn) -> dict:
         "pending": [asdict(p) for p in turn.pending],
         "receipts": [asdict(r) for r in turn.receipts],
     }
+    if turn.incomplete is not None:
+        context["finish_feedback"] = {
+            "missing": list(turn.incomplete.missing),
+            "action": "Complete the missing requirements before finishing again.",
+        }
+    if turn.progress is not None:
+        context["progress"] = {"revision": turn.revision, "tasks": dict(turn.progress)}
     if turn.retained:
         context["retained"] = [asdict(e) for e in turn.retained]
     if turn.write:

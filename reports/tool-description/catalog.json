@@ -1,0 +1,625 @@
+{
+  "A": {},
+  "B": {
+    "add_1": {
+      "description": "Adds 1 to each number in the list.",
+      "name": "add_1",
+      "parameters": {
+        "numbers": {
+          "description": "A list of numbers.",
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "A list of numbers with 1 added to each number.",
+        "type": "array"
+      }
+    },
+    "concatenate_one_by_one": {
+      "description": "Concatenates a string one character at a time using a for loop.",
+      "name": "concatenate_one_by_one",
+      "parameters": {
+        "string": {
+          "description": "The input string to be concatenated.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "array"
+          ]
+        }
+      },
+      "response": {
+        "description": "The concatenated string.",
+        "type": "string"
+      }
+    },
+    "disjoint": {
+      "description": "Checks if two lists are disjoint (contain no common elements).",
+      "name": "disjoint",
+      "parameters": {
+        "list1": {
+          "description": "The first list.",
+          "items": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "list2": {
+          "description": "The second list.",
+          "items": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "True if the lists are disjoint, False otherwise.",
+        "type": "boolean"
+      }
+    },
+    "find_first_geq": {
+      "description": "Finds the index of the first element that is greater or equal to the maximum value in a list of integers.",
+      "name": "find_first_geq",
+      "parameters": {
+        "nums": {
+          "description": "A list of integers.",
+          "items": {
+            "type": [
+              "number",
+              "string",
+              "array"
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "The index of the first element that is greater or equal to the maximum value in the list. If there is no such element, returns -1.",
+        "type": "integer"
+      }
+    },
+    "flatten_nested_list": {
+      "description": "Flattens a nested list into a single list of items.",
+      "name": "flatten_nested_list",
+      "parameters": {
+        "nested_list": {
+          "description": "A nested list of integers.",
+          "items": {
+            "type": [
+              "array",
+              "number",
+              "string"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "A flattened list of integers.",
+        "type": "array"
+      }
+    },
+    "generate_label": {
+      "description": "Generates a label string based on the given label format string and label.",
+      "name": "generate_label",
+      "parameters": {
+        "label": {
+          "description": "The label to be inserted into the label format string."
+        },
+        "label_format_str": {
+          "description": "The label format string.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "The generated label string.",
+        "type": "string"
+      }
+    },
+    "generate_numpy_boilerplate": {
+      "description": "Generates a boilerplate numpy code snippet for a given variable name, data type, and shape (dimensions).",
+      "name": "generate_numpy_boilerplate",
+      "parameters": {
+        "dtype": {
+          "description": "The data type of the variable.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name of the variable.",
+          "type": "string"
+        },
+        "shape": {
+          "description": "The shape (dimensions) of the variable.",
+          "type": [
+            "array",
+            "string",
+            "integer"
+          ]
+        }
+      },
+      "response": {
+        "description": "",
+        "type": "string"
+      }
+    },
+    "generate_random_features": {
+      "description": "Generates random feature values for a given set of features.",
+      "name": "generate_random_features",
+      "parameters": {
+        "features": {
+          "additionalProperties": {
+            "minItems": 1,
+            "minLength": 1,
+            "type": [
+              "string",
+              "array"
+            ]
+          },
+          "description": "A dictionary of features, where each key represents a feature name and each value represents a list of possible feature values.",
+          "type": "object"
+        }
+      },
+      "response": {
+        "description": "A dictionary of features with randomly selected values.",
+        "type": "object"
+      }
+    },
+    "make_lists": {
+      "description": "Splits an array of numbers into subarrays of fixed size.",
+      "name": "make_lists",
+      "parameters": {
+        "numbers": {
+          "description": "The array of numbers to split.",
+          "type": [
+            "array",
+            "string"
+          ]
+        },
+        "size": {
+          "description": "The maximum size of each subarray.",
+          "type": "integer"
+        }
+      },
+      "response": {
+        "description": "A list of subarrays, each with a maximum size of `size`.\n    The last subarray can be shorter than `size`.\n    If the original array is empty or `size` is negative,\n    the function returns an empty list.",
+        "type": "array"
+      }
+    },
+    "permutation": {
+      "description": "Calculate the number of permutations of n items taken r at a time",
+      "name": "permutation",
+      "parameters": {
+        "k": {
+          "description": "Number of items being arranged",
+          "type": "integer"
+        },
+        "n": {
+          "description": "Total number of items",
+          "type": "integer"
+        }
+      },
+      "response": {
+        "description": "Number of permutations",
+        "type": "int"
+      }
+    },
+    "remove_trailing_slash": {
+      "description": "Removes the trailing slash from a URL.",
+      "name": "remove_trailing_slash",
+      "parameters": {
+        "url": {
+          "description": "The URL to clean.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "The cleaned URL.",
+        "type": [
+          "object",
+          "string"
+        ]
+      }
+    },
+    "retrieve_cyclic_elements": {
+      "description": "Retrieves elements from a list in a cyclic order.",
+      "name": "retrieve_cyclic_elements",
+      "parameters": {
+        "limit": {
+          "description": "The number of elements to retrieve.",
+          "type": "integer"
+        },
+        "ls": {
+          "description": "The list of numbers.",
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "response": {
+        "description": "A list of elements retrieved from `ls` in a cyclic order.",
+        "type": "array"
+      }
+    },
+    "sort_by_len_and_lex": {
+      "description": "Sorts a list of strings by length in ascending order, and for strings of equal length, sorts them lexicographically.",
+      "name": "sort_by_len_and_lex",
+      "parameters": {
+        "list_of_strings": {
+          "description": "The list of strings to be sorted.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "object",
+            "string"
+          ]
+        }
+      },
+      "response": {
+        "description": "The sorted list of strings.",
+        "type": "array"
+      }
+    },
+    "strip_and_replace_spaces": {
+      "description": "Removes the leading and trailing white spaces from a given string.\nIf the string contains multiple consecutive white spaces, then replace them with a single space.\nRaises an exception if the string contains non-ASCII characters.",
+      "name": "strip_and_replace_spaces",
+      "parameters": {
+        "s": {
+          "description": "The input string.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "",
+        "type": "string"
+      }
+    }
+  },
+  "C": {
+    "add_1": {
+      "description": "Add one to each element where addition works. Keep elements that raise TypeError unchanged. Does not recurse.",
+      "name": "add_1",
+      "parameters": {
+        "numbers": {
+          "description": "List of values. Each element is processed independently.",
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "A list of numbers with 1 added to each number.",
+        "type": "array"
+      }
+    },
+    "concatenate_one_by_one": {
+      "description": "Iterates over the input and joins its string elements in order without separators.",
+      "name": "concatenate_one_by_one",
+      "parameters": {
+        "string": {
+          "description": "Text or a list of strings.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "array"
+          ]
+        }
+      },
+      "response": {
+        "description": "The concatenated string.",
+        "type": "string"
+      }
+    },
+    "disjoint": {
+      "description": "Returns true if the two sets of values have no shared elements. Numeric values can include fractions.",
+      "name": "disjoint",
+      "parameters": {
+        "list1": {
+          "description": "List of hashable scalar values.",
+          "items": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ]
+          },
+          "type": "array"
+        },
+        "list2": {
+          "description": "List of hashable scalar values.",
+          "items": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "null"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "True if the lists are disjoint, False otherwise.",
+        "type": "boolean"
+      }
+    },
+    "find_first_geq": {
+      "description": "Returns the zero-based first index of the maximum element. Sequences are compared lexicographically.",
+      "name": "find_first_geq",
+      "parameters": {
+        "nums": {
+          "description": "Nonempty list of mutually comparable values of the same kind.",
+          "items": {
+            "type": [
+              "number",
+              "string",
+              "array"
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "The index of the first element that is greater or equal to the maximum value in the list. If there is no such element, returns -1.",
+        "type": "integer"
+      }
+    },
+    "first_occurrence_index": {
+      "description": "Returns the zero-based character offset of the first exact substring match in text, or -1 if missing. The substring must be nonempty.",
+      "name": "first_occurrence_index",
+      "parameters": {
+        "string": {
+          "description": "The string to search in.",
+          "type": "string"
+        },
+        "substring": {
+          "description": "The substring to search for.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "",
+        "type": "integer"
+      }
+    },
+    "flatten_nested_list": {
+      "description": "Flattens a nested list into a single list of items.",
+      "name": "flatten_nested_list",
+      "parameters": {
+        "nested_list": {
+          "description": "Nested lists of numbers or strings.",
+          "items": {
+            "type": [
+              "array",
+              "number",
+              "string"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "response": {
+        "description": "A flattened list of integers.",
+        "type": "array"
+      }
+    },
+    "generate_label": {
+      "description": "Splits the format on :: and replaces components equal to LABEL with the string representation of the value.",
+      "name": "generate_label",
+      "parameters": {
+        "label": {
+          "description": "Value to format as text, including structured values."
+        },
+        "label_format_str": {
+          "description": "The label format string.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "The generated label string.",
+        "type": "string"
+      }
+    },
+    "generate_numpy_boilerplate": {
+      "description": "Interpolates the name, shape and dtype into a NumPy code string. Does not evaluate or validate the expressions.",
+      "name": "generate_numpy_boilerplate",
+      "parameters": {
+        "dtype": {
+          "description": "Data type expression as text.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name of the variable.",
+          "type": "string"
+        },
+        "shape": {
+          "description": "Dimensions or a shape expression as text.",
+          "type": [
+            "array",
+            "string",
+            "integer"
+          ]
+        }
+      },
+      "response": {
+        "description": "",
+        "type": "string"
+      }
+    },
+    "generate_random_features": {
+      "description": "Picks one random element per feature. String values are sequences of characters.",
+      "name": "generate_random_features",
+      "parameters": {
+        "features": {
+          "additionalProperties": {
+            "minItems": 1,
+            "minLength": 1,
+            "type": [
+              "string",
+              "array"
+            ]
+          },
+          "description": "Maps each feature name to a nonempty sequence of choices.",
+          "type": "object"
+        }
+      },
+      "response": {
+        "description": "A dictionary of features with randomly selected values.",
+        "type": "object"
+      }
+    },
+    "make_lists": {
+      "description": "Slices the sequence into consecutive chunks of the requested size. The last may be shorter. Text slices remain strings.",
+      "name": "make_lists",
+      "parameters": {
+        "numbers": {
+          "description": "An indexable sequence, either a list or text.",
+          "type": [
+            "array",
+            "string"
+          ]
+        },
+        "size": {
+          "description": "The maximum size of each subarray.",
+          "type": "integer"
+        }
+      },
+      "response": {
+        "description": "A list of subarrays, each with a maximum size of `size`.\n    The last subarray can be shorter than `size`.\n    If the original array is empty or `size` is negative,\n    the function returns an empty list.",
+        "type": "array"
+      }
+    },
+    "permutation": {
+      "description": "Returns the number of ordered selections of k items from n, or -1 when k exceeds n.",
+      "name": "permutation",
+      "parameters": {
+        "k": {
+          "description": "Number of items being arranged",
+          "type": "integer"
+        },
+        "n": {
+          "description": "Total number of items",
+          "type": "integer"
+        }
+      },
+      "response": {
+        "description": "Number of permutations",
+        "type": "int"
+      }
+    },
+    "remove_trailing_slash": {
+      "description": "Removes all trailing forward slashes from the URL.",
+      "name": "remove_trailing_slash",
+      "parameters": {
+        "url": {
+          "description": "The URL to clean.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "The cleaned URL.",
+        "type": [
+          "object",
+          "string"
+        ]
+      }
+    },
+    "replace_prefix": {
+      "description": "Replaces a nonempty matching prefix at the start of the string. If the old prefix is empty, null or absent from the start, returns the input unchanged.",
+      "name": "replace_prefix",
+      "parameters": {
+        "new_prefix": {
+          "description": "The new prefix to replace the old prefix with.",
+          "nullable": true,
+          "type": "string"
+        },
+        "old_prefix": {
+          "description": "The prefix to replace.",
+          "nullable": true,
+          "type": "string"
+        },
+        "string": {
+          "description": "The string to replace the prefix in.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "The string with the old prefix replaced with the new prefix.",
+        "type": "string"
+      }
+    },
+    "retrieve_cyclic_elements": {
+      "description": "Cycles over the sequence until limit elements have been collected, returning an empty list for empty input.",
+      "name": "retrieve_cyclic_elements",
+      "parameters": {
+        "limit": {
+          "description": "The number of elements to retrieve.",
+          "type": "integer"
+        },
+        "ls": {
+          "description": "An indexable sequence, either a list or text.",
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "response": {
+        "description": "A list of elements retrieved from `ls` in a cyclic order.",
+        "type": "array"
+      }
+    },
+    "sort_by_len_and_lex": {
+      "description": "Returns the iterated strings sorted by length, breaking ties lexicographically.",
+      "name": "sort_by_len_and_lex",
+      "parameters": {
+        "list_of_strings": {
+          "description": "An iterable of strings. Objects iterate over keys and strings over characters.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "object",
+            "string"
+          ]
+        }
+      },
+      "response": {
+        "description": "The sorted list of strings.",
+        "type": "array"
+      }
+    },
+    "strip_and_replace_spaces": {
+      "description": "Trims both ends of text and replaces each non-overlapping pair of spaces by one space.",
+      "name": "strip_and_replace_spaces",
+      "parameters": {
+        "s": {
+          "description": "The input string.",
+          "type": "string"
+        }
+      },
+      "response": {
+        "description": "",
+        "type": "string"
+      }
+    }
+  }
+}

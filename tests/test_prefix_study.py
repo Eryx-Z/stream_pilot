@@ -1,6 +1,8 @@
 """The prefix experiment can move one snapshot field, never interpret a value."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -46,5 +48,17 @@ def test_prefix_count_excludes_other_sessions_and_last_token(report):
     assert result["matched_tokens_by_alignment"]["64"] == 0
 
 
-async def test_prefix_evidence_replays_offline(report):
-    await report.verify()
+def test_prefix_evidence_replays_offline():
+    # The evidence includes source digests and, for prefix, exact source line numbers.
+    subprocess.run(
+        [
+            "bash",
+            "scripts/replay_pre_progress.sh",
+            sys.executable,
+            "-P",
+            "eval/prefix_report.py",
+            "--verify",
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+    )

@@ -104,7 +104,13 @@ class RuntimeMonitor:
             self._pending += 1
         elif kind == "tool.discarded":
             self._pending -= 1
-        elif kind in ("tool.completed", "tool.denied", "tool.failed", "tool.timeout"):
+        elif kind in (
+            "tool.completed",
+            "tool.denied",
+            "tool.duplicate",
+            "tool.failed",
+            "tool.timeout",
+        ):
             self._pending -= 1
             self._outcomes = (*self._outcomes[-7:], kind.removeprefix("tool."))
         self._seq, self._last_ns = event.seq, event.at_ns

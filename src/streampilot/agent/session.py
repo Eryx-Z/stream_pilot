@@ -9,7 +9,16 @@ from typing import Self
 from streampilot.execution.limits import Limits
 
 from .jsonl import Chat, JsonlProtocol
-from .protocol import Event, ModelAdapter, ModelProtocol, ReadTool, Result, Turn
+from .progress import TaskProgress
+from .protocol import (
+    Event,
+    Incomplete,
+    ModelAdapter,
+    ModelProtocol,
+    ReadTool,
+    Result,
+    Turn,
+)
 from .runtime import AgentRuntime
 from .snapshot import catalog
 from .writes import WriteTool
@@ -25,7 +34,8 @@ class Agent[Model]:
         model: Model,
         tools: Mapping[str, ReadTool],
         *,
-        verify: Callable[[Turn, str], bool],
+        verify: Callable[[Turn, str], bool | Incomplete],
+        progress: Callable[[Turn], TaskProgress | None] | None = None,
         protocol: ModelProtocol[Model] | None = None,
         instructions: str = "",
         concurrency: int = 4,
@@ -42,6 +52,7 @@ class Agent[Model]:
         self._instructions = instructions
         self._options = {
             "verify": verify,
+            "progress": progress,
             "concurrency": concurrency,
             "capacity": capacity,
             "wake_on_partial": wake_on_partial,

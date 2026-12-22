@@ -12,7 +12,8 @@ sha256sum --quiet --check "$proof/bridge/sources.sha256"
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-uv build --wheel --out-dir "$work/wheels"
+# Build the wheel from the source distribution so missing packaged files fail here.
+uv build --out-dir "$work/wheels"
 UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --frozen --no-dev --no-install-project --python 3.12
 python="$work/venv/bin/python"
 uv pip install --python "$python" --no-deps "$work"/wheels/*.whl
@@ -20,6 +21,21 @@ uv pip check --python "$python"
 
 # No editable import, PYTHONPATH, repository working directory or network service.
 cp "$proof"/bridge/*audit.synthetic.jsonl "$work/"
+"$python" -I - "$work"/wheels/*.tar.gz > "$work/quickstart.py" <<'PY'
+import sys
+import tarfile
+from pathlib import PurePosixPath
+
+with tarfile.open(sys.argv[1]) as archive:
+    files = {}
+    for member in archive:
+        path = PurePosixPath(member.name)
+        assert not {".venv", ".superpowers", "node_modules", "__pycache__"}.intersection(path.parts), path
+        files[PurePosixPath(*path.parts[1:]).as_posix()] = member
+    assert "docs/images/playground.png" in files
+    assert "reports/tool-description/verify.py" in files
+    sys.stdout.buffer.write(archive.extractfile(files["examples/quickstart.py"]).read())
+PY
 cp configs/integration.toml "$work/"
 cp -R reports/p05/{E0,E2} "$work/"
 cp -R reports/p05-idle/{dev-v2,holdout-v2,holdout-v1} "$work/"
@@ -34,6 +50,20 @@ cp eval/{architecture,architecture_controls,architecture_fixtures,architecture_p
 cp eval/{stream_benchmark,stream_score,stream_trial}.py "$work/"
 cp -R reports/m6 "$work/"
 cd "$work"
+"$work/venv/bin/streampilot" playground --help >/dev/null
+"$python" -I quickstart.py | grep -Fx 'COMPLETED 雪松'
+"$python" -I - <<'PY'
+from importlib.resources import files
+
+from streampilot.demo import create_app
+
+create_app()
+root = files("streampilot")
+assert (root / "py.typed").is_file()
+for name in ("index.html", "mark.svg", "playground.css", "playground.js"):
+    assert (root / "demo" / "static" / name).read_bytes(), name
+print("PASS · wheel 中的 SDK、终端入口与交互演示资源")
+PY
 audit_trace() {
     "$python" -I -m streampilot.adapters.async_rbench_audit < "$1" \
         | "$python" -I -c 'import sys,json

@@ -1,0 +1,530 @@
+{
+  "jsonl": {
+    "arguments": {
+      "A": {
+        "find_first_geq": {
+          "missing": 1,
+          "other": 3
+        },
+        "all": {
+          "missing": 2,
+          "other": 38,
+          "match": 4
+        },
+        "disjoint": {
+          "other": 4
+        },
+        "retrieve_cyclic_elements": {
+          "other": 4
+        },
+        "sort_by_len_and_lex": {
+          "other": 4
+        },
+        "add_1": {
+          "other": 3,
+          "missing": 1
+        },
+        "concatenate_one_by_one": {
+          "other": 4
+        },
+        "generate_label": {
+          "other": 4
+        },
+        "make_lists": {
+          "other": 4
+        },
+        "first_occurrence_index": {
+          "other": 4
+        },
+        "generate_numpy_boilerplate": {
+          "match": 4
+        },
+        "generate_random_features": {
+          "other": 4
+        }
+      },
+      "B": {
+        "retrieve_cyclic_elements": {
+          "match": 4
+        },
+        "all": {
+          "match": 22,
+          "other": 20,
+          "missing": 2
+        },
+        "sort_by_len_and_lex": {
+          "other": 4
+        },
+        "disjoint": {
+          "match": 4
+        },
+        "find_first_geq": {
+          "other": 3,
+          "missing": 1
+        },
+        "make_lists": {
+          "match": 4
+        },
+        "add_1": {
+          "match": 2,
+          "other": 1,
+          "missing": 1
+        },
+        "concatenate_one_by_one": {
+          "match": 4
+        },
+        "generate_label": {
+          "other": 4
+        },
+        "first_occurrence_index": {
+          "other": 4
+        },
+        "generate_numpy_boilerplate": {
+          "match": 4
+        },
+        "generate_random_features": {
+          "other": 4
+        }
+      },
+      "C": {
+        "disjoint": {
+          "match": 3,
+          "missing": 1
+        },
+        "all": {
+          "match": 30,
+          "other": 12,
+          "missing": 2
+        },
+        "find_first_geq": {
+          "match": 3,
+          "missing": 1
+        },
+        "retrieve_cyclic_elements": {
+          "match": 4
+        },
+        "sort_by_len_and_lex": {
+          "other": 4
+        },
+        "add_1": {
+          "match": 4
+        },
+        "make_lists": {
+          "match": 4
+        },
+        "concatenate_one_by_one": {
+          "match": 4
+        },
+        "generate_label": {
+          "match": 4
+        },
+        "first_occurrence_index": {
+          "other": 4
+        },
+        "generate_numpy_boilerplate": {
+          "match": 4
+        },
+        "generate_random_features": {
+          "other": 4
+        }
+      }
+    },
+    "within": {
+      "AB": {
+        "transitions": {
+          "stop-stop": 4,
+          "stop-false": 3,
+          "false-false": 22,
+          "false-pass": 8,
+          "pass-pass": 22,
+          "pass-stop": 2,
+          "stop-pass": 1,
+          "false-stop": 4,
+          "pass-false": 2
+        },
+        "passed": {
+          "up": 9,
+          "down": 4,
+          "net": 5,
+          "cluster_up": 3,
+          "cluster_down": 2,
+          "p_two_sided": 0.5
+        },
+        "false_finish": {
+          "up": 5,
+          "down": 12,
+          "net": -7,
+          "cluster_up": 3,
+          "cluster_down": 6,
+          "p_two_sided": 0.28125
+        }
+      },
+      "AC": {
+        "transitions": {
+          "stop-stop": 3,
+          "stop-pass": 4,
+          "false-stop": 8,
+          "false-pass": 11,
+          "pass-pass": 20,
+          "false-false": 15,
+          "pass-stop": 4,
+          "pass-false": 2,
+          "stop-false": 1
+        },
+        "passed": {
+          "up": 15,
+          "down": 6,
+          "net": 9,
+          "cluster_up": 5,
+          "cluster_down": 5,
+          "p_two_sided": 0.265625
+        },
+        "false_finish": {
+          "up": 3,
+          "down": 19,
+          "net": -16,
+          "cluster_up": 3,
+          "cluster_down": 9,
+          "p_two_sided": 0.03662109375
+        }
+      },
+      "BC": {
+        "transitions": {
+          "stop-stop": 5,
+          "false-pass": 5,
+          "false-stop": 6,
+          "pass-pass": 25,
+          "false-false": 16,
+          "stop-pass": 5,
+          "pass-stop": 4,
+          "pass-false": 2
+        },
+        "passed": {
+          "up": 10,
+          "down": 6,
+          "net": 4,
+          "cluster_up": 3,
+          "cluster_down": 4,
+          "p_two_sided": 0.578125
+        },
+        "false_finish": {
+          "up": 2,
+          "down": 11,
+          "net": -9,
+          "cluster_up": 2,
+          "cluster_down": 6,
+          "p_two_sided": 0.1328125
+        }
+      }
+    }
+  },
+  "native": {
+    "arguments": {
+      "A": {
+        "find_first_geq": {
+          "other": 2,
+          "match": 2
+        },
+        "all": {
+          "other": 36,
+          "match": 7,
+          "missing": 1
+        },
+        "retrieve_cyclic_elements": {
+          "other": 4
+        },
+        "sort_by_len_and_lex": {
+          "other": 4
+        },
+        "disjoint": {
+          "match": 4
+        },
+        "add_1": {
+          "other": 4
+        },
+        "make_lists": {
+          "missing": 1,
+          "other": 3
+        },
+        "concatenate_one_by_one": {
+          "other": 4
+        },
+        "generate_label": {
+          "other": 4
+        },
+        "first_occurrence_index": {
+          "other": 4
+        },
+        "generate_numpy_boilerplate": {
+          "match": 1,
+          "other": 3
+        },
+        "generate_random_features": {
+          "other": 4
+        }
+      },
+      "B": {
+        "find_first_geq": {
+          "match": 4
+        },
+        "all": {
+          "match": 25,
+          "other": 17,
+          "missing": 2
+        },
+        "retrieve_cyclic_elements": {
+          "match": 4
+        },
+        "sort_by_len_and_lex": {
+          "other": 3,
+          "match": 1
+        },
+        "disjoint": {
+          "match": 4
+        },
+        "add_1": {
+          "missing": 2,
+          "other": 2
+        },
+        "make_lists": {
+          "match": 4
+        },
+        "concatenate_one_by_one": {
+          "match": 4
+        },
+        "generate_label": {
+          "other": 4
+        },
+        "first_occurrence_index": {
+          "other": 4
+        },
+        "generate_numpy_boilerplate": {
+          "match": 4
+        },
+        "generate_random_features": {
+          "other": 4
+        }
+      },
+      "C": {
+        "find_first_geq": {
+          "match": 4
+        },
+        "all": {
+          "match": 30,
+          "other": 14
+        },
+        "retrieve_cyclic_elements": {
+          "match": 4
+        },
+        "sort_by_len_and_lex": {
+          "match": 2,
+          "other": 2
+        },
+        "disjoint": {
+          "match": 4
+        },
+        "add_1": {
+          "other": 1,
+          "match": 3
+        },
+        "make_lists": {
+          "match": 4
+        },
+        "concatenate_one_by_one": {
+          "match": 4
+        },
+        "generate_label": {
+          "match": 1,
+          "other": 3
+        },
+        "first_occurrence_index": {
+          "other": 4
+        },
+        "generate_numpy_boilerplate": {
+          "match": 4
+        },
+        "generate_random_features": {
+          "other": 4
+        }
+      }
+    },
+    "within": {
+      "AB": {
+        "transitions": {
+          "pass-pass": 20,
+          "false-stop": 4,
+          "false-false": 19,
+          "false-pass": 6,
+          "stop-false": 7,
+          "stop-stop": 3,
+          "pass-false": 1,
+          "stop-pass": 6,
+          "pass-stop": 2
+        },
+        "passed": {
+          "up": 12,
+          "down": 3,
+          "net": 9,
+          "cluster_up": 6,
+          "cluster_down": 2,
+          "p_two_sided": 0.140625
+        },
+        "false_finish": {
+          "up": 8,
+          "down": 10,
+          "net": -2,
+          "cluster_up": 4,
+          "cluster_down": 5,
+          "p_two_sided": 0.88671875
+        }
+      },
+      "AC": {
+        "transitions": {
+          "pass-false": 1,
+          "false-stop": 4,
+          "false-pass": 11,
+          "pass-pass": 19,
+          "false-false": 14,
+          "stop-false": 6,
+          "pass-stop": 3,
+          "stop-stop": 4,
+          "stop-pass": 6
+        },
+        "passed": {
+          "up": 17,
+          "down": 4,
+          "net": 13,
+          "cluster_up": 8,
+          "cluster_down": 2,
+          "p_two_sided": 0.0390625
+        },
+        "false_finish": {
+          "up": 7,
+          "down": 15,
+          "net": -8,
+          "cluster_up": 3,
+          "cluster_down": 7,
+          "p_two_sided": 0.28515625
+        }
+      },
+      "BC": {
+        "transitions": {
+          "pass-false": 2,
+          "stop-stop": 4,
+          "false-pass": 6,
+          "pass-pass": 27,
+          "false-false": 17,
+          "pass-stop": 3,
+          "false-stop": 4,
+          "stop-false": 2,
+          "stop-pass": 3
+        },
+        "passed": {
+          "up": 9,
+          "down": 5,
+          "net": 4,
+          "cluster_up": 5,
+          "cluster_down": 1,
+          "p_two_sided": 0.40625
+        },
+        "false_finish": {
+          "up": 4,
+          "down": 10,
+          "net": -6,
+          "cluster_up": 0,
+          "cluster_down": 3,
+          "p_two_sided": 0.25
+        }
+      }
+    }
+  },
+  "across": {
+    "A": {
+      "transitions": {
+        "stop-pass": 2,
+        "stop-false": 3,
+        "false-false": 21,
+        "false-pass": 8,
+        "pass-false": 5,
+        "pass-pass": 13,
+        "false-stop": 5,
+        "stop-stop": 3,
+        "pass-stop": 8
+      },
+      "passed": {
+        "up": 10,
+        "down": 13,
+        "net": -3,
+        "cluster_up": 2,
+        "cluster_down": 4,
+        "p_two_sided": 0.78125
+      },
+      "false_finish": {
+        "up": 8,
+        "down": 13,
+        "net": -5,
+        "cluster_up": 3,
+        "cluster_down": 6,
+        "p_two_sided": 0.5859375
+      }
+    },
+    "B": {
+      "transitions": {
+        "stop-pass": 4,
+        "false-stop": 4,
+        "false-false": 20,
+        "pass-pass": 25,
+        "pass-false": 4,
+        "pass-stop": 2,
+        "false-pass": 3,
+        "stop-stop": 3,
+        "stop-false": 3
+      },
+      "passed": {
+        "up": 7,
+        "down": 6,
+        "net": 1,
+        "cluster_up": 5,
+        "cluster_down": 3,
+        "p_two_sided": 1.0
+      },
+      "false_finish": {
+        "up": 7,
+        "down": 7,
+        "net": 0,
+        "cluster_up": 4,
+        "cluster_down": 4,
+        "p_two_sided": 1.0
+      }
+    },
+    "C": {
+      "transitions": {
+        "stop-false": 5,
+        "pass-stop": 7,
+        "stop-pass": 8,
+        "pass-pass": 24,
+        "pass-false": 4,
+        "false-false": 12,
+        "stop-stop": 2,
+        "false-stop": 2,
+        "false-pass": 4
+      },
+      "passed": {
+        "up": 12,
+        "down": 11,
+        "net": 1,
+        "cluster_up": 7,
+        "cluster_down": 4,
+        "p_two_sided": 1.0
+      },
+      "false_finish": {
+        "up": 9,
+        "down": 6,
+        "net": 3,
+        "cluster_up": 4,
+        "cluster_down": 4,
+        "p_two_sided": 0.640625
+      }
+    }
+  }
+}

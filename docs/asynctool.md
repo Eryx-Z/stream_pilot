@@ -33,6 +33,8 @@ uv run --frozen python -m streampilot benchmarks asynctool sample \
 
 ## 本地模型对照
 
+本节的命令使用 JSON 文本协议。若要比较直接使用原生函数调用和在同一接口上开启 v3，请看[原生函数调用全量对照](../reports/asynctool-native/README.md)和[逐轮复核命令](../reports/asynctool-native/reproduce.md)。
+
 按[本地模型说明](./qwen4.md)启动模型。默认请求 `http://127.0.0.1:18084/v1/chat/completions`，模型名为 `Qwen/Qwen4-35B-A3B`。改端口可加 `--base-url http://127.0.0.1:18085/v1`。仅接受字面回环地址，禁止重定向。请求失败或服务返回的模型名不匹配时停止。
 
 以下示例复用上面的开发题单，在每种延迟下分别运行两种策略，再按任务 ID [比较两种策略](./benchmark-contrast.md)。省略 `--policy` 时使用 `baseline`。

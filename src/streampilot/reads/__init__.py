@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from streampilot.agent import (
     JSON,
     Agent,
+    Incomplete,
     JsonlProtocol,
     ModelProtocol,
     ReadTool,
@@ -121,20 +122,36 @@ def guarded_agent[Model](
     model: Model,
     tools: Mapping[str, ReadTool],
     *,
-    verify: Callable[[Turn, str], bool],
+    verify: Callable[[Turn, str], bool | Incomplete],
     steps: Mapping[str, Step] | None = None,
     protocol: ModelProtocol[Model] | None = None,
     instructions: str = "",
     references: bool = False,
+    retry_missing: bool = False,
     **options,
 ) -> Agent[Model]:
     """Add structural gates before authorization and final application verification."""
     steps = deepcopy(dict(steps or {}))
     _validate_steps(tools, steps)
+    if type(retry_missing) is not bool:
+        raise TypeError("retry_missing must be a boolean")
+    if retry_missing and steps:
+        Incomplete(tuple(steps))  # Validate all public labels before starting work.
     if type(references) is not bool:
         raise TypeError("references must be a boolean")
     adapter = JsonlProtocol() if protocol is None else protocol
-    if references and any(s.into for s in steps.values()):
+    use_refs = references and any(s.into for s in steps.values())
+    # Prompt-free callbacks still get structural checks and receipt feedback.
+    # Forward explicit application instructions so unsupported input fails loudly.
+    if getattr(adapter, "supports_instructions", True):
+        instructions = (
+            instructions
+            + "\nFor a DENIED read with argument_error, correct the indicated "
+            "argument path using the tool schema and retry."
+        ).strip()
+        if use_refs:
+            instructions += References.hint
+    if use_refs:
         adapter = References(adapter, steps)
     checks = {}
 
@@ -152,25 +169,44 @@ def guarded_agent[Model](
                 return False
             return tool.authorize(turn, call) is True
 
-        return replace(tool, authorize=grant, parameters=parameters)
+        def revision_key(turn, call):
+            # A Step needs a fresh receipt, even when an older read is visible.
+            scope = tool.deduplicate(turn, call)
+            if scope is None:
+                return None
+            if not isinstance(scope, tuple) or len(scope) != 2:
+                return scope  # Leave invalid keys to the runtime's validation.
+            task, version = scope
+            if not isinstance(version, str) or not version.strip():
+                return scope
+            return task, f"{turn.revision}:{version}"
+
+        return replace(
+            tool,
+            authorize=grant,
+            parameters=parameters,
+            deduplicate=revision_key
+            if scoped and tool.deduplicate is not None
+            else tool.deduplicate,
+        )
 
     def complete(turn, text):
         succeeded = [r.call for r in turn.receipts if r.error is None]
-        return (
-            all(any(s.matches(c) for c in succeeded) for s in steps.values())
-            and verify(turn, text) is True
+        missing = tuple(
+            name
+            for name, step in steps.items()
+            if not any(step.matches(c) for c in succeeded)
         )
+        if missing:
+            return Incomplete(missing) if retry_missing else False
+        return verify(turn, text)
 
     return Agent(
         model,
         {n: protect(n, t) for n, t in tools.items()},
         verify=complete,
         protocol=_Feedback(adapter, checks),
-        instructions=(
-            instructions
-            + "\nFor a DENIED read with argument_error, correct the indicated "
-            "argument path using the tool schema and retry."
-        ).strip(),
+        instructions=instructions,
         **options,
     )
 

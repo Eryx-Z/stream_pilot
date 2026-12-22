@@ -31,6 +31,23 @@ type Proposal = ToolCall | Text | Finish
 
 
 @dataclass(frozen=True, slots=True)
+class Incomplete:
+    """An application verdict with public unmet requirements for one follow-up."""
+
+    missing: tuple[str, ...]
+
+    def __post_init__(self):
+        if (
+            type(self.missing) is not tuple
+            or not self.missing
+            or any(type(k) is not str or not k.strip() for k in self.missing)
+            or len(set(self.missing)) != len(self.missing)
+        ):
+            raise ValueError("expected distinct public requirement labels")
+        freeze(list(self.missing), size=4096)
+
+
+@dataclass(frozen=True, slots=True)
 class Pending:
     call_id: str
     call: ToolCall
@@ -41,7 +58,7 @@ class Receipt:
     call_id: str
     call: ToolCall
     value: JSON = None
-    error: Literal["FAILED", "TIMEOUT", "DENIED"] | None = None
+    error: Literal["FAILED", "TIMEOUT", "DENIED", "DUPLICATE"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +104,8 @@ class Turn:
     amendments: tuple[str, ...] = ()
     retained: tuple[Evidence, ...] = ()
     write: WriteOutcome | None = None
+    progress: dict[str, str] | None = None
+    incomplete: Incomplete | None = None
 
 
 class ModelAdapter(Protocol):
@@ -119,6 +138,10 @@ class ReadTool:
     description: str = field(default="", kw_only=True)
     parameters: dict[str, JSON] | None = field(default=None, kw_only=True)
     reuse: Callable[[Turn, Evidence], bool] | None = field(default=None, kw_only=True)
+    # Opt in per read with (task ID, dependency version). None permits execution.
+    deduplicate: Callable[[Turn, ToolCall], tuple[str, str] | None] | None = field(
+        default=None, kw_only=True
+    )
 
 
 @dataclass(frozen=True, slots=True)

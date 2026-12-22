@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>中途改口 · StreamPilot 交互演示</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/playground.css">
+  <script src="/playground.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="shell masthead">
+      <div class="brand"><img src="/mark.svg" width="34" height="34" alt="">StreamPilot</div>
+      <span class="tag">交互演示</span>
+      <span class="local">本地模型桩</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>并行读取，中途改口</h1>
+        <p>在 Agent 读取合成财报时换一家公司，看看哪些数据还能用。</p>
+      </div>
+      <button id="restart" class="quiet" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M5 9a8 8 0 1 1-.5 5"/></svg>
+        重新开始
+      </button>
+    </div>
+
+    <section class="demo" aria-label="财报对比">
+      <div class="task">
+        <div id="description" role="status" aria-atomic="true">
+          <span id="step">原始目标</span>
+          <h2 id="prompt">计算 NVDA 和 AMD 的 2025 年平均营收。</h2>
+          <p id="answer" tabindex="-1" hidden></p>
+          <p id="hint">NVDA 的数据会先返回。到时你可以换掉 AMD，也可以按原目标完成。</p>
+        </div>
+        <div id="controls">
+          <button id="start" class="primary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z"/></svg>
+            开始并行读取
+          </button>
+          <button id="amend" class="primary" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-4-4M20 16H4l4 4"/></svg>
+            把 AMD 换成 Intel
+          </button>
+          <button id="continue" class="secondary" hidden>按原目标完成</button>
+          <button id="inspect" class="secondary" aria-controls="trace" hidden>
+            查看会话事件
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg>
+          </button>
+        </div>
+        <noscript>请启用浏览器的 JavaScript，再刷新本页。</noscript>
+      </div>
+      <div class="board">
+        <div class="board-heading">
+          <h2>读取路径</h2>
+          <span id="phase">尚未开始</span>
+        </div>
+        <div class="diagram">
+          <div class="node" id="agent">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h10M9 12h11M4 17h10M15 4l3 3-3 3M15 14l3 3-3 3"/>
+            </svg>
+            <small>Agent</small>
+          </div>
+          <svg class="wires before" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
+            <path data-wire="NVDA" d="M0 150H23Q45 150 45 128V72Q45 50 67 50H100"/>
+            <path data-wire="AMD" d="M0 150H100"/>
+            <path data-wire="Intel" d="M0 150H23Q45 150 45 172V228Q45 250 67 250H100"/>
+          </svg>
+          <ul id="reads">
+            <li id="NVDA">
+              <div><strong>NVDA</strong><small>原始目标</small></div>
+              <span>待读取</span>
+            </li>
+            <li id="AMD">
+              <div><strong>AMD</strong><small>原始目标</small></div>
+              <span>待读取</span>
+            </li>
+            <li id="Intel" data-state="standby">
+              <div><strong>Intel</strong><small>备选公司</small></div>
+              <span>未启用</span>
+            </li>
+          </ul>
+          <svg class="wires after" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
+            <path data-wire="NVDA" d="M0 50H33Q55 50 55 72V128Q55 150 77 150H100"/>
+            <path data-wire="AMD" d="M0 150H100"/>
+            <path data-wire="Intel" d="M0 250H33Q55 250 55 228V172Q55 150 77 150H100"/>
+          </svg>
+          <div class="node" id="verifier">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 4 6v5q0 6 8 10 8-4 8-10V6Z"/><path d="m8.5 12 2 2 5-5"/>
+            </svg>
+            <small>核验</small>
+          </div>
+        </div>
+        <p class="caption" id="caption">模型在同一轮生成中请求读取两份财报。</p>
+      </div>
+    </section>
+
+    <details id="trace">
+      <summary>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12"/></svg>
+        会话事件 <span id="count">0</span>
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="trace-head">
+        <p>按实际发生顺序排列，时间包含等待你选择的时长。</p>
+        <label><input id="all" type="checkbox">显示全部事件</label>
+      </div>
+      <p id="empty">开始读取后，这里会显示 Agent 的实时事件。</p>
+      <ol id="events"></ol>
+    </details>
+    <footer>
+      <p>真实 Agent 会话 · 本地确定性模型桩 · 合成财报数据（单位 U）</p>
+      <p>读取延时仅用于演示，不代表模型或工具性能。</p>
+    </footer>
+  </main>
+</body>
+</html>

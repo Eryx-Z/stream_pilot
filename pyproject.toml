@@ -1,7 +1,8 @@
 [project]
 name = "streampilot"
 version = "1.0.0"
-description = "Interruptible synthetic financial report experiments"
+description = "Event-driven Python agents with streaming tools and interruptible sessions"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "certifi>=2025",
@@ -11,9 +12,21 @@ dependencies = [
     "uvicorn>=0.55,<1",
 ]
 
+[project.scripts]
+streampilot = "streampilot.cli:main"
+
 [build-system]
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.sdist]
+# Keep the documented examples and offline evidence, without local workspaces.
+only-include = [
+    "src/streampilot", "examples", "tests", "configs", "scripts", "eval",
+    "docs", "reports", "integrations/pi", ".github/workflows/offline.yml",
+    "README.md", "StreamPilot-Spec-v2.0-draft.2.md", "uv.lock", ".python-version",
+]
+exclude = ["/integrations/pi/node_modules"]
 
 [dependency-groups]
 dev = [

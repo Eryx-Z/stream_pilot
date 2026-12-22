@@ -25,7 +25,8 @@ jobs:
         env:
           UV_OFFLINE: "1"
         run: |
-          uv run --frozen ruff check src tests eval/transfer.py
-          uv run --frozen ruff format --check src tests eval/transfer.py
+          uv run --frozen ruff check src tests examples eval/transfer.py reports/tool-description/verify.py
+          uv run --frozen ruff format --check src tests examples eval/transfer.py reports/tool-description/verify.py
+          uv run --frozen python reports/tool-description/verify.py
           uv run --frozen pytest -q
           bash scripts/verify_release.sh

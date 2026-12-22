@@ -12,11 +12,13 @@ from typing import NamedTuple
 
 from streampilot.execution.limits import Limits
 
+from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
     Clarification,
     Event,
     Evidence,
     Finish,
+    Incomplete,
     ModelAdapter,
     Pending,
     ReadTool,
@@ -73,7 +75,8 @@ class AgentRuntime:
         model: ModelAdapter,
         tools: Mapping[str, ReadTool],
         *,
-        verify: Callable[[Turn, str], bool],
+        verify: Callable[[Turn, str], bool | Incomplete],
+        progress: Callable[[Turn], TaskProgress | None] | None = None,
         write: WriteTool | None = None,
         concurrency: int = 4,
         capacity: int = 8,
@@ -96,6 +99,8 @@ class AgentRuntime:
             type(write) is not WriteTool or write.name in self._tools
         ):
             raise ValueError("a dedicated write needs a distinct name")
+        self._progress = progress
+        self._read_keys: dict[str, ReadKey] = {}
         self._action = write
         self._binding: Binding | None = None
         self._write: WriteOutcome | None = None
@@ -120,6 +125,8 @@ class AgentRuntime:
         self._candidates: tuple[Evidence, ...] = ()
         self._invalidated: str | None = None
         self._input_seq = self._consumed = 0
+        self._feedback: Incomplete | None = None
+        self._reported: set[frozenset[str]] = set()
         self._requests = self._calls = 0
         self._active: _Stream | None = None
         self._question = None
@@ -210,6 +217,8 @@ class AgentRuntime:
         # Even a deadline between acceptance and application must not return
         # previous evidence under the new revision.
         self._receipts.clear()
+        self._feedback = None
+        self._reported.clear()
         self._clarifications.clear()
         # Preserve same-tick amendments even when older queued revisions coalesce.
         if replace:
@@ -317,7 +326,16 @@ class AgentRuntime:
     async def _generate(self, turn):
         if not self._check_evidence(turn):
             return
-        stream = self._model(deepcopy(turn))
+        # Model-only metadata must never feed back into authorization or verification.
+        view = replace(deepcopy(turn), incomplete=self._feedback)
+        self._feedback = None
+        if self._progress is not None:
+            scope = self._progress(deepcopy(turn))
+            if scope is not None:
+                view = replace(view, progress=scope.states(deepcopy(turn)))
+            if not self._check_evidence(turn):
+                return
+        stream = self._model(view)
         try:
             async for proposal in stream:
                 if not self._valid(turn):
@@ -339,9 +357,20 @@ class AgentRuntime:
             return
         if not tool or tool.authorize(deepcopy(turn), deepcopy(call)) is not True:
             return Receipt(work.id, call, error="DENIED")
+        key = read_key(tool, turn, call)
         # No suspension between the final revision check and adapter entry.
         if not self._check_evidence(turn) or self._loop.time() >= deadline:
             return
+        if key is not None:
+            # Only suppress a result already visible to this inference. A pending,
+            # rejected or failed call is never proof of a reusable result.
+            for receipt in (*turn.receipts, *(e.receipt for e in turn.retained)):
+                if (
+                    receipt.error is None
+                    and self._read_keys.get(receipt.call_id) == key
+                ):
+                    return Receipt(work.id, call, error="DUPLICATE")
+            self._read_keys[work.id] = key
         self._log("tool.started", work.id, call.name)
         value = await tool.execute(deepcopy(call))
         return Receipt(work.id, call, json.loads(freeze(value)))
@@ -381,7 +410,7 @@ class AgentRuntime:
                     if value is None:
                         outcome = "discarded"
                     elif value.error:
-                        outcome = "denied"
+                        outcome = value.error.lower()
             else:
                 outcome = "timeout" if isinstance(error, TimeoutError) else "failed"
                 value = (
@@ -615,13 +644,21 @@ class AgentRuntime:
         if self._binding and self._revision == 1 and not self._write:
             return self._terminal("WRITE_REQUIRED")
         try:
-            approved = self._verify(deepcopy(turn), stream.text) is True
+            verdict = self._verify(deepcopy(turn), stream.text)
         except (Exception, asyncio.CancelledError):  # noqa: BLE001
-            approved = False
+            verdict = False
         if not self._check_evidence(turn):
             return None
-        if approved:
+        if verdict is True:
             return self._terminal("VERIFIED", stream.text)
+        if type(verdict) is Incomplete:
+            # A rejected draft never becomes a user message or a successful read.
+            missing = frozenset(verdict.missing)
+            if missing not in self._reported:
+                self._reported.add(missing)
+                self._feedback = verdict
+                self._input_seq = self._log("finish.incomplete", turn.inference_id).seq
+                return None
         return self._terminal("FINISH_REJECTED")
 
     def _apply(self, item):

@@ -4,12 +4,14 @@ from streampilot.execution.limits import Limits
 
 from .jsonl import JsonlProtocol
 from .native import NativeProtocol
+from .progress import TaskProgress
 from .protocol import (
     JSON,
     Clarification,
     Event,
     Evidence,
     Finish,
+    Incomplete,
     ModelAdapter,
     ModelProtocol,
     Pending,
@@ -36,6 +38,7 @@ __all__ = [
     "Event",
     "Evidence",
     "Finish",
+    "Incomplete",
     "JsonlProtocol",
     "Limits",
     "ModelAdapter",
@@ -47,6 +50,7 @@ __all__ = [
     "Receipt",
     "Result",
     "Session",
+    "TaskProgress",
     "Text",
     "ToolCall",
     "Turn",
