@@ -1,0 +1,1925 @@
+{
+  "all": {
+    "A": {
+      "calls": 118,
+      "counter_gap_sessions": 0,
+      "drafts": 17,
+      "edits": 12,
+      "failures": {
+        "DUPLICATE_CALL": 1
+      },
+      "old_texts": 0,
+      "old_tool_proposals": 0,
+      "passed": 17,
+      "sessions": 18,
+      "stale_drafts": 0,
+      "stale_finishes": 0,
+      "stale_published": 0,
+      "times": {
+        "before_ms": {
+          "mean": 4329.51,
+          "median": 4338.51,
+          "n": 12
+        },
+        "check_ms": {
+          "mean": 4093.93,
+          "median": 4437.41,
+          "n": 17
+        },
+        "edit_ms": {
+          "mean": 8724.83,
+          "median": 9119.08,
+          "n": 12
+        },
+        "elapsed_ms": {
+          "mean": 11721.31,
+          "median": 12635.31,
+          "n": 18
+        },
+        "post_ms": {
+          "mean": 1503.39,
+          "median": 1852.73,
+          "n": 17
+        },
+        "proposal_ms": {
+          "mean": 463.88,
+          "median": 447.46,
+          "n": 12
+        },
+        "resume_ms": {
+          "mean": 321.41,
+          "median": 299.52,
+          "n": 12
+        }
+      },
+      "totals": {
+        "cancelled": 0,
+        "completed": 0,
+        "computed": 538936,
+        "counter_gap": 0,
+        "failed": 0,
+        "formal": 106,
+        "formal_tokens": 939320,
+        "generated": 3493,
+        "hit": 400384,
+        "preemptions": 0,
+        "prefill_count": 106,
+        "prefill_us": 85290178,
+        "prompt": 939320,
+        "queried": 939320,
+        "remote": 0,
+        "requests": 106,
+        "skipped": 0
+      }
+    },
+    "A_vs_S": {
+      "edit_ms": {
+        "faster": 7,
+        "mean_saved": 2268.45,
+        "means": {
+          "A": 9180.92,
+          "S": 11449.37
+        },
+        "median_saved": 2559.76,
+        "n": 7
+      },
+      "elapsed_ms": {
+        "faster": 13,
+        "mean_saved": 2982.18,
+        "means": {
+          "A": 11447.7,
+          "S": 14429.88
+        },
+        "median_saved": 2964.25,
+        "n": 13
+      },
+      "post_ms": {
+        "faster": 13,
+        "mean_saved": 1226.18,
+        "means": {
+          "A": 1443.73,
+          "S": 2669.91
+        },
+        "median_saved": 1205.81,
+        "n": 13
+      },
+      "proposal_ms": {
+        "faster": 2,
+        "mean_saved": -21.23,
+        "means": {
+          "A": 454.33,
+          "S": 433.1
+        },
+        "median_saved": -16.11,
+        "n": 7
+      },
+      "resume_ms": {
+        "faster": 3,
+        "mean_saved": -15.86,
+        "means": {
+          "A": 317.6,
+          "S": 301.75
+        },
+        "median_saved": -11.64,
+        "n": 7
+      }
+    },
+    "F": {
+      "calls": 120,
+      "counter_gap_sessions": 12,
+      "drafts": 18,
+      "edits": 12,
+      "failures": {},
+      "old_texts": 0,
+      "old_tool_proposals": 0,
+      "passed": 18,
+      "sessions": 18,
+      "stale_drafts": 0,
+      "stale_finishes": 0,
+      "stale_published": 0,
+      "times": {
+        "before_ms": {
+          "mean": 4320.93,
+          "median": 4313.6,
+          "n": 12
+        },
+        "check_ms": {
+          "mean": 3994.53,
+          "median": 4368.19,
+          "n": 18
+        },
+        "edit_ms": {
+          "mean": 8971.51,
+          "median": 9280.45,
+          "n": 12
+        },
+        "elapsed_ms": {
+          "mean": 11502.2,
+          "median": 12279.24,
+          "n": 18
+        },
+        "post_ms": {
+          "mean": 511.5,
+          "median": 524.17,
+          "n": 18
+        },
+        "proposal_ms": {
+          "mean": 1188.23,
+          "median": 1175.35,
+          "n": 12
+        },
+        "resume_ms": {
+          "mean": 1064.19,
+          "median": 1078.41,
+          "n": 12
+        }
+      },
+      "totals": {
+        "cancelled": 12,
+        "completed": 18,
+        "computed": 728583,
+        "counter_gap": 104448,
+        "failed": 0,
+        "formal": 108,
+        "formal_tokens": 963591,
+        "generated": 3567,
+        "hit": 796416,
+        "preemptions": 0,
+        "prefill_count": 138,
+        "prefill_us": 93050483,
+        "prompt": 1237767,
+        "queried": 1420551,
+        "remote": 60,
+        "requests": 138,
+        "skipped": 0
+      }
+    },
+    "F_vs_A": {
+      "edit_ms": {
+        "faster": 6,
+        "mean_saved": 370.17,
+        "means": {
+          "A": 9263.58,
+          "F": 8893.41
+        },
+        "median_saved": 719.31,
+        "n": 11
+      },
+      "elapsed_ms": {
+        "faster": 12,
+        "mean_saved": 640.11,
+        "means": {
+          "A": 11989.72,
+          "F": 11349.61
+        },
+        "median_saved": 881.74,
+        "n": 17
+      },
+      "post_ms": {
+        "faster": 17,
+        "mean_saved": 981.0,
+        "means": {
+          "A": 1503.39,
+          "F": 522.39
+        },
+        "median_saved": 1189.83,
+        "n": 17
+      },
+      "proposal_ms": {
+        "faster": 0,
+        "mean_saved": -698.89,
+        "means": {
+          "A": 453.51,
+          "F": 1152.4
+        },
+        "median_saved": -433.59,
+        "n": 11
+      },
+      "resume_ms": {
+        "faster": 0,
+        "mean_saved": -719.52,
+        "means": {
+          "A": 313.52,
+          "F": 1033.04
+        },
+        "median_saved": -531.58,
+        "n": 11
+      }
+    },
+    "F_vs_S": {
+      "edit_ms": {
+        "faster": 8,
+        "mean_saved": 2409.91,
+        "means": {
+          "F": 9066.33,
+          "S": 11476.24
+        },
+        "median_saved": 2203.97,
+        "n": 8
+      },
+      "elapsed_ms": {
+        "faster": 14,
+        "mean_saved": 3575.03,
+        "means": {
+          "F": 11048.69,
+          "S": 14623.71
+        },
+        "median_saved": 3552.39,
+        "n": 14
+      },
+      "post_ms": {
+        "faster": 14,
+        "mean_saved": 2154.35,
+        "means": {
+          "F": 495.02,
+          "S": 2649.36
+        },
+        "median_saved": 2062.56,
+        "n": 14
+      },
+      "proposal_ms": {
+        "faster": 0,
+        "mean_saved": -830.93,
+        "means": {
+          "F": 1270.71,
+          "S": 439.78
+        },
+        "median_saved": -1041.3,
+        "n": 8
+      },
+      "resume_ms": {
+        "faster": 0,
+        "mean_saved": -830.81,
+        "means": {
+          "F": 1132.71,
+          "S": 301.9
+        },
+        "median_saved": -1048.03,
+        "n": 8
+      }
+    },
+    "S": {
+      "calls": 117,
+      "counter_gap_sessions": 0,
+      "drafts": 16,
+      "edits": 12,
+      "failures": {
+        "DUPLICATE_CALL": 2,
+        "FINISH_REJECTED": 2
+      },
+      "old_texts": 0,
+      "old_tool_proposals": 0,
+      "passed": 14,
+      "sessions": 18,
+      "stale_drafts": 0,
+      "stale_finishes": 13,
+      "stale_published": 0,
+      "times": {
+        "before_ms": {
+          "mean": 5584.07,
+          "median": 5562.4,
+          "n": 12
+        },
+        "check_ms": {
+          "mean": 4019.68,
+          "median": 4303.81,
+          "n": 16
+        },
+        "edit_ms": {
+          "mean": 10448.48,
+          "median": 11680.67,
+          "n": 12
+        },
+        "elapsed_ms": {
+          "mean": 14468.12,
+          "median": 16028.27,
+          "n": 18
+        },
+        "post_ms": {
+          "mean": 2780.55,
+          "median": 2400.56,
+          "n": 16
+        },
+        "proposal_ms": {
+          "mean": 440.08,
+          "median": 430.95,
+          "n": 12
+        },
+        "resume_ms": {
+          "mean": 298.06,
+          "median": 298.96,
+          "n": 12
+        }
+      },
+      "totals": {
+        "cancelled": 0,
+        "completed": 0,
+        "computed": 909485,
+        "counter_gap": 0,
+        "failed": 0,
+        "formal": 104,
+        "formal_tokens": 909485,
+        "generated": 3571,
+        "hit": 0,
+        "preemptions": 0,
+        "prefill_count": 104,
+        "prefill_us": 139268879,
+        "prompt": 909485,
+        "queried": 909485,
+        "remote": 0,
+        "requests": 104,
+        "skipped": 0
+      }
+    },
+    "matched_success": {
+      "A": {
+        "check_ms": 4107.81,
+        "computed": 368348,
+        "counter_gap": 0,
+        "edit_ms": 9180.92,
+        "elapsed_ms": 11447.7,
+        "formal_tokens": 655580,
+        "hit": 287232,
+        "post_ms": 1443.73,
+        "proposal_ms": 454.33,
+        "queried": 655580,
+        "resume_ms": 317.6
+      },
+      "F": {
+        "check_ms": 3941.96,
+        "computed": 477148,
+        "counter_gap": 60928,
+        "edit_ms": 8957.14,
+        "elapsed_ms": 10814.25,
+        "formal_tokens": 655580,
+        "hit": 544000,
+        "post_ms": 507.98,
+        "proposal_ms": 1226.18,
+        "queried": 960220,
+        "resume_ms": 1093.55
+      },
+      "S": {
+        "check_ms": 3898.95,
+        "computed": 645783,
+        "counter_gap": 0,
+        "edit_ms": 11449.37,
+        "elapsed_ms": 14429.88,
+        "formal_tokens": 645783,
+        "hit": 0,
+        "post_ms": 2669.91,
+        "proposal_ms": 433.1,
+        "queried": 645783,
+        "resume_ms": 301.75
+      },
+      "n": 13
+    },
+    "same_AF_output": 17,
+    "same_AF_prompt": 17
+  },
+  "archive_sha256": "87e241cf6dadf3fb5b28bae26fc899f67fe14619013bbffdba06857a7fda5114",
+  "edits": {
+    "A": {
+      "calls": 94,
+      "counter_gap_sessions": 0,
+      "drafts": 11,
+      "edits": 12,
+      "failures": {
+        "DUPLICATE_CALL": 1
+      },
+      "old_texts": 0,
+      "old_tool_proposals": 0,
+      "passed": 11,
+      "sessions": 12,
+      "stale_drafts": 0,
+      "stale_finishes": 0,
+      "stale_published": 0,
+      "times": {
+        "before_ms": {
+          "mean": 4329.51,
+          "median": 4338.51,
+          "n": 12
+        },
+        "check_ms": {
+          "mean": 4121.02,
+          "median": 4437.41,
+          "n": 11
+        },
+        "edit_ms": {
+          "mean": 8724.83,
+          "median": 9119.08,
+          "n": 12
+        },
+        "elapsed_ms": {
+          "mean": 13054.34,
+          "median": 13437.76,
+          "n": 12
+        },
+        "post_ms": {
+          "mean": 1516.12,
+          "median": 1852.73,
+          "n": 11
+        },
+        "proposal_ms": {
+          "mean": 463.88,
+          "median": 447.46,
+          "n": 12
+        },
+        "resume_ms": {
+          "mean": 321.41,
+          "median": 299.52,
+          "n": 12
+        }
+      },
+      "totals": {
+        "cancelled": 0,
+        "completed": 0,
+        "computed": 411477,
+        "counter_gap": 0,
+        "failed": 0,
+        "formal": 82,
+        "formal_tokens": 707413,
+        "generated": 2724,
+        "hit": 295936,
+        "preemptions": 0,
+        "prefill_count": 82,
+        "prefill_us": 65131944,
+        "prompt": 707413,
+        "queried": 707413,
+        "remote": 0,
+        "requests": 82,
+        "skipped": 0
+      }
+    },
+    "A_vs_S": {
+      "edit_ms": {
+        "faster": 7,
+        "mean_saved": 2268.45,
+        "means": {
+          "A": 9180.92,
+          "S": 11449.37
+        },
+        "median_saved": 2559.76,
+        "n": 7
+      },
+      "elapsed_ms": {
+        "faster": 7,
+        "mean_saved": 3580.6,
+        "means": {
+          "A": 13498.37,
+          "S": 17078.98
+        },
+        "median_saved": 3792.86,
+        "n": 7
+      },
+      "post_ms": {
+        "faster": 7,
+        "mean_saved": 1211.94,
+        "means": {
+          "A": 1412.59,
+          "S": 2624.53
+        },
+        "median_saved": 1205.81,
+        "n": 7
+      },
+      "proposal_ms": {
+        "faster": 2,
+        "mean_saved": -21.23,
+        "means": {
+          "A": 454.33,
+          "S": 433.1
+        },
+        "median_saved": -16.11,
+        "n": 7
+      },
+      "resume_ms": {
+        "faster": 3,
+        "mean_saved": -15.86,
+        "means": {
+          "A": 317.6,
+          "S": 301.75
+        },
+        "median_saved": -11.64,
+        "n": 7
+      }
+    },
+    "F": {
+      "calls": 96,
+      "counter_gap_sessions": 12,
+      "drafts": 12,
+      "edits": 12,
+      "failures": {},
+      "old_texts": 0,
+      "old_tool_proposals": 0,
+      "passed": 12,
+      "sessions": 12,
+      "stale_drafts": 0,
+      "stale_finishes": 0,
+      "stale_published": 0,
+      "times": {
+        "before_ms": {
+          "mean": 4320.93,
+          "median": 4313.6,
+          "n": 12
+        },
+        "check_ms": {
+          "mean": 4084.59,
+          "median": 4476.23,
+          "n": 12
+        },
+        "edit_ms": {
+          "mean": 8971.51,
+          "median": 9280.45,
+          "n": 12
+        },
+        "elapsed_ms": {
+          "mean": 13292.44,
+          "median": 13594.05,
+          "n": 12
+        },
+        "post_ms": {
+          "mean": 493.45,
+          "median": 510.1,
+          "n": 12
+        },
+        "proposal_ms": {
+          "mean": 1188.23,
+          "median": 1175.35,
+          "n": 12
+        },
+        "resume_ms": {
+          "mean": 1064.19,
+          "median": 1078.41,
+          "n": 12
+        }
+      },
+      "totals": {
+        "cancelled": 12,
+        "completed": 12,
+        "computed": 601124,
+        "counter_gap": 104448,
+        "failed": 0,
+        "formal": 84,
+        "formal_tokens": 731684,
+        "generated": 2792,
+        "hit": 600576,
+        "preemptions": 0,
+        "prefill_count": 108,
+        "prefill_us": 72550620,
+        "prompt": 914468,
+        "queried": 1097252,
+        "remote": 48,
+        "requests": 108,
+        "skipped": 0
+      }
+    },
+    "F_vs_A": {
+      "edit_ms": {
+        "faster": 6,
+        "mean_saved": 370.17,
+        "means": {
+          "A": 9263.58,
+          "F": 8893.41
+        },
+        "median_saved": 719.31,
+        "n": 11
+      },
+      "elapsed_ms": {
+        "faster": 6,
+        "mean_saved": 370.98,
+        "means": {
+          "A": 13590.34,
+          "F": 13219.36
+        },
+        "median_saved": 588.19,
+        "n": 11
+      },
+      "post_ms": {
+        "faster": 11,
+        "mean_saved": 1007.49,
+        "means": {
+          "A": 1516.12,
+          "F": 508.63
+        },
+        "median_saved": 1189.83,
+        "n": 11
+      },
+      "proposal_ms": {
+        "faster": 0,
+        "mean_saved": -698.89,
+        "means": {
+          "A": 453.51,
+          "F": 1152.4
+        },
+        "median_saved": -433.59,
+        "n": 11
+      },
+      "resume_ms": {
+        "faster": 0,
+        "mean_saved": -719.52,
+        "means": {
+          "A": 313.52,
+          "F": 1033.04
+        },
+        "median_saved": -531.58,
+        "n": 11
+      }
+    },
+    "F_vs_S": {
+      "edit_ms": {
+        "faster": 8,
+        "mean_saved": 2409.91,
+        "means": {
+          "F": 9066.33,
+          "S": 11476.24
+        },
+        "median_saved": 2203.97,
+        "n": 8
+      },
+      "elapsed_ms": {
+        "faster": 8,
+        "mean_saved": 3693.14,
+        "means": {
+          "F": 13393.91,
+          "S": 17087.05
+        },
+        "median_saved": 3552.39,
+        "n": 8
+      },
+      "post_ms": {
+        "faster": 8,
+        "mean_saved": 2138.68,
+        "means": {
+          "F": 455.57,
+          "S": 2594.25
+        },
+        "median_saved": 1993.26,
+        "n": 8
+      },
+      "proposal_ms": {
+        "faster": 0,
+        "mean_saved": -830.93,
+        "means": {
+          "F": 1270.71,
+          "S": 439.78
+        },
+        "median_saved": -1041.3,
+        "n": 8
+      },
+      "resume_ms": {
+        "faster": 0,
+        "mean_saved": -830.81,
+        "means": {
+          "F": 1132.71,
+          "S": 301.9
+        },
+        "median_saved": -1048.03,
+        "n": 8
+      }
+    },
+    "S": {
+      "calls": 93,
+      "counter_gap_sessions": 0,
+      "drafts": 10,
+      "edits": 12,
+      "failures": {
+        "DUPLICATE_CALL": 2,
+        "FINISH_REJECTED": 2
+      },
+      "old_texts": 0,
+      "old_tool_proposals": 0,
+      "passed": 8,
+      "sessions": 12,
+      "stale_drafts": 0,
+      "stale_finishes": 8,
+      "stale_published": 0,
+      "times": {
+        "before_ms": {
+          "mean": 5584.07,
+          "median": 5562.4,
+          "n": 12
+        },
+        "check_ms": {
+          "mean": 4127.31,
+          "median": 4408.83,
+          "n": 10
+        },
+        "edit_ms": {
+          "mean": 10448.48,
+          "median": 11680.67,
+          "n": 12
+        },
+        "elapsed_ms": {
+          "mean": 16032.55,
+          "median": 17227.25,
+          "n": 12
+        },
+        "post_ms": {
+          "mean": 2815.16,
+          "median": 2329.86,
+          "n": 10
+        },
+        "proposal_ms": {
+          "mean": 440.08,
+          "median": 430.95,
+          "n": 12
+        },
+        "resume_ms": {
+          "mean": 298.06,
+          "median": 298.96,
+          "n": 12
+        }
+      },
+      "totals": {
+        "cancelled": 0,
+        "completed": 0,
+        "computed": 680998,
+        "counter_gap": 0,
+        "failed": 0,
+        "formal": 80,
+        "formal_tokens": 680998,
+        "generated": 2767,
+        "hit": 0,
+        "preemptions": 0,
+        "prefill_count": 80,
+        "prefill_us": 104477374,
+        "prompt": 680998,
+        "queried": 680998,
+        "remote": 0,
+        "requests": 80,
+        "skipped": 0
+      }
+    },
+    "matched_success": {
+      "A": {
+        "check_ms": 4162.27,
+        "computed": 240889,
+        "counter_gap": 0,
+        "edit_ms": 9180.92,
+        "elapsed_ms": 13498.37,
+        "formal_tokens": 423673,
+        "hit": 182784,
+        "post_ms": 1412.59,
+        "proposal_ms": 454.33,
+        "queried": 423673,
+        "resume_ms": 317.6
+      },
+      "F": {
+        "check_ms": 4051.28,
+        "computed": 349689,
+        "counter_gap": 60928,
+        "edit_ms": 8957.14,
+        "elapsed_ms": 13293.56,
+        "formal_tokens": 423673,
+        "hit": 348160,
+        "post_ms": 474.02,
+        "proposal_ms": 1226.18,
+        "queried": 636921,
+        "resume_ms": 1093.55
+      },
+      "S": {
+        "check_ms": 3949.21,
+        "computed": 417296,
+        "counter_gap": 0,
+        "edit_ms": 11449.37,
+        "elapsed_ms": 17078.98,
+        "formal_tokens": 417296,
+        "hit": 0,
+        "post_ms": 2624.53,
+        "proposal_ms": 433.1,
+        "queried": 417296,
+        "resume_ms": 301.75
+      },
+      "n": 7
+    },
+    "same_AF_output": 11,
+    "same_AF_prompt": 11
+  },
+  "scenarios": {
+    "amend": {
+      "A": {
+        "calls": 46,
+        "counter_gap_sessions": 0,
+        "drafts": 5,
+        "edits": 6,
+        "failures": {
+          "DUPLICATE_CALL": 1
+        },
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 5,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 0,
+        "stale_published": 0,
+        "times": {
+          "before_ms": {
+            "mean": 4345.23,
+            "median": 4344.22,
+            "n": 6
+          },
+          "check_ms": {
+            "mean": 3932.84,
+            "median": 3468.93,
+            "n": 5
+          },
+          "edit_ms": {
+            "mean": 8080.23,
+            "median": 8865.95,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 12425.46,
+            "median": 13222.74,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 1574.19,
+            "median": 1852.73,
+            "n": 5
+          },
+          "proposal_ms": {
+            "mean": 466.69,
+            "median": 453.72,
+            "n": 6
+          },
+          "resume_ms": {
+            "mean": 313.32,
+            "median": 299.52,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 202523,
+          "counter_gap": 0,
+          "failed": 0,
+          "formal": 40,
+          "formal_tokens": 341787,
+          "generated": 1334,
+          "hit": 139264,
+          "preemptions": 0,
+          "prefill_count": 40,
+          "prefill_us": 32035219,
+          "prompt": 341787,
+          "queried": 341787,
+          "remote": 0,
+          "requests": 40,
+          "skipped": 0
+        }
+      },
+      "A_vs_S": {
+        "edit_ms": {
+          "faster": 1,
+          "mean_saved": 2277.21,
+          "means": {
+            "A": 8049.83,
+            "S": 10327.04
+          },
+          "median_saved": 2277.21,
+          "n": 1
+        },
+        "elapsed_ms": {
+          "faster": 1,
+          "mean_saved": 3727.75,
+          "means": {
+            "A": 12389.31,
+            "S": 16117.06
+          },
+          "median_saved": 3727.75,
+          "n": 1
+        },
+        "post_ms": {
+          "faster": 1,
+          "mean_saved": 1176.76,
+          "means": {
+            "A": 1081.78,
+            "S": 2258.54
+          },
+          "median_saved": 1176.76,
+          "n": 1
+        },
+        "proposal_ms": {
+          "faster": 1,
+          "mean_saved": 128.32,
+          "means": {
+            "A": 413.89,
+            "S": 542.21
+          },
+          "median_saved": 128.32,
+          "n": 1
+        },
+        "resume_ms": {
+          "faster": 1,
+          "mean_saved": 106.98,
+          "means": {
+            "A": 246.28,
+            "S": 353.26
+          },
+          "median_saved": 106.98,
+          "n": 1
+        }
+      },
+      "F": {
+        "calls": 48,
+        "counter_gap_sessions": 6,
+        "drafts": 6,
+        "edits": 6,
+        "failures": {},
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 6,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 0,
+        "stale_published": 0,
+        "times": {
+          "before_ms": {
+            "mean": 4309.27,
+            "median": 4298.19,
+            "n": 6
+          },
+          "check_ms": {
+            "mean": 3970.69,
+            "median": 3955.57,
+            "n": 6
+          },
+          "edit_ms": {
+            "mean": 8871.93,
+            "median": 8851.48,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 13181.2,
+            "median": 13184.68,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 505.98,
+            "median": 531.0,
+            "n": 6
+          },
+          "proposal_ms": {
+            "mean": 1203.32,
+            "median": 1199.38,
+            "n": 6
+          },
+          "resume_ms": {
+            "mean": 1082.9,
+            "median": 1088.37,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 6,
+          "completed": 6,
+          "computed": 300778,
+          "counter_gap": 52224,
+          "failed": 0,
+          "formal": 42,
+          "formal_tokens": 366058,
+          "generated": 1396,
+          "hit": 300288,
+          "preemptions": 0,
+          "prefill_count": 54,
+          "prefill_us": 36326416,
+          "prompt": 457450,
+          "queried": 548842,
+          "remote": 24,
+          "requests": 54,
+          "skipped": 0
+        }
+      },
+      "F_vs_A": {
+        "edit_ms": {
+          "faster": 3,
+          "mean_saved": 456.35,
+          "means": {
+            "A": 9136.55,
+            "F": 8680.2
+          },
+          "median_saved": 739.92,
+          "n": 5
+        },
+        "elapsed_ms": {
+          "faster": 3,
+          "mean_saved": 480.71,
+          "means": {
+            "A": 13478.88,
+            "F": 12998.17
+          },
+          "median_saved": 881.74,
+          "n": 5
+        },
+        "post_ms": {
+          "faster": 5,
+          "mean_saved": 1032.3,
+          "means": {
+            "A": 1574.19,
+            "F": 541.89
+          },
+          "median_saved": 1189.83,
+          "n": 5
+        },
+        "proposal_ms": {
+          "faster": 0,
+          "mean_saved": -683.06,
+          "means": {
+            "A": 444.44,
+            "F": 1127.5
+          },
+          "median_saved": -433.59,
+          "n": 5
+        },
+        "resume_ms": {
+          "faster": 0,
+          "mean_saved": -723.76,
+          "means": {
+            "A": 294.35,
+            "F": 1018.11
+          },
+          "median_saved": -531.58,
+          "n": 5
+        }
+      },
+      "F_vs_S": {
+        "edit_ms": {
+          "faster": 2,
+          "mean_saved": 1943.64,
+          "means": {
+            "F": 9052.05,
+            "S": 10995.69
+          },
+          "median_saved": 1943.64,
+          "n": 2
+        },
+        "elapsed_ms": {
+          "faster": 2,
+          "mean_saved": 3265.71,
+          "means": {
+            "F": 13364.59,
+            "S": 16630.3
+          },
+          "median_saved": 3265.71,
+          "n": 2
+        },
+        "post_ms": {
+          "faster": 2,
+          "mean_saved": 1940.86,
+          "means": {
+            "F": 379.53,
+            "S": 2320.39
+          },
+          "median_saved": 1940.86,
+          "n": 2
+        },
+        "proposal_ms": {
+          "faster": 0,
+          "mean_saved": -1048.99,
+          "means": {
+            "F": 1563.38,
+            "S": 514.39
+          },
+          "median_saved": -1048.99,
+          "n": 2
+        },
+        "resume_ms": {
+          "faster": 0,
+          "mean_saved": -1066.28,
+          "means": {
+            "F": 1394.42,
+            "S": 328.14
+          },
+          "median_saved": -1066.28,
+          "n": 2
+        }
+      },
+      "S": {
+        "calls": 45,
+        "counter_gap_sessions": 0,
+        "drafts": 4,
+        "edits": 6,
+        "failures": {
+          "DUPLICATE_CALL": 2,
+          "FINISH_REJECTED": 2
+        },
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 2,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 3,
+        "stale_published": 0,
+        "times": {
+          "before_ms": {
+            "mean": 5565.27,
+            "median": 5535.63,
+            "n": 6
+          },
+          "check_ms": {
+            "mean": 4191.61,
+            "median": 4462.21,
+            "n": 4
+          },
+          "edit_ms": {
+            "mean": 9260.54,
+            "median": 10995.69,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 14825.8,
+            "median": 16630.3,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 3009.61,
+            "median": 2320.39,
+            "n": 4
+          },
+          "proposal_ms": {
+            "mean": 465.25,
+            "median": 459.88,
+            "n": 6
+          },
+          "resume_ms": {
+            "mean": 302.96,
+            "median": 298.96,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 320838,
+          "counter_gap": 0,
+          "failed": 0,
+          "formal": 38,
+          "formal_tokens": 320838,
+          "generated": 1342,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 38,
+          "prefill_us": 49469341,
+          "prompt": 320838,
+          "queried": 320838,
+          "remote": 0,
+          "requests": 38,
+          "skipped": 0
+        }
+      },
+      "matched_success": {
+        "A": {
+          "check_ms": 3468.93,
+          "computed": 31935,
+          "counter_gap": 0,
+          "edit_ms": 8049.83,
+          "elapsed_ms": 12389.31,
+          "formal_tokens": 58047,
+          "hit": 26112,
+          "post_ms": 1081.78,
+          "proposal_ms": 413.89,
+          "queried": 58047,
+          "resume_ms": 246.28
+        },
+        "F": {
+          "check_ms": 3168.08,
+          "computed": 49343,
+          "counter_gap": 8704,
+          "edit_ms": 8273.48,
+          "elapsed_ms": 12632.82,
+          "formal_tokens": 58047,
+          "hit": 47872,
+          "post_ms": 432.63,
+          "proposal_ms": 1544.35,
+          "queried": 88511,
+          "resume_ms": 1381.96
+        },
+        "S": {
+          "check_ms": 3137.84,
+          "computed": 57136,
+          "counter_gap": 0,
+          "edit_ms": 10327.04,
+          "elapsed_ms": 16117.06,
+          "formal_tokens": 57136,
+          "hit": 0,
+          "post_ms": 2258.54,
+          "proposal_ms": 542.21,
+          "queried": 57136,
+          "resume_ms": 353.26
+        },
+        "n": 1
+      },
+      "same_AF_output": 5,
+      "same_AF_prompt": 5
+    },
+    "revise": {
+      "A": {
+        "calls": 48,
+        "counter_gap_sessions": 0,
+        "drafts": 6,
+        "edits": 6,
+        "failures": {},
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 6,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 0,
+        "stale_published": 0,
+        "times": {
+          "before_ms": {
+            "mean": 4313.78,
+            "median": 4324.34,
+            "n": 6
+          },
+          "check_ms": {
+            "mean": 4277.83,
+            "median": 4641.88,
+            "n": 6
+          },
+          "edit_ms": {
+            "mean": 9369.43,
+            "median": 9275.52,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 13683.22,
+            "median": 13621.75,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 1467.73,
+            "median": 1435.92,
+            "n": 6
+          },
+          "proposal_ms": {
+            "mean": 461.06,
+            "median": 447.46,
+            "n": 6
+          },
+          "resume_ms": {
+            "mean": 329.49,
+            "median": 312.37,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 208954,
+          "counter_gap": 0,
+          "failed": 0,
+          "formal": 42,
+          "formal_tokens": 365626,
+          "generated": 1390,
+          "hit": 156672,
+          "preemptions": 0,
+          "prefill_count": 42,
+          "prefill_us": 33096725,
+          "prompt": 365626,
+          "queried": 365626,
+          "remote": 0,
+          "requests": 42,
+          "skipped": 0
+        }
+      },
+      "A_vs_S": {
+        "edit_ms": {
+          "faster": 6,
+          "mean_saved": 2266.99,
+          "means": {
+            "A": 9369.43,
+            "S": 11636.42
+          },
+          "median_saved": 2564.29,
+          "n": 6
+        },
+        "elapsed_ms": {
+          "faster": 6,
+          "mean_saved": 3556.08,
+          "means": {
+            "A": 13683.22,
+            "S": 17239.29
+          },
+          "median_saved": 3796.12,
+          "n": 6
+        },
+        "post_ms": {
+          "faster": 6,
+          "mean_saved": 1217.81,
+          "means": {
+            "A": 1467.73,
+            "S": 2685.53
+          },
+          "median_saved": 1239.66,
+          "n": 6
+        },
+        "proposal_ms": {
+          "faster": 1,
+          "mean_saved": -46.15,
+          "means": {
+            "A": 461.06,
+            "S": 414.91
+          },
+          "median_saved": -16.68,
+          "n": 6
+        },
+        "resume_ms": {
+          "faster": 2,
+          "mean_saved": -36.33,
+          "means": {
+            "A": 329.49,
+            "S": 293.16
+          },
+          "median_saved": -18.54,
+          "n": 6
+        }
+      },
+      "F": {
+        "calls": 48,
+        "counter_gap_sessions": 6,
+        "drafts": 6,
+        "edits": 6,
+        "failures": {},
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 6,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 0,
+        "stale_published": 0,
+        "times": {
+          "before_ms": {
+            "mean": 4332.59,
+            "median": 4338.41,
+            "n": 6
+          },
+          "check_ms": {
+            "mean": 4198.48,
+            "median": 4476.23,
+            "n": 6
+          },
+          "edit_ms": {
+            "mean": 9071.09,
+            "median": 9280.47,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 13403.68,
+            "median": 13622.37,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 480.91,
+            "median": 477.81,
+            "n": 6
+          },
+          "proposal_ms": {
+            "mean": 1173.15,
+            "median": 1164.68,
+            "n": 6
+          },
+          "resume_ms": {
+            "mean": 1045.48,
+            "median": 1030.19,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 6,
+          "completed": 6,
+          "computed": 300346,
+          "counter_gap": 52224,
+          "failed": 0,
+          "formal": 42,
+          "formal_tokens": 365626,
+          "generated": 1396,
+          "hit": 300288,
+          "preemptions": 0,
+          "prefill_count": 54,
+          "prefill_us": 36224204,
+          "prompt": 457018,
+          "queried": 548410,
+          "remote": 24,
+          "requests": 54,
+          "skipped": 0
+        }
+      },
+      "F_vs_A": {
+        "edit_ms": {
+          "faster": 3,
+          "mean_saved": 298.35,
+          "means": {
+            "A": 9369.43,
+            "F": 9071.09
+          },
+          "median_saved": 356.31,
+          "n": 6
+        },
+        "elapsed_ms": {
+          "faster": 3,
+          "mean_saved": 279.54,
+          "means": {
+            "A": 13683.22,
+            "F": 13403.68
+          },
+          "median_saved": 277.69,
+          "n": 6
+        },
+        "post_ms": {
+          "faster": 6,
+          "mean_saved": 986.81,
+          "means": {
+            "A": 1467.73,
+            "F": 480.91
+          },
+          "median_saved": 940.43,
+          "n": 6
+        },
+        "proposal_ms": {
+          "faster": 0,
+          "mean_saved": -712.09,
+          "means": {
+            "A": 461.06,
+            "F": 1173.15
+          },
+          "median_saved": -737.24,
+          "n": 6
+        },
+        "resume_ms": {
+          "faster": 0,
+          "mean_saved": -715.98,
+          "means": {
+            "A": 329.49,
+            "F": 1045.48
+          },
+          "median_saved": -754.46,
+          "n": 6
+        }
+      },
+      "F_vs_S": {
+        "edit_ms": {
+          "faster": 6,
+          "mean_saved": 2565.33,
+          "means": {
+            "F": 9071.09,
+            "S": 11636.42
+          },
+          "median_saved": 2401.42,
+          "n": 6
+        },
+        "elapsed_ms": {
+          "faster": 6,
+          "mean_saved": 3835.62,
+          "means": {
+            "F": 13403.68,
+            "S": 17239.29
+          },
+          "median_saved": 3720.94,
+          "n": 6
+        },
+        "post_ms": {
+          "faster": 6,
+          "mean_saved": 2204.62,
+          "means": {
+            "F": 480.91,
+            "S": 2685.53
+          },
+          "median_saved": 2198.66,
+          "n": 6
+        },
+        "proposal_ms": {
+          "faster": 0,
+          "mean_saved": -758.24,
+          "means": {
+            "F": 1173.15,
+            "S": 414.91
+          },
+          "median_saved": -763.36,
+          "n": 6
+        },
+        "resume_ms": {
+          "faster": 0,
+          "mean_saved": -752.32,
+          "means": {
+            "F": 1045.48,
+            "S": 293.16
+          },
+          "median_saved": -742.46,
+          "n": 6
+        }
+      },
+      "S": {
+        "calls": 48,
+        "counter_gap_sessions": 0,
+        "drafts": 6,
+        "edits": 6,
+        "failures": {},
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 6,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 5,
+        "stale_published": 0,
+        "times": {
+          "before_ms": {
+            "mean": 5602.87,
+            "median": 5632.19,
+            "n": 6
+          },
+          "check_ms": {
+            "mean": 4084.44,
+            "median": 4327.68,
+            "n": 6
+          },
+          "edit_ms": {
+            "mean": 11636.42,
+            "median": 11861.61,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 17239.29,
+            "median": 17496.79,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 2685.53,
+            "median": 2677.8,
+            "n": 6
+          },
+          "proposal_ms": {
+            "mean": 414.91,
+            "median": 413.74,
+            "n": 6
+          },
+          "resume_ms": {
+            "mean": 293.16,
+            "median": 293.78,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 360160,
+          "counter_gap": 0,
+          "failed": 0,
+          "formal": 42,
+          "formal_tokens": 360160,
+          "generated": 1425,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 42,
+          "prefill_us": 55008033,
+          "prompt": 360160,
+          "queried": 360160,
+          "remote": 0,
+          "requests": 42,
+          "skipped": 0
+        }
+      },
+      "matched_success": {
+        "A": {
+          "check_ms": 4277.83,
+          "computed": 208954,
+          "counter_gap": 0,
+          "edit_ms": 9369.43,
+          "elapsed_ms": 13683.22,
+          "formal_tokens": 365626,
+          "hit": 156672,
+          "post_ms": 1467.73,
+          "proposal_ms": 461.06,
+          "queried": 365626,
+          "resume_ms": 329.49
+        },
+        "F": {
+          "check_ms": 4198.48,
+          "computed": 300346,
+          "counter_gap": 52224,
+          "edit_ms": 9071.09,
+          "elapsed_ms": 13403.68,
+          "formal_tokens": 365626,
+          "hit": 300288,
+          "post_ms": 480.91,
+          "proposal_ms": 1173.15,
+          "queried": 548410,
+          "resume_ms": 1045.48
+        },
+        "S": {
+          "check_ms": 4084.44,
+          "computed": 360160,
+          "counter_gap": 0,
+          "edit_ms": 11636.42,
+          "elapsed_ms": 17239.29,
+          "formal_tokens": 360160,
+          "hit": 0,
+          "post_ms": 2685.53,
+          "proposal_ms": 414.91,
+          "queried": 360160,
+          "resume_ms": 293.16
+        },
+        "n": 6
+      },
+      "same_AF_output": 6,
+      "same_AF_prompt": 6
+    },
+    "steady": {
+      "A": {
+        "calls": 24,
+        "counter_gap_sessions": 0,
+        "drafts": 6,
+        "edits": 0,
+        "failures": {},
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 6,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 0,
+        "stale_published": 0,
+        "times": {
+          "check_ms": {
+            "mean": 4044.26,
+            "median": 4048.98,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 9055.24,
+            "median": 9097.53,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 1480.06,
+            "median": 1497.36,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 127459,
+          "counter_gap": 0,
+          "failed": 0,
+          "formal": 24,
+          "formal_tokens": 231907,
+          "generated": 769,
+          "hit": 104448,
+          "preemptions": 0,
+          "prefill_count": 24,
+          "prefill_us": 20158234,
+          "prompt": 231907,
+          "queried": 231907,
+          "remote": 0,
+          "requests": 24,
+          "skipped": 0
+        }
+      },
+      "A_vs_S": {
+        "elapsed_ms": {
+          "faster": 6,
+          "mean_saved": 2284.03,
+          "means": {
+            "A": 9055.24,
+            "S": 11339.27
+          },
+          "median_saved": 2416.54,
+          "n": 6
+        },
+        "post_ms": {
+          "faster": 6,
+          "mean_saved": 1242.79,
+          "means": {
+            "A": 1480.06,
+            "S": 2722.85
+          },
+          "median_saved": 1238.06,
+          "n": 6
+        }
+      },
+      "F": {
+        "calls": 24,
+        "counter_gap_sessions": 0,
+        "drafts": 6,
+        "edits": 0,
+        "failures": {},
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 6,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 0,
+        "stale_published": 0,
+        "times": {
+          "check_ms": {
+            "mean": 3814.43,
+            "median": 3789.53,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 7921.73,
+            "median": 7910.78,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 547.61,
+            "median": 561.96,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 0,
+          "completed": 6,
+          "computed": 127459,
+          "counter_gap": 0,
+          "failed": 0,
+          "formal": 24,
+          "formal_tokens": 231907,
+          "generated": 775,
+          "hit": 195840,
+          "preemptions": 0,
+          "prefill_count": 30,
+          "prefill_us": 20499863,
+          "prompt": 323299,
+          "queried": 323299,
+          "remote": 12,
+          "requests": 30,
+          "skipped": 0
+        }
+      },
+      "F_vs_A": {
+        "elapsed_ms": {
+          "faster": 6,
+          "mean_saved": 1133.51,
+          "means": {
+            "A": 9055.24,
+            "F": 7921.73
+          },
+          "median_saved": 1129.23,
+          "n": 6
+        },
+        "post_ms": {
+          "faster": 6,
+          "mean_saved": 932.45,
+          "means": {
+            "A": 1480.06,
+            "F": 547.61
+          },
+          "median_saved": 938.79,
+          "n": 6
+        }
+      },
+      "F_vs_S": {
+        "elapsed_ms": {
+          "faster": 6,
+          "mean_saved": 3417.54,
+          "means": {
+            "F": 7921.73,
+            "S": 11339.27
+          },
+          "median_saved": 3312.23,
+          "n": 6
+        },
+        "post_ms": {
+          "faster": 6,
+          "mean_saved": 2175.24,
+          "means": {
+            "F": 547.61,
+            "S": 2722.85
+          },
+          "median_saved": 2246.22,
+          "n": 6
+        }
+      },
+      "S": {
+        "calls": 24,
+        "counter_gap_sessions": 0,
+        "drafts": 6,
+        "edits": 0,
+        "failures": {},
+        "old_texts": 0,
+        "old_tool_proposals": 0,
+        "passed": 6,
+        "sessions": 6,
+        "stale_drafts": 0,
+        "stale_finishes": 5,
+        "stale_published": 0,
+        "times": {
+          "check_ms": {
+            "mean": 3840.3,
+            "median": 3764.72,
+            "n": 6
+          },
+          "elapsed_ms": {
+            "mean": 11339.27,
+            "median": 11267.45,
+            "n": 6
+          },
+          "post_ms": {
+            "mean": 2722.85,
+            "median": 2752.58,
+            "n": 6
+          }
+        },
+        "totals": {
+          "cancelled": 0,
+          "completed": 0,
+          "computed": 228487,
+          "counter_gap": 0,
+          "failed": 0,
+          "formal": 24,
+          "formal_tokens": 228487,
+          "generated": 804,
+          "hit": 0,
+          "preemptions": 0,
+          "prefill_count": 24,
+          "prefill_us": 34791505,
+          "prompt": 228487,
+          "queried": 228487,
+          "remote": 0,
+          "requests": 24,
+          "skipped": 0
+        }
+      },
+      "matched_success": {
+        "A": {
+          "check_ms": 4044.26,
+          "computed": 127459,
+          "counter_gap": 0,
+          "elapsed_ms": 9055.24,
+          "formal_tokens": 231907,
+          "hit": 104448,
+          "post_ms": 1480.06,
+          "queried": 231907
+        },
+        "F": {
+          "check_ms": 3814.43,
+          "computed": 127459,
+          "counter_gap": 0,
+          "elapsed_ms": 7921.73,
+          "formal_tokens": 231907,
+          "hit": 195840,
+          "post_ms": 547.61,
+          "queried": 323299
+        },
+        "S": {
+          "check_ms": 3840.3,
+          "computed": 228487,
+          "counter_gap": 0,
+          "elapsed_ms": 11339.27,
+          "formal_tokens": 228487,
+          "hit": 0,
+          "post_ms": 2722.85,
+          "queried": 228487
+        },
+        "n": 6
+      },
+      "same_AF_output": 6,
+      "same_AF_prompt": 6
+    }
+  },
+  "successful_final_input_range": [
+    13166,
+    19358
+  ]
+}

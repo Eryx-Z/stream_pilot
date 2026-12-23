@@ -1,0 +1,53 @@
+{
+  "archive_sha256": "87e241cf6dadf3fb5b28bae26fc899f67fe14619013bbffdba06857a7fda5114",
+  "arms": {
+    "A": {
+      "available": 400384,
+      "formal_tokens": 939320,
+      "from_old_revision": 0,
+      "resets": 12,
+      "verified": 106
+    },
+    "F": {
+      "available": 417792,
+      "formal_tokens": 963591,
+      "from_old_revision": 0,
+      "resets": 12,
+      "verified": 108
+    },
+    "S": {
+      "available": 0,
+      "formal_tokens": 909485,
+      "from_old_revision": 0,
+      "progress_last_available": 393856,
+      "progress_last_tokens": 909454,
+      "resets": 12,
+      "verified": 104
+    }
+  },
+  "matched_success": {
+    "A": {
+      "available": 287232,
+      "formal_tokens": 655580,
+      "from_old_revision": 0,
+      "resets": 7,
+      "verified": 73
+    },
+    "F": {
+      "available": 287232,
+      "formal_tokens": 655580,
+      "from_old_revision": 0,
+      "resets": 7,
+      "verified": 73
+    },
+    "S": {
+      "available": 0,
+      "formal_tokens": 645783,
+      "from_old_revision": 0,
+      "progress_last_available": 287232,
+      "progress_last_tokens": 645763,
+      "resets": 7,
+      "verified": 73
+    }
+  }
+}

@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-agent-core";
 import { type ToolCall, validateToolArguments } from "@earendil-works/pi-ai";
 import { isDeepStrictEqual } from "node:util";
+import { type PiPrefill, prefillWindow } from "./prefill.ts";
 import { type Batch, type Scheduler, withScheduler } from "./bridge.ts";
 
 type Tool = AgentTool<any>;
@@ -17,6 +18,8 @@ type Policy = "A" | "B" | "C";
 export interface ReadPolicy {
   /** Explicitly trusted, side-effect-free, snapshot-bound reads. Identity matters. */
   tools: readonly Tool[];
+  /** Opt in to read prefixes in catalogs that also contain native, unregistered tools. */
+  mixed?: boolean;
   version: () => string;
   allow: (tool: Tool, validatedArgs: unknown) => boolean;
 }
@@ -27,6 +30,7 @@ export interface PiOptions {
   config: AgentLoopConfig;
   streamFn: StreamFn;
   reads?: ReadPolicy;
+  prefill?: PiPrefill;
   emit?: AgentEventSink;
   signal?: AbortSignal;
   python?: string;
@@ -46,7 +50,8 @@ function fallbackReason({ config, context, reads }: PiOptions): string | undefin
   if (tools.some((t) => t.executionMode === "sequential")) return "sequential";
   if (
     !tools.length ||
-    tools.some((t) => !reads?.tools.includes(t) || t.prepareArguments) ||
+    !tools.some((t) => reads?.tools.includes(t)) ||
+    tools.some((t) => (!reads?.mixed && !reads?.tools.includes(t)) || t.prepareArguments) ||
     new Set(tools.map((t) => t.name)).size !== tools.length
   )
     return "untrusted-catalog";
@@ -139,6 +144,7 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
   // Capture identity before child startup or any callback can change the loadout.
   const registered = (context.tools ?? []).map((tool) => ({
     tool,
+    read: reads.tools.includes(tool),
     execute: tool.execute,
     name: tool.name,
   }));
@@ -147,9 +153,9 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
     if (
       context.tools?.length !== registered.length ||
       registered.some(
-        ({ tool, execute, name }, i) =>
+        ({ tool, execute, name, read }, i) =>
           context.tools?.[i] !== tool ||
-          !reads.tools.includes(tool) ||
+          read !== reads.tools.includes(tool) ||
           tool.name !== name ||
           tool.execute !== execute ||
           tool.executionMode === "sequential" ||
@@ -161,6 +167,8 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
   const scheduled = async ({ begin, signal: abort }: Scheduler): Promise<PiRun> => {
     checkCatalog();
     const entries = new Map<string, Entry>();
+    let window: ReturnType<typeof prefillWindow> | undefined;
+    let wire: Parameters<StreamFn>[1];
     let version: string;
     let batch: Batch | undefined;
     const checkVersion = () => {
@@ -179,6 +187,7 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
       if (
         !batch ||
         !tool ||
+        !reads.tools.includes(tool) ||
         typeof raw.id !== "string" ||
         !raw.id ||
         raw.argumentsError !== undefined ||
@@ -208,6 +217,7 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
         } catch (error) {
           entry.outcome = { error };
         }
+        window?.check();
       });
       if (accepted) entries.set(call.id, entry);
     };
@@ -215,7 +225,10 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
     const observe: AgentEventSink = async (event) => {
       abort.throwIfAborted();
       // Pi awaits hooks after execute() and buffers parallel receipts before publication.
-      if (event.type === "tool_execution_end") confirm(entries.get(event.toolCallId));
+      if (event.type === "tool_execution_end") {
+        window?.finish(event.toolCallId);
+        confirm(entries.get(event.toolCallId));
+      }
       if (
         (event.type === "message_start" || event.type === "message_end") &&
         event.message.role === "toolResult"
@@ -230,7 +243,14 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
           update.partial.api === config.model.api &&
           isDeepStrictEqual(update.partial.content[update.contentIndex], update.toolCall)
         ) {
-          propose(update.toolCall, update.contentIndex);
+          // A write or an unconfirmed predecessor is a barrier, including missing stream events.
+          if (
+            !reads.mixed ||
+            update.partial.content
+              .slice(0, update.contentIndex)
+              .every((c, i) => c.type !== "toolCall" || entries.get(c.id)?.index === i)
+          )
+            propose(update.toolCall, update.contentIndex);
         }
       }
       if (event.type !== "message_end" || event.message.role !== "assistant") return;
@@ -250,28 +270,60 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
           if (!isDeepStrictEqual(content[entry.index], entry.call))
             throw new Error("Final Pi call changed");
         }
+        const prefix: ToolCall[] = [];
+        for (const c of content) {
+          if (c.type !== "toolCall") continue;
+          if (!entries.has(c.id)) break;
+          prefix.push(c);
+        }
+        if (reads.mixed && prefix.length !== entries.size)
+          throw new Error("Final Pi call order changed");
+        if (options.prefill && !config.afterToolCall && ids.length > 1 && prefix.length) {
+          window = prefillWindow(options.prefill, abort, wire, event.message, prefix, (call) => {
+            const entry = entries.get(call.id);
+            if (!entry?.outcome || !("result" in entry.outcome)) return;
+            checkVersion();
+            if (!allowed(reads, entry.tool, entry.args)) return;
+            return {
+              role: "toolResult",
+              toolCallId: call.id,
+              toolName: call.name,
+              timestamp: Date.now(),
+              isError: false,
+              details: {},
+              content: entry.outcome.result.content,
+            };
+          });
+        }
         await batch.end(true);
         if (entries.size) checkVersion();
       }
       batch = undefined;
     };
 
-    const tools = [...catalog.values()].map((tool): Tool => ({
-      ...tool,
-      async execute(id, args, signal, update) {
-        checkCatalog();
-        if (!allowed(reads, tool, args)) throw new Error("Read permission revoked");
-        const entry = entries.get(id);
-        if (!entry) return tool.execute(id, args, signal, update);
-        checkVersion();
-        if (entry.tool !== tool || !isDeepStrictEqual(args, entry.args) || !entry.outcome)
-          throw new Error("Unconfirmed Pi read");
-        entry.used = true;
-        if ("error" in entry.outcome) throw entry.outcome.error;
-        return entry.outcome.result;
-      },
-    }));
+    const tools = [...catalog.values()].map(
+      (tool): Tool => ({
+        ...tool,
+        async execute(id, args, signal, update) {
+          checkCatalog();
+          if (!reads.tools.includes(tool)) return tool.execute(id, args, signal, update);
+          if (!allowed(reads, tool, args)) throw new Error("Read permission revoked");
+          const entry = entries.get(id);
+          if (!entry) return tool.execute(id, args, signal, update);
+          checkVersion();
+          if (entry.tool !== tool || !isDeepStrictEqual(args, entry.args) || !entry.outcome)
+            throw new Error("Unconfirmed Pi read");
+          entry.used = true;
+          if ("error" in entry.outcome) throw entry.outcome.error;
+          return entry.outcome.result;
+        },
+      }),
+    );
     const stream: StreamFn = async (...args) => {
+      window?.close();
+      window = undefined;
+      // Pi can append the assistant directly to this array while the stream is live.
+      wire = options.prefill ? { ...args[1], messages: [...args[1].messages] } : args[1];
       entries.forEach(confirm);
       entries.clear();
       batch = await begin();
@@ -290,6 +342,7 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
       );
       return { policy, messages };
     } finally {
+      window?.close();
       if (batch && !abort.aborted) await batch.end(false);
     }
   };

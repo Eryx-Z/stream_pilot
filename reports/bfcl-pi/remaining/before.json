@@ -1,0 +1,32 @@
+{
+  "config": {
+    "server": {
+      "model": "Qwen/Qwen4-35B-A3B",
+      "root": "kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn",
+      "context": 65536,
+      "version": {
+        "version": "0.1.dev26393+gf247de72b",
+        "rust_frontend_version": "0.1.dev26393+gf247de72b"
+      }
+    },
+    "config": "vllm:cache_config_info{_block_size_resolved=\"True\",_extensible_kv_cache_resolved=\"True\",block_size=\"2176\",cache_dtype=\"fp8\",cache_hit_alignment_tokens=\"2176\",effective_attention_block_size=\"2176\",enable_extensible_kv_cache=\"True\",enable_mamba_shared_prefix_checkpoint=\"False\",enable_prefix_caching=\"True\",engine=\"0\",gpu_memory_utilization=\"0.75\",hash_block_size=\"2176\",is_attention_free=\"False\",kv_cache_dtype_skip_layers=\"[]\",kv_cache_layout=\"BLNHC\",kv_cache_max_concurrency=\"21.243589743589745\",kv_cache_memory_bytes=\"None\",kv_cache_size_tokens=\"1392219\",kv_offloading_backend=\"native\",kv_offloading_size=\"None\",kv_sharing_fast_prefill=\"False\",mamba_block_size=\"2176\",mamba_cache_dtype=\"auto\",mamba_page_size_padded=\"2228224\",mamba_ssm_cache_dtype=\"bfloat16\",num_cpu_blocks=\"None\",num_gpu_blocks=\"1657\",num_gpu_blocks_override=\"None\",prefix_cache_retention_interval=\"0\",prefix_caching_hash_algo=\"sha256\",prefix_match_unit=\"None\",replayssm_buffer_len=\"16\",skip_page_size_padded=\"None\",sliding_window=\"None\",swa_bounded_replay=\"True\",use_recoverssm=\"False\",use_replayssm=\"False\",user_specified_block_size=\"True\"} 1.0"
+  },
+  "boundary": {
+    "t": 1797993062.6801305,
+    "num_requests_running": 0.0,
+    "num_requests_waiting": 0.0,
+    "kv_cache_usage_perc": 0.0,
+    "num_preemptions_total": 0.0,
+    "prefix_cache_queries_total": 5959358.0,
+    "prefix_cache_hits_total": 4787200.0,
+    "prompt_tokens_total": 5959358.0,
+    "generation_tokens_total": 43279.0,
+    "requests": 536,
+    "request_prefill_kv_computed_tokens_sum": 1172158.0,
+    "request_prefill_kv_computed_tokens_count": 536.0,
+    "request_prefill_time_seconds_sum": 393.74054462005734,
+    "time_to_first_token_seconds_sum": 467.68520998954773,
+    "time_to_first_token_seconds_count": 536.0
+  },
+  "clients": 8
+}

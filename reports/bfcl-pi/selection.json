@@ -1,0 +1,40 @@
+{
+  "category": "BFCL_v4_multi_turn_long_context",
+  "source": "https://github.com/ShishirPatil/gorilla/tree/main/berkeley-function-call-leaderboard/bfcl_eval/data",
+  "sha256": "78c3268c5cc8e97c0f4ec6c811b3b9a2bba14323b1830b7a874b06d822749324",
+  "selection": "Take 6 per domain in ascending sha256(seed + \":\" + id), interleave in listed domain order",
+  "seed": "streampilot-bfcl-pilot-01",
+  "domains": [
+    "GorillaFileSystem",
+    "VehicleControlAPI",
+    "TradingBot",
+    "TravelAPI"
+  ],
+  "ids": [
+    "multi_turn_long_context_28",
+    "multi_turn_long_context_56",
+    "multi_turn_long_context_130",
+    "multi_turn_long_context_193",
+    "multi_turn_long_context_12",
+    "multi_turn_long_context_71",
+    "multi_turn_long_context_144",
+    "multi_turn_long_context_183",
+    "multi_turn_long_context_32",
+    "multi_turn_long_context_82",
+    "multi_turn_long_context_110",
+    "multi_turn_long_context_168",
+    "multi_turn_long_context_14",
+    "multi_turn_long_context_83",
+    "multi_turn_long_context_125",
+    "multi_turn_long_context_158",
+    "multi_turn_long_context_40",
+    "multi_turn_long_context_65",
+    "multi_turn_long_context_138",
+    "multi_turn_long_context_171",
+    "multi_turn_long_context_24",
+    "multi_turn_long_context_54",
+    "multi_turn_long_context_109",
+    "multi_turn_long_context_161"
+  ],
+  "user_turns": 93
+}

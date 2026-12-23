@@ -1,0 +1,66 @@
+[
+  {
+    "count": 2,
+    "tokens": 512,
+    "warm": 773,
+    "formal": 773,
+    "common": 762,
+    "full_blocks": 0
+  },
+  {
+    "count": 2,
+    "tokens": 2048,
+    "warm": 2309,
+    "formal": 2309,
+    "common": 2298,
+    "full_blocks": 1
+  },
+  {
+    "count": 2,
+    "tokens": 4096,
+    "warm": 4357,
+    "formal": 4357,
+    "common": 4346,
+    "full_blocks": 1
+  },
+  {
+    "count": 2,
+    "tokens": 8192,
+    "warm": 8453,
+    "formal": 8453,
+    "common": 8442,
+    "full_blocks": 3
+  },
+  {
+    "count": 4,
+    "tokens": 512,
+    "warm": 905,
+    "formal": 905,
+    "common": 894,
+    "full_blocks": 0
+  },
+  {
+    "count": 4,
+    "tokens": 2048,
+    "warm": 2441,
+    "formal": 2441,
+    "common": 2430,
+    "full_blocks": 1
+  },
+  {
+    "count": 4,
+    "tokens": 4096,
+    "warm": 4489,
+    "formal": 4489,
+    "common": 4478,
+    "full_blocks": 2
+  },
+  {
+    "count": 4,
+    "tokens": 8192,
+    "warm": 8585,
+    "formal": 8585,
+    "common": 8574,
+    "full_blocks": 3
+  }
+]

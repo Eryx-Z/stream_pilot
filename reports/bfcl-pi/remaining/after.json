@@ -1,0 +1,17 @@
+{
+  "t": 1797994443.3443148,
+  "num_requests_running": 0.0,
+  "num_requests_waiting": 0.0,
+  "kv_cache_usage_perc": 0.0,
+  "num_preemptions_total": 0.0,
+  "prefix_cache_queries_total": 24339645.0,
+  "prefix_cache_hits_total": 18972544.0,
+  "prompt_tokens_total": 24324473.0,
+  "generation_tokens_total": 232318.0,
+  "requests": 2374,
+  "request_prefill_kv_computed_tokens_sum": 5367101.0,
+  "request_prefill_kv_computed_tokens_count": 2374.0,
+  "request_prefill_time_seconds_sum": 1786.2758755696123,
+  "time_to_first_token_seconds_sum": 2118.491090774536,
+  "time_to_first_token_seconds_count": 2369.0
+}

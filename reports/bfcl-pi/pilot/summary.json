@@ -1,0 +1,107 @@
+{
+  "audit": [
+    {
+      "pairs": 24,
+      "clients": 8,
+      "seconds": 339.21,
+      "server_minus_pi": {
+        "requests": 0,
+        "prompt_tokens_total": 0.0,
+        "generation_tokens_total": 0.0,
+        "prefix_cache_hits_total": 0.0,
+        "request_prefill_kv_computed_tokens_sum": 0.0,
+        "num_preemptions_total": 0.0
+      }
+    }
+  ],
+  "B": {
+    "n": 24,
+    "passed": 10,
+    "failures": {
+      "multi_turn:empty_turn_model_response": 3,
+      "multi_turn:instance_state_mismatch": 8,
+      "multi_turn:execution_response_mismatch": 3
+    },
+    "mean_ms": 52495.0,
+    "median_ms": 45975.5,
+    "median_first_delta_ms": 866,
+    "user_turns": 93,
+    "requests": 257,
+    "calls": 173,
+    "scheduled": 0,
+    "scheduled_sessions": 0,
+    "early": 0,
+    "early_sessions": 0,
+    "warm": 0,
+    "warm_stops": {},
+    "warm_prompt": 0,
+    "prompt": 2793757,
+    "cached": 2243456,
+    "cache_pct": 80.302,
+    "computed_including_warm": 550301,
+    "output": 22590,
+    "median_peak": 8465.0,
+    "max_peak": 42701,
+    "at_least_16k": 4
+  },
+  "C": {
+    "n": 24,
+    "passed": 11,
+    "failures": {
+      "multi_turn:instance_state_mismatch": 6,
+      "multi_turn:empty_turn_model_response": 4,
+      "multi_turn:execution_response_mismatch": 3
+    },
+    "mean_ms": 45311.1,
+    "median_ms": 43486.5,
+    "median_first_delta_ms": 821.5,
+    "user_turns": 93,
+    "requests": 244,
+    "calls": 160,
+    "scheduled": 54,
+    "scheduled_sessions": 22,
+    "early": 1,
+    "early_sessions": 1,
+    "warm": 0,
+    "warm_stops": {},
+    "warm_prompt": 0,
+    "prompt": 2983013,
+    "cached": 2450176,
+    "cache_pct": 82.138,
+    "computed_including_warm": 532837,
+    "output": 19779,
+    "median_peak": 7141.5,
+    "max_peak": 42944,
+    "at_least_16k": 5
+  },
+  "B_first": 12,
+  "same_trajectory": 0,
+  "both_pass": 7,
+  "B_only": 3,
+  "C_only": 4,
+  "C_minus_B_pass_pp": [
+    4.167,
+    -16.667,
+    25.0
+  ],
+  "all_paired": {
+    "B_mean_ms": 52495.0,
+    "C_mean_ms": 45311.1,
+    "C_minus_B_ms": [
+      -7183.833,
+      -17220.875,
+      2279.875
+    ],
+    "C_faster": 12
+  },
+  "both_pass_paired": {
+    "B_mean_ms": 47158.1,
+    "C_mean_ms": 49589.3,
+    "C_minus_B_ms": [
+      2431.143,
+      -10561.429,
+      15536.143
+    ],
+    "C_faster": 3
+  }
+}

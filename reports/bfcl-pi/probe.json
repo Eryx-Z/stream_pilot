@@ -1,0 +1,125 @@
+{
+  "before": {
+    "t": 1797993053.834765,
+    "num_requests_running": 0.0,
+    "num_requests_waiting": 0.0,
+    "kv_cache_usage_perc": 0.0,
+    "num_preemptions_total": 0.0,
+    "prefix_cache_queries_total": 5943394.0,
+    "prefix_cache_hits_total": 4782848.0,
+    "prompt_tokens_total": 5943394.0,
+    "generation_tokens_total": 43262.0,
+    "requests": 533,
+    "request_prefill_kv_computed_tokens_sum": 1160546.0,
+    "request_prefill_kv_computed_tokens_count": 533.0,
+    "request_prefill_time_seconds_sum": 391.90732014307287,
+    "time_to_first_token_seconds_sum": 465.84305238723755,
+    "time_to_first_token_seconds_count": 533.0
+  },
+  "rows": [
+    {
+      "arm": "B",
+      "tools": [
+        {
+          "step": 0,
+          "name": "read_alpha",
+          "early": false,
+          "scheduled": false
+        },
+        {
+          "step": 0,
+          "name": "read_beta",
+          "early": false,
+          "scheduled": false
+        }
+      ],
+      "done": true,
+      "ms": 4041,
+      "requests": [
+        {
+          "turn": 0,
+          "step": 0,
+          "input": 0,
+          "cached": 0,
+          "output": 0,
+          "stop": "toolUse"
+        },
+        {
+          "turn": 0,
+          "step": 1,
+          "input": 5322,
+          "cached": 0,
+          "output": 8,
+          "stop": "stop",
+          "firstMs": 974
+        }
+      ],
+      "warm": [],
+      "trajectory": "1cf2d6fcf81003891ae5b7b9084a1f7718c6ed30b99bc22a92a0f3b665165b05"
+    },
+    {
+      "arm": "C",
+      "tools": [
+        {
+          "step": 0,
+          "name": "read_alpha",
+          "early": false,
+          "scheduled": true
+        },
+        {
+          "step": 0,
+          "name": "read_beta",
+          "early": false,
+          "scheduled": true
+        }
+      ],
+      "done": true,
+      "ms": 3389,
+      "requests": [
+        {
+          "turn": 0,
+          "step": 0,
+          "input": 0,
+          "cached": 0,
+          "output": 0,
+          "stop": "toolUse"
+        },
+        {
+          "turn": 0,
+          "step": 1,
+          "input": 5322,
+          "cached": 4352,
+          "output": 8,
+          "stop": "stop",
+          "firstMs": 309
+        }
+      ],
+      "warm": [
+        {
+          "input": 5320,
+          "cached": 0,
+          "output": 1,
+          "stop": "length"
+        }
+      ],
+      "trajectory": "1cf2d6fcf81003891ae5b7b9084a1f7718c6ed30b99bc22a92a0f3b665165b05"
+    }
+  ],
+  "after": {
+    "t": 1797993061.8970263,
+    "num_requests_running": 0.0,
+    "num_requests_waiting": 0.0,
+    "kv_cache_usage_perc": 0.0,
+    "num_preemptions_total": 0.0,
+    "prefix_cache_queries_total": 5959358.0,
+    "prefix_cache_hits_total": 4787200.0,
+    "prompt_tokens_total": 5959358.0,
+    "generation_tokens_total": 43279.0,
+    "requests": 536,
+    "request_prefill_kv_computed_tokens_sum": 1172158.0,
+    "request_prefill_kv_computed_tokens_count": 536.0,
+    "request_prefill_time_seconds_sum": 393.74054462005734,
+    "time_to_first_token_seconds_sum": 467.68520998954773,
+    "time_to_first_token_seconds_count": 536.0
+  }
+}
