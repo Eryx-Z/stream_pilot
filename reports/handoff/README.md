@@ -87,7 +87,7 @@ bash scripts/verify_handoff.sh
 ```bash
 set -euo pipefail
 umask 077
-export PYTHONPATH=src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH=src:packages/benchmarks/src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 py=runs/benchmarks/asynctool/.venv/bin/python

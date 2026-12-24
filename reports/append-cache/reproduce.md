@@ -8,7 +8,7 @@
 
 ```bash
 set -euo pipefail
-export PYTHONPATH="$PWD/src:$PWD/eval" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH="$PWD/src:$PWD/packages/benchmarks/src:$PWD/eval" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 at=runs/benchmarks/asynctool/.venv/bin/python

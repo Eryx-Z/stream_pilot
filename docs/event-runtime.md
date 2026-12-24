@@ -4,6 +4,8 @@
 
 [会话](../src/streampilot/agent/session.py) · [事件循环](../src/streampilot/agent/runtime.py) · [协议类型](../src/streampilot/agent/protocol.py) · [轨迹](../src/streampilot/agent/trace.py) · [只读实测](../reports/m2-agent/README.md) · [改口与写入实测](../reports/m3/README.md)
 
+通用应用使用核心包中的 `Agent` 和 `Session`。财报评测使用 [`streampilot.runtime.Runtime`](../packages/evaluation/src/streampilot/runtime.py)，由 `streampilot-evaluation` 提供。它按持久化日志恢复任务图、修订和写入状态。普通会话的事件循环与它共用预算默认值，但会话本身仍驻留在内存中。
+
 ## 先跑通一个例子
 
 使用 Python 3.12。在仓库根目录运行[最小示例](../examples/quickstart.py)。无需 API 密钥，最后一行应为 `COMPLETED 雪松`。

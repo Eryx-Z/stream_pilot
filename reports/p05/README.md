@@ -68,7 +68,7 @@ done
 安装[固定版上游](../../docs/asynctool.md#准备和离线对照)后，可以进一步重放所有推理输入和工具动作。每步先重建提示并比对摘要，再提供已保存的模型回答。脚本在新建的临时账本上执行模拟发送。最后按真实运行顺序 E2、E0，将每次请求的输入、输出和总 token 与[服务器计时日志摘录](server-timing.log.gz)对照。此步骤不连接模型。
 
 ```bash
-PYTHONPATH=src PYTHONHASHSEED=10 PYTHON_DOTENV_DISABLED=1 \
+PYTHONPATH=src:packages/benchmarks/src PYTHONHASHSEED=10 PYTHON_DOTENV_DISABLED=1 \
   runs/benchmarks/asynctool/.venv/bin/python -P -B eval/verify_paired.py \
   reports/p05/E2 reports/p05/E0 --timings reports/p05/server-timing.log.gz
 ```

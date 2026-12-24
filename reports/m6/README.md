@@ -107,10 +107,10 @@ E2 旧规则的 40 处差异涉及 37 道题。另有一处 `DSACM_17` 的随机
 
 ### 使用固定版上游做完整复核
 
-使用已安装的[固定版 AsyncTool](../../src/streampilot/benchmarks.py)。以下环境设置也适用于未来的采集和评分。`--full` 从上游重建公开输入，复算正负对照、JSONL 和随机回执对照，全程离线。
+使用已安装的[固定版 AsyncTool](../../packages/benchmarks/src/streampilot/benchmarks.py)。以下环境设置也适用于未来的采集和评分。`--full` 从上游重建公开输入，复算正负对照、JSONL 和随机回执对照，全程离线。
 
 ```bash
-export PYTHONPATH=src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH=src:packages/benchmarks/src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 py=runs/benchmarks/asynctool/.venv/bin/python

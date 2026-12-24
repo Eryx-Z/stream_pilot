@@ -47,7 +47,7 @@
 
 ```bash
 d=runs/protocol-e1-20261220
-PYTHONPATH="src:eval:$d" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1 PYTHON_DOTENV_DISABLED=1 \
+PYTHONPATH="src:packages/benchmarks/src:eval:$d" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1 PYTHON_DOTENV_DISABLED=1 \
   PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
   runs/benchmarks/asynctool/.venv/bin/python -P "$d/score.py"
 cmp "$d/scores.json" reports/protocol-e1/scores.json

@@ -26,7 +26,7 @@ E2 的 `--failures` 步骤从原始记录重新检查推理失败轮的完整输
 如需查看首轮重放中慢读所在位置的影响，可用[开发集的同一分组函数](../protocol-e1/ordered/analysis.py)。该命令只读取已经核验的全量重放记录。
 
 ```bash
-PYTHONPATH=reports/protocol-e1/ordered:src:eval .venv/bin/python -P -c \
+PYTHONPATH=reports/protocol-e1/ordered:src:packages/benchmarks/src:eval .venv/bin/python -P -c \
   'from analysis import first_turn, Path; print(first_turn(Path("reports/m6-full/e2")))'
 ```
 
@@ -58,7 +58,7 @@ PY
 ```bash
 set -eu
 umask 077
-export PYTHONPATH=src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH=src:packages/benchmarks/src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 py=runs/benchmarks/asynctool/.venv/bin/python

@@ -76,7 +76,7 @@ Append 的整题通过率高 7.8 个百分点。以 17 个题对为单位，每�
 
 ```bash
 set -euo pipefail
-export PYTHONPATH="$PWD/src:$PWD/eval" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH="$PWD/src:$PWD/packages/benchmarks/src:$PWD/eval" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 at=runs/benchmarks/asynctool/.venv/bin/python
 root=reports/append-ablation

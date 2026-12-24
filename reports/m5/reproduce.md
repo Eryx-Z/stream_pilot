@@ -21,11 +21,11 @@ uv run --offline --frozen python eval/stream_position.py
 
 ## 重放工具和上游评分
 
-使用[固定版 AsyncTool](../../src/streampilot/benchmarks.py)。首次准备需访问包源与仓库。已准备好仓库和缓存时，可在第一条命令末尾加 `--offline`。
+使用[固定版 AsyncTool](../../packages/benchmarks/src/streampilot/benchmarks.py)。首次准备需访问包源与仓库。已准备好仓库和缓存时，可在第一条命令末尾加 `--offline`。
 
 ```bash
 uv run --frozen python -m streampilot benchmarks prepare --suite asynctool
-export PYTHONPATH=src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH=src:packages/benchmarks/src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 py=runs/benchmarks/asynctool/.venv/bin/python

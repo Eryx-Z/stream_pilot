@@ -56,9 +56,9 @@ uv run --frozen python eval/agent_02.py --transfer --live-out runs/agent-transfe
 
 | 旧路径 | 可复现的限制 | 处理 |
 |---|---|---|
-| [财报意图校验](../../src/streampilot/planning/intent.py) | 对同一个空补丁，“请把金额改成千U。”触发 `UNIT_MISMATCH`，“麻烦把金额改成千U。”却能保留原单位 `U` | 保留旧财报行为。通用会话显式区分替换和补充，不推断单位或作用域 |
-| [财报澄清](../../src/streampilot/planning/proposals.py) 和 [H3 路由](../../src/streampilot/providers/routing.py) | 前者拒收“用 USD/EUR 吗？”及法语提问，后者依赖中文财报编辑句式 | 新会话靠问题序号关联回答，工具选择交给模型 |
+| [财报意图校验](../../packages/evaluation/src/streampilot/planning/intent.py) | 对同一个空补丁，“请把金额改成千U。”触发 `UNIT_MISMATCH`，“麻烦把金额改成千U。”却能保留原单位 `U` | 保留旧财报行为。通用会话显式区分替换和补充，不推断单位或作用域 |
+| [财报澄清](../../packages/evaluation/src/streampilot/planning/proposals.py) 和 [H3 路由](../../packages/evaluation/src/streampilot/providers/routing.py) | 前者拒收“用 USD/EUR 吗？”及法语提问，后者依赖中文财报编辑句式 | 新会话靠问题序号关联回答，工具选择交给模型 |
 | [旧旅行示例](../../eval/stream_01.py) | 根据已知事实切换提示，否定句只要含有三个目标字符串也能通过 | 仅用于观察流式调度。新评测检查完整答案及实际调用 |
-| [AsyncTool v3](../../src/streampilot/asynctool/guard.py) | 合成回执 `{"sent_status":true,"notification_status":false}` 会被判为失败，[去重逻辑](../../src/streampilot/asynctool/policy.py)可能因此放行重复的模拟发送 | 按[草案 §7.1.1](../../StreamPilot-Spec-v2.0-draft.2.md#711-混合回执与重试资格)保留历史回放。此反例没有证明历史任务发生过重复生效。本轮会话只评测读取和计算。后续[写入实验](../m3/README.md#写入实验)按服务契约核对主操作 |
+| [AsyncTool v3](../../packages/benchmarks/src/streampilot/asynctool/guard.py) | 合成回执 `{"sent_status":true,"notification_status":false}` 会被判为失败，[去重逻辑](../../packages/benchmarks/src/streampilot/asynctool/policy.py)可能因此放行重复的模拟发送 | 按[草案 §7.1.1](../../StreamPilot-Spec-v2.0-draft.2.md#711-混合回执与重试资格)保留历史回放。此反例没有证明历史任务发生过重复生效。本轮会话只评测读取和计算。后续[写入实验](../m3/README.md#写入实验)按服务契约核对主操作 |
 
 以上规则没有移入通用框架。即使应用提供了参数声明，仍须自行执行授权并验证目标。跨轮重复、回执中的业务状态和改口后可复用的证据都需要明确的应用契约。

@@ -755,10 +755,10 @@ uv run --frozen pytest -q tests/test_integration_baseline.py tests/test_progress
 
 - [历史切分](eval/integration_baseline.py) 用[固定摘要](eval/fixtures/integration-baseline.json)核验题序、配对数据和两批开发样本，输出两种延迟的七个分组。设置 `ASYNCTOOL_BENCH` 后额外核验上游文件和题序。`check_holdout` 仅检查 ID 交集，模板与语义仍需单独审核。
 - [T16 小型回放](eval/fixtures/v3-delay1.json) 覆盖普通完成、连续拦截和明确失败后重试。保留子任务、工具、参数相等关系和反馈类别。原始问题、参数值和回执正文已替换。测试核对脱敏请求的逐轮摘要、提交和终止原因，历史分数对照 CSV。原始请求摘要另存，不能用脱敏样本重新评分。
-- [progress-01](eval/progress_01.py) 逐步展示纯函数判定。[异步实验](eval/progress_03.py) 在同一场景的三个分支中驱动 [ProgressSession](src/streampilot/execution/progress_session.py)。输出中的 `sent` 按交付顺序列出节点和代次。改口分支应为 A₁、B1₁、C₁、B1₂、B2₂。原 B1 隔离，草稿只引用第二次查询返回的联系人。
+- [progress-01](eval/progress_01.py) 逐步展示纯函数判定。[异步实验](eval/progress_03.py) 在同一场景的三个分支中驱动 [ProgressSession](packages/evaluation/src/streampilot/execution/progress_session.py)。输出中的 `sent` 按交付顺序列出节点和代次。改口分支应为 A₁、B1₁、C₁、B1₂、B2₂。原 B1 隔离，草稿只引用第二次查询返回的联系人。
 - 调度器在单个 asyncio 事件循环中运行。适配器提供完整的有序修订、变更路径、版本、已核实的事实和原始票据。数据和控制选择器都按路径段匹配。`coarse` 提供所属对象路径，`unknown` 在每次修订后重算。独立读取和本地计算占用有限槽位，撤回后仍要等旧任务回执才释放槽位。这里没有持久化恢复或外部写入。T02–T05 同时运行原财报内核的许可、发布和旧答复回归测试。
-- [E2 适配器](src/streampilot/asynctool/extended.py) 只支持固定计划、带调用编号的单在途时钟和一轮延迟。A 不向模型展示完成信号，B 和 C 使用相同的完成信号。C 和 v2 新增的 D 可在推理前自动等待。适配器须明示只读工具。其他调用需唯一匹配已授权且就绪的工具契约。未覆盖要求、参数不匹配和仍有独立工作都不能触发自动等待。归档区分提交、执行、返回、观察和评分，未跑评分器时 `scored` 为 `None`。
-- [关闭与等待评测](src/streampilot/evaluation/progress.py) 按相同顺序接收冻结检查点和观察结果。独立核验方提供当时的目标真值、证据有效性和可推进性。未定义的比率用 `None` 表示，展示为 `N/A`。宏平均只纳入该指标有定义的任务。
+- [E2 适配器](packages/benchmarks/src/streampilot/asynctool/extended.py) 只支持固定计划、带调用编号的单在途时钟和一轮延迟。A 不向模型展示完成信号，B 和 C 使用相同的完成信号。C 和 v2 新增的 D 可在推理前自动等待。适配器须明示只读工具。其他调用需唯一匹配已授权且就绪的工具契约。未覆盖要求、参数不匹配和仍有独立工作都不能触发自动等待。归档区分提交、执行、返回、观察和评分，未跑评分器时 `scored` 为 `None`。
+- [关闭与等待评测](packages/evaluation/src/streampilot/evaluation/progress.py) 按相同顺序接收冻结检查点和观察结果。独立核验方提供当时的目标真值、证据有效性和可推进性。未定义的比率用 `None` 表示，展示为 `N/A`。宏平均只纳入该指标有定义的任务。
 
 **可选 R8 对照。** 按 [AsyncTool 准备说明](docs/asynctool.md) 安装固定上游后，运行以下命令。它使用上游动作解析器和延迟时钟，模型和业务工具均用桩。
 
@@ -787,7 +787,7 @@ uv run --frozen python -m streampilot integration verify \
 
 丢回执场景在服务提交后强制退出子进程。每次未决尝试最多核查两次，第二次需新信号。重启不重置次数和 180 秒期限。确认后仍停在 `WAITING_USER`，不自动恢复业务。如果尝试已经确证生效或未生效，控制版本改变后可凭新信号对旧事实做一次只读重验。重验不会触发重发。
 
-`verify` 另需项目源码和 pytest。它按[检查清单](src/streampilot/integration.py)收集完整参数化测试 ID，对照 JUnit 逐项核验，运行 T01–T14、T16、T17、T19–T24 的离线测试，输出逐项结果和 JUnit XML。T16 使用固定样本，T20 使用推理桩。完整回归按 [README](README.md#验收) 单独执行。退出码 0 表示通过，1 表示失败，2 表示参数错误、依赖缺失或检查不完整。
+`verify` 另需项目源码和 pytest。它按[检查清单](packages/evaluation/src/streampilot/integration.py)收集完整参数化测试 ID，对照 JUnit 逐项核验，运行 T01–T14、T16、T17、T19–T24 的离线测试，输出逐项结果和 JUnit XML。T16 使用固定样本，T20 使用推理桩。完整回归按 [README](README.md#验收) 单独执行。退出码 0 表示通过，1 表示失败，2 表示参数错误、依赖缺失或检查不完整。
 
 #### 12.3.1 E0 与 E2 配对开发实验
 

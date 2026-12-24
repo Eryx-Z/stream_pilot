@@ -80,7 +80,7 @@ uv run --frozen python eval/check_inbox_split.py \
   runs/benchmarks/asynctool/AsyncTool/data/bench/712/bench.json \
   "$root"/{dev-v2,holdout-v2,holdout-v1}/manifest.json | cmp - "$root/split-audit.json"
 
-PYTHONPATH=src PYTHONHASHSEED=10 PYTHON_DOTENV_DISABLED=1 PYTHONNOUSERSITE=1 \
+PYTHONPATH=src:packages/benchmarks/src PYTHONHASHSEED=10 PYTHON_DOTENV_DISABLED=1 PYTHONNOUSERSITE=1 \
   runs/benchmarks/asynctool/.venv/bin/python -P -B eval/verify_paired.py \
   "$root"/{dev-v2,holdout-v2,holdout-v1} --timings "$root"/server-timing-{1,2}.log.gz
 ```

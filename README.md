@@ -18,8 +18,11 @@ uv run --frozen --no-dev python examples/quickstart.py
 | --- | --- |
 | Python SDK、本地模型接入、Agent 轨迹回放 | `python -m pip install .` |
 | 浏览器演示 `playground` | `python -m pip install '.[web]'` |
-| 财报实验、工作簿和离线复评 | `python -m pip install '.[reports]'` |
-| 控制 API `serve` 和全部上述功能 | `python -m pip install '.[web,reports]'` |
+| 财报实验、工作簿和离线复评 | `python -m pip install . ./packages/evaluation` |
+| AsyncTool、SWE-Shift 和 IB Shopping | `python -m pip install . ./packages/benchmarks` |
+| 全部功能，含控制 API `serve` | `python -m pip install '.[web]' ./packages/evaluation ./packages/benchmarks` |
+
+在 uv 工作区中，`--no-dev` 只安装 SDK。加上 `--extra reports` 可使用财报评测，加上 `--extra benchmarks` 可使用基准命令。两者可以独立安装。外部基准的上游环境仍需按[复核说明](docs/reproduction.md)准备。
 
 ## 看一次中途改口
 
@@ -66,4 +69,4 @@ flowchart LR
 
 ## 验收
 
-在完整仓库中运行 `uv sync --locked` 安装开发依赖和两个可选组，再运行 `uv run --frozen pytest -q`。完整的 [CI 检查和独立安装验证](docs/reproduction.md#离线验收)还会在源码目录外测试 wheel。另见 [Pi SDK 接入](integrations/pi/README.md)、[评测数据与结论](reports/benchmark-overview.md)和[合成财报与写入回放](docs/reproduction.md#合成财报和写入)。
+在完整仓库中运行 `uv sync --locked` 安装开发依赖和三个可选组，再运行 `uv run --frozen pytest -q`。完整的 [CI 检查和独立安装验证](docs/reproduction.md#离线验收)还会在源码目录外测试 wheel。另见 [Pi SDK 接入](integrations/pi/README.md)、[评测数据与结论](reports/benchmark-overview.md)和[合成财报与写入回放](docs/reproduction.md#合成财报和写入)。

@@ -92,7 +92,7 @@ uv run --frozen python -m streampilot report --run-dir runs/qwen4-dev-6 \
 | 即时返回 | 6,055 | 48,789,621 | 40,089,858 | 82.2% |
 | 延迟一轮 | 6,569 | 57,324,036 | 46,503,456 | 81.1% |
 
-复核时读取 `runs/benchmarks/sp-v3-online-20261219/final/async-{0,1}/*/result_simple.json`。按[原请求构造逻辑](../src/streampilot/asynctool/policy.py#L184)把当轮调度提示附到最后一条用户消息，逐轮核对 `messages_sha256`。按顺序拼接各消息的 `content`，计算最长公共前缀。每题首轮的公共前缀记零，仍计入总输入。表中占比为两列字符总数之比。聊天模板、分词和服务槽位都会影响实际命中率，需用推理引擎的 token 计数另测。
+复核时读取 `runs/benchmarks/sp-v3-online-20261219/final/async-{0,1}/*/result_simple.json`。按[原请求构造逻辑](../packages/benchmarks/src/streampilot/asynctool/policy.py#L184)把当轮调度提示附到最后一条用户消息，逐轮核对 `messages_sha256`。按顺序拼接各消息的 `content`，计算最长公共前缀。每题首轮的公共前缀记零，仍计入总输入。表中占比为两列字符总数之比。聊天模板、分词和服务槽位都会影响实际命中率，需用推理引擎的 token 计数另测。
 
 同次运行的 `logs/gb10.log` 有 12,687 条预填充计时，累计 5.91 小时，解码累计 5.66 小时。预填充占两项之和的 51.1%。日志比表中 12,624 次决策多 63 条计时，且并发请求的时间会重叠。这里只描述服务端计算开销，不能据此预测整批任务能节省多少时间。
 
@@ -106,7 +106,7 @@ uv run --frozen python -m streampilot report --run-dir runs/qwen4-dev-6 \
 
 | 组别 | 做法 | 要回答的问题 |
 | --- | --- | --- |
-| A · 完整计算 | 沿用 [AsyncTool 配置](../src/streampilot/asynctool/agent.py#L20)，关闭跨请求前缀复用 | 当前耗时和正确率是多少？ |
+| A · 完整计算 | 沿用 [AsyncTool 配置](../packages/benchmarks/src/streampilot/asynctool/agent.py#L20)，关闭跨请求前缀复用 | 当前耗时和正确率是多少？ |
 | B · 前缀复用 | 保持 A 的请求逐 token 相同，只开 [llama.cpp 的 `cache_prompt`](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) | 引擎本身能省多少预填充？ |
 | C · 追加更新 | 在 B 上保持历史前缀稳定，追加回执和修订。另跑相同新文本的无缓存对照 | 更长的前缀能否抵消历史增长和过时信息的影响？ |
 | D · 局部修复 | 对必须改写历史的样本，用依赖信息选择重计算范围。对同一份改写后的输入分别测完整计算、仅前缀复用和局部修复 | 复用变化位置之后的 KV 是否还有收益，是否引入错误？ |

@@ -4,11 +4,22 @@
 
 [运行时示例](#流式读取与改口) · [评测总览](../reports/benchmark-overview.md) · [复算逐题数据](#用-csv-复算-asynctool) · [上游环境](#使用固定版-asynctool) · [财报与写入](#合成财报和写入) · [离线验收](#离线验收) · [文档索引](#文档索引)
 
+## 按需安装
+
+| 安装范围 | 从仓库根目录执行 | 可用入口 |
+| --- | --- | --- |
+| 核心 SDK | `uv sync --locked --no-dev` | `Agent`、`Session` 和轨迹回放 |
+| SDK 和浏览器演示 | `uv sync --locked --no-dev --extra web` | `playground` |
+| SDK 和 [streampilot-evaluation](../packages/evaluation/pyproject.toml) | `uv sync --locked --no-dev --extra reports` | `demo`、`manifest`、`evaluate`、`report`、`replay`、`view`、`integration demo/verify` |
+| SDK 和 [streampilot-benchmarks](../packages/benchmarks/pyproject.toml) | `uv sync --locked --no-dev --extra benchmarks` | `benchmarks`、`integration manifest/evaluate/compare` |
+
+安装后用 `uv run --no-sync streampilot --help` 查看命令。多个可选组可以叠加，`serve` 需要 `web` 和 `reports`。运行 `uv build --all-packages` 可构建三个同版本的发行包。各包沿用 `streampilot.*` 导入路径，发布时须同时提供三个 wheel，才能按可选组解析依赖。
+
 ## 历史版本边界
 
 当前 SDK 已移除跨版本读取复用。涉及旧策略的 M3、AsyncTool 改口实验和可靠性检查中的旧复用场景使用 [独立归档](../eval/archived_sdk.py) 加载提交 `3de97f9` 的 Python 源码。该归档只用于历史评测，不进入安装的 wheel。旧报告中的复用数据不能用来说明当前 SDK 的行为。
 
-Prefix 和 Pi 的部分评测还依赖当时的源码哈希和函数行号。[历史复核脚本](../scripts/replay_pre_progress.sh)在临时目录恢复[拆分依赖前的锁文件和模块](../eval/pre-slim.tar.gz)，再按原清单校验。`uv run --offline --frozen pytest -q tests/test_pi_adaptive.py` 会在临时目录中复算 Pi 的归档结果。
+Prefix 和 Pi 的部分评测还依赖当时的源码哈希和函数行号。[历史复核脚本](../scripts/replay_pre_progress.sh)在临时目录恢复[拆分依赖前的锁文件和模块](../eval/pre-slim.tar.gz)，再按原清单校验。AsyncTool 的 completion 实验还会恢复[采集时的 Agent 和实验代码](../eval/completion.tar.gz)。`uv run --offline --frozen pytest -q tests/test_pi_adaptive.py` 会在临时目录中复算 Pi 的归档结果。
 
 ## 流式读取与改口
 
@@ -230,19 +241,19 @@ uv run --frozen python -m streampilot report --run-dir runs/dev --out runs/dev-r
 
 ```bash
 uv sync --locked
-uv build --wheel
+uv build --all-packages --wheel
 (
     set -e
     export UV_OFFLINE=1
-    uv run --frozen ruff check src tests examples eval/transfer.py reports/tool-description/verify.py
-    uv run --frozen ruff format --check src tests examples eval/transfer.py reports/tool-description/verify.py
+    uv run --frozen ruff check src packages tests examples eval/transfer.py reports/tool-description/verify.py
+    uv run --frozen ruff format --check src packages tests examples eval/transfer.py reports/tool-description/verify.py
     uv run --frozen python reports/tool-description/verify.py
     uv run --frozen pytest -q
     bash scripts/verify_release.sh
 )
 ```
 
-[CI](../.github/workflows/offline.yml) 先准备依赖，再执行上述离线检查。[发布脚本](../scripts/verify_release.sh)从源码包构建 wheel，在临时环境中依次检查最小 SDK、Web 演示和完整安装。源码包保留 SDK 示例与演示资源。测试、评测脚本、历史报告和 Pi 集成留在 Git 仓库，复核实验时请使用完整仓库。
+[CI](../.github/workflows/offline.yml) 先准备依赖，再执行上述离线检查。[发布脚本](../scripts/verify_release.sh)从源码包构建 wheel，检查三个 wheel 的文件路径没有冲突，并在独立临时环境中检查最小 SDK、Web 演示、财报评测、基准和完整安装。源码包保留 SDK 示例与演示资源。测试、评测脚本、历史报告和 Pi 集成留在 Git 仓库，复核实验时请使用完整仓库。
 
 可选 Chromium 检查见[回放说明](replay-view.md)与[购物站说明](ib-shopping.md)。
 

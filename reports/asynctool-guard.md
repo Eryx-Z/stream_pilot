@@ -9,7 +9,7 @@
 1. **重复写入**。用子任务 ID、函数名和解析后的参数判断同一笔操作。已在途或有非错误回执的写入不再提交。明确报错后允许重试。可识别的显式重复请求按次数处理。可逆的设置在中间有反向变更时可以再次执行。查询、计算和未分类工具不按写入处理。
 2. **完成后继续操作**。仅对能够从用户原文完整识别的目标，逐项检查提交参数和返回状态。已确认完成的子任务退出候选列表，也不接受其他工具调用。最后一步已提交但回执仍在途的子任务单独标记，收到失败回执后重新检查。当前规则覆盖部分车辆设置、消息、社交操作、交易和工单，不保证理解任意自然语言请求。
 
-[调度器](../src/streampilot/asynctool/policy.py)和[v2 规则](../src/streampilot/asynctool/_v2.py)只读取模型可见的对话。每次拦截仍消耗一次模型决策。还有工作时，模型用剩余轮次另选动作。未提交的提议不推进上游时钟，不换取工具回执。没有增加 26 轮的上限，也没有修改上游执行器、评分器或参考调用。
+[调度器](../packages/benchmarks/src/streampilot/asynctool/policy.py)和[v2 规则](../packages/benchmarks/src/streampilot/asynctool/_v2.py)只读取模型可见的对话。每次拦截仍消耗一次模型决策。还有工作时，模型用剩余轮次另选动作。未提交的提议不推进上游时钟，不换取工具回执。没有增加 26 轮的上限，也没有修改上游执行器、评分器或参考调用。
 
 ## 固定提议重放
 
@@ -59,7 +59,7 @@
 需保留[失败归因](benchmark-failures.md)所用的历史目录与固定上游环境。在项目根目录执行以下命令。输出目录必须是新路径。[复评](../eval/replay_guard.py)和[逐步检查](../eval/guard_outcomes.py)校验历史汇总、每轮模型提议和计费轮数，重新调用原执行器与评分器。输出不包含原始模型文本或工具参数。
 
 ```bash
-PYTHONPATH=src:eval runs/benchmarks/asynctool/.venv/bin/python -B -P \
+PYTHONPATH=src:packages/benchmarks/src:eval runs/benchmarks/asynctool/.venv/bin/python -B -P \
   eval/guard_outcomes.py --replay --version 2 --out runs/guard-replay
 diff -r --exclude=outcomes.json reports/benchmarks/guard-replay runs/guard-replay
 cmp reports/benchmarks/guard-replay-outcomes.json runs/guard-replay/outcomes.json

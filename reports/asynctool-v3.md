@@ -109,10 +109,10 @@
 
 ## 改动
 
-- [提交检查](../src/streampilot/asynctool/guard.py)只用已知工具、子任务、解析后的参数和可见回执。事件写入在途、结果未知或已有非错误回执时，不得再次提交相同操作。明确失败后允许重试。可逆操作允许有中间变更的往返。
-- [调度器](../src/streampilot/asynctool/policy.py)不再从自然语言推断操作次数或强制关闭子任务。拦截后将该子任务排到建议列表末尾。提醒模型检查是否已提交全部步骤，有需要时再做独立工作。模型是唯一能提出新调用或声明完成的一方。
+- [提交检查](../packages/benchmarks/src/streampilot/asynctool/guard.py)只用已知工具、子任务、解析后的参数和可见回执。事件写入在途、结果未知或已有非错误回执时，不得再次提交相同操作。明确失败后允许重试。可逆操作允许有中间变更的往返。
+- [调度器](../packages/benchmarks/src/streampilot/asynctool/policy.py)不再从自然语言推断操作次数或强制关闭子任务。拦截后将该子任务排到建议列表末尾。提醒模型检查是否已提交全部步骤，有需要时再做独立工作。模型是唯一能提出新调用或声明完成的一方。
 - 连续三次拦截，期间没有实际提交，即使交替提议不同操作也记 `guard_stalled`。实际提交后重新计数。预算最后一轮被拦截时记 `guard_limit`。每次推理只计入用量一次，拦截不推进工具时钟。两种停止原因都不会生成完成声明。
-- [v2 文本规则](../src/streampilot/asynctool/_v2.py)只用于历史核对。新模型运行写入 `policy_version: 3`，保留 v1 和 v2 的原始提示与提议重放能力。详见[版本与轨迹格式](../docs/asynctool.md)。
+- [v2 文本规则](../packages/benchmarks/src/streampilot/asynctool/_v2.py)只用于历史核对。新模型运行写入 `policy_version: 3`，保留 v1 和 v2 的原始提示与提议重放能力。详见[版本与轨迹格式](../docs/asynctool.md)。
 
 ## 冻结提议重放
 
@@ -150,7 +150,7 @@
 
 ```bash
 out=$(mktemp -d)
-export PYTHONPATH=src:eval
+export PYTHONPATH=src:packages/benchmarks/src:eval
 py=runs/benchmarks/asynctool/.venv/bin/python
 "$py" -B -P eval/guard_outcomes.py --replay --version 3 --out "$out/v3"
 "$py" -B -P eval/trace_attribution.py --replay-v2 --out "$out/v2-proposals"

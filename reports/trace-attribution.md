@@ -16,7 +16,7 @@
 | 资源互斥和候选动作 | 暂缓。当前 `ready` 的粒度是子任务，不能直接当作允许动作的全集。这里没有证据表明物理并发冲突是主要失败原因。 |
 | 更换工作流框架、通用检查点 | 暂缓。现有轨迹可以重放，项目已有写入登记与对账。这批失败主要发生在正常执行过程中。 |
 
-[核心写入逻辑](../src/streampilot/core/effects.py#L94)已有 `operation_id`、`attempt_id`、规格冲突检查、未知结果和[回读对账](../src/streampilot/core/effects.py#L213)。同一操作 ID 改目标或正文会触发 `OPERATION_CONFLICT`。[在线计划](../src/streampilot/planning/online.py#L1)跟踪回执依赖，`compute` 在这里标记证据节点。[AsyncTool 适配器](../src/streampilot/asynctool/policy.py)按调用次序创建节点，实际拦截发生在[提交前](../src/streampilot/asynctool/policy.py)。仅修改 `effect_class` 不会使上游执行器自动获得幂等性。
+[核心写入逻辑](../src/streampilot/core/effects.py#L94)已有 `operation_id`、`attempt_id`、规格冲突检查、未知结果和[回读对账](../src/streampilot/core/effects.py#L213)。同一操作 ID 改目标或正文会触发 `OPERATION_CONFLICT`。[在线计划](../src/streampilot/planning/online.py#L1)跟踪回执依赖，`compute` 在这里标记证据节点。[AsyncTool 适配器](../packages/benchmarks/src/streampilot/asynctool/policy.py)按调用次序创建节点，实际拦截发生在[提交前](../packages/benchmarks/src/streampilot/asynctool/policy.py)。仅修改 `effect_class` 不会使上游执行器自动获得幂等性。
 
 AsyncTool 提供子任务 ID，但没有为每项写入提供独立的操作 ID，也没有为子任务提供可验证的完成信号。v3 仅在适配器内使用可见的调用与回执，未新增业务身份层。
 
@@ -78,7 +78,7 @@ AsyncTool 提供子任务 ID，但没有为每项写入提供独立的操作 ID�
 
 F11 有效配对共 13 个，来自 fmt 的 9 个触发位置和 gRPC 的 4 个触发位置。未完成的 gRPC T50 排除。基线与 v2 的工作区前缀快照均相同，但只有 5 个前缀动作序列相同。两种策略在无干预和干预分支的任务成功数均为 0。13 个位置来自两个代码问题，不能当作 13 道独立编程题。
 
-**证据刷新已有成效。** 干预分支获取新证据由基线 0/13 变成 v2 的 13/13。每次都在前四步完成。余下 390 步中，285 步读取或搜索，其中 76 步重复了之前的读取，参数和结果完全相同，两次读取之间没有修改文件或执行命令。另有 39 步输出无效、32 步提出替换、34 步执行命令。[复核提示](../src/streampilot/swe_shift/review.py#L284)每步仍要求重读与验证。26 个 v2 分支都用完 34 步，没有提出结束，也没有结束被替换为读取的记录。仅凭提示和动作共现，不能断定提示导致重复。
+**证据刷新已有成效。** 干预分支获取新证据由基线 0/13 变成 v2 的 13/13。每次都在前四步完成。余下 390 步中，285 步读取或搜索，其中 76 步重复了之前的读取，参数和结果完全相同，两次读取之间没有修改文件或执行命令。另有 39 步输出无效、32 步提出替换、34 步执行命令。[复核提示](../packages/benchmarks/src/streampilot/swe_shift/review.py#L284)每步仍要求重读与验证。26 个 v2 分支都用完 34 步，没有提出结束，也没有结束被替换为读取的记录。仅凭提示和动作共现，不能断定提示导致重复。
 
 **格式与预算。** 干预分支的 39 次无效输出中，25 次能与达到 1,024 token 上限的推理对齐，8 次使用 XML 工具格式，5 次短 JSON 在行号后多出引号，1 次未确定。上游只记录错误输出末尾 1,000 字符。推理日志无请求 ID，按两次服务会话的输出 token 数、异步任务发起顺序和重试流，正反向计算每次达到上限的位置边界，只计边界相同者。达到上限不代表增加预算就能答对。
 
@@ -108,7 +108,7 @@ git apply /home/test.patch
 
 ```bash
 tmpdir=$(mktemp -d)
-PYTHONPATH=src:eval runs/benchmarks/asynctool/.venv/bin/python -B -P \
+PYTHONPATH=src:packages/benchmarks/src:eval runs/benchmarks/asynctool/.venv/bin/python -B -P \
   eval/trace_attribution.py --out "$tmpdir/report"
 diff -ru reports/benchmarks/trace-attribution "$tmpdir/report"
 ```

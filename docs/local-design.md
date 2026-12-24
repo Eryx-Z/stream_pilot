@@ -5,13 +5,13 @@
 
 ## 固定数据与分组
 
-[初始输入](../src/streampilot/evaluation/data/public.json)只含 U1、有效来源、单位、日期和用户备注。
-[日程](../src/streampilot/evaluation/data/schedule.json)单独保管后续消息、数据更新、注入键和故障。
-[回放](../src/streampilot/evaluation/data/replies.json)按从 U1 开始的已送达原文序列匹配，
+[初始输入](../packages/evaluation/src/streampilot/evaluation/data/public.json)只含 U1、有效来源、单位、日期和用户备注。
+[日程](../packages/evaluation/src/streampilot/evaluation/data/schedule.json)单独保管后续消息、数据更新、注入键和故障。
+[回放](../packages/evaluation/src/streampilot/evaluation/data/replies.json)按从 U1 开始的已送达原文序列匹配，
 分别给出完整目标和有序变更。64 个修订共用 61 种文本前缀。
-[私有断言](../src/streampilot/evaluation/data/assertions.json)逐修订独立列明展示行、指标、均值成员、
+[私有断言](../packages/evaluation/src/streampilot/evaluation/data/assertions.json)逐修订独立列明展示行、指标、均值成员、
 金额换算和首动候选。来源重述、备注更新另列新快照。
-[清单接口](../src/streampilot/evaluation/cases.py)将四份文件的字节分别锁定到 SHA-256。
+[清单接口](../packages/evaluation/src/streampilot/evaluation/cases.py)将四份文件的字节分别锁定到 SHA-256。
 修改任一份须使用新数据版本和新清单。素材随 wheel 安装。
 
 [规范第 2 节](archive/StreamPilot-Spec-v1.0.md#2-贯穿案例与固定答案)的贯穿案例沿用原六份报告。

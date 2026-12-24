@@ -34,7 +34,7 @@
 
 **少发请求仍可能要算更多输入。** v3 总输入少 7.5%，但假设上述块全部命中，未匹配量反而多 3.3%。[历史平均省时 12.3%](../final-benchmark/README.md)是在未查询前缀缓存时测得。这里无法推断开启后的胜负。[vLLM 的自动前缀缓存](https://docs.vllm.ai/en/stable/features/automatic_prefix_caching/)主要减少预填充计算，解码、工具和排队仍会影响整题耗时。
 
-**差异出在每轮末尾。** 直接调用的 6,206 次后续请求都保留了上一轮完整输入。v3 的 5,535 次后续请求没有一次完整保留，仍能共享前半段。[策略](../../src/streampilot/asynctool/policy.py#L184)每轮只给消息副本附加当前调度建议。下一轮该位置出现模型动作或新建议。[试排](replay.py#L140)只把不变的规则移到首条用户消息的问题之后，保留角色、动态建议和拦截逻辑。多匹配 363,392 个 token，需实跑检查指令位置对遵循率和重复写入的影响。
+**差异出在每轮末尾。** 直接调用的 6,206 次后续请求都保留了上一轮完整输入。v3 的 5,535 次后续请求没有一次完整保留，仍能共享前半段。[策略](../../packages/benchmarks/src/streampilot/asynctool/policy.py#L184)每轮只给消息副本附加当前调度建议。下一轮该位置出现模型动作或新建议。[试排](replay.py#L140)只把不变的规则移到首条用户消息的问题之后，保留角色、动态建议和拦截逻辑。多匹配 363,392 个 token，需实跑检查指令位置对遵循率和重复写入的影响。
 
 以 [file_1#file_4](../final-benchmark/isolated/outcomes.csv#L47) 第 7 次请求为例。前一轮输入 2,317 个 token，本轮输入 2,457 个，但只有前 2,152 个相同，差 24 个就能匹配一个块。规则前移后共同前缀变成 2,200 个，越过了边界。这道题原本没有通过，试排只能说明前缀变化。
 
@@ -82,7 +82,7 @@ base=https://huggingface.co/kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn/resolve/6380
 for f in encoding_qwen4.py tokenization_qwen4.py tokenizer_config.json tiktoken.model; do
     curl --max-time 80 --retry 2 -fsSL "$base/$f" -o "$work/$f"
 done
-export PYTHONPATH="$PWD/src:$PWD/eval:$work/deps" PYTHONHASHSEED=10
+export PYTHONPATH="$PWD/src:$PWD/packages/benchmarks/src:$PWD/eval:$work/deps" PYTHONHASHSEED=10
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHON_DOTENV_DISABLED=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 "$at" -P reports/kv-cache/replay.py "$work" "$work/streampilot-1.0.0-py3-none-any.whl"

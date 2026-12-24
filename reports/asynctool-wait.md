@@ -37,7 +37,7 @@
 
 ## 哪些等待能交给 Harness
 
-[财报调度器](../src/streampilot/execution/scheduler.py)在没有可执行步骤且有在途读取时已经会等待事件。[EvidencePlan](../src/streampilot/planning/online.py)追踪步骤及依赖，接受回执时检查票据和输入版本。它不判断用户目标是否完成。[AsyncTool 适配器](../src/streampilot/asynctool/policy.py)为每个子任务都保留一个后续节点。其依赖是这个任务的所有已提交调用，回执收齐后节点又可调度。
+[财报调度器](../packages/evaluation/src/streampilot/execution/scheduler.py)在没有可执行步骤且有在途读取时已经会等待事件。[EvidencePlan](../src/streampilot/planning/online.py)追踪步骤及依赖，接受回执时检查票据和输入版本。它不判断用户目标是否完成。[AsyncTool 适配器](../packages/benchmarks/src/streampilot/asynctool/policy.py)为每个子任务都保留一个后续节点。其依赖是这个任务的所有已提交调用，回执收齐后节点又可调度。
 
 另做了两次本地事件循环实验，预先声明查询用户后发送、列文件后移动这两条依赖链。用 `asyncio.wait(..., return_when=asyncio.FIRST_COMPLETED)` 等待模拟回执。文件列表先到时，只释放移动步骤。第二次在查询用户期间更换收件人，旧查询回执被拒绝，文件任务没有重做。这里没有真实工具或模型调用，检验的是已知依赖的调度和改计划。
 
@@ -80,7 +80,7 @@
 
 ## 怎么测
 
-固定 AsyncTool 上游版本 `0177f26`，在 712 题中按子任务数和领域分层抽取 96 题，共 254 个子任务。种子为 20261220。每题按题号重置模拟器随机状态，延迟一轮，每题最多 26 次模型决策。Qwen4-35B-A3B 使用相同的[生成设置](../src/streampilot/asynctool/agent.py)。所有组沿用原工具目录、模拟器和评分器。扩展组额外允许等待，因此单独报告，不能与正式榜单合并。
+固定 AsyncTool 上游版本 `0177f26`，在 712 题中按子任务数和领域分层抽取 96 题，共 254 个子任务。种子为 20261220。每题按题号重置模拟器随机状态，延迟一轮，每题最多 26 次模型决策。Qwen4-35B-A3B 使用相同的[生成设置](../packages/benchmarks/src/streampilot/asynctool/agent.py)。所有组沿用原工具目录、模拟器和评分器。扩展组额外允许等待，因此单独报告，不能与正式榜单合并。
 
 - `v3` 保留原协议。无在途调用的子任务会进入建议列表，其中可能包含已完成的任务。
 - `wait` 保留建议列表。存在在途调用时可以返回 `{"content":"WAIT"}`。等待占一轮，只取回原回执，不提交新工具调用。
@@ -88,7 +88,7 @@
 - `facts` 在 `unordered` 的基础上给在途调用标明任务、函数、编号，回执带相同编号。
 - `recover` 使用 `facts` 的提示。模型重复提出仍在途的相同写入时，保留原始提议，执行器改为等回执。只复用 `facts` 中请求摘要一致的前缀，包含第一次触发转换的提议，之后重新推理。未触发的题复用整条轨迹。总成本按完整轨迹计算。
 
-重复提议按同一子任务、同一工具、解析后参数相同统计，覆盖 [14 类事件写入](../src/streampilot/asynctool/guard.py)。明确失败后重试单列。拦截计数还包括设置、文件操作等其他写入。参数不同、换目标或跨任务写入无法靠这个指标发现。达标后调用和失分通过[逐前缀复评](../eval/guard_outcomes.py)计算，模型看不到评分结果。等待后立即结束不一定多余，模型可能需要先确认结果。
+重复提议按同一子任务、同一工具、解析后参数相同统计，覆盖 [14 类事件写入](../packages/benchmarks/src/streampilot/asynctool/guard.py)。明确失败后重试单列。拦截计数还包括设置、文件操作等其他写入。参数不同、换目标或跨任务写入无法靠这个指标发现。达标后调用和失分通过[逐前缀复评](../eval/guard_outcomes.py)计算，模型看不到评分结果。等待后立即结束不一定多余，模型可能需要先确认结果。
 
 ## 离线检查
 
@@ -101,7 +101,7 @@
 按[准备说明](../docs/asynctool.md)安装固定上游并启动本地模型。以下命令使用回环端口 18085 和新输出目录。
 
 ```bash
-export PYTHONPATH=src:eval PYTHONHASHSEED=10 PYTHON_DOTENV_DISABLED=1
+export PYTHONPATH=src:packages/benchmarks/src:eval PYTHONHASHSEED=10 PYTHON_DOTENV_DISABLED=1
 py=runs/benchmarks/asynctool/.venv/bin/python
 d=runs/benchmarks/wait-reproduction
 uv run --frozen python -m streampilot benchmarks asynctool sample \

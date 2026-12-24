@@ -37,7 +37,7 @@ Native 剩余 15 题中，8 题被[完成校验](../../../eval/architecture_tria
 
 ```bash
 d=runs/protocol-e1-preface-20261220
-export PYTHONPATH="src:eval:$d" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH="src:packages/benchmarks/src:eval:$d" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 py=runs/benchmarks/asynctool/.venv/bin/python
 "$py" -P "$d/score.py"

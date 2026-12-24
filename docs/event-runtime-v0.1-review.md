@@ -84,12 +84,12 @@ async def drive(run):
 
 | 现有模块 | 能复用的能力 | 尚需补齐 |
 |---|---|---|
-| [财报调度器](../src/streampilot/execution/scheduler.py) | 独立读取、有限槽位、事件通知、无就绪工作时检查在途读取 | 通用流式工具提议和新输入的消费上界 |
-| [ProgressSession](../src/streampilot/execution/progress_session.py) 与 [decide](../src/streampilot/execution/decisions.py) | 模型与工具分开计槽，保留有效回执，区分空闲、阻塞、对账和已验证完成 | 目前输入为已登记规则，不能把这个实验等同于开放任务的动态发现 |
+| [财报调度器](../packages/evaluation/src/streampilot/execution/scheduler.py) | 独立读取、有限槽位、事件通知、无就绪工作时检查在途读取 | 通用流式工具提议和新输入的消费上界 |
+| [ProgressSession](../packages/evaluation/src/streampilot/execution/progress_session.py) 与 [decide](../src/streampilot/execution/decisions.py) | 模型与工具分开计槽，保留有效回执，区分空闲、阻塞、对账和已验证完成 | 目前输入为已登记规则，不能把这个实验等同于开放任务的动态发现 |
 | [在线证据图](../src/streampilot/planning/online.py) | 逐次安装部分计划，保留代次和依赖匹配的结果 | 有回执只说明调用有结果。业务成功仍需验证 |
-| [流式传输](../src/streampilot/providers/transport.py) | 两个入口共享 `chat_deltas` 校验。规划通道拼接全文，通用框架逐行解析提议 | 暂不接受原生工具增量 |
+| [流式传输](../packages/evaluation/src/streampilot/providers/transport.py) | 两个入口共享 `chat_deltas` 校验。规划通道拼接全文，通用框架逐行解析提议 | 暂不接受原生工具增量 |
 | [协调器](../src/streampilot/core/coordinator.py) 与 [效果账本](../src/streampilot/core/effects.py) | 许可、交付、发布、独立对账 | 将新推理身份和流内调用身份绑定到已有许可。流式解析器不得自己发写请求 |
-| [AsyncTool 扩展](../src/streampilot/asynctool/extended.py) | 确认只剩在途依赖时，单步释放回执，不调用模型 | 原版基准保留原协议。扩展采用单在途时钟，每轮单动作的实验无法验证同轮并发多调用 |
+| [AsyncTool 扩展](../packages/benchmarks/src/streampilot/asynctool/extended.py) | 确认只剩在途依赖时，单步释放回执，不调用模型 | 原版基准保留原协议。扩展采用单在途时钟，每轮单动作的实验无法验证同轮并发多调用 |
 
 ## 增补验收
 

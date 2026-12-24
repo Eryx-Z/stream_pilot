@@ -49,7 +49,7 @@ export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 py=runs/benchmarks/asynctool/.venv/bin/python
 for d in runs/protocol-e1-finish-20261220 runs/protocol-e1-finish-preface-20261220
 do
-  export PYTHONPATH="src:eval:$d"
+  export PYTHONPATH="src:packages/benchmarks/src:eval:$d"
   "$py" -P "$d/score.py" >/dev/null
   "$py" -P "$d/post.py"
 done

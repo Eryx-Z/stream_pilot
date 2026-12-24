@@ -47,7 +47,7 @@ ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18086:127.0.0.1:18086 eryx
 ```bash
 mkdir -p runs
 dest=$(mktemp -d runs/eryx-repeat.XXXXXXXX)
-export PYTHONPATH=src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH=src:packages/benchmarks/src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 py=runs/benchmarks/asynctool/.venv/bin/python

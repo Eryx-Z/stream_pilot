@@ -123,7 +123,7 @@ A 在整轮输出后串行执行，B 在整轮输出后并行执行。C 在看�
 在仓库根目录使用采集版本及[已准备好的 AsyncTool 环境](../eryx-32/reproduce.md)。下面的命令只读归档，在临时目录逐会话复算可见输入、工具结果和上游分数，并核对配对、采样及源码摘要。复核不连接模型。
 
 ```bash
-export PYTHONPATH=src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH=src:packages/benchmarks/src:eval PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 runs/benchmarks/asynctool/.venv/bin/python -P eval/eryx_mini.py
