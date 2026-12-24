@@ -32,22 +32,11 @@ def _window(
 
 
 class _AdaptiveRuntime(AgentRuntime):
-    def __init__(self, *args, partial_grace_s, **kwargs):
-        super().__init__(*args, partial_grace_s=partial_grace_s, **kwargs)
-        self._floor = partial_grace_s
-
-    async def _can_use_partial(self):
-        # Preserve the driver's request reservation, tool budget and same-tick
-        # completion check. Its timer starts once and never delays a full batch.
-        if not await super()._can_use_partial():
-            return False
-        if self._ready or len(self._running) >= self._slots:
-            return False
-        window = _window(self._events, self._pending, self._floor)
-        if window is None:
-            return False
-        self._partial_grace = window
-        return True
+    async def _partial_delay(self) -> float | None:
+        floor = await super()._partial_delay()
+        if floor is None or self._ready or len(self._running) >= self._slots:
+            return None
+        return _window(self._events, self._pending, floor)
 
 
 def adaptive_start(
@@ -58,10 +47,4 @@ def adaptive_start(
     This opts in to partial reads for this session only, including for a guarded
     agent. No estimates, model inputs or tool results are shared across sessions.
     """
-    runtime = _AdaptiveRuntime(
-        agent.adapter(write=write),
-        agent._tools,
-        write=write,
-        **(agent._options | {"wake_on_partial": True}),
-    )
-    return Session(runtime, message, timeout)
+    return agent._start(_AdaptiveRuntime, message, timeout, write, wake_on_partial=True)

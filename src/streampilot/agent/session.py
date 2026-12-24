@@ -102,8 +102,14 @@ class Agent[Model]:
     def start(
         self, message: str, *, timeout: float = 60, write: WriteTool | None = None
     ) -> "Session":
-        runtime = AgentRuntime(
-            self.adapter(write=write), self._tools, write=write, **self._options
+        return self._start(AgentRuntime, message, timeout, write)
+
+    def _start(self, runtime_type, message, timeout, write, **overrides) -> "Session":
+        runtime = runtime_type(
+            self.adapter(write=write),
+            self._tools,
+            write=write,
+            **(self._options | overrides),
         )
         return Session(runtime, message, timeout)
 
