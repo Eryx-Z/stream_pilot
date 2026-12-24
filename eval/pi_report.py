@@ -123,6 +123,8 @@ def groups(root):
         source = PI / name
         if name == "live.ts" and (root / "collector-v1.txt").exists():
             source = root / "collector-v1.txt"
+        if name == "index.ts" and (root.parent / "pi-index-v1.txt").exists():
+            source = root.parent / "pi-index-v1.txt"
         if checksum(source) != manifest["sources"][name]:
             raise ValueError(f"changed Pi source {name}")
     results = defaultdict(dict)

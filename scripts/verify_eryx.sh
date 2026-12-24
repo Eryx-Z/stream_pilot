@@ -7,7 +7,7 @@ repo=$PWD
 root=reports/eryx-32
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-export PYTHONPATH="$repo/src:$repo/eval" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
+export PYTHONPATH="$repo/src:$repo/packages/benchmarks/src:$repo/eval" PYTHONHASHSEED=10 PYTHONNOUSERSITE=1
 export PYTHON_DOTENV_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 

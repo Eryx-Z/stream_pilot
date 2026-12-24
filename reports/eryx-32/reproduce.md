@@ -24,7 +24,7 @@ uv run --frozen python -m streampilot benchmarks prepare --suite asynctool
 | M6 原始会话 | [architecture_load.py](../../eval/architecture_load.py) 校验清单、同题互斥和并发上限，重建模型所见输入并复算已返回的只读工具结果。E1 再用[原评分器](../../eval/architecture_report.py)核对上游评分、CSV 和汇总。E2 使用 `--verify-prefix`，不出成绩 |
 | 唤醒与失败分析 | [eryx_diagnosis.py](../../eval/eryx_diagnosis.py) 从时间戳和结构化调用重新计算，核对部分回执推理总数及未发起新读取的轮数 |
 
-复核脚本把 E1 的 `trials.jsonl.gz` 和 E2 的 `journal.jsonl.gz` 解压到临时目录。当前复核程序直接读取[采集时的源码归档](sources-v1.tar.gz)和[旧采集器](collector-v1.txt)核对摘要，不执行归档代码。历史工具回执按原种子单次计算。脚本还需要 [M6 题单及评分对照](../m6/README.md)。归档提供内部一致性检查，无法单独证明远端身份或单次推理的服务端耗时。
+复核脚本把 E1 的 `trials.jsonl.gz` 和 E2 的 `journal.jsonl.gz` 解压到临时目录。当前复核程序直接读取[采集时的源码归档](sources-v1.tar.gz)、[旧采集器](pi/collector-v1.txt)和[原版 Pi 入口](pi-index-v1.txt)核对摘要，不执行归档代码。历史工具回执按原种子单次计算。脚本还需要 [M6 题单及评分对照](../m6/README.md)。归档提供内部一致性检查，无法单独证明远端身份或单次推理的服务端耗时。
 
 ## 核对 E2 暂停边界
 
