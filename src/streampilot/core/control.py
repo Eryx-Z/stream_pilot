@@ -96,6 +96,10 @@ def observation(value: dict | None) -> dict:
     return result
 
 
+def _complete_observation(value: dict | None) -> bool:
+    return isinstance(value, dict) and observation(None).keys() <= value.keys()
+
+
 def _transition(
     j: Journal, run: dict, kind: str, command: dict, observed: dict | None
 ) -> str:
@@ -114,11 +118,7 @@ def _transition(
             )
         if conflicts.pending(j, run) or effects.pending(j, run):
             raise CoordinatorError(409, "UNRESOLVED", "尚有冲突未裁决", run)
-        if (
-            not isinstance(observed, dict)
-            or not {"notes_etag", "user_notes", "focus", "resource_versions"}
-            <= observed.keys()
-        ):
+        if not _complete_observation(observed):
             raise CoordinatorError(
                 409,
                 "OBSERVATION_REQUIRED",
@@ -319,6 +319,16 @@ def _fault_marker(
         os.close(fd)
 
 
+def _latch(j: Journal, run_id: str, fingerprint: str) -> dict:
+    # Both a rollback and a failed marker removal must preserve the first fault.
+    first = j.faults.setdefault(run_id, fingerprint)
+    with suppress(OSError):
+        _fault_marker(j, run_id, first)
+    with suppress(sqlite3.Error, CoordinatorError):
+        return j.run(run_id)
+    return {"run_id": run_id}
+
+
 @dataclass
 class _ControlWrite:
     # Set only after the authority check has conclusively rejected an observation.
@@ -349,11 +359,7 @@ def _control_transaction(
                 ) from exc
             context = {"run_id": run_id}
             if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
-                j.faults.setdefault(run_id, fingerprint)
-                with suppress(OSError):
-                    _fault_marker(j, run_id, j.faults[run_id])
-                with suppress(sqlite3.Error, CoordinatorError):
-                    context = j.run(run_id)
+                context = _latch(j, run_id, fingerprint)
             message = (
                 "资源观察记录失败，请重新读取运行和资源快照"
                 if kind == "observe"
@@ -362,28 +368,26 @@ def _control_transaction(
             raise CoordinatorError(503, "CONTROL_FAILED", message, context) from exc
         if write.registered is not None:
             write.upper_ns = j.clock()
-        if run_id in j.faults and (
-            j.faults[run_id] == fingerprint
+        failure = j.faults.get(run_id)
+        if failure is None or not (
+            failure == fingerprint
             or kind == "stop"
-            or (kind == "observe" and j.faults[run_id].startswith("observe."))
+            or (kind == "observe" and failure.startswith("observe."))
         ):
-            try:
-                _fault_marker(j, run_id, j.faults[run_id], clear=True)
-            except OSError as exc:
-                # unlink may have succeeded before the directory fsync failed.
-                with suppress(OSError):
-                    _fault_marker(j, run_id, j.faults[run_id])
-                context = {"run_id": run_id}
-                with suppress(sqlite3.Error, CoordinatorError):
-                    context = j.run(run_id)
-                committed = (
-                    Acceptance(write.registered, write.upper_ns, False)
-                    if write.registered is not None
-                    else None
-                )
-                raise ControlReleaseError(context, kind, committed) from exc
-            del j.faults[run_id]
-            write.released = True
+            return
+        try:
+            _fault_marker(j, run_id, failure, clear=True)
+        except OSError as exc:
+            # unlink may have succeeded before the directory fsync failed.
+            context = _latch(j, run_id, failure)
+            committed = (
+                Acceptance(write.registered, write.upper_ns, False)
+                if write.registered is not None
+                else None
+            )
+            raise ControlReleaseError(context, kind, committed) from exc
+        del j.faults[run_id]
+        write.released = True
 
 
 def accept(
@@ -408,6 +412,11 @@ def accept(
     return Acceptance(result, write.upper_ns, write.released)
 
 
+def _invalidate(j: Journal, run: dict, reason: str, **fields) -> None:
+    status = "REPLANNING" if run["status"] == "RUNNING" else run["status"]
+    j.update(run, epoch=run["epoch"] + 1, status=status, freeze_reason=reason, **fields)
+
+
 def recover(j: Journal) -> None:
     j.faults = {
         p.name.split("-")[1]: p.name.split("-")[2] for p in j.root.glob(".frozen-*-*")
@@ -417,32 +426,29 @@ def recover(j: Journal) -> None:
     with j.transaction():
         j.db.execute("UPDATE operations SET token=NULL WHERE token IS NOT NULL")
     rows = j.db.execute("SELECT run_id,status FROM runs").fetchall()
-    for row in rows:
-        if row["status"] == "STOPPED":
-            # The old local workers are gone, even if shutdown never recorded
-            # their cancellation. External writes still require reconciliation.
-            with j.transaction():
-                run = j.run(row["run_id"])
+    for run_id, previous in rows:
+        if previous in TERMINAL and previous != "STOPPED":
+            continue
+        with j.transaction():
+            run = j.run(run_id)
+            if previous == "STOPPED":
+                # The old local workers are gone, even if shutdown never recorded
+                # their cancellation. External writes still require reconciliation.
                 for attempt in actions.inflight(j, run):
                     if attempt["effect_class"] != "write":
                         actions.cancel(j, run, attempt["attempt_id"], "CANCELLED")
-            continue
-        if row["status"] in TERMINAL:
-            continue
-        with j.transaction():
-            run = j.run(row["run_id"])
-            mode = "REPLANNING" if run["status"] == "RUNNING" else run["status"]
-            j.update(run, epoch=run["epoch"] + 1, status=mode, freeze_reason="RECOVERY")
+                continue
+            _invalidate(j, run, "RECOVERY")
             j.db.execute(
                 """UPDATE operations SET state='UNKNOWN' WHERE run_id=? AND state='POSSIBLE'""",
-                (run["run_id"],),
+                (run_id,),
             )
             j.db.execute(
                 """UPDATE attempts SET status='LOST' WHERE run_id=?
                 AND effect_class!='write' AND status IN ('POSSIBLE','SENT','CANCELLING')""",
-                (run["run_id"],),
+                (run_id,),
             )
-            j.emit(run, "run.recovered", status=mode, previous_status=row["status"])
+            j.emit(run, "run.recovered", status=run["status"], previous_status=previous)
 
 
 def _current(j: Journal, run: dict, base: dict) -> bool:
@@ -513,8 +519,7 @@ def observe(j: Journal, base: dict, value: dict) -> dict:
             if (
                 not current
                 or base.get("freeze_reason") != "CONTROL_FAILED"
-                or not isinstance(value, dict)
-                or not observation(None).keys() <= value.keys()
+                or not _complete_observation(value)
                 or (failure != fingerprint and updated == run["observation"])
             ):
                 raise CoordinatorError(
@@ -523,27 +528,16 @@ def observe(j: Journal, base: dict, value: dict) -> dict:
         elif not current:
             write.denied_at_seq = run["seq"]
             return j.emit(run, "observation.denied", reason="STALE_OBSERVATION")
-        return _observe(j, run, updated, reconfirm=bool(failure))
-
-
-def _observe(j: Journal, run: dict, updated: dict, *, reconfirm: bool) -> dict:
-    changed = updated != run["observation"]
-    if changed or reconfirm:
-        mode = "REPLANNING" if run["status"] == "RUNNING" else run["status"]
-        j.update(
+        changed = updated != run["observation"]
+        if changed or failure:
+            _invalidate(j, run, "RESOURCE_CHANGED", observation=updated)
+        conflicts.invalidate(j, run, updated["resource_versions"])
+        return j.emit(
             run,
-            epoch=run["epoch"] + 1,
-            status=mode,
-            freeze_reason="RESOURCE_CHANGED",
-            observation=updated,
+            "resource.observed",
+            changed=changed,
+            reconfirmed=bool(failure),
+            focus=updated["focus"],
+            resource_versions=updated["resource_versions"],
+            notes_etag=updated["notes_etag"],
         )
-    conflicts.invalidate(j, run, updated["resource_versions"])
-    return j.emit(
-        run,
-        "resource.observed",
-        changed=changed,
-        reconfirmed=reconfirm,
-        focus=updated["focus"],
-        resource_versions=updated["resource_versions"],
-        notes_etag=updated["notes_etag"],
-    )
