@@ -1,6 +1,21 @@
-"""Strict JSON objects shared by the wire protocols. No application schema."""
+"""Shared JSON wire validation and canonical encoding for durable records."""
 
 import json
+from hashlib import sha256
+
+
+def encode(value: object) -> str:
+    return json.dumps(
+        value,
+        sort_keys=True,
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(",", ":"),
+    )
+
+
+def digest(value: object) -> str:
+    return sha256(encode(value).encode()).hexdigest()
 
 
 def _unique(pairs):

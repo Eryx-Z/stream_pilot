@@ -7,25 +7,12 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
+from streampilot._json import digest, encode  # noqa: F401 - public journal helpers
+
 TERMINAL = {"SUCCEEDED", "STOPPED", "FAILED"}
-
-
-def encode(value: object) -> str:
-    return json.dumps(
-        value,
-        sort_keys=True,
-        ensure_ascii=False,
-        allow_nan=False,
-        separators=(",", ":"),
-    )
-
-
-def digest(value: object) -> str:
-    return sha256(encode(value).encode()).hexdigest()
 
 
 def uid() -> str:

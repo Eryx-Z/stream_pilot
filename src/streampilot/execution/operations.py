@@ -4,12 +4,13 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 from types import MethodType
 from typing import Protocol, Self
 from uuid import uuid4
+
+from streampilot._json import digest, encode
 
 from .contracts import REPLACE
 
@@ -19,20 +20,6 @@ class Readback(Protocol):
 
     def lookup(self, operation_id: str) -> dict: ...
     def read(self, target: str) -> dict: ...
-
-
-def _json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        allow_nan=False,
-        separators=(",", ":"),
-    )
-
-
-def _digest(value: object) -> str:
-    return sha256(_json(value).encode()).hexdigest()
 
 
 class LocalService:
@@ -91,24 +78,20 @@ class LocalService:
     def _write(self) -> Iterator[None]:
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
-            try:
+            with self._db:
                 yield
-                self._db.commit()
-            except BaseException:
-                self._db.rollback()
-                raise
 
     def seed(self, target: str, value: object) -> None:
         with self._write():
             self._db.execute(
-                "INSERT INTO resources VALUES(?,1,?)", (target, _json(value))
+                "INSERT INTO resources VALUES(?,1,?)", (target, encode(value))
             )
 
     def edit(self, target: str, value: object) -> None:
         with self._write():
             if not self._db.execute(
                 "UPDATE resources SET value=?,etag=etag+1 WHERE target=?",
-                (_json(value), target),
+                (encode(value), target),
             ).rowcount:
                 raise KeyError(target)
 
@@ -151,7 +134,7 @@ class LocalService:
         with self._write():
             self._db.execute(
                 "INSERT INTO deliveries VALUES(?,?,'PENDING',?)",
-                (envelope["attempt_id"], envelope["operation_id"], _json(envelope)),
+                (envelope["attempt_id"], envelope["operation_id"], encode(envelope)),
             )
 
     def send(self, envelope: dict) -> None:
@@ -171,26 +154,26 @@ class LocalService:
 
     def apply(self, attempt_id: str) -> None:
         with self._write():
-            item = self._db.execute(
-                "SELECT * FROM deliveries WHERE attempt_id=?", (attempt_id,)
+            pending = self._db.execute(
+                "SELECT envelope FROM deliveries WHERE attempt_id=? AND state='PENDING'",
+                (attempt_id,),
             ).fetchone()
-            if not item or item["state"] != "PENDING":
+            if not pending:
                 raise ValueError("没有在途交付")
-            op = json.loads(item["envelope"])["operation"]
+            op = json.loads(pending[0])["operation"]
             old = self._read(op["target"])
+            before = digest(old["value"])
             prior = self._db.execute(
-                "SELECT * FROM commits WHERE operation_id=?", (op["operation_id"],)
+                "SELECT 1 FROM commits WHERE operation_id=?", (op["operation_id"],)
             ).fetchone()
             if prior and op["idempotent"]:
                 state = "DUPLICATE"
-            elif old["etag"] != op["expected_etag"] or _digest(old["value"]) != _digest(
-                op["before"]
-            ):
+            elif old["etag"] != op["expected_etag"] or before != digest(op["before"]):
                 state = "CONFLICT"
             else:
                 self._db.execute(
                     "UPDATE resources SET etag=etag+1,value=? WHERE target=?",
-                    (_json(op["body"]), op["target"]),
+                    (encode(op["body"]), op["target"]),
                 )
                 now = self._read(op["target"])
                 self._db.execute(
@@ -199,8 +182,8 @@ class LocalService:
                         uuid4().hex,
                         op["operation_id"],
                         op["target"],
-                        _digest(old["value"]),
-                        _digest(now["value"]),
+                        before,
+                        digest(now["value"]),
                         old["etag"],
                         now["etag"],
                         attempt_id,
@@ -218,24 +201,18 @@ class LocalService:
             ).fetchone()
             if row:
                 return {"state": "APPLIED", "service_id": self.service_id, **row}
-            records = self._db.execute(
-                """SELECT state, attempt_id FROM deliveries
-                WHERE operation_id=? ORDER BY rowid""",
+            # Only a nonempty history of definitive refusals proves absence.
+            refused = self._db.execute(
+                """SELECT attempt_id FROM deliveries WHERE operation_id=?1
+                AND NOT EXISTS (SELECT 1 FROM deliveries WHERE operation_id=?1
+                    AND state NOT IN ('REJECTED','CONFLICT'))
+                ORDER BY rowid DESC LIMIT 1""",
                 (operation_id,),
-            ).fetchall()
-            # Missing log entries or requests still in flight cannot prove absence.
-            if records and all(r["state"] in ("REJECTED", "CONFLICT") for r in records):
-                return {
-                    "state": "ABSENT",
-                    "service_id": self.service_id,
-                    "operation_id": operation_id,
-                    "attempt_id": records[-1]["attempt_id"],
-                }
-            return {
-                "state": "UNKNOWN",
-                "operation_id": operation_id,
-                "service_id": self.service_id,
-            }
+            ).fetchone()
+            identity = {"service_id": self.service_id, "operation_id": operation_id}
+            if refused:
+                return {"state": "ABSENT", **identity, "attempt_id": refused[0]}
+            return {"state": "UNKNOWN", **identity}
 
     def deliveries(self) -> list[dict]:
         with self._lock:
