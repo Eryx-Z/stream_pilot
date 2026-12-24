@@ -19,7 +19,7 @@ echo "6ad880d99a8e85d087c00536904099386050e2e3dd78a4437110bb6f2768f26d  $sdk" | 
 # Rebuild the overlay with git archive --format=tar.gz 58b67c7 and the file
 # paths listed by tar -tf eval/pre-slim.tar.gz (exclude directory entries).
 base=eval/pre-slim.tar.gz
-echo "02ad82fbb677038be5af048fe3399cbee99bb0f82df9b6c5c51f763da4ae0b34  $base" | sha256sum --check --quiet
+echo "6dcc418929471ce41cced4fa7a8ac879107e42163c63b0755d4af22da8a15ebe  $base" | sha256sum --check --quiet
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 cp -R src eval scripts tests "$sandbox/"
