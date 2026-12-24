@@ -46,13 +46,6 @@ class _Stream:
     write: Pending | None = None
 
 
-@dataclass(frozen=True)
-class _Read:
-    turn: Turn
-    id: str
-    call: ToolCall
-
-
 class _Input(NamedTuple):
     # The unique arrival number keeps the priority queue from comparing payloads.
     priority: int
@@ -137,7 +130,7 @@ class AgentRuntime:
         self._requests = self._calls = 0
         self._active: _Stream | None = None
         self._question = None
-        self._ready: deque[_Read] = deque()
+        self._ready: deque[tuple[Turn, Pending]] = deque()
         self._pending: dict[str, Pending] = {}
         self._running: dict[str, asyncio.Task] = {}
         self._retiring: set[asyncio.Task] = set()
@@ -353,13 +346,13 @@ class AgentRuntime:
             if hasattr(stream, "aclose"):
                 await stream.aclose()
 
-    async def _read(self, work, deadline):
-        turn, call = work.turn, work.call
+    async def _read(self, turn: Turn, work: Pending, deadline: float):
+        call = work.call
         tool = self._tools.get(call.name)
         if not self._check_turn(turn) or self._loop.time() >= deadline:
             return
         if not tool or tool.authorize(deepcopy(turn), deepcopy(call)) is not True:
-            return Receipt(work.id, call, error="DENIED")
+            return Receipt(work.call_id, call, error="DENIED")
         key = read_key(tool, turn, call)
         # No suspension between the final revision check and adapter entry.
         if not self._check_turn(turn) or self._loop.time() >= deadline:
@@ -372,14 +365,14 @@ class AgentRuntime:
                     receipt.error is None
                     and self._read_keys.get(receipt.call_id) == key
                 ):
-                    return Receipt(work.id, call, error="DUPLICATE")
-            self._read_keys[work.id] = key
-        self._log("tool.started", work.id, call.name)
+                    return Receipt(work.call_id, call, error="DUPLICATE")
+            self._read_keys[work.call_id] = key
+        self._log("tool.started", work.call_id, call.name)
         value = await tool.execute(deepcopy(call))
-        return Receipt(work.id, call, json.loads(freeze(value)))
+        return Receipt(work.call_id, call, json.loads(freeze(value)))
 
     def _launch(self, turn, work=None):
-        source = work.id if work else turn.inference_id
+        source = work.call_id if work else turn.inference_id
         kind = "tool" if work else "inference"
         deadline = (
             self._loop.time() + self._limits.read_timeout_s
@@ -389,7 +382,9 @@ class AgentRuntime:
 
         async def worker():
             result = (
-                await self._read(work, deadline) if work else await self._generate(turn)
+                await self._read(turn, work, deadline)
+                if work
+                else await self._generate(turn)
             )
             if self._loop.time() >= deadline:
                 raise TimeoutError
@@ -433,10 +428,10 @@ class AgentRuntime:
             self._ready
             and len(self._running) - int(self._active is not None) < self._slots
         ):
-            work = self._ready.popleft()
+            turn, work = self._ready.popleft()
             self._credits.release()
-            if self._current(work.turn.revision):
-                self._launch(work.turn, work)
+            if self._current(turn.revision):
+                self._launch(turn, work)
 
     def _infer(self):
         self._cancel_prefill()
@@ -476,6 +471,7 @@ class AgentRuntime:
             stream.calls.add(key)
             stream.call_count += 1
             source = f"{stream.turn.inference_id}.t{stream.call_count}"
+            proposal = Pending(source, frame)
             if self._action and frame.name == self._action.name:
                 self._credits.release()
                 if self._revision != 1:
@@ -484,11 +480,11 @@ class AgentRuntime:
                     return "WRITE_ALREADY_REQUESTED"
                 if stream.call_count != 1 or frame.arguments or stream.text:
                     return "INVALID_WRITE"
-                stream.write = Pending(source, frame)
+                stream.write = proposal
                 self._log("write.proposed", source)
                 return None
-            self._pending[source] = Pending(source, frame)
-            self._ready.append(_Read(stream.turn, source, frame))
+            self._pending[source] = proposal
+            self._ready.append((stream.turn, proposal))
             self._log("tool.proposed", source, frame.name)
             return None
         self._credits.release()
