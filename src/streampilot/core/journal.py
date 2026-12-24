@@ -5,10 +5,11 @@ import json
 import sqlite3
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
+from typing import Self
 from uuid import uuid4
 
 TERMINAL = {"SUCCEEDED", "STOPPED", "FAILED"}
@@ -50,42 +51,6 @@ class CoordinatorError(Exception):
             "run_id": self.run_id,
             "current_seq": self.current_seq,
         }
-
-
-class SerialGate:
-    """Prioritize waiting controls, and forbid re-entry during a handoff."""
-
-    def __init__(self) -> None:
-        self._condition = threading.Condition()
-        self._owner = None
-        self._controls: list[object] = []
-
-    @contextmanager
-    def __call__(self, *, control: bool = False) -> Iterator[None]:
-        ticket = object()
-        with self._condition:
-            if self._owner == threading.get_ident():
-                raise RuntimeError("串行交付期间禁止重入协调器")
-            if control:
-                self._controls.append(ticket)
-            try:
-                self._condition.wait_for(
-                    lambda: (
-                        self._owner is None
-                        and (not self._controls or self._controls[0] is ticket)
-                    )
-                )
-                self._owner = threading.get_ident()
-            finally:
-                if control:
-                    self._controls.remove(ticket)
-                    self._condition.notify_all()
-        try:
-            yield
-        finally:
-            with self._condition:
-                self._owner = None
-                self._condition.notify_all()
 
 
 _SCHEMA = """
@@ -205,40 +170,73 @@ class Journal:
         clock: Callable[[], int],
         clock_id: str | None,
         checkpoint: Callable[[str], None] | None,
+        recover: Callable[[Self], None],
     ):
         self.root = root
         self.clock = clock
         self.clock_id = clock_id or uid()
         self.checkpoint = checkpoint or (lambda _point: None)
-        self.gate = SerialGate()
+        self._condition = threading.Condition()
+        self._owner: int | None = None
+        self._controls: list[object] = []
         self.faults: dict[str, str] = {}
         self.root.mkdir(parents=True, exist_ok=True)
-        self._lock = (self.root / ".writer").open("a")
-        try:
-            fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with ExitStack() as resources:
+            lock = resources.enter_context((self.root / ".writer").open("a"))
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.db = sqlite3.connect(
                 self.root / "state.sqlite3",
                 isolation_level=None,
                 check_same_thread=False,
             )
+            resources.callback(self.db.close)
             self.db.row_factory = sqlite3.Row
             self.db.executescript(_SCHEMA)
-        except BaseException:
-            if hasattr(self, "db"):
-                self.db.close()
-            self._lock.close()
-            raise
+            recover(self)
+            self._resources = resources.pop_all()
 
     def close(self) -> None:
         with self.gate():
-            self.db.close()
-            self._lock.close()
+            self._resources.close()
+
+    @contextmanager
+    def gate(self, *, control: bool = False) -> Iterator[Self]:
+        """Prioritize waiting controls and forbid re-entry during a handoff."""
+        ticket = object()
+        with self._condition:
+            if self._owner == threading.get_ident():
+                raise RuntimeError("串行交付期间禁止重入协调器")
+            if control:
+                self._controls.append(ticket)
+            try:
+                self._condition.wait_for(
+                    lambda: (
+                        self._owner is None
+                        and (not self._controls or self._controls[0] is ticket)
+                    )
+                )
+                self._owner = threading.get_ident()
+            finally:
+                if control:
+                    self._controls.remove(ticket)
+                    self._condition.notify_all()
+        try:
+            yield self
+        finally:
+            with self._condition:
+                self._owner = None
+                self._condition.notify_all()
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
         self.db.execute("BEGIN IMMEDIATE")
         with self.db:  # Commit on success, roll back on body or commit failure.
             yield
+
+    @contextmanager
+    def edit(self, run_id: str) -> Iterator[tuple[Self, dict]]:
+        with self.gate(), self.transaction():
+            yield self, self.run(run_id)
 
     def run(self, run_id: str) -> dict:
         row = self.db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
@@ -265,7 +263,7 @@ class Journal:
             "epoch": run["epoch"],
             "plan_version": run["plan_version"],
             "ts_utc": datetime.now(UTC).isoformat(),
-            "mono_ns": payload["t_accept"] if "t_accept" in payload else self.clock(),
+            "mono_ns": self.clock(),
             "clock_id": self.clock_id,
             "trace_id": run["run_id"],
         }

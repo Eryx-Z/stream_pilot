@@ -492,6 +492,23 @@ def test_checkpoint_records_last_precommit_sample_and_only_one_writer(tmp_path):
         assert event["t_accept"] == 11 and event["t_in"] == 1
 
 
+def test_failed_recovery_releases_writer_and_rolls_back(tmp_path):
+    with Coordinator(tmp_path) as c:
+        run = c.create(CREATE)["run_id"]
+
+    def broken_clock():
+        raise OSError("clock unavailable")
+
+    with pytest.raises(OSError, match="clock unavailable"):
+        Coordinator(tmp_path, clock=broken_clock)
+    with Coordinator(tmp_path) as reopened:
+        assert reopened.snapshot(run)["epoch"] == 2
+        assert [e["type"] for e in reopened.events(run)] == [
+            "control.accepted",
+            "run.recovered",
+        ]
+
+
 def test_verified_snapshot_distinguishes_cached_and_outstanding_work(tmp_path):
     with Coordinator(tmp_path) as c:
         run = begin(c, node(), node("b"))
