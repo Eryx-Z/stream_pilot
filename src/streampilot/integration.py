@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .asynctool import paired
 from .core.journal import digest, encode
-from .evaluation import _report_storage, archive, cases, experiments, manifest
+from .evaluation import cases, manifest
 from .evaluation.delivery import CASES, run_case
 from .execution.inbox import INBOX
 from .replay_view import render_delivery
@@ -40,10 +40,7 @@ _PROFILE = {
 }
 
 
-def register(commands):
-    parser = commands.add_parser(
-        "integration", help="离线演示、P0 验收及 E0 / E2 配对实验"
-    )
+def register(parser):
     actions = parser.add_subparsers(dest="action", required=True)
     paired.register(actions)
     demo = actions.add_parser("demo", help="生成模拟收件箱时间线")
@@ -71,6 +68,8 @@ def _config(path):
 
 
 async def _workbook(root, m):
+    from .evaluation import _report_storage, archive, experiments
+
     await experiments.evaluate(root, m)
     run = archive.read_run(root, m, m["runs"][0])
     _report_storage.validate(run, m)

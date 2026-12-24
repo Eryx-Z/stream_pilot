@@ -4,32 +4,40 @@ StreamPilot 是一个支持中途改口的 Python Agent 运行时。模型还在
 
 [接入模型和工具](docs/event-runtime.md) · [评测总览](reports/benchmark-overview.md) · [离线复核与历史实验](docs/reproduction.md)
 
-## 5 分钟上手
+## 先跑通 SDK
 
-在 Linux 上准备 Python 3.12 和 uv，在仓库根目录运行。首次安装需要软件源或本地缓存。交互演示使用本地模型桩和合成数据，无需 API 密钥或模型服务。
+在 Python 3.12 环境中，从仓库根目录运行[最小示例](examples/quickstart.py)。它用 [`read_tool`](src/streampilot/sdk.py) 包装异步查询函数，离线查询 `J-7`，最后打印 `COMPLETED 雪松`。
 
 ```bash
-uv sync --locked
-uv run --frozen streampilot playground
+uv run --frozen --no-dev python examples/quickstart.py
 ```
 
-打开终端显示的地址，默认是 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。若端口已占用，在启动命令末尾加 `--port 0` 自动选择空闲端口。
+要在已有环境中使用，按需选择一条安装命令。
 
-1. 从下拉框选两家公司和一个备选。以默认选择为例，点 **开始并行读取**，观察 NVDA 和 AMD 两项查询。
+| 用途 | 在仓库根目录安装 |
+| --- | --- |
+| Python SDK、本地模型接入、Agent 轨迹回放 | `python -m pip install .` |
+| 浏览器演示 `playground` | `python -m pip install '.[web]'` |
+| 财报实验、工作簿和离线复评 | `python -m pip install '.[reports]'` |
+| 控制 API `serve` 和全部上述功能 | `python -m pip install '.[web,reports]'` |
+
+## 看一次中途改口
+
+[交互演示](src/streampilot/demo/scenario.py)使用本地模型桩和合成数据，无需密钥。
+
+```bash
+uv run --frozen --no-dev --extra web streampilot playground
+```
+
+打开终端显示的地址，默认是 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。端口占用时加 `--port 0`。
+
+1. 保留默认选择，点 **开始并行读取**。
 2. 等 NVDA 返回后，点 **把 AMD 换成 Intel**。
-3. 展开 **会话事件**。运行时取消尚未完成的 AMD 查询。模型桩能看到 NVDA 的回执，只补查 Intel。2025 年平均营收为 **105 U**，即 (120 + 90) ÷ 2。
+3. 展开 **会话事件**。运行时取消 AMD 查询，保留 NVDA 回执，只补查 Intel。2025 年平均营收为 **105 U**，即 (120 + 90) ÷ 2。
 
-点 **重新开始**，再选 **按原目标完成**，可对照原均值 100 U。按 Ctrl+C 停止服务。也可用 `uv run --frozen python -m streampilot playground` 启动。
+点 **重新开始**，再选 **按原目标完成**，可对照原均值 100 U。按 Ctrl+C 停止服务。
 
 ![改口后的交互演示。保留 NVDA，取消 AMD，补查 Intel，平均为 105 U。](docs/images/playground.png)
-
-只用终端时，运行 [Python 示例](examples/quickstart.py)。它查询目录中的 `J-7`，打印会话事件和 `COMPLETED 雪松`。
-
-```bash
-uv run --frozen python examples/quickstart.py
-```
-
-示例从 `streampilot` 导入 `Agent`，用 [`read_tool`](src/streampilot/sdk.py) 包装异步函数，用 `ProposalProtocol()` 接入本地模型桩。[交互演示源码](src/streampilot/demo/scenario.py)用界面提交的公司列表驱动工具调用，并对照合成财报核验答案。如果数据已变，核验器会要求补查。演示只接受结构化选择，不解析自然语言。
 
 ## 一次会话如何运行
 
@@ -58,4 +66,4 @@ flowchart LR
 
 ## 验收
 
-安装依赖后运行 `uv run --frozen pytest -q`。完整的 [CI 检查和独立安装验证](docs/reproduction.md#离线验收)还会在源码目录外测试 wheel。另见 [Pi SDK 接入](integrations/pi/README.md)、[评测数据与结论](reports/benchmark-overview.md)和[合成财报与写入回放](docs/reproduction.md#合成财报和写入)。
+在完整仓库中运行 `uv sync --locked` 安装开发依赖和两个可选组，再运行 `uv run --frozen pytest -q`。完整的 [CI 检查和独立安装验证](docs/reproduction.md#离线验收)还会在源码目录外测试 wheel。另见 [Pi SDK 接入](integrations/pi/README.md)、[评测数据与结论](reports/benchmark-overview.md)和[合成财报与写入回放](docs/reproduction.md#合成财报和写入)。

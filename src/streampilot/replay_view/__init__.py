@@ -5,8 +5,6 @@ import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 
-from streampilot.evaluation import _report_storage, archive, manifest
-
 from .projection import project
 
 __all__ = ["load_runs", "project", "render", "render_agent", "write"]
@@ -20,6 +18,8 @@ def load_runs(
     repeat: int | None = None,
 ) -> list[dict]:
     """Read only sealed trials. Never start workers, restore stages or contact providers."""
+    from streampilot.evaluation import _report_storage, archive, manifest
+
     filters = {"case_id": case, "policy": policy, "repeat": repeat}
     output = []
     for root in roots:

@@ -6,17 +6,17 @@
 
 ## 先跑通一个例子
 
-使用 Python 3.12。在项目根目录完成 `uv sync --locked` 后运行[最小示例](../examples/quickstart.py)。无需 API 密钥，最后一行应为 `COMPLETED 雪松`。
+使用 Python 3.12。在仓库根目录运行[最小示例](../examples/quickstart.py)。无需 API 密钥，最后一行应为 `COMPLETED 雪松`。
 
 ```bash
-uv run --frozen python examples/quickstart.py
+uv run --frozen --no-dev python examples/quickstart.py
 ```
 
 从 `streampilot` 导入常用类型即可。旧版应用迁移时请移除 `ReadTool(reuse=...)`、`Evidence` 和 `Turn`、`Result` 上的 `retained` 字段访问。自定义协议的 `bind` 签名也要移除 `reuse` 参数。
 
 - `read_tool(fn, authorize=...)` 用获准的参数调用 `await fn(**call.arguments)`。用同步的 `authorize(turn, call)` 检查权限和参数。工具说明和参数声明由应用提供，SDK 不从函数名或注解推断它们。需要完整的 `ToolCall` 或去重策略时，直接用 `ReadTool`。
 - `Agent(model, tools, verify=...)` 将模型和工具注册在一起。应用的 `verify(turn, answer)` 决定答案是否满足当前目标。模型只提出完成请求。
-- `agent.start(goal)` 返回独立的 `Session`。在 `async with` 中读取事件、修改目标和等待结果。运行 `uv run --frozen streampilot playground` 可在浏览器里操作[中途改口示例](../src/streampilot/demo/scenario.py)。
+- `agent.start(goal)` 返回独立的 `Session`。在 `async with` 中读取事件、修改目标和等待结果。运行 `uv run --frozen --no-dev --extra web streampilot playground` 可在浏览器里操作[中途改口示例](../src/streampilot/demo/scenario.py)。
 
 要观察生成与工具执行的先后关系，再运行下面的旅行查询和图书目录回放。
 

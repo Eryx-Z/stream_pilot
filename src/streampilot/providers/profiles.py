@@ -6,18 +6,17 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
-from enum import Enum
 
 from streampilot.core.journal import digest
 
 from . import prompts, streaming
 from .billing import Rates, amount, usd
+from .slots import LOCAL_SLOTS, SlotDefault
 
 loopback = streaming.loopback
 QWEN4 = streaming.QWEN4
 LOCAL = "llama.cpp"
 ROUTED = "llama.cpp-route"
-LOCAL_SLOTS = (1, 4, 5, 6, 8)
 API = "openai-responses"
 MOCK = "mock-responses"
 OPENAI = "https://api.openai.com/v1"
@@ -67,12 +66,6 @@ def default_endpoint(model: str) -> str:
     if model not in _PORTS:
         raise ValueError("本地模型未登记")
     return f"http://127.0.0.1:{_PORTS[model]}/v1"
-
-
-class SlotDefault(Enum):
-    """Distinguish an omitted width from an invalid explicit value such as None."""
-
-    MODEL = "model"
 
 
 def local(

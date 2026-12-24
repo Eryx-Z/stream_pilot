@@ -3,9 +3,6 @@
 import base64
 from io import BytesIO
 
-from openpyxl import load_workbook
-
-from streampilot.evaluation._workbook import DETAIL, SUMMARY
 from streampilot.execution import store
 
 # In particular, don't copy permits, model requests, proposal bodies, computed
@@ -38,6 +35,10 @@ _FIELDS = (
 
 def _book(run: dict, row: dict) -> dict:
     """Preview and download use the very same bytes, never a render node or a draft."""
+    from openpyxl import load_workbook
+
+    from streampilot.evaluation._workbook import DETAIL, SUMMARY
+
     if row["path"] != store.relative_path(row["sha256"]).as_posix():
         raise ValueError("已发布工作簿对象路径不符")
     data = store.read(run["artifacts"], row["sha256"])

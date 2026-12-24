@@ -1,6 +1,6 @@
 # 离线复核与历史实验
 
-在仓库根目录运行。先按[快速上手](../README.md#5-分钟上手)准备 Python 3.12 和项目依赖。下列复核命令不请求模型。安装项目、Pi 或固定版本的 AsyncTool 时可能需要联网。导出文件和运行目录请使用新路径。
+在仓库根目录使用 Python 3.12 和 `uv sync --locked` 安装完整开发环境。下列复核命令不请求模型。安装项目、Pi 或固定版本的 AsyncTool 时可能需要联网。导出文件和运行目录请使用新路径。
 
 [运行时示例](#流式读取与改口) · [评测总览](../reports/benchmark-overview.md) · [复算逐题数据](#用-csv-复算-asynctool) · [上游环境](#使用固定版-asynctool) · [财报与写入](#合成财报和写入) · [离线验收](#离线验收) · [文档索引](#文档索引)
 
@@ -8,7 +8,7 @@
 
 当前 SDK 已移除跨版本读取复用。涉及旧策略的 M3、AsyncTool 改口实验和可靠性检查中的旧复用场景使用 [独立归档](../eval/archived_sdk.py) 加载提交 `3de97f9` 的 Python 源码。该归档只用于历史评测，不进入安装的 wheel。旧报告中的复用数据不能用来说明当前 SDK 的行为。
 
-Prefix 和 Pi 的部分评测还依赖当时的源码哈希和函数行号。复核时在临时目录还原对应源码，保留原始数据和评分标准。`uv run --offline --frozen pytest -q tests/test_pi_adaptive.py` 会在临时目录中复算 Pi 的归档结果。
+Prefix 和 Pi 的部分评测还依赖当时的源码哈希和函数行号。[历史复核脚本](../scripts/replay_pre_progress.sh)在临时目录恢复[拆分依赖前的锁文件和模块](../eval/pre-slim.tar.gz)，再按原清单校验。`uv run --offline --frozen pytest -q tests/test_pi_adaptive.py` 会在临时目录中复算 Pi 的归档结果。
 
 ## 流式读取与改口
 
@@ -242,7 +242,9 @@ uv build --wheel
 )
 ```
 
-[CI](../.github/workflows/offline.yml) 先准备依赖，再执行上述离线检查。[发布脚本](../scripts/verify_release.sh)核验公开协议记录，从源码包构建 wheel，再安装到临时环境。离开源码目录后，它会检查终端入口、源码包中的 SDK 示例和演示静态资源，再验证两种回调顺序、澄清、重放、复评和导出。可选 Chromium 检查见[回放说明](replay-view.md)与[购物站说明](ib-shopping.md)。
+[CI](../.github/workflows/offline.yml) 先准备依赖，再执行上述离线检查。[发布脚本](../scripts/verify_release.sh)从源码包构建 wheel，在临时环境中依次检查最小 SDK、Web 演示和完整安装。源码包保留 SDK 示例与演示资源。测试、评测脚本、历史报告和 Pi 集成留在 Git 仓库，复核实验时请使用完整仓库。
+
+可选 Chromium 检查见[回放说明](replay-view.md)与[购物站说明](ib-shopping.md)。
 
 已安装对应 Chromium 时，可用 Playwright 检查交互演示在桌面和窄屏下的改口、重启、原目标和事件列表。Playwright 是可选依赖。没有安装时，默认测试会跳过浏览器用例。
 

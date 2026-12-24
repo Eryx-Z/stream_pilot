@@ -1,17 +1,22 @@
 """Local StreamPilot playground, experiments and offline replay."""
 
+from __future__ import annotations
+
 import argparse
 import asyncio
 import os
 import sys
 import tomllib
+from importlib.metadata import PackageNotFoundError
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 from uuid import uuid4
 
-from .core.journal import encode
-from .evaluation import _files, archive, cases, experiments, manifest, playback, report
-from .providers.profiles import LOCAL_SLOTS, SlotDefault
+from .evaluation import cases
+from .providers.slots import LOCAL_SLOTS, SlotDefault
+
+if TYPE_CHECKING:
+    from .providers.spec import Provider
 
 _LOCAL_PROVIDERS = ("local", "qwen4-35b", "qwen-2b", "qwen-9b")
 
@@ -48,7 +53,7 @@ def provider(
     ledger: Path | None = None,
     responses_config: Path | None = None,
     allow_paid: bool = False,
-) -> experiments.Provider | None:
+) -> Provider | None:
     """Resolve only public configuration. Factories run after all preflight checks."""
     if (
         name not in _LOCAL_PROVIDERS
@@ -93,7 +98,7 @@ def provider(
     return None
 
 
-def _provider(args: argparse.Namespace) -> experiments.Provider | None:
+def _provider(args: argparse.Namespace) -> Provider | None:
     width = args.parallel
     return provider(
         args.provider,
@@ -132,7 +137,7 @@ class _Parser(argparse.ArgumentParser):
         self.exit(2, hint + "\n")
 
 
-def _parser() -> argparse.ArgumentParser:
+def _parser(selected: str | None = None) -> argparse.ArgumentParser:
     parser = _Parser(
         prog="streampilot"
         if Path(sys.argv[0]).stem == "streampilot"
@@ -152,9 +157,13 @@ def _parser() -> argparse.ArgumentParser:
         help="仅监听 127.0.0.1，默认 8765，传 0 自动选择空闲端口",
     )
     commands.add_parser("benchmarks", help="准备或运行 AsyncTool 与 SWE-Shift")
-    from .integration import register
+    integration = commands.add_parser(
+        "integration", help="离线演示、P0 验收及 E0 / E2 配对实验"
+    )
+    if selected == "integration":
+        from .integration import register
 
-    register(commands)
+        register(integration)
     demo = commands.add_parser("demo", help="演示改口、晚到结果处置和实际工作簿")
     demo.add_argument("--case", default="report-switch-01.B")
     demo.add_argument("--policy", choices=cases.POLICIES, default="patch_async")
@@ -206,6 +215,13 @@ def _parser() -> argparse.ArgumentParser:
                 "其他提供器默认 1。批量运行限制并发会话数，演示和控制 API 不额外发起请求"
             ),
         )
+        command.add_argument("--base-url", help="诊断用本机回环地址，须以 /v1 结尾")
+        command.add_argument(
+            "--max-output-tokens",
+            type=int,
+            default=1024,
+            help="模型单次输出上限，默认 1024",
+        )
     for command in (demo, make, run):
         command.add_argument(
             "--provider",
@@ -226,14 +242,6 @@ def _parser() -> argparse.ArgumentParser:
             "--allow-paid",
             action="store_true",
             help="显式允许已配置预算的远程请求，默认禁用",
-        )
-    for command in (demo, make, run, serve):
-        command.add_argument("--base-url", help="诊断用本机回环地址，须以 /v1 结尾")
-        command.add_argument(
-            "--max-output-tokens",
-            type=int,
-            default=1024,
-            help="模型单次输出上限，默认 1024",
         )
     for command in (demo, make, serve):
         command.add_argument("--timeout-s", type=float, default=180)
@@ -259,6 +267,9 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _show(run: dict) -> None:
+    from .core.journal import encode
+    from .evaluation import playback
+
     messages = {
         s["accepted_seq"]: s["text"] for s in run["schedule"] if s["type"] == "accepted"
     }
@@ -347,7 +358,7 @@ def _show(run: dict) -> None:
         print(f"首个偏差 {issue['code']}　{issue['category']}")
 
 
-def _config(args: argparse.Namespace, p: experiments.Provider | None) -> dict:
+def _config(args: argparse.Namespace, p: Provider | None) -> dict:
     return {
         "profile": p.profile if p else None,
         **{
@@ -364,13 +375,14 @@ def _config(args: argparse.Namespace, p: experiments.Provider | None) -> dict:
 
 
 async def _demo(args: argparse.Namespace) -> None:
+    from .evaluation import archive, experiments, manifest
+    from .providers.spec import Provider
+
     p = _provider(args)
     if args.clarify:
         if p:
             raise ValueError("澄清演示仅适用于固定回放")
-        p = experiments.Provider(
-            {**manifest.fixture_profile(), "model": _Clarify.model}, _Clarify
-        )
+        p = Provider({**manifest.fixture_profile(), "model": _Clarify.model}, _Clarify)
     row = cases.describe(args.case)
     m = manifest.build(
         case_ids=[args.case],
@@ -450,6 +462,8 @@ async def _run(args: argparse.Namespace) -> None:
         case "demo":
             await _demo(args)
         case "manifest":
+            from .evaluation import _files, manifest
+
             m = manifest.build(
                 suite=args.suite,
                 split=args.split,
@@ -464,6 +478,8 @@ async def _run(args: argparse.Namespace) -> None:
             print(f"冻结 {len(m['cases'])} 个场景，计划 {len(m['runs'])} 次运行")
             print(f"清单 {m['manifest_id']}　{args.out}")
         case "evaluate":
+            from .evaluation import experiments, manifest
+
             m = manifest.load(args.manifest)
 
             def status(entry: dict, score: dict) -> None:
@@ -501,12 +517,17 @@ async def _run(args: argparse.Namespace) -> None:
             write(args.out, runs)
             print(f"已生成 {len(runs)} 条离线回放　{args.out.resolve()}")
         case "report":
+            from .evaluation import report
+
             data = report.generate(args.run_dir, args.out)
             verified = sum(g["verified"] for g in data["summary"].values())
             print(
                 f"离线复评　计划 {len(data['runs'])}　封存核验 {verified}　报告 {args.out / 'report.md'}"
             )
         case "replay":
+            from .core.journal import encode
+            from .evaluation import experiments
+
             entry = {"case_id": args.case, "policy": args.policy, "repeat": args.repeat}
             result = await experiments.replay(args.run_dir, entry)
             if result["identity_changes"]:
@@ -529,13 +550,21 @@ def main(argv: list[str] | None = None) -> int:
         from . import benchmarks
 
         return benchmarks.main(argv[1:])
-    args = _parser().parse_args(argv)
+    args = _parser(argv[0] if argv else None).parse_args(argv)
     try:
         if args.command == "integration":
             from .integration import execute
 
             return asyncio.run(execute(args))
         asyncio.run(_run(args))
+    except (ModuleNotFoundError, PackageNotFoundError) as error:
+        if error.name not in {"openpyxl", "fastapi", "uvicorn"}:
+            raise
+        extra = {"playground": "web", "serve": "web,reports"}.get(
+            args.command, "reports"
+        )
+        print(f"缺少可选依赖，请安装 streampilot[{extra}]", file=sys.stderr)
+        return 2
     except KeyboardInterrupt:
         if args.command in ("serve", "playground"):
             return 130

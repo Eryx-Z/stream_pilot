@@ -395,9 +395,15 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },
-    { name = "fastapi" },
     { name = "httpcore", extra = ["asyncio"] },
+]
+
+[package.optional-dependencies]
+reports = [
     { name = "openpyxl" },
+]
+web = [
+    { name = "fastapi" },
     { name = "uvicorn" },
 ]
 
@@ -407,16 +413,18 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
+    { name = "streampilot", extra = ["reports", "web"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "certifi", specifier = ">=2025" },
-    { name = "fastapi", specifier = ">=0.165,<1" },
+    { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.165,<1" },
     { name = "httpcore", extras = ["asyncio"], specifier = ">=1.0.9,<1.1" },
-    { name = "openpyxl", specifier = ">=3.1.5,<4" },
-    { name = "uvicorn", specifier = ">=0.55,<1" },
+    { name = "openpyxl", marker = "extra == 'reports'", specifier = ">=3.1.5,<4" },
+    { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.55,<1" },
 ]
+provides-extras = ["web", "reports"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -424,6 +432,7 @@ dev = [
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "pytest-asyncio", specifier = ">=1,<2" },
     { name = "ruff", specifier = ">=0.11,<1" },
+    { name = "streampilot", extras = ["web", "reports"] },
 ]
 
 [[package]]

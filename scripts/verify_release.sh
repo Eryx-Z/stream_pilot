@@ -14,10 +14,13 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 # Build the wheel from the source distribution so missing packaged files fail here.
 uv build --out-dir "$work/wheels"
-UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --frozen --no-dev --no-install-project --python 3.12
 python="$work/venv/bin/python"
-uv pip install --python "$python" --no-deps "$work"/wheels/*.whl
-uv pip check --python "$python"
+install_wheel() {
+    UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --frozen --no-dev --no-install-project --python 3.12 "$@"
+    uv pip install --python "$python" --no-deps "$work"/wheels/*.whl
+    uv pip check --python "$python"
+}
+install_wheel
 
 # No editable import, PYTHONPATH, repository working directory or network service.
 cp "$proof"/bridge/*audit.synthetic.jsonl "$work/"
@@ -33,9 +36,42 @@ with tarfile.open(sys.argv[1]) as archive:
         assert not {".venv", ".superpowers", "node_modules", "__pycache__"}.intersection(path.parts), path
         files[PurePosixPath(*path.parts[1:]).as_posix()] = member
     assert "docs/images/playground.png" in files
-    assert "reports/tool-description/verify.py" in files
+    assert "src/streampilot/sdk.py" in files
+    assert not any(name.startswith(("reports/", "eval/", "tests/", "integrations/", "scripts/")) for name in files)
     sys.stdout.buffer.write(archive.extractfile(files["examples/quickstart.py"]).read())
 PY
+# Exercise the SDK and CLI before installing either optional dependency group.
+(
+    cd "$work"
+    "$python" -I quickstart.py | grep -Fx 'COMPLETED 雪松'
+    "$python" -I - <<'PY'
+from importlib.util import find_spec
+from streampilot.replay_view import render_agent
+
+for package in ("openpyxl", "fastapi", "uvicorn"):
+    assert find_spec(package) is None, package
+PY
+    "$python" -I -m streampilot --help >/dev/null
+    for command in playground integration demo manifest serve evaluate replay report view; do
+        "$python" -I -m streampilot "$command" --help >/dev/null
+    done
+    check_missing() {
+        local extra=$1 code=0
+        shift
+        "$python" -I -m streampilot "$@" 2>err || code=$?
+        [[ $code == 2 ]]
+        grep -F "streampilot[$extra]" err
+    }
+    check_missing web playground
+    check_missing reports demo
+    check_missing reports manifest --out manifest.json
+    check_missing web,reports serve
+)
+install_wheel --extra web
+"$python" -I -c 'from streampilot.demo import create_app; create_app()'
+install_wheel --extra reports
+"$python" -I -m streampilot demo --out "$work/reports-only" >/dev/null
+install_wheel --extra web --extra reports
 cp configs/integration.toml "$work/"
 cp -R reports/p05/{E0,E2} "$work/"
 cp -R reports/p05-idle/{dev-v2,holdout-v2,holdout-v1} "$work/"
@@ -52,7 +88,6 @@ cp eval/{stream_benchmark,stream_score,stream_trial}.py "$work/"
 cp -R reports/m6 "$work/"
 cd "$work"
 "$work/venv/bin/streampilot" playground --help >/dev/null
-"$python" -I quickstart.py | grep -Fx 'COMPLETED 雪松'
 "$python" -I - <<'PY'
 from importlib.resources import files
 
