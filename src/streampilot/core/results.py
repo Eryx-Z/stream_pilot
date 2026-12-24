@@ -102,6 +102,46 @@ def _decision(j: Journal, run: dict, fields: dict, reason: str | None) -> dict:
     )
 
 
+def _evidence(
+    envelope: dict, fingerprint: str, completion_id: str, received_seq: int
+) -> dict:
+    return dict(
+        **actions.evidence(envelope),
+        completion_id=completion_id,
+        producer_attempt=envelope["attempt_id"],
+        received_seq=received_seq,
+        artifact_digest=fingerprint,
+    )
+
+
+def _quarantine(
+    j: Journal,
+    run: dict,
+    attempt: dict,
+    envelope: dict,
+    received_ns: int,
+    expired: bool,
+) -> str | None:
+    if attempt["status"] not in ("SENT", "CANCELLING"):
+        return "INACTIVE_ATTEMPT"
+    if attempt["effect_class"] == "read" and not attempt["verified_digest"]:
+        return "UNVERIFIED"
+    deadline = envelope["deadline_ns"]
+    if deadline is not None and (expired or received_ns >= deadline):
+        return "RUN_TIMEOUT"
+    node = actions.node(j, run, attempt["node_id"])
+    if envelope.get("background") or (node and node.get("background")):
+        return "EXPORT_FILTERED"
+    if not actions.active(j, run):
+        return "STATE_CHANGED"
+    current = actions.inputs(j, run)
+    if not matches(node, envelope, current):
+        return "STALE_INPUT"
+    if attempt["node_id"] in current:
+        return "ALREADY_BOUND"
+    return None
+
+
 def complete(
     j: Journal,
     run: dict,
@@ -119,47 +159,24 @@ def complete(
     ).fetchone()
     if prior:
         return json.loads(prior[0])
-    completion = uid()
-    fields = dict(
-        **actions.evidence(envelope),
-        completion_id=completion,
-        producer_attempt=attempt_id,
-        received_seq=run["seq"] + 1,
-        artifact_digest=fingerprint,
-    )
+    fields = _evidence(envelope, fingerprint, uid(), run["seq"] + 1)
     received = j.emit(run, "result.received", **fields)
-    reason = None
-    if attempt["result_digest"] or (
-        attempt["verified_digest"] and attempt["verified_digest"] != fingerprint
+    if attempt["result_digest"] or attempt["verified_digest"] not in (
+        None,
+        fingerprint,
     ):
         _conflict(j, run, attempt, fingerprint)
         reason = "RESULT_CONFLICT"
     else:
-        n = actions.node(j, run, attempt["node_id"])
-        current = actions.inputs(j, run)
-        if attempt["status"] not in ("SENT", "CANCELLING"):
-            reason = "INACTIVE_ATTEMPT"
-        elif attempt["effect_class"] == "read" and not attempt["verified_digest"]:
-            reason = "UNVERIFIED"
-        elif envelope["deadline_ns"] is not None and (
-            delivery_expired or received["mono_ns"] >= envelope["deadline_ns"]
-        ):
-            # Record the result without making an expired read or computation reusable.
-            reason = "RUN_TIMEOUT"
-        elif envelope.get("background") or (n and n.get("background")):
-            reason = "EXPORT_FILTERED"
-        elif not actions.active(j, run):
-            reason = "STATE_CHANGED"
-        elif not matches(n, envelope, current):
-            reason = "STALE_INPUT"
-        elif attempt["node_id"] in current:
-            reason = "ALREADY_BOUND"
+        reason = _quarantine(
+            j, run, attempt, envelope, received["mono_ns"], delivery_expired
+        )
         # Only verified callbacks delivered while frozen may be reconsidered.
         status = "COMPLETED" if reason in (None, "STATE_CHANGED") else "REJECTED"
         j.db.execute(
             """UPDATE attempts SET status=?,completion_id=?,result_digest=?
             WHERE attempt_id=?""",
-            (status, completion, fingerprint, attempt_id),
+            (status, fields["completion_id"], fingerprint, attempt_id),
         )
         artifact_id = uid()
         source_ids = (
@@ -198,10 +215,9 @@ def rebind(
 ) -> None:
     """Recheck persisted proofs in DAG order. Never relabel a cache hit as a callback."""
     current = {}
+    eligible = ("read",) if reads_only else ("read", "compute")
     for n in nodes:
-        if n["effect_class"] not in ("read", "compute"):
-            continue
-        if reads_only and n["effect_class"] == "compute":
+        if n["effect_class"] not in eligible:
             continue
         candidates = j.db.execute(
             """SELECT a.*,p.envelope,t.attempt_id,c.decision,
@@ -216,9 +232,10 @@ def rebind(
         )
         for item in candidates:
             envelope = json.loads(item["envelope"])
-            if not matches(n, envelope, current):
-                continue
-            if digest(json.loads(item["value"])) != item["digest"]:
+            if (
+                not matches(n, envelope, current)
+                or digest(json.loads(item["value"])) != item["digest"]
+            ):
                 continue
             _bind(j, run, n["node_id"], item["artifact_id"])
             current[n["node_id"]] = {"digest": item["digest"]}
@@ -233,20 +250,14 @@ def rebind(
                 )
             else:
                 first = json.loads(item["decision"])
-                _decision(
-                    j,
-                    run,
-                    dict(
-                        **actions.evidence(
-                            {**envelope, "attempt_id": item["attempt_id"]}
-                        ),
-                        producer_attempt=item["attempt_id"],
-                        completion_id=first["completion_id"],
-                        received_seq=first["received_seq"],
-                        artifact_digest=item["digest"],
-                    ),
-                    None,
+                envelope["attempt_id"] = item["attempt_id"]
+                fields = _evidence(
+                    envelope,
+                    item["digest"],
+                    first["completion_id"],
+                    first["received_seq"],
                 )
+                _decision(j, run, fields, None)
             break
     j.emit(run, "sources.active", sources=sources(j, run))
 
@@ -254,18 +265,15 @@ def rebind(
 def reads_changed(reads: tuple[str, ...], changes: tuple[str, ...]) -> bool:
     """Compare canonical JSON pointers by segments, including the root pointer."""
 
-    def segments(path):
-        if not path:
-            return ()
-        if not path.startswith("/"):
+    def prefix(path):
+        if path and not path.startswith("/"):
             raise ValueError("expected an absolute selector")
-        return tuple(path[1:].split("/"))
+        # The delimiter makes /a distinct from /ab and preserves empty segments.
+        return (path or "") + "/"
 
-    paths = [segments(path) for path in reads]
+    paths = tuple(map(prefix, reads))
     for change in changes:
-        edited = segments(change)
-        for read in paths:
-            length = min(len(edited), len(read))
-            if read[:length] == edited[:length]:
-                return True
+        edited = prefix(change)
+        if edited.startswith(paths) or any(read.startswith(edited) for read in paths):
+            return True
     return False
