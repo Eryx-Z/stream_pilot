@@ -185,6 +185,21 @@ class AgentRuntime:
         if self._warming and not self._warming.cancelling():
             self._warming.cancel()
 
+    def _offer_prefill(self):
+        # One background request at a time. Never compete with a ready turn.
+        if (
+            self._requests >= self._limits.max_requests
+            or self._cancelled
+            or len(self._receipts) <= self._warm_until
+            or (self._warming and not self._warming.done())
+            or not any(
+                k in self._pending and not t.done() for k, t in self._running.items()
+            )
+        ):
+            return
+        self._warm_until = len(self._receipts)
+        self._warming = asyncio.create_task(self._prefill(self._revision))
+
     async def _prefill(self, revision):
         await asyncio.sleep(0)
         if not self._current(revision) or not self._queue.empty() or self._active:
@@ -288,13 +303,10 @@ class AgentRuntime:
         )
 
     def _check_turn(self, turn: Turn) -> bool:
-        if turn.write is None:
-            return self._valid(turn)
-        if not self._valid(turn):
-            return False
-        if not self._binding.current(turn.write):
-            self._write_unconfirmed = True
-            return False
+        valid = self._valid(turn)
+        if not valid or turn.write is None:
+            return valid
+        self._write_unconfirmed = not self._binding.current(turn.write)
         # Journal access can consume the rest of the deadline.
         return self._valid(turn)
 
@@ -558,19 +570,25 @@ class AgentRuntime:
         )
         return None
 
-    def _take_write_result(self):
-        self._write = (
+    def _take_write_result(self) -> str | None:
+        outcome = (
             self._binding.uncertain(self._write)
             if self._settling.cancelled()
             else self._settling.result()
         )
         self._settling = None
-        if self._binding.withdrawn and self._write.state == "APPLIED":
-            self._write = replace(self._write, residual=True)
-        outcome = self._write
+        if self._binding.withdrawn and outcome.state == "APPLIED":
+            outcome = replace(outcome, residual=True)
+        self._write = outcome
         self._input_seq = self._log(
             "write.resolved", outcome.call_id, outcome.state, revision=outcome.revision
         ).seq
+        if self._cancelled:
+            return "CANCELLED"
+        if outcome.revision != self._revision:
+            return "WRITE_SUPERSEDED"
+        if outcome.state != "APPLIED" or outcome.residual:
+            return "WRITE_UNCONFIRMED"
 
     async def _end_check(self):
         if self._settling:
@@ -580,17 +598,6 @@ class AgentRuntime:
                 await asyncio.gather(self._settling, return_exceptions=True)
             finally:
                 self._take_write_result()
-
-    def _resolved(self):
-        self._take_write_result()
-        outcome = self._write
-        if self._cancelled:
-            return self._terminal("CANCELLED")
-        if outcome.revision != self._revision:
-            return self._terminal("WRITE_SUPERSEDED")
-        if outcome.state != "APPLIED" or outcome.residual:
-            return self._terminal("WRITE_UNCONFIRMED")
-        return None
 
     def _eos(self, stream):
         turn, terminal = stream.turn, stream.terminal
@@ -633,7 +640,8 @@ class AgentRuntime:
         if kind == "cancel":
             return None if self._settling else self._terminal("CANCELLED")
         if kind == "write.result":
-            return self._resolved()
+            reason = self._take_write_result()
+            return self._terminal(reason) if reason else None
         if kind.startswith("user."):
             if rev != self._revision:
                 return None
@@ -704,42 +712,22 @@ class AgentRuntime:
         self._input_seq = self._log(kind, source).seq
         return None
 
-    async def _pending_wakeup(self, partial_at):
+    async def _partial_delay(self) -> float | None:
         # A pending snapshot can launch more reads, but can never commit a
         # finish, question or write. Reserve one request for a settled snapshot.
-        partial = (
-            self._partial
-            and self._requests + 1 < self._limits.max_requests
-            and self._calls < self._limits.max_tools
-        )
-        if partial:
-            # Let reads dispatched at EOS enter their adapters. A synchronous
-            # denial/result may still be waiting for its done callback.
-            await asyncio.sleep(0)
-            if not self._queue.empty():
-                return self._deadline
-        elif not self._warmer:
-            return self._deadline
-        workers = [t for k, t in self._running.items() if k in self._pending]
-        if partial and workers and not any(t.done() for t in workers):
-            # More receipts do not restart the first eligible snapshot's timer.
-            if partial_at is None:
-                partial_at = self._loop.time() + self._partial_grace
-            if partial_at < self._deadline:
-                return partial_at
-
-        # One background request at a time. Never compete with a ready turn.
         if (
-            self._warmer
-            and self._requests < self._limits.max_requests
-            and not self._cancelled
-            and len(self._receipts) > self._warm_until
-            and (not self._warming or self._warming.done())
-            and any(not t.done() for t in workers)
+            not self._partial
+            or self._requests + 1 >= self._limits.max_requests
+            or self._calls >= self._limits.max_tools
         ):
-            self._warm_until = len(self._receipts)
-            self._warming = asyncio.create_task(self._prefill(self._revision))
-        return self._deadline
+            return None
+        # Let reads dispatched at EOS enter their adapters. A synchronous
+        # denial/result may still be waiting for its done callback.
+        await asyncio.sleep(0)
+        workers = [t for k, t in self._running.items() if k in self._pending]
+        if not workers or any(t.done() for t in workers):
+            return None
+        return self._partial_grace
 
     async def _wait(self, wake_at):
         sources = list(self._running)
@@ -780,12 +768,18 @@ class AgentRuntime:
                     return self._terminal("NO_PROGRESS")
                 ready = fresh and not self._pending
                 if fresh and self._pending:
-                    wake_at = await self._pending_wakeup(partial_at)
+                    delay = await self._partial_delay()
                     if not self._queue.empty():
                         continue
-                    if wake_at < self._deadline:
-                        partial_at = wake_at
-                        ready = self._loop.time() >= partial_at
+                    if delay is not None:
+                        # More receipts do not restart the first eligible snapshot's timer.
+                        now = self._loop.time()
+                        if partial_at is None:
+                            partial_at = now + delay
+                        ready = now >= partial_at
+                        wake_at = min(self._deadline, partial_at)
+                    if not ready and self._warmer and wake_at == self._deadline:
+                        self._offer_prefill()
                 if ready:
                     if self._requests >= self._limits.max_requests:
                         return self._terminal("INFERENCE_LIMIT")
