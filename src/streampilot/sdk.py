@@ -17,7 +17,7 @@ def read_tool(
 
     The application checks access and arguments synchronously in authorize(turn, call).
     Parameters describe the tool to the model. No schema is inferred or enforced.
-    Use ReadTool directly for access to the whole call or custom reuse policies.
+    Use ReadTool directly for access to the whole call.
     """
     if not callable(function):
         raise TypeError("expected a read function")
@@ -36,7 +36,7 @@ class ProposalProtocol:
     """Run a trusted local Turn -> AsyncIterator[Proposal] callback in a Session.
 
     The callback already knows its tools and receives a private copy of the full
-    Turn, including retained evidence and any write journal IDs. Do not forward
+    Turn, including any write journal IDs. Do not forward
     it to a provider. JsonlProtocol and NativeProtocol build public snapshots.
     Configure instructions on the callback itself. This protocol builds no prompt.
     """
@@ -49,7 +49,6 @@ class ProposalProtocol:
         tools: list[dict],
         *,
         instructions: str,
-        reuse: bool,
         write: dict[str, str] | None,
     ) -> ModelAdapter:
         if instructions:

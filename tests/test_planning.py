@@ -964,3 +964,24 @@ def test_explicit_grants_must_be_backed_by_an_independent_digest_table(
                 fixture,
             )
         assert err.value.code == "RESOURCE_CHANGED"
+
+
+def test_catalog_uses_its_own_aliases_and_rejects_ambiguity(fixture):
+    row = fixture["reports"][0]
+    row["company"] = "LAB"
+    fixture["aliases"] = {"LAB": ["另一个名字"], "not-listed": ["未登记"]}
+
+    def resolve(name):
+        return normalize_goal({"entities": {name: entity(row["fy"])}}, fixture)[
+            "entities"
+        ]
+
+    assert resolve("另一个名字") == resolve("lab")
+    for name in ("未登记", "英伟达"):
+        with pytest.raises(ProposalError) as exc:
+            resolve(name)
+        assert exc.value.code == "UNKNOWN_ENTITY"
+    fixture["aliases"]["LAB"].append(" amd ")
+    with pytest.raises(ProposalError) as exc:
+        resolve("lab")
+    assert exc.value.code == "AMBIGUOUS_ENTITY"

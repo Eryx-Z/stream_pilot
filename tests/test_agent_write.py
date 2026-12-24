@@ -157,7 +157,7 @@ async def test_chat_uses_sealed_operation_and_only_sanitized_confirmation(app):
     async with worker.start("go", write=app) as session:
         result = await session.result()
     assert result.text == "ok"
-    assert result.receipts == () and result.retained == ()
+    assert result.receipts == ()
     assert result.write.secondary_failures == ("notification_status",)
     assert result.write.state == "APPLIED" and not result.write.residual
     (op,) = ledger(app)["operations"]

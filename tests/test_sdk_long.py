@@ -58,7 +58,14 @@ async def test_edit_while_prefill_and_tests_are_active(
 
     async def stream(self, messages):
         inputs.append(messages[1]["content"])
-        yield plan.pop(0)
+        record = {
+            "start": bench.monotonic_ns(),
+            "prompt": bench.fingerprint(messages),
+            "output": plan.pop(0),
+        }
+        self.turns.append(record)
+        yield record["output"]
+        record["stop"] = bench.monotonic_ns()
 
     async def warm(self, messages, extension):
         await asyncio.Event().wait()
@@ -78,15 +85,25 @@ async def test_edit_while_prefill_and_tests_are_active(
     monkeypatch.setattr(bench.repo, "check_repo", check)
     async with asyncio.timeout(4):
         row = await bench.session(job, None)
+    import sdk_long_report as report
+
+    data = {symbol: bench.index(symbol) for symbol in (old, new)}
+    await report.audit(row, data, report.replay_trace(json.dumps(row["trace"])))
     assert not plan and checks == 2
     assert row["passed"] is not stale
     assert row["answer"] == (None if stale else text)
     assert row["prefill"]["cancelled"] >= 1
     assert len(row["calls"]) == 8 and row["calls"][2]["cancelled"]
-    first = json.loads(inputs[3])
-    assert not first["receipts"] and not first["pending"]
-    assert first["goal"] == bench.goal(new if scenario == "revise" else old)
-    assert first["amendments"] == ([bench.edit(job)] if scenario == "amend" else [])
+    if scenario == "revise":
+        first = json.loads(inputs[3])
+        assert not first["receipts"] and not first["pending"]
+        assert first["goal"] == bench.goal(new) and not first["amendments"]
+    else:
+        assert inputs[3].startswith(inputs[2] + "\n")
+        update = json.loads(inputs[3].split("\n")[-1])["append"]
+        assert update["amendments"] == [bench.edit(job)]
+        assert set(update["previous_call_ids"]) == {"m1.t1", "m2.t1", "m3.t2"}
+        assert [r["call_id"] for r in update["receipts"]] == ["m3.t2"]
 
 
 def test_reordering_progress_preserves_all_fields(bench):
@@ -107,8 +124,13 @@ def test_reordering_progress_preserves_all_fields(bench):
 
 
 @pytest.fixture
-def archive(bench):
+def archive(bench, tmp_path, monkeypatch):
     import sdk_long_report as report
+    from archived_sdk import restore
+
+    # The original prompts contain the source of the modules under test.
+    restore(tmp_path)
+    monkeypatch.chdir(tmp_path)
 
     header, rows = report.read(ROOT / "reports/sdk-long/live.jsonl.gz")
     return report, header, rows

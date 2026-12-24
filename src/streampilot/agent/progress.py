@@ -31,7 +31,7 @@ class TaskProgress:
             if isinstance(key, str) and key in states:
                 states[key] = status
 
-        for receipt in (*turn.receipts, *(e.receipt for e in turn.retained)):
+        for receipt in turn.receipts:
             if receipt.error is None:
                 mark(receipt.call, "has_receipts")
         for pending in turn.pending:

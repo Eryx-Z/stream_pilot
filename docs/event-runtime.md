@@ -1,6 +1,6 @@
 # StreamPilot 事件驱动框架
 
-`Agent` 把流式模型、[模型协议](#切换模型协议)、只读工具和完成校验组合成可复用的入口。每次 `start` 启动一个独立的 `Session`。会话使用 `AgentRuntime` 调度推理、读取和用户输入。模型按回执决定后续调用，无需预建任务图。应用可显式启用[读取复用](#选择性复用读取)，也可以给单次会话绑定[一次已授权的写入](#单次授权写入)。
+`Agent` 把流式模型、[模型协议](#切换模型协议)、只读工具和完成校验组合成可复用的入口。每次 `start` 启动一个独立的 `Session`。会话使用 `AgentRuntime` 调度推理、读取和用户输入。模型按回执决定后续调用，无需预建任务图。应用可以给单次会话绑定[一次已授权的写入](#单次授权写入)。
 
 [会话](../src/streampilot/agent/session.py) · [事件循环](../src/streampilot/agent/runtime.py) · [协议类型](../src/streampilot/agent/protocol.py) · [轨迹](../src/streampilot/agent/trace.py) · [只读实测](../reports/m2-agent/README.md) · [改口与写入实测](../reports/m3/README.md)
 
@@ -12,9 +12,9 @@
 uv run --frozen python examples/quickstart.py
 ```
 
-从 `streampilot` 导入常用类型即可。原有 `streampilot.agent` 的类型和导入路径保留。
+从 `streampilot` 导入常用类型即可。旧版应用迁移时请移除 `ReadTool(reuse=...)`、`Evidence` 和 `Turn`、`Result` 上的 `retained` 字段访问。自定义协议的 `bind` 签名也要移除 `reuse` 参数。
 
-- `read_tool(fn, authorize=...)` 用获准的参数调用 `await fn(**call.arguments)`。用同步的 `authorize(turn, call)` 检查权限和参数。工具说明和参数声明由应用提供，SDK 不从函数名或注解推断它们。需要完整的 `ToolCall`、复用或去重策略时，直接用 `ReadTool`。
+- `read_tool(fn, authorize=...)` 用获准的参数调用 `await fn(**call.arguments)`。用同步的 `authorize(turn, call)` 检查权限和参数。工具说明和参数声明由应用提供，SDK 不从函数名或注解推断它们。需要完整的 `ToolCall` 或去重策略时，直接用 `ReadTool`。
 - `Agent(model, tools, verify=...)` 将模型和工具注册在一起。应用的 `verify(turn, answer)` 决定答案是否满足当前目标。模型只提出完成请求。
 - `agent.start(goal)` 返回独立的 `Session`。在 `async with` 中读取事件、修改目标和等待结果。运行 `uv run --frozen streampilot playground` 可在浏览器里操作[中途改口示例](../src/streampilot/demo/scenario.py)。
 
@@ -91,7 +91,7 @@ asyncio.run(main())
 ```
 
 - **接入其他模型。** 提供 `model(messages) -> AsyncIterator[str]`，每个片段是解码后的文本。上面的 `chat_text` 处理 SSE，正常结束时校验模型标识、用量、停止原因和流结束标记。默认上下文上限为 8192，示例按实际部署改为 65536。该参数只检查返回用量，不会改变服务器配置。尚未接入原生 `delta.tool_calls`。
-- **每轮输入。** 系统消息包含协议、按注册顺序排列的工具声明和可选的受信任 `instructions`。用户消息默认是 JSON 快照，包含 `goal`、`amendments`、`clarifications`、`pending`、`receipts`。有通过复核的旧读取时加入 `retained`。主写入确认后加入 `write` 并移除可调用的写入声明。上轮草稿不会追加到上下文。
+- **每轮输入。** 系统消息包含协议、按注册顺序排列的工具声明和可选的受信任 `instructions`。用户消息默认是 JSON 快照，包含 `goal`、`amendments`、`clarifications`、`pending`、`receipts`。`pending` 包括排队和执行中的调用。只有 `tool.started` 代表工具已开始执行。主写入确认后加入 `write` 并移除可调用的写入声明。上轮草稿不会追加到上下文。
 - **应用的责任。** 名称、描述和 `parameters` 提供给模型。运行时检查帧结构和 JSON 边界。应用在 `authorize(turn, call)` 内验证参数、访问权限和前置证据，在 `verify(turn, text)` 内检查当前目标是否满足。工具回执里的 `error` 或 `*_status` 字段留在 `receipt.value` 内，框架不推断其含义。应用要自行处理这些字段。
 - **会话隔离。** 在运行中的 asyncio 循环调用 `start`。返回后即可发出控制请求，多个会话各有独立版本、队列、并发限制和预算。模型与工具回调由同一个 `Agent` 共享，需要自行处理跨会话状态。取消一个等待 `session.result()` 的协程不会取消会话。退出 `async with` 会取消尚未结束的会话并等它清理完毕。
 
@@ -202,7 +202,7 @@ def native_agent(tools, verify, model_name):
 - 两种协议都按模型提交的顺序复制工具参数，授权函数和执行器能看到嵌套对象的原始键序。重复调用判断和模型快照仍会对键排序。若顺序属于回执的数据含义，工具应返回数组等明确有序的结构。
 - 在支持相应扩展的本地 vLLM 上做配对实验时，可给 `response_events` 传入 `match_chat_sampling=True`。它沿用 `chat_text` 的温度、种子、输出上限和关闭思考的模板参数。默认关闭。两种接口的消息模板仍有差异，参见[协议对照](../reports/protocol-e1/ordered/README.md)。
 
-自定义协议实现 [ModelProtocol.bind](../src/streampilot/agent/protocol.py)，每个会话绑定一次。绑定时收到模型、独立的工具声明副本、应用指令、复用开关和可选写入声明，返回 `ModelAdapter`，即 `Turn -> AsyncIterator[Proposal]`。适配器属于受信任的应用代码，应通过 `snapshot(turn)` 选择可发给模型的字段，避免暴露写入日志标识。`agent.adapter()` 也可单独用于基线和离线复核。
+自定义协议实现 [ModelProtocol.bind](../src/streampilot/agent/protocol.py)，每个会话绑定一次。绑定时收到模型、独立的工具声明副本、应用指令和可选写入声明，返回 `ModelAdapter`，即 `Turn -> AsyncIterator[Proposal]`。适配器属于受信任的应用代码，应通过 `snapshot(turn)` 选择可发给模型的字段，避免暴露写入日志标识。`agent.adapter()` 也可单独用于基线和离线复核。
 
 在项目根目录运行 `uv run --offline --frozen python eval/architecture_fixtures.py --compare-protocols` 可[核对四种调度策略](../reports/m6/README.md#用本机复核)。脚本用虚拟时钟固定模型和工具的返回时刻，结果不能用于估计真实模型速度或准确率。
 
@@ -344,11 +344,11 @@ async with adaptive_start(agent, goal) as session:
 print(result.status, session.prefill_stats)
 ```
 
-**仅启用 Append** 时，普通 JSONL 聊天回调也可以使用。第一轮发送完整快照，后面在同一条用户消息末尾逐行追加 JSON。每次仍发送完整消息。新增回执用 `append`，结束的在途调用用 `remove`，进度等字段用 `set` 替换或用 `clear` 清除。替换目标、撤回旧证据、系统指令改变或累计文本超过 4 MiB 时重新从当前快照开始。4 MiB 是序列化限制，应用仍需留意模型的上下文窗口。Native 和 Proposal 协议不支持此选项。
+**仅启用 Append** 时，普通 JSONL 聊天回调也可以使用。第一轮发送完整快照，后面在同一条用户消息末尾逐行追加 JSON。每次仍发送完整消息。新增回执用 `append`，结束的在途调用用 `remove`，进度等字段用 `set` 替换或用 `clear` 清除。追加指令时保留已发送的前缀，追加指令、历史回执编号和本次变化。替换目标、系统指令改变或累计文本超过 4 MiB 时重新从当前快照开始。4 MiB 是序列化限制，应用仍需留意模型的上下文窗口。Native 和 Proposal 协议不支持此选项。
 
 **启用 Async Prefill** 需要 Append 与 `VllmChat`。请先在 vLLM 上启用自动前缀缓存（APC），支持 `/tokenize`、`/v1/completions`、`/v1/chat/completions` 和共用的 `cache_salt`。地址限回环端点或本机 SSH 转发。默认模型为 Qwen4-35B-A3B，上下文为 65,536。根据实际部署传入 `model`、`context_tokens` 和命中对齐长度 `block_tokens`。示例的 2,176 取自本次 GB10 实测。[项目启动脚本](../scripts/serve-dflash-gb10.sh)可用 `serve --apc` 或 `serve-offline --apc` 启用缓存。未启用 APC 时预热仍可能产生额外计算，但无法复用。
 
-- `agent.start` 和 `adaptive_start` 都支持。正式推理和部分唤醒优先。只读会话有新的成功回执且还有读取未结束时，运行时才会尝试预热。存在保留证据、该批有错误回执或会话绑定写入时跳过。
+- `agent.start` 和 `adaptive_start` 都支持。正式推理和部分唤醒优先。只读会话有新的成功回执且还有读取未结束时，运行时才会尝试预热。该批有错误回执或会话绑定写入时跳过。
 - 服务端对当前预览和带后续占位项的预览分词。只提交共同前缀中能覆盖新完整块的部分。预热请求生成的一个 token 直接丢弃，不产生工具调用、不占正式推理次数。每个会话使用不同的缓存隔离值。
 - 下一轮推理、改口或取消会停止客户端预热。预热失败不改变正式流程。`session.prefill_stats` 提供完成、跳过、取消、失败次数、完成预热的输入 token 数与累计耗时。已取消的请求仍可能消耗服务端算力。实际命中和计算量请查看服务端指标，参见[三组 SDK 实测](../reports/sdk-kv/README.md)。
 
@@ -386,111 +386,54 @@ async with agent.start("查大阪天气，只给摄氏温度。") as session:
 
 | 操作 | 行为 |
 |---|---|
-| `revise(message)` | 用完整的新目标替换原目标及历次补充指令 |
-| `amend(message)` | 保留原目标和已有补充，按顺序追加本次指令。模型自行理解哪些要求仍适用 |
+| `revise(message)` | 用完整的新目标开始，清除旧指令、回执和问答 |
+| `amend(message)` | 保留原目标、历次补充、已回答的问题和已收到的回执。模型根据新指令判断哪些信息仍适用 |
 | `reply(question_seq, message)` | 回答当前问题。每个问题只能回答一次，过期序号拒收。问答及同版回执进入下轮快照 |
 | `cancel()` | 停止业务交付并返回 `CANCELLED`。外部直接取消运行协程时，清理子任务后重新抛出 `CancelledError` |
 | `session.events()` | 从首条事件读到终态，可以中途接入。底层接口为 `runtime.listen()` |
 
-两种修订都立即递增版本并撤销旧版交付资格，清空本版回执、已回答的澄清和未解决问题。只有 `amend` 允许重新核验旧读取。框架取消旧流和读取，物理槽位等旧工具退出后释放。若要保留已澄清的日期等条件，请把它写进新指令。快速连续改口可能合并到同一轮推理，指令按受理顺序保留。
+**历史和本轮分开。** `amend` 把已收到的回执放入 `turn.previous_receipts`。模型可以直接参考，也可以发起新读取。每次新读取都要授权。只有本版回执进入 `turn.receipts` 和 `result.receipts`，参与步骤检查、去重和参数引用。应用的 `verify` 可以自行判断是否采信历史。切换用户、权限范围或独立任务时，请使用 `revise` 或新会话。
+
+**模型输入。** JSONL 和 Native 把历史和本轮数据依次放入 `receipts`，用 `previous_call_ids` 标明历史条目。Append 模式只追加新内容，已发送的回执正文不会重复。快速连续的补充可以合并为一次推理。`turn.messages` 按收到的顺序保留目标、补充和回答。澄清记录中的 `after_amendments` 表示回答前已收到的补充条数，省略时为零。
+
+**后台取消。** 两种修订都会立即递增版本、关闭未回答的问题，并取消旧推理和未完成的读取。运行时记录 `inference.discarded` 后即可启动新推理。旧流的迟到帧和异常不能提交调用或答案。工具要等实际退出后才释放并发名额。模型适配器应允许旧流清理和新流启动短暂重叠。会话退出时仍会等待后台任务清理完毕。写入对账沿用原有规则。
 
 模型通过单独的 `Text("要查哪一天？", question=True)` 提出澄清。流正常结束、没有未决读取且输入仍有效时才产生 `question` 事件。澄清文本不经最终答案的 `verify`，UI 应按不可信纯文本展示。不能在前面拼接答案草稿。
 
-## 选择性复用读取
-
-默认每次修订都会重新读取。只有为工具提供 `reuse(turn, evidence)` 才会产生候选项。下面的离线示例先查一条记录。模型询问输出格式时，应用追加指令。数据版本未变，第二版只需使用已核验的值。
-
-```python
-import asyncio
-from streampilot.agent import AgentRuntime, Finish, ReadTool, Text, ToolCall
-
-
-records = {"x": {"version": 1, "name": "雪松"}}
-
-
-async def lookup(call):
-    return records[call.arguments["key"]]
-
-
-def current(turn, evidence):
-    old = evidence.receipt
-    return old.value["version"] == records[old.call.arguments["key"]]["version"]
-
-
-async def model(turn):
-    if not turn.receipts and not turn.retained:
-        yield ToolCall("lookup", {"key": "x"})
-    elif turn.revision == 1:
-        yield Text("需要哪些字段？", question=True)
-    else:
-        record = turn.retained[0].receipt if turn.retained else turn.receipts[0]
-        yield Text(record.value["name"])
-        yield Finish()
-
-
-async def main():
-    tool = ReadTool(
-        lookup, lambda t, call: call.arguments == {"key": "x"}, reuse=current
-    )
-    runtime = AgentRuntime(
-        model,
-        {"lookup": tool},
-        verify=lambda t, text: t.revision == 2 and text == records["x"]["name"],
-    )
-    job = asyncio.create_task(runtime.run("查记录 x。"))
-    async for event in runtime.listen():
-        if event.kind == "question":
-            # 取消下一行注释可模拟数据变化，第二版将重新读取。
-            # records["x"] = {"version": 2, "name": "红松"}
-            runtime.amend("只输出名字。")
-    result = await job
-    print(result.text, len(result.receipts), len(result.retained))
-
-
-asyncio.run(main())
-```
-
-预期输出 `雪松 0 1`。版本变化时输出 `红松 1 0`。真实模型在仍需读取时自行提出调用。运行时不推测哪些旧参数对应新目标。
-
-- **来源。** 只有修订前已接纳且 `error is None` 的读取才有资格。`Evidence` 保存 `origin_revision` 和原 `receipt`。旧版在途、失败、超时或未授权的调用不参与。`revise` 和未经复核就再次修订的候选不会跨版传递。
-- **权限与时效。** 运行时用新版本的指令和澄清重新调用 `authorize` 与 `reuse`，两者都须显式返回 `True`。复核时 `receipts`、`retained` 和 `pending` 为空，避免候选互相授权。请使用受信任的版本、权限或有效期信息。工具名和自然语言相似度不足以证明结果仍有效。
-- **交付与失效。** `turn.retained` 和 `result.retained` 单独保存通过复核的证据。应用须显式决定是否允许它们作为后续调用和完成校验的依据。初次拒绝记录为 `evidence.rejected`。已接纳的证据会在推理、读取和完成校验时反复复核。失效后，可能已有其他结果依赖它，当前版本以 `EVIDENCE_INVALIDATED` 阻塞。
-
 ## 任务进度与跨轮去重
 
-两个选项相互独立，默认都关闭。应用提供任务 ID 和依赖版本。框架不从用户措辞、工具名或回执内容推断任务。以下示例沿用上面的记录和版本检查。
+两个选项相互独立，默认都关闭。应用提供任务 ID 和依赖版本。框架不从用户措辞、工具名或回执内容推断任务。下面的函数接收应用提供的记录表、模型和答案校验器。
 
 ```python
-from streampilot.agent import TaskProgress
+from streampilot.agent import AgentRuntime, ReadTool, TaskProgress
 
 
-def progress(turn):
+def build_runtime(model, records, verify):
     def task_id(call):
         key = call.arguments.get("key")
         return key if isinstance(key, str) else None
 
-    return TaskProgress(("x",), task_id)
+    def identity(turn, call):
+        key = task_id(call)
+        return key, str(records[key]["version"])
 
+    async def lookup(call):
+        return records[task_id(call)]
 
-def identity(turn, call):
-    key = call.arguments["key"]
-    return key, str(records[key]["version"])
+    tool = ReadTool(
+        lookup, lambda t, call: task_id(call) in records, deduplicate=identity,
+    )
+    return AgentRuntime(
+        model, {"lookup": tool}, verify=verify,
+        progress=lambda turn: TaskProgress(tuple(records), task_id),
+    )
 
-
-tool = ReadTool(
-    lookup, lambda t, call: call.arguments == {"key": "x"},
-    reuse=current, deduplicate=identity,
-)
-runtime = AgentRuntime(
-    model, {"lookup": tool}, progress=progress,
-    verify=lambda t, text: t.revision == 2 and text == records["x"]["name"],
-)
 ```
 
 - `progress(turn)` 可按修订号返回不同清单，返回 `None` 时不展示。若 A 被撤销、B 有可用回执、C 尚未调用，可返回 `TaskProgress(("B", "C"), task_id, cancelled=("A",))`。任务映射函数须能处理尚未鉴权的在途提议，不相关的调用返回 `None`。
 - JSONL 和 Native 共享 `progress.revision` 与 `progress.tasks`。任务尚无成功回执时为 `not_started`，有成功回执时为 `has_receipts`，有在途提议时为 `in_progress`。错误仍在回执列表中。仅应用指定的 `verified` 和 `cancelled` 会覆盖这些状态。进度只展示给模型，最终交付仍须通过 `verify`。
 - `deduplicate(turn, call)` 在授权后返回两个非空字符串，依次为任务 ID 和依赖版本。返回 `None` 允许本次执行。使用依赖版本稳定的只读工具。若权限、数据或输入环境有变，应用须更新版本或关闭去重。有意重复采样的工具设置 `allow_repeated=True`。
-- 只有模型已见、任务 ID、依赖版本、工具名和参数完全相同的成功回执才能拦截重读。比较时只忽略最外层参数名的顺序，保留嵌套对象、数组顺序和参数类型。实际调用仍使用原参数顺序。依赖顶层参数遍历顺序的工具请保持关闭。跨修订还须通过 `reuse` 复核。尚未返回的调用、失败、被撤销的回执和写入均不参与去重。
+- 只有模型已见、任务 ID、依赖版本、工具名和参数完全相同的成功回执才能拦截重读。比较时只忽略最外层参数名的顺序，保留嵌套对象、数组顺序和参数类型。实际调用仍使用原参数顺序。依赖顶层参数遍历顺序的工具请保持关闭。修订后去重记录清空。尚未返回的调用、失败、被撤销的回执和写入均不参与去重。
 - 命中时产生 `tool.duplicate` 和错误码 `DUPLICATE`，原始回执仍可见。重复提议消耗工具预算，不启动工具，不增加成功次数。同一模型流内的重复提议仍按原规则处理。
 
 ## 单次授权写入
@@ -662,7 +605,7 @@ for event in replay_trace(dump_trace(result)):
     print(event.at_ns / 1e6, event.revision, event.kind, event.source, event.detail)
 ```
 
-`dump_trace` 将运行产生的事件导出为 `streampilot.events.v1`，时间从第一条事件算起。保留版本、序号、调用 ID、挂起区间、唤醒原因、复用决策、对账状态和终态。省略用户内容、工具名称、参数、返回值和模型文本。`replay_trace` 校验基本时序、问答配对、调用生命周期、跨版证据来源、写入顺序和完成所需的当前推理。它只读事件，不执行工具或恢复会话。轨迹本身不能证明内容真实或外部效果生效。
+`dump_trace` 将运行产生的事件导出为 `streampilot.events.v1`，时间从第一条事件算起。保留版本、序号、调用 ID、挂起区间、唤醒原因、对账状态和终态。省略用户内容、工具名称、参数、返回值和模型文本。`replay_trace` 校验基本时序、问答配对、调用生命周期、写入顺序和完成所需的当前推理。它只读事件，不执行工具或恢复会话。轨迹本身不能证明内容真实或外部效果生效。
 
 用 `render_agent` 生成[离线对比页](../reports/m3/replay.html)。传入按组名和标签组织的导出数据。页面保留这些标签，请使用可分享的名称。以下片段接在已有 `result` 的示例后。
 
@@ -681,6 +624,6 @@ with open("agent-timeline.html", "x", encoding="utf-8") as page:
 
 - 单进程、单 asyncio 事件循环。纯框架只用标准库。模型和工具要支持协作式取消，耗时工作需异步执行。同步阻塞代码会拖延控制和时限检查。
 - 默认最多 4 个并发读取、8 个未分发提议、12 次推理、40 次调用提议。单次推理 30 秒，读取 15 秒，整个运行 60 秒。通过 `concurrency`、`capacity` 和 `Limits` 调整并发、队列和单次预算。总时限由 `agent.start(..., timeout=...)` 或 `runtime.run(..., timeout=...)` 指定。修订共享同一份预算。超时会先交付一次逻辑结果，物理任务退出才释放槽位。
-- 只注册受信任的回调。`ReadTool` 限于读取和本地计算。框架不会沙箱化 Python 函数。`authorize`、`reuse`、`verify` 和交付临界区内的 `handoff` 须同步且短暂。线程中的对账调用应设物理 I/O 超时，取消等待不能强制中断线程。迟到的线程结果无法自行改写协调器账本。
+- 只注册受信任的回调。`ReadTool` 限于读取和本地计算。框架不会沙箱化 Python 函数。`authorize`、`verify` 和交付临界区内的 `handoff` 须同步且短暂。线程中的对账调用应设物理 I/O 超时，取消等待不能强制中断线程。迟到的线程结果无法自行改写协调器账本。
 - 指令、推理、读取和事件保存在内存。写入和对账使用独立的持久化协调器。[本地契约](../src/streampilot/execution/contracts.py)仅包括 JSON 条件更新 `resource.replaced.v1` 和模拟收件箱 `inbox.sent.v1`。尚不支持自动恢复整个会话或任意外部写入。
-- 原始 `result.events` 包含工具名和澄清问题，`result.receipts` 和 `result.retained` 包含参数和数据，`result.write` 包含操作和尝试标识。请按应用规则处理敏感内容。
+- 原始 `result.events` 包含工具名和澄清问题，`result.receipts` 包含参数和数据，`result.write` 包含操作和尝试标识。请按应用规则处理敏感内容。

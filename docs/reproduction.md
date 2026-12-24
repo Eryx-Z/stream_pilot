@@ -4,6 +4,12 @@
 
 [运行时示例](#流式读取与改口) · [评测总览](../reports/benchmark-overview.md) · [复算逐题数据](#用-csv-复算-asynctool) · [上游环境](#使用固定版-asynctool) · [财报与写入](#合成财报和写入) · [离线验收](#离线验收) · [文档索引](#文档索引)
 
+## 历史版本边界
+
+当前 SDK 已移除跨版本读取复用。涉及旧策略的 M3、AsyncTool 改口实验和可靠性检查中的旧复用场景使用 [独立归档](../eval/archived_sdk.py) 加载提交 `3de97f9` 的 Python 源码。该归档只用于历史评测，不进入安装的 wheel。旧报告中的复用数据不能用来说明当前 SDK 的行为。
+
+Prefix 和 Pi 的部分评测还依赖当时的源码哈希和函数行号。复核时在临时目录还原对应源码，保留原始数据和评分标准。`uv run --offline --frozen pytest -q tests/test_pi_adaptive.py` 会在临时目录中复算 Pi 的归档结果。
+
 ## 流式读取与改口
 
 ```bash

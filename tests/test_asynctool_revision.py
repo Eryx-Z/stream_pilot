@@ -151,9 +151,8 @@ async def test_completion_uses_distinct_successful_functions_per_active_task(stu
 
 
 def test_repeating_a_function_does_not_satisfy_two_function_requirement(study):
+    from archived_sdk.agent import Incomplete, ToolCall
     from asynctool_completion import acceptance
-
-    from streampilot.agent import Incomplete, ToolCall
 
     reads = [ToolCall("lookup", {"task_id": "B", "key": i}) for i in range(2)]
     assert isinstance(acceptance(("B",), reads), Incomplete)

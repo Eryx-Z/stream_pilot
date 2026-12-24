@@ -1,12 +1,12 @@
 # StreamPilot
 
-StreamPilot 是一个支持中途改口的 Python Agent 运行时。模型还在生成下一项调用时，已获授权的读取就能启动。用户改口后，运行时隔离过期结果。应用可以复用通过重新核验的读取，避免重复查询。
+StreamPilot 是一个支持中途改口的 Python Agent 运行时。模型还在生成下一项调用时，已获授权的读取就能启动。用户追加指令后，模型能看到已返回的结果，自行决定还要查什么。旧推理在后台退出，新推理无需等它结束。
 
 [接入模型和工具](docs/event-runtime.md) · [评测总览](reports/benchmark-overview.md) · [离线复核与历史实验](docs/reproduction.md)
 
 ## 5 分钟上手
 
-在 Linux 上准备 Python 3.12 和 uv，在仓库根目录运行。首次安装需要软件源或本地缓存。示例使用固定的模型输出和合成数据，无需 API 密钥或模型服务。
+在 Linux 上准备 Python 3.12 和 uv，在仓库根目录运行。首次安装需要软件源或本地缓存。交互演示使用本地模型桩和合成数据，无需 API 密钥或模型服务。
 
 ```bash
 uv sync --locked
@@ -15,13 +15,13 @@ uv run --frozen streampilot playground
 
 打开终端显示的地址，默认是 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。若端口已占用，在启动命令末尾加 `--port 0` 自动选择空闲端口。
 
-1. 点 **开始并行读取**，观察 NVDA 和 AMD 两项查询。
+1. 从下拉框选两家公司和一个备选。以默认选择为例，点 **开始并行读取**，观察 NVDA 和 AMD 两项查询。
 2. 等 NVDA 返回后，点 **把 AMD 换成 Intel**。
-3. 展开 **会话事件**。运行时隔离 AMD，重新检查权限和数据版本后复用 NVDA，只新增一次 Intel 查询。2025 年平均营收为 **105 U**，即 (120 + 90) ÷ 2。
+3. 展开 **会话事件**。运行时取消尚未完成的 AMD 查询。模型桩能看到 NVDA 的回执，只补查 Intel。2025 年平均营收为 **105 U**，即 (120 + 90) ÷ 2。
 
 点 **重新开始**，再选 **按原目标完成**，可对照原均值 100 U。按 Ctrl+C 停止服务。也可用 `uv run --frozen python -m streampilot playground` 启动。
 
-![改口后的交互演示。NVDA 复用，AMD 隔离，Intel 返回 90 U，平均为 105 U。](docs/images/playground.png)
+![改口后的交互演示。保留 NVDA，取消 AMD，补查 Intel，平均为 105 U。](docs/images/playground.png)
 
 只用终端时，运行 [Python 示例](examples/quickstart.py)。它查询目录中的 `J-7`，打印会话事件和 `COMPLETED 雪松`。
 
@@ -29,7 +29,7 @@ uv run --frozen streampilot playground
 uv run --frozen python examples/quickstart.py
 ```
 
-示例从 `streampilot` 导入 `Agent`，用 [`read_tool`](src/streampilot/sdk.py) 包装异步函数，用 `ProposalProtocol()` 接入本地模型桩。[交互演示源码](src/streampilot/demo/scenario.py)展示了如何为 `ReadTool` 设置复用条件。
+示例从 `streampilot` 导入 `Agent`，用 [`read_tool`](src/streampilot/sdk.py) 包装异步函数，用 `ProposalProtocol()` 接入本地模型桩。[交互演示源码](src/streampilot/demo/scenario.py)用界面提交的公司列表驱动工具调用，并对照合成财报核验答案。如果数据已变，核验器会要求补查。演示只接受结构化选择，不解析自然语言。
 
 ## 一次会话如何运行
 
@@ -47,13 +47,13 @@ flowchart LR
 
 - **模型**选择工具、参数和后续步骤，提出答案。默认使用 JSONL。接入 Responses 事件流可用 [`NativeProtocol`](docs/event-runtime.md#切换模型协议)。
 - **应用**注册 `ReadTool`，用 `authorize` 检查参数和权限，用 `verify` 检查证据和答案。已知必做步骤时，可[声明依赖和完成条件](docs/event-runtime.md#按声明检查只读调用)。
-- **运行时**为每次 `agent.start(goal)` 创建独立的 [`Session`](src/streampilot/agent/session.py)，管理版本、并发、超时和回执。应用可订阅 `session.events()`，也可[追加指令、替换目标或取消](docs/event-runtime.md#在运行中改口)。只有追加指令 `amend` 允许复核旧读取，替换目标 `revise` 会清空它们。
+- **运行时**为每次 `agent.start(goal)` 创建独立的 [`Session`](src/streampilot/agent/session.py)，管理版本、并发、超时和回执。应用可订阅 `session.events()`，也可[追加指令、替换目标或取消](docs/event-runtime.md#在运行中改口)。`amend` 保留历史回执和已回答的问题。`revise` 换成全新目标，清空这些历史。
 
 ## 适用范围
 
 - 在本地 vLLM 上并行读取长文档和运行慢工具时，可以启用 [Append 和 Async Prefill](docs/event-runtime.md#追加上下文与异步预热)，在等待期间提前计算已到达的回执。默认仍使用快照。[三组 SDK 实测](reports/sdk-kv/README.md)同时记录整题耗时与实际计算量。
 - 会话运行在单进程 asyncio 事件循环中。模型和工具须支持协作式取消。仅注册受信任的回调。普通会话状态保存在内存中，[事件回放](docs/event-runtime.md#导出与回放)不能恢复执行。
-- [读取复用](docs/event-runtime.md#选择性复用读取)、[跨轮去重](docs/event-runtime.md#任务进度与跨轮去重)和[部分回执唤醒](docs/event-runtime.md#自适应部分唤醒)默认关闭。[单次授权写入](docs/event-runtime.md#单次授权写入)使用独立的持久化协调器，目前支持本地 JSON 条件更新和模拟收件箱。
+- [同一版本内的跨轮去重](docs/event-runtime.md#任务进度与跨轮去重)和[部分回执唤醒](docs/event-runtime.md#自适应部分唤醒)默认关闭。[单次授权写入](docs/event-runtime.md#单次授权写入)使用独立的持久化协调器，目前支持本地 JSON 条件更新和模拟收件箱。
 - 提前启动工具未必缩短整题耗时。[1,440 条会话的架构对照](reports/m6-full/README.md)未能证实整体提速。[AsyncTool 延迟组少用 27.1% 工具调用](reports/asynctool-v3.md)是专用策略 v3 的结果，不能外推到默认运行时。
 
 ## 验收

@@ -36,16 +36,9 @@ class JsonlProtocol:
         tools: list[dict],
         *,
         instructions: str,
-        reuse: bool,
         write: dict[str, str] | None,
     ) -> ModelAdapter:
         base = _PROTOCOL + "\nTools\n" + freeze(tools)
-        if reuse:
-            base += (
-                "\nThe optional retained list contains earlier read results validated "
-                "for this goal. Use each entry's receipt like a successful read. "
-                "Its origin_revision indicates when it was obtained."
-            )
         if instructions:
             base += "\nApplication instructions\n" + instructions
 

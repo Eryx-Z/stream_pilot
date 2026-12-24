@@ -76,7 +76,7 @@ async def test_offline_ui_and_local_request_guard(client):
         assert (await client.post("/api/runs", headers=header)).status_code == 403
 
 
-async def test_amend_while_reads_overlap_and_observe_accepted_evidence(client):
+async def test_amend_while_reads_overlap_only_requests_missing_report(client):
     path = await _start(client)
     waiting = await _wait(client, path, "waiting")
     assert waiting["result"] is None
@@ -108,7 +108,7 @@ async def test_amend_while_reads_overlap_and_observe_accepted_evidence(client):
     assert ("tool.discarded", "m1.t2", 1) in outcomes
     assert ("tool.retired", "m1.t2", 1) in outcomes
     assert ("tool.completed", "m1.t2", 1) not in outcomes
-    assert ("evidence.reused", "m1.t1", 2) in outcomes
+    assert not any(kind.startswith("evidence.") for kind, *_ in outcomes)
     assert [e["detail"] for e in events if e["kind"] == "tool.started"] == [
         "NVDA",
         "AMD",
@@ -118,9 +118,38 @@ async def test_amend_while_reads_overlap_and_observe_accepted_evidence(client):
     assert result["revision"] == 2 and result["reason"] == "VERIFIED"
     assert "105 U" in result["text"] and "AMD" not in result["text"]
     assert [r["call"]["name"] for r in result["receipts"]] == ["Intel"]
-    (retained,) = result["retained"]
-    assert retained["origin_revision"] == 1
-    assert retained["receipt"]["call_id"] == "m1.t1"
+    assert all(r["call_id"] != "m1.t1" for r in result["receipts"])
+    assert "retained" not in result
+
+
+async def test_user_selected_companies_drive_reads_and_answer(client, monkeypatch):
+    from uuid import uuid4
+
+    a, b, c = (uuid4().hex for _ in range(3))
+    for company, value in zip((a, b, c), (53, 76, 8), strict=True):
+        monkeypatch.setitem(scenario.REPORTS, company, {"revenue": value})
+    assert {a, b, c} <= set((await client.get("/api/companies")).json())
+    for invalid in ("", a):
+        response = await client.post(
+            "/api/runs", params={"first": a, "second": invalid}
+        )
+        assert response.status_code == 422
+    started = await client.post("/api/runs", params={"first": a, "second": b})
+    path = "/api/runs/" + started.json()["run_id"]
+    await _wait(client, path, "waiting")
+    for invalid in (a, b, ""):
+        response = await client.post(path + "/amend", params={"replacement": invalid})
+        assert response.status_code == 422
+    response = await client.post(path + "/amend", params={"replacement": c})
+    assert response.status_code == 200
+    final = await _wait(client, path, "completed")
+    assert [e["detail"] for e in final["events"] if e["kind"] == "tool.started"] == [
+        a,
+        b,
+        c,
+    ]
+    assert "30.5 U" in final["result"]["text"]
+    assert b not in final["result"]["text"]
 
 
 async def test_unmodified_goal_and_concurrent_tabs_remain_independent(client):
@@ -131,7 +160,7 @@ async def test_unmodified_goal_and_concurrent_tabs_remain_independent(client):
     original = (await client.post(first + "/continue")).json()
     assert original["phase"] == "completed"
     result = original["result"]
-    assert result["revision"] == 1 and not result["retained"]
+    assert result["revision"] == 1 and "retained" not in result
     assert "100 U" in result["text"] and "Intel" not in result["text"]
     assert [r["call"]["name"] for r in result["receipts"]] == ["NVDA", "AMD"]
     assert (await client.get(second)).json()["phase"] == "waiting"
@@ -147,8 +176,6 @@ async def test_a_different_data_version_requires_a_new_read(client, monkeypatch)
     monkeypatch.setitem(scenario.REPORTS, "NVDA", {"revenue": 130, "version": "2"})
     await client.post(path + "/amend")
     final = await _wait(client, path, "completed")
-    assert any(e["kind"] == "evidence.rejected" for e in final["events"])
-    assert final["result"]["retained"] == []
     assert "110 U" in final["result"]["text"]
     assert {r["call"]["name"] for r in final["result"]["receipts"]} == {
         "NVDA",
@@ -161,8 +188,8 @@ async def test_early_choice_restart_and_shutdown_join_workers(monkeypatch):
     monkeypatch.setattr(scenario, "READ_DELAY_S", 100)
     monkeypatch.setattr(demo, "_MAX_RUNS", 1)
 
-    def track():
-        run = scenario.Comparison()
+    def track(pair):
+        run = scenario.Comparison(pair)
         sessions.append(run.session)
         return run
 

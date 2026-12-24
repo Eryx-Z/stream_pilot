@@ -164,7 +164,6 @@ async def test_required_reads_deduplicate_only_within_revision():
     tool = ReadTool(
         execute,
         lambda *_: True,
-        reuse=lambda *_: True,
         deduplicate=lambda *_: ("job", "v1"),
     )
     agent = guarded_agent(
@@ -172,15 +171,19 @@ async def test_required_reads_deduplicate_only_within_revision():
         {"required": tool, "optional": tool},
         steps={"refresh": Step("required")},
         retry_missing=True,
-        verify=lambda turn, text: len(turn.retained) == 2,
+        verify=lambda turn, text: (
+            [r.value for r in turn.receipts if r.error is None] == [3, 4]
+        ),
     )
     async with agent.start("read both") as session:
         result = await session.result()
     assert result.reason == "VERIFIED"
+    assert views[2]["receipts"] == views[1]["receipts"]
+    assert views[2]["previous_call_ids"] == ["m1.t1", "m1.t2"]
     assert views[3]["finish_feedback"]["missing"] == ["refresh"]
-    assert executed == ["required", "optional", "required"]
+    assert executed == ["required", "optional"] * 2
     assert (
-        sum(e.kind == "tool.duplicate" for e in replay_trace(dump_trace(result))) == 3
+        sum(e.kind == "tool.duplicate" for e in replay_trace(dump_trace(result))) == 2
     )
 
 

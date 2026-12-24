@@ -9,6 +9,7 @@ from pathlib import Path
 
 from agent_02 import fingerprint, record
 from architecture_load import transport
+from archived_sdk.agent import Incomplete
 from asynctool_progress import REPORT as BASE
 from asynctool_progress import flags
 from asynctool_progress import prepare as progress_plan
@@ -17,7 +18,6 @@ from handoff_study import idle_server
 from stream_trial import checksum, seal
 
 from streampilot._json import load_object
-from streampilot.agent import Incomplete
 
 REPORT = Path("reports/asynctool-completion")
 PREFIX = BASE / "sessions.jsonl.gz"

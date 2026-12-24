@@ -6,16 +6,16 @@ const labels = {
   blocked: "已停止", cancelled: "已取消", error: "请求失败",
 };
 const states = {
-  reading: "读取中", done: "已返回", reused: "已复用", discarded: "已隔离",
+  reading: "读取中", done: "已返回", discarded: "已隔离",
   standby: "未启用", planned: "待读取",
 };
 const stateByEvent = {
   "tool.started": "reading", "tool.completed": "done",
-  "tool.discarded": "discarded", "evidence.reused": "reused",
+  "tool.discarded": "discarded",
 };
 const keyEvents = new Set([
   ...Object.keys(stateByEvent), "user.message", "user.amendment", "tool.retired",
-  "evidence.rejected", "inference.started", "run.completed", "run.blocked", "run.cancelled",
+  "inference.started", "run.completed", "run.blocked", "run.cancelled",
 ]);
 let run = null;
 let timer;
@@ -34,19 +34,19 @@ function drawReads(result) {
 
   const values = new Map();
   if (result?.status === "COMPLETED") {
-    for (const r of [...result.receipts, ...result.retained.map(item => item.receipt)]) {
+    for (const r of result.receipts) {
       values.set(r.call_id, r.value.revenue);
     }
   }
 
   for (const row of byId("reads").children) {
-    const read = reads.get(row.id);
-    const state = read?.state || (row.id === "Intel" ? "standby" : "planned");
+    const read = reads.get(row.querySelector("select").value);
+    const state = read?.state || (row.id === "replacement" ? "standby" : "planned");
     row.dataset.state = state;
     row.querySelector("span").textContent = states[state];
     const note = row.querySelector("small");
     const revenue = values.get(read?.source);
-    const fallback = row.id === "Intel" ? "备选公司" : "原始目标";
+    const fallback = row.id === "replacement" ? "备选公司" : "原始目标";
     note.textContent = revenue == null ? read?.source || fallback : revenue + " U";
     note.dataset.call = revenue == null ? "" : " · " + read.source;
     for (const wire of document.querySelectorAll('[data-wire="' + row.id + '"]')) {
@@ -82,7 +82,7 @@ function drawEvents() {
 function render({phase, events: trace = [], result = null, detail = ""}) {
   events = trace;
   const amended = events.some(e => e.kind === "user.amendment");
-  const reused = events.some(e => e.kind === "evidence.reused");
+  const [first, second, replacement] = choices.map(select => select.value);
   const waiting = phase === "waiting";
   const completed = phase === "completed";
   const status = byId("phase");
@@ -90,24 +90,20 @@ function render({phase, events: trace = [], result = null, detail = ""}) {
   status.dataset.phase = phase;
 
   let step = amended ? "修订目标 · R2" : "原始目标 · R1";
-  let prompt = amended ? "计算 NVDA 和 Intel 的 2025 年平均营收。" : "计算 NVDA 和 AMD 的 2025 年平均营收。";
-  let hint = amended ? "保留通过复核的 NVDA 数据，只需再读取 Intel。" : "两份财报正在并行读取。NVDA 返回后，你就可以改口。";
-  let caption = amended ? "AMD 的调用已过期，结果不会进入新答案。" : "两次读取独立执行，互不等待。";
-  if (amended && !reused) hint = "旧数据未通过复核，正在重新读取。";
+  let prompt = goal(first, amended ? replacement : second);
+  let hint = amended ? `${first} 的财报已在上下文中，正在读取 ${replacement}。` : `两份财报正在并行读取。${first} 返回后，你就可以改口。`;
+  let caption = amended ? `${second} 的旧结果不会进入新答案。` : "两次读取独立执行，互不等待。";
   if (waiting) {
-    prompt = "要把 AMD 换成 Intel 吗？";
-    hint = "NVDA 已返回，AMD 还在读取。可以现在改口，也可以按原目标计算平均营收。";
+    prompt = `要把 ${second} 换成 ${replacement} 吗？`;
+    byId("amend").querySelector("span").textContent = `把 ${second} 换成 ${replacement}`;
+    hint = `${first} 已返回，${second} 还在读取。可以现在改口，也可以按原目标完成。`;
     caption = "会话最多等你 10 分钟。";
   } else if (completed) {
     step = amended ? "最终答案 · R2" : "最终答案 · R1";
-    if (amended) {
-      hint = reused
-        ? "NVDA 通过了权限和数据版本核验，直接复用。AMD 的旧结果已隔离，只需再读 Intel。"
-        : "NVDA 的旧数据未通过复核，已重新读取。AMD 的旧结果已隔离。";
-    } else {
-      hint = "两份原始读取均已通过核验。重新开始后，可以试试中途换成 Intel。";
-    }
-    caption = amended ? "新目标只采用 NVDA 和 Intel 的数据。" : "本次没有改口，采用 NVDA 和 AMD 的数据。";
+    hint = amended
+      ? `${second} 的读取已取消。改口后查询了 ${result.receipts.map(r => r.call.name).join("、")}。`
+      : "两份原始读取均已通过核验。重新开始后，可以试试中途更换公司。";
+    caption = "答案已根据当前目标的两份财报核验。";
   } else if (phase === "error") {
     step = "未生成答案";
     prompt = detail ? "无法继续演示。" : "无法连接本机演示。";
@@ -116,7 +112,7 @@ function render({phase, events: trace = [], result = null, detail = ""}) {
   } else if (phase !== "running") {
     step = "未生成答案";
     prompt = "本次会话已停止。";
-    hint = "请重新开始，等待 NVDA 返回后选择下一步。";
+    hint = "请重新开始，等待第一份财报返回后选择下一步。";
     caption = result?.reason === "DEADLINE" ? "已达到 10 分钟会话时限。" : "未通过最终核验。";
   }
 
@@ -166,13 +162,19 @@ async function update(action = "") {
       release(run);
       run = null;
       render({phase: "running"});
-      const {run_id} = await api("/api/runs", "POST");
+      for (const select of choices) {
+        select.hidden = true;
+        select.nextElementSibling.hidden = false;
+      }
+      const [first, second] = choices.map(select => select.value);
+      const {run_id} = await api("/api/runs?" + new URLSearchParams({first, second}), "POST");
       const path = "/api/runs/" + run_id;
       if (ticket !== request) return release(path);
       run = path;
       action = "";
     }
-    const snapshot = action ? await api(run + "/" + action, "POST") : await api(run);
+    const query = action === "amend" ? "?" + new URLSearchParams({replacement: choices[2].value}) : "";
+    const snapshot = action ? await api(run + "/" + action + query, "POST") : await api(run);
     if (ticket !== request) return;
     const previous = byId("phase").dataset.phase;
     if (snapshot.phase !== previous || snapshot.events.length !== events.length || action ||
@@ -190,6 +192,30 @@ async function update(action = "") {
     render({phase: "error", events, detail: error.detail});
   }
 }
+
+const choices = [...document.querySelectorAll("#reads select")];
+const goal = (a, b) => `计算 ${a} 和 ${b} 的 2025 年平均营收。`;
+
+function configure() {
+  for (const select of choices) {
+    select.nextElementSibling.textContent = select.value;
+  }
+  byId("prompt").textContent = goal(choices[0].value, choices[1].value);
+}
+
+api("/api/companies").then(names => {
+  choices.forEach((select, index) => {
+    for (const name of names) select.add(new Option(name, name));
+    select.selectedIndex = index;
+    select.onchange = () => {
+      const other = choices.find(item => item !== select && item.value === select.value);
+      if (other) other.value = select.nextElementSibling.textContent;
+      configure();
+    };
+  });
+  configure();
+  byId("start").disabled = false;
+}).catch(() => { byId("hint").textContent = "无法加载公司列表，请刷新页面重试。"; });
 
 byId("start").onclick = byId("restart").onclick = () => update("start");
 byId("amend").onclick = () => update("amend");

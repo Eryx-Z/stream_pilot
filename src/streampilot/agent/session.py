@@ -66,7 +66,6 @@ class Agent[Model]:
             raise ValueError(
                 "async_prefill requires context_mode='append' and VllmChat"
             )
-        self._reuse = any(tool.reuse is not None for tool in self._tools.values())
         self._instructions = instructions
         self._options = {
             "verify": verify,
@@ -90,7 +89,6 @@ class Agent[Model]:
         tools = deepcopy(self._catalog)
         options = {
             "instructions": self._instructions,
-            "reuse": self._reuse,
             "write": None
             if write is None
             else {"name": write.name, "description": write.description},
@@ -123,7 +121,7 @@ class Session:
         return self._runtime.revise(message)
 
     def amend(self, message: str) -> int:
-        """Append an edit. Only explicitly revalidated reads can survive."""
+        """Append an edit, preserving answered questions and historical receipts."""
         return self._runtime.amend(message)
 
     def cancel(self) -> None:

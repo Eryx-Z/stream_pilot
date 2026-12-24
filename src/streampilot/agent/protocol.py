@@ -62,14 +62,6 @@ class Receipt:
 
 
 @dataclass(frozen=True, slots=True)
-class Evidence:
-    """An earlier successful read. Never doubles as a receipt of the current goal."""
-
-    origin_revision: int
-    receipt: Receipt
-
-
-@dataclass(frozen=True, slots=True)
 class WriteOutcome:
     """A journal observation. Even a withdrawn operation can have a real effect."""
 
@@ -88,6 +80,7 @@ class Clarification:
     seq: int
     question: str
     reply: str
+    after_amendments: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,10 +95,11 @@ class Turn:
     pending: tuple[Pending, ...]
     clarifications: tuple[Clarification, ...]
     amendments: tuple[str, ...] = ()
-    retained: tuple[Evidence, ...] = ()
     write: WriteOutcome | None = None
     progress: dict[str, str] | None = None
     incomplete: Incomplete | None = None
+    # Earlier revisions of this goal, never current read or authorization records.
+    previous_receipts: tuple[Receipt, ...] = ()
 
 
 class ModelAdapter(Protocol):
@@ -123,7 +117,6 @@ class ModelProtocol[Model](Protocol):
         tools: list[dict],
         *,
         instructions: str,
-        reuse: bool,
         write: dict[str, str] | None,
     ) -> ModelAdapter: ...
 
@@ -137,7 +130,6 @@ class ReadTool:
     allow_repeated: bool = field(default=False, kw_only=True)
     description: str = field(default="", kw_only=True)
     parameters: dict[str, JSON] | None = field(default=None, kw_only=True)
-    reuse: Callable[[Turn, Evidence], bool] | None = field(default=None, kw_only=True)
     # Opt in per read with (task ID, dependency version). None permits execution.
     deduplicate: Callable[[Turn, ToolCall], tuple[str, str] | None] | None = field(
         default=None, kw_only=True
@@ -162,7 +154,6 @@ class Result:
     text: str | None
     receipts: tuple[Receipt, ...]
     events: tuple[Event, ...]
-    retained: tuple[Evidence, ...] = ()
     write: WriteOutcome | None = None
 
 

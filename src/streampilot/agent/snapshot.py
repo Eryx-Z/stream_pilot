@@ -38,11 +38,27 @@ def snapshot(turn: Turn) -> dict:
         "goal": turn.messages[0],
         "amendments": list(turn.amendments),
         "clarifications": [
-            {"question": q.question, "reply": q.reply} for q in turn.clarifications
+            {
+                "question": q.question,
+                "reply": q.reply,
+                **(
+                    {"after_amendments": q.after_amendments}
+                    if q.after_amendments
+                    else {}
+                ),
+            }
+            for q in turn.clarifications
         ],
         "pending": [asdict(p) for p in turn.pending],
-        "receipts": [asdict(r) for r in turn.receipts],
+        "receipts": [asdict(r) for r in (*turn.previous_receipts, *turn.receipts)],
     }
+    if turn.previous_receipts:
+        context["previous_call_ids"] = [r.call_id for r in turn.previous_receipts]
+        context["history_note"] = (
+            "Calls in previous_call_ids predate the current amendment. "
+            "Use their data if still relevant, or request a fresh read if needed. "
+            "They do not count as current reads for required steps or references."
+        )
     if turn.incomplete is not None:
         context["finish_feedback"] = {
             "missing": list(turn.incomplete.missing),
@@ -50,8 +66,6 @@ def snapshot(turn: Turn) -> dict:
         }
     if turn.progress is not None:
         context["progress"] = {"revision": turn.revision, "tasks": dict(turn.progress)}
-    if turn.retained:
-        context["retained"] = [asdict(e) for e in turn.retained]
     if turn.write:
         context["write"] = {
             "call_id": turn.write.call_id,

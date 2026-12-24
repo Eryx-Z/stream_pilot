@@ -21,14 +21,14 @@ PAIRED_TIMES = ("elapsed_ms", "edit_ms", "resume_ms", "proposal_ms", "post_ms")
 
 
 async def audit(row, data, events, capture=None):
-    """Reconstruct every request from same-revision receipts only, without executing tools."""
+    """Reconstruct accepted inputs without executing tools, including pre-edit history."""
     job = row["job"]
     calls = {c["id"]: c for c in row["calls"]}
     if len(calls) != len(row["calls"]):
         raise ValueError("duplicate call ID")
     registry = bench.tools(job, data, None)
     messages = (bench.goal(job["initial"]),)
-    receipts, drafts, seen = [], [], set()
+    previous, receipts, drafts, seen = [], [], [], set()
     pending = {}
     started = iter(row["turns"])
 
@@ -54,6 +54,11 @@ async def audit(row, data, events, capture=None):
                 if kind == "user.revision"
                 else messages + (bench.edit(job),)
             )
+            # Earlier archives cleared all receipts on both kinds of edit.
+            if kind == "user.amendment" and row.get("amend_history"):
+                previous.extend(receipts)
+            else:
+                previous.clear()
             receipts = []
         elif kind == "inference.started":
             if pending:
@@ -76,6 +81,7 @@ async def audit(row, data, events, capture=None):
                 (),
                 (),
                 amendments=messages[1:],
+                previous_receipts=tuple(previous),
             )
             view = replace(turn, progress=bench.progress(turn).states(turn))
             frames = [frame async for frame in generate(view)]

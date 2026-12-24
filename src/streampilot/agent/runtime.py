@@ -17,7 +17,6 @@ from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
     Clarification,
     Event,
-    Evidence,
     Finish,
     Incomplete,
     ModelAdapter,
@@ -114,6 +113,7 @@ class AgentRuntime:
         self._write: WriteOutcome | None = None
         self._settling: asyncio.Task | None = None
         self._handing_off = self._withdrawal_failed = False
+        self._write_unconfirmed = False
         self._limits = limits if limits is not None else Limits()
         self._partial = wake_on_partial
         self._partial_grace = partial_grace_s
@@ -126,12 +126,11 @@ class AgentRuntime:
         self._loop = None
         self._closed = self._cancelled = False
         self._revision = 1
-        self._instructions: list[str] = []
+        self._messages: list[str] = []
+        self._amendments: list[str] = []
+        self._previous_receipts: list[Receipt] = []
         self._clarifications = []
         self._receipts: list[Receipt] = []
-        self._retained: tuple[Evidence, ...] = ()
-        self._candidates: tuple[Evidence, ...] = ()
-        self._invalidated: str | None = None
         self._input_seq = self._consumed = 0
         self._feedback: Incomplete | None = None
         self._reported: set[frozenset[str]] = set()
@@ -141,6 +140,7 @@ class AgentRuntime:
         self._ready: deque[_Read] = deque()
         self._pending: dict[str, Pending] = {}
         self._running: dict[str, asyncio.Task] = {}
+        self._retiring: set[asyncio.Task] = set()
         self._events: list[Event] = []
         self._changed = asyncio.Event()
 
@@ -202,7 +202,6 @@ class AgentRuntime:
         # One background request at a time. Never compete with a ready turn.
         if (
             self._requests >= self._limits.max_requests
-            or self._retained
             or self._cancelled
             or len(self._receipts) <= self._warm_until
             or (self._warming and not self._warming.done())
@@ -239,7 +238,7 @@ class AgentRuntime:
         return self._edit(message, replace=True)
 
     def amend(self, message: str) -> int:
-        """Append an instruction. Never infer which parts of the old goal survive."""
+        """Append an instruction, keeping answered questions and prior observations."""
         return self._edit(message, replace=False)
 
     def _edit(self, message: str, *, replace: bool) -> int:
@@ -248,27 +247,22 @@ class AgentRuntime:
         previous = self._revision
         self._revision += 1
         self._question = None
-        # A coalesced revision which never checked its candidates grants
-        # nothing to its successor. Replacement never crosses goal boundaries.
-        self._candidates = ()
-        if not replace and not self._invalidated:
-            self._candidates = self._retained + tuple(
-                Evidence(previous, r)
-                for r in self._receipts
-                if r.error is None and self._tools[r.call.name].reuse is not None
-            )
-        self._retained = ()
-        self._invalidated = None
-        # Even a deadline between acceptance and application must not return
-        # previous evidence under the new revision.
+        self._write_unconfirmed = False
+        # Preserve accepted inputs in arrival order even if several edits
+        # coalesce. History never counts as a read in the new revision.
+        if replace:
+            self._messages.clear()
+            self._amendments.clear()
+            self._clarifications.clear()
+            self._previous_receipts.clear()
+        else:
+            self._amendments.append(message)
+            self._previous_receipts.extend(self._receipts)
+        self._messages.append(message)
         self._receipts.clear()
+        self._read_keys.clear()
         self._feedback = None
         self._reported.clear()
-        self._clarifications.clear()
-        # Preserve same-tick amendments even when older queued revisions coalesce.
-        if replace:
-            self._instructions.clear()
-        self._instructions.append(message)
         self._user("user.revision" if replace else "user.amendment")
         self._withdraw()
         self._discard_pending("REVISION", previous)
@@ -293,8 +287,11 @@ class AgentRuntime:
         ):
             raise ValueError("question is no longer open")
         self._message(message)
+        self._messages.append(message)
         self._clarifications.append(
-            Clarification(question_seq, self._question.detail, message)
+            Clarification(
+                question_seq, self._question.detail, message, len(self._amendments)
+            )
         )
         self._question = None
         self._user("user.reply")
@@ -309,7 +306,7 @@ class AgentRuntime:
 
     def _valid(self, turn):
         return (
-            not self._invalidated
+            not self._write_unconfirmed
             and self._current(turn.revision)
             and (
                 not self._active
@@ -318,59 +315,19 @@ class AgentRuntime:
             )
         )
 
-    def _may_reuse(self, turn: Turn, evidence: Evidence) -> bool:
-        # Re-evaluate from instructions and new clarifications alone. Candidates
-        # cannot authorize themselves, each other or a dependent read.
-        scope = replace(turn, receipts=(), pending=(), retained=())
-        call = evidence.receipt.call
-        tool = self._tools[call.name]
-        try:
-            return (
-                tool.authorize(deepcopy(scope), deepcopy(call)) is True
-                and self._current(turn.revision)
-                and tool.reuse(deepcopy(scope), deepcopy(evidence)) is True
-            )
-        except (Exception, asyncio.CancelledError):  # noqa: BLE001
-            return False
-
-    def _recover(self, turn: Turn) -> Turn | None:
-        candidates, self._candidates = self._candidates, ()
-        accepted = []
-        decisions = []
-        for item in candidates:
-            approved = self._may_reuse(turn, item)
-            if not self._current(turn.revision):
-                return None
-            decisions.append((item.receipt.call_id, approved))
-            if approved:
-                accepted.append(item)
-        for source, approved in decisions:
-            kind = "evidence.reused" if approved else "evidence.rejected"
-            self._input_seq = self._log(kind, source).seq
-        self._retained = tuple(accepted)
-        return replace(turn, retained=self._retained, input_seq=self._input_seq)
-
-    def _check_evidence(self, turn: Turn) -> bool:
+    def _check_turn(self, turn: Turn) -> bool:
+        if turn.write is None:
+            return self._valid(turn)
         if not self._valid(turn):
             return False
-        if turn.write and not self._binding.current(turn.write):
-            self._invalidated = "WRITE_UNCONFIRMED"
+        if not self._binding.current(turn.write):
+            self._write_unconfirmed = True
             return False
-        for item in turn.retained:
-            approved = self._may_reuse(turn, item)
-            if not self._current(turn.revision):
-                return False
-            if not approved:
-                # Subsequent reads may already depend on this observation.
-                # Without dependency declarations we cannot safely prune them.
-                self._invalidated = "EVIDENCE_INVALIDATED"
-                self._retained = ()
-                self._log("evidence.invalidated", item.receipt.call_id)
-                return False
+        # Journal access can consume the rest of the deadline.
         return self._valid(turn)
 
     async def _generate(self, turn):
-        if not self._check_evidence(turn):
+        if not self._check_turn(turn):
             return
         # Model-only metadata must never feed back into authorization or verification.
         view = replace(deepcopy(turn), incomplete=self._feedback)
@@ -379,7 +336,7 @@ class AgentRuntime:
             scope = self._progress(deepcopy(turn))
             if scope is not None:
                 view = replace(view, progress=scope.states(deepcopy(turn)))
-            if not self._check_evidence(turn):
+            if not self._check_turn(turn):
                 return
         stream = self._model(view)
         try:
@@ -399,18 +356,18 @@ class AgentRuntime:
     async def _read(self, work, deadline):
         turn, call = work.turn, work.call
         tool = self._tools.get(call.name)
-        if not self._check_evidence(turn) or self._loop.time() >= deadline:
+        if not self._check_turn(turn) or self._loop.time() >= deadline:
             return
         if not tool or tool.authorize(deepcopy(turn), deepcopy(call)) is not True:
             return Receipt(work.id, call, error="DENIED")
         key = read_key(tool, turn, call)
         # No suspension between the final revision check and adapter entry.
-        if not self._check_evidence(turn) or self._loop.time() >= deadline:
+        if not self._check_turn(turn) or self._loop.time() >= deadline:
             return
         if key is not None:
             # Only suppress a result already visible to this inference. A pending,
             # rejected or failed call is never proof of a reusable result.
-            for receipt in (*turn.receipts, *(e.receipt for e in turn.retained)):
+            for receipt in turn.receipts:
                 if (
                     receipt.error is None
                     and self._read_keys.get(receipt.call_id) == key
@@ -441,7 +398,7 @@ class AgentRuntime:
         def expire():
             # Logical timeout and physical retirement are different events. A
             # slow or failing finally block must not swallow the timeout.
-            if not task.done():
+            if not task.done() and source in self._running:
                 self._post("timeout", turn.revision, source)
                 task.cancel()
 
@@ -449,6 +406,8 @@ class AgentRuntime:
             # A task cancelled before entering its coroutine also frees its slot.
             timer.cancel()
             error = asyncio.CancelledError() if task.cancelled() else task.exception()
+            if source not in self._running:
+                return  # Superseded inference, already logically closed.
             if error is None:
                 value = task.result()
                 outcome = "completed"
@@ -486,19 +445,15 @@ class AgentRuntime:
             self._revision,
             f"m{self._requests + 1}",
             self._input_seq,
-            (*self._instructions, *(q.reply for q in self._clarifications)),
+            tuple(self._messages),
             tuple(self._receipts),
             tuple(self._pending.values()),
             tuple(self._clarifications),
-            tuple(self._instructions[1:]),
-            self._retained,
+            tuple(self._amendments),
             self._write,
+            previous_receipts=tuple(self._previous_receipts),
         )
-        if self._candidates:
-            turn = self._recover(turn)
-            if turn is None:
-                return
-        elif not self._check_evidence(turn):
+        if not self._check_turn(turn):
             return
         self._requests += 1
         self._consumed = self._input_seq
@@ -567,14 +522,13 @@ class AgentRuntime:
             self._withdraw()
         if self._withdrawal_failed and reason != "CANCELLED":
             reason, text = "WRITE_WITHDRAWAL_FAILED", None
-        if text is None:
-            self._retained = ()
-            if (
-                self._write
-                and not self._write.residual
-                and self._binding.residual(self._write)
-            ):
-                self._write = replace(self._write, residual=True)
+        if (
+            text is None
+            and self._write
+            and not self._write.residual
+            and self._binding.residual(self._write)
+        ):
+            self._write = replace(self._write, residual=True)
         status = (
             "COMPLETED"
             if text is not None
@@ -592,7 +546,6 @@ class AgentRuntime:
             text,
             tuple(self._receipts),
             tuple(self._events),
-            self._retained,
             self._write,
         )
 
@@ -617,7 +570,7 @@ class AgentRuntime:
             )
         except (Exception, asyncio.CancelledError):  # noqa: BLE001
             approved = False
-        if not self._check_evidence(turn):
+        if not self._check_turn(turn):
             return None
         if not approved:
             return self._terminal("WRITE_DENIED")
@@ -684,7 +637,7 @@ class AgentRuntime:
             return None
         if not stream.text.strip():
             return self._terminal("EMPTY_TEXT")
-        if not self._check_evidence(turn):
+        if not self._check_turn(turn):
             return None
         if stream.question:
             self._question = self._log("question", turn.inference_id, stream.text)
@@ -695,7 +648,7 @@ class AgentRuntime:
             verdict = self._verify(deepcopy(turn), stream.text)
         except (Exception, asyncio.CancelledError):  # noqa: BLE001
             verdict = False
-        if not self._check_evidence(turn):
+        if not self._check_turn(turn):
             return None
         if verdict is True:
             return self._terminal("VERIFIED", stream.text)
@@ -721,6 +674,17 @@ class AgentRuntime:
             if kind in ("user.revision", "user.amendment"):
                 for task in self._running.values():
                     task.cancel()
+                # Release the inference slot now. Reads still count against
+                # the concurrency limit until the adapter actually exits.
+                if self._active:
+                    turn = self._active.turn
+                    self._active = None
+                    task = self._running.pop(turn.inference_id)
+                    self._retiring.add(task)
+                    task.add_done_callback(self._retiring.discard)
+                    self._log(
+                        "inference.discarded", turn.inference_id, revision=turn.revision
+                    )
                 if self._write and not self._settling:
                     return self._terminal("WRITE_SUPERSEDED")
             self._input_seq = value
@@ -797,8 +761,8 @@ class AgentRuntime:
                 return self._terminal(
                     "CANCELLED" if self._cancelled else "WRITE_WITHDRAWAL_FAILED"
                 )
-            if self._invalidated:
-                return self._terminal(self._invalidated)
+            if self._write_unconfirmed:
+                return self._terminal("WRITE_UNCONFIRMED")
             self._dispatch()
             if self._queue.empty():
                 wake_at = self._deadline
@@ -881,7 +845,7 @@ class AgentRuntime:
         self._deadline = self._loop.time() + timeout
         if self._action:
             self._binding = Binding(self._action, int(timeout * 1e9))
-        self._instructions.append(message)
+        self._messages.append(message)
         self._user("user.message")
 
     async def _serve(self) -> Result:
@@ -898,7 +862,7 @@ class AgentRuntime:
                 await self._end_check()
             self._closed = True
             self._changed.set()
-            tasks = tuple(self._running.values())
+            tasks = (*self._running.values(), *self._retiring)
             if self._warming is not None:
                 tasks += (self._warming,)
             self._running.clear()

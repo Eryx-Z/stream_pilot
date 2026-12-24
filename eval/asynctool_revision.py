@@ -10,6 +10,7 @@ from pathlib import Path
 
 from agent_02 import record
 from architecture_load import transport
+from archived_sdk.agent import Agent, ReadTool, TaskProgress
 from handoff_study import idle_server
 from stream_benchmark import (
     INSTRUCTIONS,
@@ -22,7 +23,6 @@ from stream_benchmark import (
 )
 from stream_trial import ROOT, calculate, checksum, seal, sources, tool_rng
 
-from streampilot.agent import Agent, TaskProgress
 from streampilot.agent.local import options
 from streampilot.asynctool.policy import _invocation
 from streampilot.benchmarks import SOURCES
@@ -131,8 +131,13 @@ async def run(
                 and evidence.receipt.call.arguments["task_id"] == keep
             )
 
-        return replace(
-            tool, authorize=grant, reuse=retain, deduplicate=identity if dedup else None
+        return ReadTool(
+            tool.execute,
+            grant,
+            description=tool.description,
+            parameters=tool.parameters,
+            reuse=retain,
+            deduplicate=identity if dedup else None,
         )
 
     def declared(turn, text):

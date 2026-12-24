@@ -8,7 +8,6 @@ from streampilot import (
     Agent,
     Finish,
     ProposalProtocol,
-    ReadTool,
     Text,
     ToolCall,
     read_tool,
@@ -33,7 +32,7 @@ def inspect(result):
         "revision": result.revision,
         "reads": sum(e.kind == "tool.started" for e in events),
         "discarded": sum(e.kind == "tool.discarded" for e in events),
-        "retained": len(result.retained),
+        "retained": sum(e.kind == "evidence.reused" for e in events),
         "rejected": sum(e.kind == "evidence.rejected" for e in events),
         "receipts": len(result.receipts),
     }
@@ -189,6 +188,10 @@ async def isolation():
 
 
 async def reuse(mode):
+    # Only these historical rows require the retired read policy API.
+    from archived_sdk.agent import Agent, Finish, ReadTool, Text, ToolCall
+    from archived_sdk.sdk import ProposalProtocol
+
     version = 1
     accessed, inspected, observed = [], [], []
 
@@ -217,7 +220,10 @@ async def reuse(mode):
             yield Finish()
 
     tool = ReadTool(read, grant, reuse=None if mode == "no_policy" else allow)
-    async with agent(model, tool).start("A", timeout=5) as session:
+    legacy = Agent(
+        model, {"get": tool}, protocol=ProposalProtocol(), verify=lambda *_: True
+    )
+    async with legacy.start("A", timeout=5) as session:
         async for event in session.events():
             if event.kind == "question":
                 if mode == "changed":

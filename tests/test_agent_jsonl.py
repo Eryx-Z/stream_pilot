@@ -8,7 +8,6 @@ import pytest
 from streampilot.agent.jsonl import JsonlProtocol
 from streampilot.agent.protocol import (
     Clarification,
-    Evidence,
     Finish,
     Pending,
     ReadTool,
@@ -32,8 +31,7 @@ def test_snapshot_includes_only_public_inputs_and_detaches_read_data():
         amendments=("edit",),
         clarifications=(Clarification(9, "unit?", "reply"),),
         pending=(Pending("b", ToolCall("wait")),),
-        receipts=(Receipt("c", ToolCall("probe"), error="DENIED"),),
-        retained=(Evidence(1, read),),
+        receipts=(Receipt("c", ToolCall("probe"), error="DENIED"), read),
     )
     data = snapshot(turn)
     assert data == {
@@ -47,21 +45,16 @@ def test_snapshot_includes_only_public_inputs_and_detaches_read_data():
                 "call": {"name": "probe", "arguments": {}},
                 "value": None,
                 "error": "DENIED",
-            }
-        ],
-        "retained": [
+            },
             {
-                "origin_revision": 1,
-                "receipt": {
-                    "call_id": "a",
-                    "call": {"name": "get", "arguments": {"key": 1}},
-                    "value": {"items": [2]},
-                    "error": None,
-                },
-            }
+                "call_id": "a",
+                "call": {"name": "get", "arguments": {"key": 1}},
+                "value": {"items": [2]},
+                "error": None,
+            },
         ],
     }
-    data["retained"][0]["receipt"]["value"]["items"].clear()
+    data["receipts"][1]["value"]["items"].clear()
     assert read.value == {"items": [2]}
 
 
@@ -98,7 +91,6 @@ async def test_jsonl_rebuilds_prompt_for_available_confirmed_and_withdrawn_actio
         chat,
         [],
         instructions="Keep it short.",
-        reuse=True,
         write={"name": "send", "description": "Approved delivery"},
     )
     outcome = WriteOutcome(1, "a", "send", "private", "attempt", "APPLIED", ("alert",))
@@ -115,8 +107,7 @@ async def test_jsonl_rebuilds_prompt_for_available_confirmed_and_withdrawn_actio
         '"pending": [], "receipts": []}'
     )
     base = revised[0]["content"]
-    assert "\nTools\n[]\nThe optional retained list" in base
-    assert base.endswith("\nApplication instructions\nKeep it short.")
+    assert base.endswith("\nTools\n[]\nApplication instructions\nKeep it short.")
     assert first[0]["content"].startswith(base)
     assert first[0]["content"].endswith(
         '\nAction\n{"description": "Approved delivery", "name": "send"}'
@@ -142,7 +133,7 @@ async def test_jsonl_closes_chat_when_consumer_stops_early():
         finally:
             closed = True
 
-    generate = JsonlProtocol().bind(chat, [], instructions="", reuse=False, write=None)
+    generate = JsonlProtocol().bind(chat, [], instructions="", write=None)
     stream = generate(INITIAL)
     assert await anext(stream) == ToolCall("get")
     await stream.aclose()

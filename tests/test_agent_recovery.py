@@ -1,7 +1,8 @@
-"""Reuse requires a trusted application decision. A model cannot mint evidence."""
+"""Edits start a new set of reads. Historical v1 traces remain replayable."""
 
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 
@@ -9,7 +10,6 @@ from streampilot.agent import (
     Agent,
     AgentRuntime,
     Finish,
-    Limits,
     ReadTool,
     Text,
     ToolCall,
@@ -18,269 +18,164 @@ from streampilot.agent import (
 )
 
 
-async def exercise(runtime, *controls):
+async def exercise(runtime, edits):
     async with asyncio.timeout(2):
         job = asyncio.create_task(runtime.run("α", timeout=1.5))
-        prompts = iter(controls)
         async for event in runtime.listen():
             if event.kind == "question":
-                for control in next(prompts):
-                    getattr(runtime, control)("β")
+                for control, message in edits:
+                    getattr(runtime, control)(message)
         return await job
 
 
-async def test_retention_preserves_origin_without_implicitly_granting_access():
-    calls, snapshots, approvals = [], [], []
+@pytest.mark.parametrize(
+    "edits, expected",
+    [
+        ([("revise", "β")], ("β",)),
+        ([("amend", "β")], ("α", "β")),
+        ([("amend", "β"), ("amend", "γ")], ("α", "β", "γ")),
+        ([("amend", "β"), ("revise", "γ"), ("amend", "δ")], ("γ", "δ")),
+    ],
+)
+async def test_amend_keeps_history_and_revise_forgets_it(edits, expected):
+    turns = []
 
     async def model(turn):
-        snapshots.append(turn)
-        if turn.revision == 1 and not turn.receipts:
-            yield ToolCall("A", {"k": ["private"]})
-            yield ToolCall("A", {"k": ["other"]})
-        elif turn.revision < 3:
-            yield Text("?", question=True)
-        elif not turn.receipts:
-            yield ToolCall("B")
-        else:
+        turns.append(turn)
+        if turn.revision > 1:
             yield Text("ok")
             yield Finish()
+        elif turn.receipts:
+            yield Text("?", question=True)
+        else:
+            yield ToolCall("lookup", {"key": turn.messages[0]})
 
-    async def lookup(call):
-        calls.append(call)
-        return {"status": False, "x": ["0"]}
+    async def read(call):
+        return "private"
 
-    def reuse(turn, evidence):
-        assert not (turn.receipts or turn.retained or turn.pending)
-        approvals.append((turn.revision, evidence.origin_revision))
-        key = evidence.receipt.call.arguments["k"].pop()
-        evidence.receipt.value["x"].clear()
-        return key == "private"
-
-    def verify(turn, answer):
-        return turn.receipts[0].error == "DENIED" and turn.retained[0].receipt.value[
-            "x"
-        ] == ["0"]
-
-    runtime = AgentRuntime(
-        model,
-        {
-            "A": ReadTool(lookup, lambda t, c: True, reuse=reuse),
-            "B": ReadTool(
-                lookup, lambda t, c: any(r.call.name == "A" for r in t.receipts)
-            ),
-        },
-        verify=verify,
-        limits=Limits(max_tools=3),
+    result = await exercise(
+        AgentRuntime(
+            model,
+            {"lookup": ReadTool(read, lambda *_: True)},
+            verify=lambda turn, text: not turn.receipts,
+        ),
+        edits,
     )
-    result = await exercise(runtime, ["amend"], ["amend"])
-    assert result.status == "COMPLETED" and len(calls) == 2
-    assert len(result.retained) == 1 and len(result.receipts) == 1
-    saved = result.retained[0]
-    assert saved.origin_revision == 1
-    assert saved.receipt.call.arguments == {"k": ["private"]}
-    assert saved.receipt.call_id == "m1.t1"
-    assert all(origin == 1 for revision, origin in approvals)
-    assert snapshots[2].retained == snapshots[3].retained == result.retained
+    assert result.text == "ok" and not result.receipts
+    assert [t.revision for t in turns] == [1, 1, len(edits) + 1]
+    assert turns[1].receipts[0].value == "private"
+    assert turns[2].messages == expected and turns[2].amendments == expected[1:]
+    assert turns[2].receipts == turns[2].pending == ()
+    replaced = any(control == "revise" for control, _ in edits)
+    assert turns[2].previous_receipts == (() if replaced else turns[1].receipts)
     trace = dump_trace(result)
     assert "private" not in trace
-    events = replay_trace(trace)
-    assert [(e.revision, e.source) for e in events if e.kind == "evidence.reused"] == [
-        (2, "m1.t1"),
-        (3, "m1.t1"),
-    ]
-    assert sum(e.kind == "tool.completed" for e in events) == 2
-    assert sum(e.kind == "evidence.rejected" for e in events) == 1
+    assert not any(e.kind.startswith("evidence.") for e in replay_trace(trace))
 
 
-def scenario(*, reuse, authorize=lambda t, c: True, read=None, revisions=2, count=1):
+@pytest.mark.parametrize("control", ["amend", "revise"])
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_identical_call_requires_fresh_permission_and_execution(control, allowed):
+    grants, calls = [], []
+
     async def model(turn):
-        if turn.revision == 1 and not turn.receipts:
-            for i in range(count):
-                yield ToolCall("κ")
-        elif turn.revision < revisions:
+        if not turn.receipts:
+            yield ToolCall("read", {"id": "κ"})
+        elif turn.revision == 1:
             yield Text("?", question=True)
         else:
             yield Text("ok")
             yield Finish()
 
-    async def default(call):
-        return None
-
-    return AgentRuntime(
-        model,
-        {"κ": ReadTool(read or default, authorize, reuse=reuse, allow_repeated=True)},
-        verify=lambda t, s: True,
-    )
-
-
-@pytest.mark.parametrize(
-    "reason",
-    ["missing", "revoked", "denied", "exception", "truthy", "failed", "timeout"],
-)
-async def test_no_implicit_permission_or_resurrection(reason):
-    inspected = []
-
-    def reuse(turn, evidence):
-        inspected.append(turn.revision)
-        if reason == "exception":
-            raise ValueError("private")
-        return 1 if reason == "truthy" else True
-
-    def authorize(turn, call):
-        return not ((turn.revision == 2 and reason == "revoked") or reason == "denied")
-
     async def read(call):
-        if reason == "failed":
-            raise ValueError
-        if reason == "timeout":
-            raise TimeoutError
-        return 5
+        calls.append(call)
+        return len(calls)
 
-    runtime = scenario(
-        reuse=None if reason == "missing" else reuse,
-        authorize=authorize,
-        read=read,
-        revisions=3,
+    def grant(turn, call):
+        grants.append((turn.revision, turn.receipts))
+        return turn.revision == 1 or allowed
+
+    tool = ReadTool(read, grant, deduplicate=lambda *_: ("κ", "v1"))
+    result = await exercise(
+        AgentRuntime(model, {"read": tool}, verify=lambda *_: True),
+        [(control, "try again")],
     )
-    result = await exercise(runtime, ["amend"], ["amend"])
-    assert result.text == "ok" and not result.retained and not result.receipts
-    assert inspected == ([2] if reason in ("exception", "truthy") else [])
-    assert "private" not in dump_trace(result)
-    replay_trace(dump_trace(result))
-
-
-@pytest.mark.parametrize(
-    "commands", [["revise"], ["amend", "revise", "amend"], ["amend", "amend"]]
-)
-async def test_replacement_or_skipped_version_clears_evidence(commands):
-    inspected = []
-
-    def reuse(turn, evidence):
-        inspected.append(evidence)
-        return True
-
-    runtime = scenario(reuse=reuse)
-    result = await exercise(runtime, commands)
-    assert result.text == "ok" and not inspected and not result.retained
-    replay_trace(dump_trace(result))
-
-
-@pytest.mark.parametrize("action", ["cancel", "revise", "amend"])
-async def test_control_from_callback_cannot_reintroduce_old_receipt(action):
-    def decide(turn, evidence):
-        if action == "cancel":
-            runtime.cancel()
-        else:
-            getattr(runtime, action)("changed")
-        return True
-
-    runtime = scenario(reuse=decide)
-    result = await exercise(runtime, ["amend"])
-    assert not result.retained and not result.receipts
-    assert result.status == ("CANCELLED" if action == "cancel" else "COMPLETED")
-    assert not any(e.kind == "evidence.reused" for e in result.events)
-    replay_trace(dump_trace(result))
-
-
-async def test_samples_are_distinct_and_json_null_is_a_valid_result():
-    runtime = scenario(reuse=lambda t, e: e.receipt.call_id == "m1.t2", count=2)
-    result = await exercise(runtime, ["amend"])
-    assert len(result.retained) == 1
-    saved = result.retained[0].receipt
-    assert saved.call_id == "m1.t2" and saved.value is None
-    replay_trace(dump_trace(result))
-
-
-@pytest.mark.parametrize("at", ["read", "finish", "question", "new_turn"])
-async def test_withdrawn_evidence_cannot_drive_a_tool_question_or_answer(at):
-    enabled, delivered, verified = True, [], []
-    authorized = []
-
-    async def read(call):
-        nonlocal enabled
-        delivered.append(call.name)
-        if call.name == "next":
-            enabled = False
-        return [False]
-
-    async def model(turn):
-        nonlocal enabled
-        if turn.revision == 1:
-            if turn.receipts:
-                yield Text("?", question=True)
-            else:
-                yield ToolCall("a")
-        else:
-            if at != "new_turn":
-                enabled = False
-            if at in ("read", "new_turn"):
-                yield ToolCall("next")
-            elif at == "question":
-                yield Text("private?", question=True)
-            else:
-                yield Text("private")
-                yield Finish()
-
-    runtime = AgentRuntime(
-        model,
-        {
-            "a": ReadTool(read, lambda t, c: True, reuse=lambda t, e: enabled),
-            "next": ReadTool(read, lambda t, c: authorized.append(c.name) is None),
-        },
-        verify=lambda t, s: verified.append(s) is None,
+    assert grants == [(1, ()), (2, ())]
+    assert len(calls) == (2 if allowed else 1)
+    assert result.reason == "VERIFIED"
+    (receipt,) = result.receipts
+    assert receipt.call_id == "m3.t1"
+    assert (receipt.value, receipt.error) == (
+        (2, None) if allowed else (None, "DENIED")
     )
-    result = await exercise(runtime, ["amend"])
-    assert result.reason == "EVIDENCE_INVALIDATED"
-    assert not result.text and not result.retained and not verified
-    assert delivered == (["a", "next"] if at == "new_turn" else ["a"])
-    assert authorized == (["next"] if at == "new_turn" else [])
     replay_trace(dump_trace(result))
 
 
-async def test_chat_only_exposes_revalidated_evidence_in_a_separate_field():
-    contexts = []
+@pytest.mark.parametrize("mode", ["snapshot", "append"])
+@pytest.mark.parametrize("edit", ["other repository", "查询项目 β"])
+async def test_chat_amendment_keeps_old_result_and_uses_new_input(mode, edit):
+    prompts, keys = [], []
 
     async def model(messages):
-        contexts.append(json.loads(messages[1]["content"]))
-        if len(contexts) == 1:
-            yield '{"type":"TOOL_CALL","name":"δ","arguments":{}}'
-        elif len(contexts) == 2:
+        raw = messages[1]["content"]
+        prompts.append(raw)
+        if len(prompts) in (1, 3):
+            update = json.loads(raw.split("\n")[-1])
+            view = update.get("append", update)
+            key = (view["amendments"] or [view["goal"]])[-1]
+            yield json.dumps(
+                {"type": "TOOL_CALL", "name": "lookup", "arguments": {"key": key}}
+            )
+        elif len(prompts) == 2:
             yield '{"type":"TEXT","text":"?","question":true}'
         else:
             yield '{"type":"TEXT","text":"ok"}\n{"type":"FINISH"}'
 
     async def read(call):
-        return {"status": False, "error": "x"}
+        keys.append(call.arguments["key"])
+        return "private" if len(keys) == 1 else keys[-1]
 
     async with Agent(
         model,
-        {"δ": ReadTool(read, lambda t, c: True, reuse=lambda t, e: True)},
-        verify=lambda t, s: len(t.retained) == 1,
-    ).start("alpha", timeout=2) as session:
+        {"lookup": ReadTool(read, lambda *_: True)},
+        verify=lambda turn, text: [r.value for r in turn.receipts] == [edit],
+        context_mode=mode,
+    ).start("original", timeout=2) as session:
         async for event in session.events():
             if event.kind == "question":
-                session.amend("edit")
+                session.amend(edit)
         result = await session.result()
-    assert result.text == "ok"
-    assert not contexts[-1]["receipts"] and "retained" not in contexts[1]
-    assert contexts[-1]["retained"] == [
-        {"origin_revision": 1, "receipt": contexts[1]["receipts"][0]}
-    ]
+    assert result.text == "ok" and keys == ["original", edit]
+    assert all(raw.count('"private"') == 1 for raw in prompts[1:])
+    if mode == "append":
+        assert prompts[2].startswith(prompts[1] + "\n")
+        delta = json.loads(prompts[2].split("\n")[-1])["append"]
+        assert delta == {"amendments": [edit], "previous_call_ids": ["m1.t1"]}
+    else:
+        assert json.loads(prompts[2])["previous_call_ids"] == ["m1.t1"]
+    assert [r.value for r in result.receipts] == [edit]
 
 
 @pytest.mark.parametrize(
-    "fault", ["missing", "duplicate", "gap", "not_success", "replacement"]
+    "fault", ["missing", "duplicate", "discarded", "not_success", "replacement"]
 )
-async def test_trace_cannot_invent_reuse(fault):
-    runtime = scenario(reuse=lambda t, e: True, revisions=3)
-    result = await exercise(runtime, ["amend"], ["amend"])
-    doc = json.loads(dump_trace(result))
+def test_historical_trace_cannot_invent_reuse(fault):
+    path = Path(__file__).resolve().parents[1] / "reports" / "m3" / "explicit.jsonl"
+    records = (json.loads(line)["trace"] for line in path.read_text().splitlines())
+    doc = next(
+        record
+        for record in records
+        if any(e["kind"] == "evidence.reused" for e in record["events"])
+    )
+    replay_trace(json.dumps(doc))
     rows = doc["events"]
-    first, _second = [e for e in rows if e["kind"] == "evidence.reused"]
+    first = next(e for e in rows if e["kind"] == "evidence.reused")
     if fault == "missing":
         first["source"] = "m8.t4"
-    elif fault == "gap":
-        first["kind"] = "evidence.rejected"
+    elif fault == "discarded":
+        first["source"] = next(
+            e["source"] for e in rows if e["kind"] == "tool.discarded"
+        )
     elif fault == "duplicate":
         rows.insert(rows.index(first), dict(first))
         for i, row in enumerate(rows, 1):
@@ -289,5 +184,85 @@ async def test_trace_cannot_invent_reuse(fault):
         next(e for e in rows if e["kind"] == "tool.completed")["kind"] = "tool.failed"
     else:
         next(e for e in rows if e["kind"] == "user.amendment")["kind"] = "user.revision"
-    with pytest.raises(ValueError):
+        next(e for e in rows if e["detail"] == "user.amendment")["detail"] = (
+            "user.revision"
+        )
+    with pytest.raises(
+        ValueError, match="evidence requires a previous successful read"
+    ):
         replay_trace(json.dumps(doc))
+
+
+@pytest.mark.parametrize("control", ["amend", "revise"])
+async def test_new_stream_starts_before_old_cleanup_and_ignores_late_frames(control):
+    entered, replacement, cleaned = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    seen = []
+
+    async def model(turn):
+        seen.append(turn.messages)
+        if turn.revision == 1:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                # Cleanup cannot finish until the replacement starts.
+                await replacement.wait()
+                try:
+                    yield ToolCall("late")
+                    yield Text("stale")
+                    yield Finish()
+                finally:
+                    cleaned.set()
+                    raise RuntimeError("late cleanup failure")
+        else:
+            replacement.set()
+            await cleaned.wait()
+            await asyncio.sleep(0)
+            yield Text("ok")
+            yield Finish()
+
+    runtime = AgentRuntime(model, {}, verify=lambda _, text: text == "ok", capacity=1)
+    async with asyncio.timeout(2):
+        task = asyncio.create_task(runtime.run("first", timeout=1))
+        await entered.wait()
+        getattr(runtime, control)("next")
+        result = await task
+    assert result.text == "ok" and not result.receipts
+    assert seen == [("first",), ("first", "next") if control == "amend" else ("next",)]
+    events = replay_trace(dump_trace(result))
+    assert not any(e.kind.startswith("tool.") for e in events)
+    assert [(e.kind, e.source) for e in events if e.kind.startswith("inference.")] == [
+        ("inference.started", "m1"),
+        ("inference.discarded", "m1"),
+        ("inference.started", "m2"),
+        ("inference.completed", "m2"),
+    ]
+
+
+async def test_shutdown_joins_superseded_inference_even_when_cleanup_is_suspended():
+    entered, closing, closed = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def model(turn):
+        if turn.revision == 1:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                closing.set()
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    closed.set()
+        else:
+            await closing.wait()
+            yield Text("ok")
+            yield Finish()
+
+    runtime = AgentRuntime(model, {}, verify=lambda *_: True)
+    async with asyncio.timeout(2):
+        task = asyncio.create_task(runtime.run("first", timeout=1))
+        await entered.wait()
+        runtime.amend("next")
+        result = await task
+    assert result.text == "ok" and closed.is_set()
+    replay_trace(dump_trace(result))

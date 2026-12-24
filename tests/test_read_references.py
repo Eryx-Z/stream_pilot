@@ -76,7 +76,7 @@ async def test_resolved_before_permission_and_execution(native, grant):
     assert result.reason == ("VERIFIED" if grant else "FINISH_REJECTED")
 
 
-async def chain(value, *outputs, references=True, steps=STEPS, fields=None, reuse=None):
+async def chain(value, *outputs, references=True, steps=STEPS, fields=None):
     invoked = []
 
     async def execute(c):
@@ -90,7 +90,7 @@ async def chain(value, *outputs, references=True, steps=STEPS, fields=None, reus
     agent = guarded_agent(
         scripted(*outputs, END),
         {
-            "load": ReadTool(execute, allow, reuse=reuse),
+            "load": ReadTool(execute, allow),
             "use": ReadTool(execute, allow, parameters=fields),
         },
         steps=steps,
@@ -169,13 +169,13 @@ async def test_schema_and_duplicate_checks_use_expanded_arguments():
     assert result.reason == "VERIFIED" and calls == [args([1])]
 
 
-async def test_amendment_cannot_reference_retained_evidence():
+async def test_amendment_cannot_reference_previous_receipt():
     seen = []
 
     async def model(messages):
         view = json.loads(messages[1]["content"])
         if view["amendments"]:
-            seen.append(view["retained"][0]["receipt"]["call_id"])
+            seen.append(view)
             yield use()
         else:
             yield LOAD
@@ -184,7 +184,7 @@ async def test_amendment_cannot_reference_retained_evidence():
         assert c.name == "load"
         return [1]
 
-    tool = ReadTool(execute, allow, reuse=allow)
+    tool = ReadTool(execute, allow)
     agent = guarded_agent(
         model, {"load": tool, "use": tool}, verify=allow, steps=STEPS, references=True
     )
@@ -194,7 +194,10 @@ async def test_amendment_cannot_reference_retained_evidence():
             session.amend("new")
             break
     result = await session.result()
-    assert seen == ["m1.t1"] and result.revision == 2
+    (view,) = seen
+    assert view["previous_call_ids"] == ["m1.t1"]
+    assert view["receipts"][0]["value"] == [1]
+    assert result.revision == 2
     assert result.reason == "INFERENCE_FAILED" and not result.receipts
 
 

@@ -4,7 +4,6 @@ import pytest
 
 from streampilot.agent import (
     AgentRuntime,
-    Evidence,
     Finish,
     Limits,
     Pending,
@@ -35,13 +34,12 @@ def test_states_do_not_interpret_text_or_certify_receipts():
         ),
         (Pending("r3", item("C")), Pending("bad", item([]))),
         (),
-        retained=(Evidence(1, Receipt("r0", item("B"))),),
     )
     assert "progress" not in snapshot(turn)
     scope = TaskProgress(tuple("ABCDE"), lambda c: c.arguments["id"], ("F",), ("E",))
     assert scope.states(turn) == {
         "A": "has_receipts",
-        "B": "has_receipts",
+        "B": "not_started",
         "C": "in_progress",
         "D": "not_started",
         "E": "verified",

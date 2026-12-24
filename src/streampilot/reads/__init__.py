@@ -96,9 +96,9 @@ class _Feedback:
         self.supports_append = getattr(protocol, "supports_append", False)
         self.checks = checks
 
-    def bind(self, model, tools, *, instructions, reuse, write):
+    def bind(self, model, tools, *, instructions, write):
         generate = self.protocol.bind(
-            model, tools, instructions=instructions, reuse=reuse, write=write
+            model, tools, instructions=instructions, write=write
         )
 
         def explain(r):
@@ -170,26 +170,7 @@ def guarded_agent[Model](
                 return False
             return tool.authorize(turn, call) is True
 
-        def revision_key(turn, call):
-            # A Step needs a fresh receipt, even when an older read is visible.
-            scope = tool.deduplicate(turn, call)
-            if scope is None:
-                return None
-            if not isinstance(scope, tuple) or len(scope) != 2:
-                return scope  # Leave invalid keys to the runtime's validation.
-            task, version = scope
-            if not isinstance(version, str) or not version.strip():
-                return scope
-            return task, f"{turn.revision}:{version}"
-
-        return replace(
-            tool,
-            authorize=grant,
-            parameters=parameters,
-            deduplicate=revision_key
-            if scoped and tool.deduplicate is not None
-            else tool.deduplicate,
-        )
+        return replace(tool, authorize=grant, parameters=parameters)
 
     def complete(turn, text):
         succeeded = [r.call for r in turn.receipts if r.error is None]

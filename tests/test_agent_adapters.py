@@ -25,8 +25,8 @@ async def test_adapter_receives_only_declarations_and_binds_once_per_session():
     configs = []
 
     class CustomProtocol:
-        def bind(self, model, tools, *, instructions, reuse, write) -> ModelAdapter:
-            configs.append((tools, instructions, reuse, write))
+        def bind(self, model, tools, *, instructions, write) -> ModelAdapter:
+            configs.append((tools, instructions, write))
             # Local state belongs to one goal and cannot leak into another session.
             count = 0
 
@@ -57,10 +57,10 @@ async def test_adapter_receives_only_declarations_and_binds_once_per_session():
     results = await asyncio.gather(first.result(), second.result())
     assert [r.text for r in results] == ["ONE", "TWO"]
     assert len(configs) == 2
-    for tools, instructions, reuse, write in configs:
+    for tools, instructions, write in configs:
         assert set(tools[0]) == {"name", "description", "parameters", "allow_repeated"}
         assert tools[0]["parameters"]["properties"] == {"query": {"type": "string"}}
-        assert (instructions, reuse, write) == ("Capitalize", False, None)
+        assert (instructions, write) == ("Capitalize", None)
     assert configs[0][0] is not configs[1][0]
 
 
@@ -417,3 +417,44 @@ async def test_revise_closes_the_old_native_stream_and_drops_all_old_items():
     assert goals == ["old", "new"] and closed.is_set()
     assert result.revision == 2 and result.text == "new answer"
     assert "old answer" not in dump_trace(result)
+
+
+async def test_native_amendment_keeps_answered_questions_and_previous_receipts():
+    views = []
+
+    async def model(request):
+        views.append(json.loads(request["input"][0]["content"]))
+        if len(views) == 1:
+            yield completed(call())
+        elif len(views) == 2:
+            yield completed(call(name="ask_user", arguments='{"text":"Which day?"}'))
+        else:
+            yield completed(message("ok"))
+
+    async def read(proposal):
+        return proposal.arguments["key"]
+
+    worker = Agent(
+        model,
+        {"lookup": ReadTool(read, lambda *_: True)},
+        protocol=NativeProtocol(),
+        verify=lambda turn, _: (
+            turn.messages == ("goal", "week", "Monday", "only morning")
+            and not turn.receipts
+            and turn.previous_receipts[0].value == "Ω"
+        ),
+    )
+    async with worker.start("goal", timeout=2) as session:
+        session.amend("week")
+        async for event in session.events():
+            if event.kind == "question":
+                session.reply(event.seq, "Monday")
+                session.amend("only morning")
+        result = await session.result()
+    assert result.text == "ok" and len(views) == 3
+    assert views[-1]["receipts"] == views[1]["receipts"]
+    assert views[-1]["previous_call_ids"] == ["m1.t1"]
+    assert views[-1]["clarifications"] == [
+        {"question": "Which day?", "reply": "Monday", "after_amendments": 1}
+    ]
+    replay_trace(dump_trace(result))

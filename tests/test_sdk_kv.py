@@ -40,7 +40,7 @@ def test_options_are_explicit():
         VllmChat("http://example.com/v1")
 
 
-async def test_append_tracks_only_active_observations():
+async def test_append_preserves_history_across_coalesced_edits_and_resets_on_replacement():
     seen = []
 
     async def chat(messages):
@@ -69,8 +69,22 @@ async def test_append_tracks_only_active_observations():
         progress={"price": "done"},
         incomplete=None,
     )
-    amended = replace(next_turn, revision=2, receipts=(), amendments=("Intel",))
-    revised = replace(first, revision=3, pending=(), progress=None, incomplete=None)
+    amended = replace(
+        next_turn,
+        revision=3,
+        receipts=(),
+        previous_receipts=(receipt,),
+        amendments=("Intel", "latest price"),
+    )
+    # Same goal text, immediately followed by another amendment.
+    revised = replace(
+        first,
+        revision=5,
+        amendments=("today",),
+        pending=(),
+        progress=None,
+        incomplete=None,
+    )
     for turn in (first, next_turn, amended, revised):
         assert len([frame async for frame in model(turn)]) == 2
     assert seen[1].startswith(seen[0] + "\n")
@@ -79,8 +93,12 @@ async def test_append_tracks_only_active_observations():
     assert change["remove"] == {"pending": ["m1.t1"]}
     assert change["set"]["progress"]["tasks"] == {"price": "done"}
     assert change["clear"] == ["finish_feedback"]
-    assert "AMD" not in seen[2] and json.loads(seen[2])["amendments"] == ["Intel"]
-    assert json.loads(seen[3])["amendments"] == []
+    assert seen[2].startswith(seen[1] + "\n") and seen[2].count("AMD") == 1
+    assert json.loads(seen[2].split("\n")[-1])["append"] == {
+        "amendments": ["Intel", "latest price"],
+        "previous_call_ids": ["m1.t1"],
+    }
+    assert "AMD" not in seen[3] and json.loads(seen[3])["amendments"] == ["today"]
 
 
 @pytest.mark.parametrize(

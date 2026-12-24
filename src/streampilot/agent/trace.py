@@ -177,6 +177,8 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
     cancelled = False
     wakeups = set()
     calls = {}
+    # Archived v1 traces can contain evidence events. Replay still validates
+    # these records even though live sessions no longer emit them.
     completed, retained, candidates = set(), set(), set()
     invalidated = False
     proposal = checking = resolved = None

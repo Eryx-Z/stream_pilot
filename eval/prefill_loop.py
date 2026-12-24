@@ -49,7 +49,6 @@ class _PrefillRuntime(_AdaptiveRuntime):
             and self._pending
             and self._requests < self._limits.max_requests
             and len(self._receipts) > self._offered
-            and not self._retained
         ):
             # While busy, coalesce further arrivals into the latest idle view.
             self._idle = event

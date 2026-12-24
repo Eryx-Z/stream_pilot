@@ -198,8 +198,15 @@ async def test_amend_preserves_only_user_instructions_across_rapid_changes():
     assert result.revision == 4 and result.text == "b"
     assert snapshots[0]["goal"] == old
     assert snapshots[1]["receipts"][0]["value"] == "old value"
-    assert snapshots[-1] == snapshots[0] | {"amendments": edits}
-    assert checked[0].messages == (old, *edits)
+    assert snapshots[-1]["amendments"] == edits
+    assert snapshots[-1]["receipts"] == snapshots[1]["receipts"]
+    assert snapshots[-1]["previous_call_ids"] == ["m1.t1"]
+    assert snapshots[-1]["clarifications"] == [
+        {"question": "old question", "reply": "old answer"}
+    ]
+    assert checked[0].messages == (old, "old answer", *edits)
+    assert checked[0].receipts == ()
+    assert checked[0].previous_receipts[0].value == "old value"
     assert checked[0].amendments == tuple(edits)
 
 

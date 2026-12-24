@@ -44,7 +44,6 @@ class NativeProtocol:
         tools: list[dict],
         *,
         instructions: str,
-        reuse: bool,
         write: dict[str, str] | None,
     ) -> ModelAdapter:
         functions = [
@@ -66,10 +65,6 @@ class NativeProtocol:
         if repeated:
             base += "\nFor user-requested samples, repeats are allowed for " + freeze(
                 repeated
-            )
-        if reuse:
-            base += (
-                "\nRetained receipts were revalidated for this goal and can be reused."
             )
         reserved = set(read_tools)
         if write:

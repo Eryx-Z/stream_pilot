@@ -20,13 +20,11 @@ def _delta(old, new):
     if old["goal"] != new["goal"]:
         return None
     if clear := sorted(old.keys() - new.keys()):
-        if "retained" in clear:
-            return None
         delta["clear"] = clear
     for name, value in new.items():
         if name in old and freeze(value, size=_LIMIT) == freeze(old[name], size=_LIMIT):
             continue
-        if name in ("progress", "finish_feedback", "write"):
+        if name in ("progress", "finish_feedback", "write", "history_note"):
             delta.setdefault("set", {})[name] = value
             continue
         prior = old.get(name, [])
@@ -61,16 +59,16 @@ class AppendAdapter:
         self.enabled = warm
         self.stats = PrefillStats()
         self._previous = None
-        self._revision = 0
+        self._base_revision = 0
         self._system = self._text = ""
 
     def __call__(self, turn: Turn):
         # A replacement can repeat the exact same goal. Never inherit its state.
-        if self._revision != turn.revision and (
-            not turn.amendments or self._revision + 1 != turn.revision
-        ):
+        # Each amend advances both counters, even across coalesced edits.
+        base_revision = turn.revision - len(turn.amendments)
+        if self._base_revision != base_revision:
             self._previous = None
-        self._revision = turn.revision
+        self._base_revision = base_revision
         return self.generate(turn)
 
     def _messages(self, text):

@@ -10,9 +10,10 @@ from pathlib import Path
 from statistics import median
 
 from agent_02 import check, record
+from archived_sdk.agent import Agent, Limits, ReadTool
 
 from streampilot._json import load_object
-from streampilot.agent import Agent, Limits, ReadTool, replay_trace
+from streampilot.agent import replay_trace
 from streampilot.agent.local import chat_text
 
 

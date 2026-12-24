@@ -79,20 +79,23 @@ def test_playground_browser_both_choices_and_narrow_trace(playground):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("request", lambda req: requests.append(req.url))
         page.goto(playground)
+        page.get_by_label("第一家公司").select_option("Intel")
+        assert page.get_by_label("备选公司").input_value() == "NVDA"
+        page.get_by_label("第一家公司").select_option("NVDA")
         page.get_by_role("button", name="开始并行读取").press("Enter")
         page.locator("#amend").wait_for()
-        assert "已返回" in page.locator("#NVDA").inner_text()
-        assert "读取中" in page.locator("#AMD").inner_text()
+        assert "已返回" in page.locator("#first").inner_text()
+        assert "读取中" in page.locator("#second").inner_text()
         page.get_by_role("button", name="把 AMD 换成 Intel").click()
         page.locator("#answer").wait_for()
         assert "105 U" in page.locator("#answer").inner_text()
-        assert "已复用" in page.locator("#NVDA").inner_text()
-        assert "已隔离" in page.locator("#AMD").inner_text()
-        assert "90 U" in page.locator("#Intel").inner_text()
+        assert "已返回" in page.locator("#first").inner_text()
+        assert "已隔离" in page.locator("#second").inner_text()
+        assert "90 U" in page.locator("#replacement").inner_text()
         page.get_by_role("button", name="查看会话事件").click()
         page.get_by_label("显示全部事件").check()
         trace = page.locator("#events").inner_text()
-        assert "tool.discarded" in trace and "evidence.reused" in trace
+        assert "tool.discarded" in trace and "evidence.reused" not in trace
         assert page.locator("#events li").count() == int(
             page.locator("#count").inner_text()
         )
@@ -102,7 +105,7 @@ def test_playground_browser_both_choices_and_narrow_trace(playground):
         page.get_by_role("button", name="按原目标完成").click()
         page.locator("#answer").wait_for()
         assert "100 U" in page.locator("#answer").inner_text()
-        assert "未启用" in page.locator("#Intel").inner_text()
+        assert "未启用" in page.locator("#replacement").inner_text()
         assert "user.amendment" not in page.locator("#events").inner_text()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.close()
@@ -123,12 +126,12 @@ def test_playground_browser_refreshes_after_a_stale_choice(playground):
         # Advance the real session after the user clicks but before the POST
         # reaches the server. A stale decision must not replace the final trace.
         def finish_first(route):
-            path = route.request.url.removesuffix("/amend")
+            path = route.request.url.split("?")[0].removesuffix("/amend")
             assert page.request.post(path + "/continue").ok
             route.continue_()
 
-        page.route("**/amend", finish_first)
-        with page.expect_response("**/amend") as response:
+        page.route("**/amend?*", finish_first)
+        with page.expect_response("**/amend?*") as response:
             page.locator("#amend").click()
         assert response.value.status == 409
         page.locator("#answer").wait_for()

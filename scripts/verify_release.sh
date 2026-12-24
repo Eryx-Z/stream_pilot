@@ -42,6 +42,7 @@ cp -R reports/p05-idle/{dev-v2,holdout-v2,holdout-v1} "$work/"
 cp eval/stream_01.py "$work/"
 cp reports/p05-idle/stream-01.json "$work/"
 cp eval/agent_02.py reports/m2-agent/{agent-02,transfer}.jsonl "$work/"
+cp eval/archived_sdk.py eval/agent-v1.zip "$work/"
 cp eval/{recovery_01,write_01,verify_paired,m3_report}.py "$work/"
 cp -R reports/m3 "$work/"
 cp eval/heartbeat_{01,cases,cadence,sensitivity}.py "$work/"
@@ -60,6 +61,9 @@ from streampilot.demo import create_app
 create_app()
 root = files("streampilot")
 assert (root / "py.typed").is_file()
+assert (root / "demo" / "reports.json").is_file()
+assert (root / "planning" / "aliases.json").is_file()
+assert not any((root.parent / name).exists() for name in ("archived_sdk.py", "agent-v1.zip"))
 for name in ("index.html", "mark.svg", "playground.css", "playground.js"):
     assert (root / "demo" / "static" / name).read_bytes(), name
 print("PASS · wheel 中的 SDK、终端入口与交互演示资源")

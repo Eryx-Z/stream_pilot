@@ -20,7 +20,7 @@
     <div class="intro">
       <div>
         <h1>并行读取，中途改口</h1>
-        <p>在 Agent 读取合成财报时换一家公司，看看哪些数据还能用。</p>
+        <p>选择两家公司和一个备选，在读取合成财报时更换目标。</p>
       </div>
       <button id="restart" class="quiet" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M5 9a8 8 0 1 1-.5 5"/></svg>
@@ -32,18 +32,18 @@
       <div class="task">
         <div id="description" role="status" aria-atomic="true">
           <span id="step">原始目标</span>
-          <h2 id="prompt">计算 NVDA 和 AMD 的 2025 年平均营收。</h2>
+          <h2 id="prompt">计算两家公司的平均营收。</h2>
           <p id="answer" tabindex="-1" hidden></p>
-          <p id="hint">NVDA 的数据会先返回。到时你可以换掉 AMD，也可以按原目标完成。</p>
+          <p id="hint">第一份财报返回后，你可以换掉第二家公司，也可以按原目标完成。</p>
         </div>
         <div id="controls">
-          <button id="start" class="primary">
+          <button id="start" class="primary" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8Z"/></svg>
             开始并行读取
           </button>
           <button id="amend" class="primary" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-4-4M20 16H4l4 4"/></svg>
-            把 AMD 换成 Intel
+            <span>更换公司</span>
           </button>
           <button id="continue" class="secondary" hidden>按原目标完成</button>
           <button id="inspect" class="secondary" aria-controls="trace" hidden>
@@ -66,28 +66,28 @@
             <small>Agent</small>
           </div>
           <svg class="wires before" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
-            <path data-wire="NVDA" d="M0 150H23Q45 150 45 128V72Q45 50 67 50H100"/>
-            <path data-wire="AMD" d="M0 150H100"/>
-            <path data-wire="Intel" d="M0 150H23Q45 150 45 172V228Q45 250 67 250H100"/>
+            <path data-wire="first" d="M0 150H23Q45 150 45 128V72Q45 50 67 50H100"/>
+            <path data-wire="second" d="M0 150H100"/>
+            <path data-wire="replacement" d="M0 150H23Q45 150 45 172V228Q45 250 67 250H100"/>
           </svg>
           <ul id="reads">
-            <li id="NVDA">
-              <div><strong>NVDA</strong><small>原始目标</small></div>
+            <li id="first">
+              <div><select aria-label="第一家公司"></select><strong hidden></strong><small>原始目标</small></div>
               <span>待读取</span>
             </li>
-            <li id="AMD">
-              <div><strong>AMD</strong><small>原始目标</small></div>
+            <li id="second">
+              <div><select aria-label="第二家公司"></select><strong hidden></strong><small>原始目标</small></div>
               <span>待读取</span>
             </li>
-            <li id="Intel" data-state="standby">
-              <div><strong>Intel</strong><small>备选公司</small></div>
+            <li id="replacement" data-state="standby">
+              <div><select aria-label="备选公司"></select><strong hidden></strong><small>备选公司</small></div>
               <span>未启用</span>
             </li>
           </ul>
           <svg class="wires after" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
-            <path data-wire="NVDA" d="M0 50H33Q55 50 55 72V128Q55 150 77 150H100"/>
-            <path data-wire="AMD" d="M0 150H100"/>
-            <path data-wire="Intel" d="M0 250H33Q55 250 55 228V172Q55 150 77 150H100"/>
+            <path data-wire="first" d="M0 50H33Q55 50 55 72V128Q55 150 77 150H100"/>
+            <path data-wire="second" d="M0 150H100"/>
+            <path data-wire="replacement" d="M0 250H33Q55 250 55 228V172Q55 150 77 150H100"/>
           </svg>
           <div class="node" id="verifier">
             <svg viewBox="0 0 24 24" aria-hidden="true">

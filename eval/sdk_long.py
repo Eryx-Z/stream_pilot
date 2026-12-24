@@ -286,6 +286,7 @@ async def session(job, encode):
     events = result.events
     return {
         "job": job,
+        "amend_history": True,
         "calls": calls,
         "drafts": drafts,
         "expected": expected,

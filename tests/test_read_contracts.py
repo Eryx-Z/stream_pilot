@@ -280,7 +280,9 @@ async def test_user_revision_drops_old_prerequisite():
         state = json.loads(request[1]["content"])
         if not state["amendments"]:
             yield proposal("a")
-        elif not state["receipts"]:
+        elif not any(
+            r["call_id"] not in state["previous_call_ids"] for r in state["receipts"]
+        ):
             yield proposal("b")
         else:
             yield END
@@ -288,7 +290,7 @@ async def test_user_revision_drops_old_prerequisite():
     async def read(c):
         return 1
 
-    tool = ReadTool(read, allow, reuse=allow)
+    tool = ReadTool(read, allow)
     agent = guarded_agent(
         model,
         {"a": tool, "b": tool},

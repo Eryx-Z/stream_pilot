@@ -246,7 +246,7 @@ async def test_replay_restores_mixed_denied_and_successful_receipt_order(probe, 
 async def test_replay_detects_a_changed_serialization_of_multiple_receipts(
     probe, monkeypatch
 ):
-    from streampilot.agent import jsonl
+    from archived_sdk.agent import jsonl
 
     case = probe.CASES[0]
     row = await probe.capture(case, False, script(case, False), fast=True)

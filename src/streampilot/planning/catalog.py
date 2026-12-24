@@ -3,18 +3,17 @@
 import re
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Self
 
+from streampilot._json import load_object
 from streampilot.core.journal import digest
 
 from .validation import ProposalError, array, fields
 
 UNITS = {"U": Decimal(1), "kU": Decimal(1000)}
-_ALIASES = {
-    "NVDA": ("Nvidia", "英伟达"),
-    "AMD": ("超微半导体",),
-    "INTC": ("Intel", "英特尔"),
-}
+# Frozen report fixtures predate per-catalog aliases.
+_DEFAULT_ALIASES = load_object(Path(__file__).with_name("aliases.json").read_bytes())
 
 
 def fiscal_year(value: object, path: str) -> int:
@@ -93,9 +92,16 @@ class Catalog:
                 self.seals[resource] = self._seal(r, path, seals)
         if grants is not None and grants.keys() - self.versions.keys():
             raise ProposalError("RESOURCE_CHANGED", "$.reports", "目录缺少已授权的来源")
+        aliases = fixture.get("aliases", _DEFAULT_ALIASES)
+        if not isinstance(aliases, dict):
+            raise ProposalError("TYPE", "$.aliases", "公司别名需要按登记标识分组")
         for symbol in self.years:
-            for alias in (symbol, *_ALIASES.get(symbol, ())):
-                if self.names.setdefault(alias.casefold(), symbol) != symbol:
+            path = f"$.aliases.{symbol}"
+            names = array(aliases.get(symbol, []), path, empty=True)
+            for alias in (symbol, *names):
+                if not isinstance(alias, str) or not alias.strip():
+                    raise ProposalError("INVALID_ID", path, "公司别名不能为空")
+                if self.names.setdefault(alias.strip().casefold(), symbol) != symbol:
                     raise ProposalError(
                         "AMBIGUOUS_ENTITY", "$.reports", "公司名称登记有歧义"
                     )

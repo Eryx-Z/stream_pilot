@@ -17,16 +17,19 @@ sdk=reports/adaptive/pre-sdk.tar.gz
 echo "6ad880d99a8e85d087c00536904099386050e2e3dd78a4437110bb6f2768f26d  $sdk" | sha256sum --check --quiet
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
-cp -R src eval scripts "$sandbox/"
+cp -R src eval scripts tests "$sandbox/"
 # Adaptive and prefix hash every Python module. Restore the original package
 # metadata and omit newer modules only inside the disposable copy.
 tar -xzf "$sdk" -C "$sandbox"
-python3 - "$sandbox" <<'PY'
+PYTHONPATH="$sandbox/eval" python3 - "$sandbox" <<'PY'
 import json
 import sys
 from pathlib import Path
 
+from archived_sdk import restore
+
 root = Path(sys.argv[1])
+restore(root)
 sources = json.loads(Path("reports/adaptive/manifest.json").read_bytes())["sources"]
 for path in (root / "src/streampilot").rglob("*.py"):
     if path.relative_to(root).as_posix() not in sources:
@@ -39,7 +42,7 @@ else
     tar -xzf "$archive" -C "$sandbox" src/streampilot/reads/__init__.py
     tar -xzf "$original" -C "$sandbox"
 fi
-ln -s "$PWD"/{uv.lock,reports,runs,.venv,tests} "$sandbox/"
+ln -s "$PWD"/{uv.lock,reports,runs,.venv} "$sandbox/"
 cd "$sandbox"
 export PYTHONPATH="$PWD/src:$PWD/eval"
 "$@"

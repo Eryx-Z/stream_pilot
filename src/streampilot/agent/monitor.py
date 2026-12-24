@@ -91,7 +91,7 @@ class RuntimeMonitor:
         elif kind == "question":
             self._question = True
         elif kind == "park.start":
-            # A withdrawn inference may still occupy the only model slot.
+            # Older traces parked until the withdrawn inference exited.
             self._cleaning = not self._active
         elif kind == "park.end":
             self._cleaning = False

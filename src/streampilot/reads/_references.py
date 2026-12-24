@@ -23,7 +23,7 @@ class References:
                     raise ValueError("reference destination overlaps a selector")
                 self.links.append((step, steps[step.after]))
 
-    def bind(self, model, tools, *, instructions, reuse, write):
+    def bind(self, model, tools, *, instructions, write):
         # Only the detached proposal catalog accepts a marker. The application
         # schema, authorization callback and executor see ordinary JSON values.
         schemas = {t["name"]: t["parameters"] for t in tools}
@@ -49,7 +49,6 @@ class References:
         generate = self.protocol.bind(
             model,
             tools,
-            reuse=reuse,
             write=write,
             instructions=instructions,
         )
