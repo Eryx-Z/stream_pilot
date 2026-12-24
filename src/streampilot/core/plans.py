@@ -107,17 +107,17 @@ def _check(nodes: list[dict], observation: dict) -> str | None:
     if not isinstance(nodes, list) or len(nodes) > 128:
         return "INVALID_GRAPH"
     seen = set()
+    versions = observation.get("resource_versions", {})
     for n in nodes:
         if (
             not isinstance(n, dict)
             or "background" in n
-            or not isinstance(n.get("node_id"), str)
-            or not n["node_id"]
+            or not all(
+                isinstance(n.get(k), str) and n[k] for k in ("node_id", "input_hash")
+            )
             or n["node_id"] in seen
             or type(n.get("generation")) is not int
             or n["generation"] < 1
-            or not isinstance(n.get("input_hash"), str)
-            or not n["input_hash"]
             or n.get("effect_class") not in ("read", "compute", "write", "publish")
             or not isinstance(n.get("read_set"), dict)
             or not isinstance(n.get("write_set"), list)
@@ -125,7 +125,6 @@ def _check(nodes: list[dict], observation: dict) -> str | None:
             or not all(isinstance(dep, str) and dep in seen for dep in n["deps"])
         ):
             return "INVALID_GRAPH"
-        versions = observation.get("resource_versions", {})
         if any(
             not isinstance(v, str) or not v or versions.get(r, v) != v
             for r, v in n["read_set"].items()
@@ -213,41 +212,40 @@ def install(
     }
     if any(n["generation"] < minimum.get(n["node_id"], 1) for n in nodes):
         return j.emit(run, "plan.rejected", reason="STALE_GENERATION", **audit)
-    key = run["run_id"], run["plan_version"] + 1
+    version = run["plan_version"] + 1
     graph_hash = digest(nodes)
     j.db.execute(
-        "INSERT INTO plans VALUES(?,?,?,?,?,?,?,?,?)",
-        (
-            *key,
-            run["plan_version"],
-            run["accepted_rev"],
-            encode(goal),
-            digest(goal),
-            graph_hash,
-            encode(metadata),
-            snapshot["request_id"],
+        """INSERT INTO plans VALUES(:run_id,:version,:base_version,:through_rev,
+        :goal,:goal_hash,:graph_hash,:metadata,:request_id)""",
+        dict(
+            audit,
+            run_id=run["run_id"],
+            version=version,
+            goal=encode(goal),
+            goal_hash=digest(goal),
+            graph_hash=graph_hash,
+            metadata=encode(metadata),
         ),
     )
     j.db.executemany(
-        "INSERT INTO nodes VALUES(?,?,?,?,?,?,?,?,?,?)",
-        [
-            (
-                *key,
-                n["node_id"],
-                n["generation"],
-                n["input_hash"],
-                encode(n["read_set"]),
-                encode(n["write_set"]),
-                encode(n["deps"]),
-                n["effect_class"],
-                encode(n),
+        """INSERT INTO nodes VALUES(:run_id,:version,:node_id,:generation,
+        :input_hash,:read_set,:write_set,:deps,:effect_class,:spec)""",
+        (
+            dict(
+                n,
+                run_id=run["run_id"],
+                version=version,
+                read_set=encode(n["read_set"]),
+                write_set=encode(n["write_set"]),
+                deps=encode(n["deps"]),
+                spec=encode(n),
             )
             for n in [*nodes, *retained]
-        ],
+        ),
     )
     j.update(
         run,
-        plan_version=key[1],
+        plan_version=version,
         applied_rev=run["accepted_rev"],
         status="RUNNING",
         freeze_reason=None,

@@ -7,20 +7,23 @@ from .journal import TERMINAL, CoordinatorError, Journal, encode, uid
 
 def pending(j: Journal, run: dict) -> list[dict]:
     rows = j.db.execute(
-        """SELECT * FROM conflicts WHERE run_id=? AND resolution IS NULL
-        ORDER BY rowid""",
+        """SELECT conflict_id,resource_version,resource,reason,detail
+        FROM conflicts WHERE run_id=? AND resolution IS NULL ORDER BY rowid""",
         (run["run_id"],),
     )
-    return [
-        {
-            **json.loads(r["detail"]),
-            "conflict_id": r["conflict_id"],
-            "resource_version": r["resource_version"],
-            "resource": r["resource"],
-            "reason": r["reason"],
-        }
-        for r in rows
-    ]
+    result = []
+    for row in rows:
+        header = dict(row)
+        detail = json.loads(header.pop("detail"))
+        result.append({**detail, **header})
+    return result
+
+
+def _close(j: Journal, run: dict, conflict: dict, resolution: str) -> None:
+    j.db.execute(
+        "UPDATE conflicts SET resolution=? WHERE run_id=? AND conflict_id=?",
+        (resolution, run["run_id"], conflict["conflict_id"]),
+    )
 
 
 def _settled(j: Journal, run: dict, operation_id: str, reason: str) -> bool:
@@ -97,21 +100,17 @@ def block(
                 and not old.get("stale")
             ):
                 return old
-            j.db.execute(
-                "UPDATE conflicts SET resolution='SUPERSEDED' WHERE run_id=? AND conflict_id=?",
-                (run["run_id"], old["conflict_id"]),
-            )
-    conflict_id = uid()
+            _close(j, run, old, "SUPERSEDED")
+    header = {
+        "conflict_id": uid(),
+        "resource": resource,
+        "resource_version": resource_version,
+        "reason": reason,
+    }
     j.db.execute(
-        "INSERT INTO conflicts VALUES (?,?,?,?,?,?,NULL)",
-        (
-            run["run_id"],
-            conflict_id,
-            resource,
-            resource_version,
-            reason,
-            encode(detail),
-        ),
+        """INSERT INTO conflicts VALUES (:run_id,:conflict_id,:resource,
+        :resource_version,:reason,:detail,NULL)""",
+        {**header, "run_id": run["run_id"], "detail": encode(detail)},
     )
     if run["status"] not in TERMINAL:
         j.update(
@@ -120,15 +119,7 @@ def block(
             freeze_reason=reason,
             status="PAUSED" if run["status"] == "PAUSED" else "WAITING_USER",
         )
-    return j.emit(
-        run,
-        "conflict.opened",
-        conflict_id=conflict_id,
-        resource=resource,
-        resource_version=resource_version,
-        reason=reason,
-        **detail,
-    )
+    return j.emit(run, "conflict.opened", **header, **detail)
 
 
 def resolve(j: Journal, run: dict, command: dict, observed: dict | None) -> None:
@@ -152,10 +143,7 @@ def resolve(j: Journal, run: dict, command: dict, observed: dict | None) -> None
         )
     if command["decision"] not in item["choices"]:
         raise CoordinatorError(422, "INVALID_DECISION", "不支持此裁决", run)
-    j.db.execute(
-        "UPDATE conflicts SET resolution=? WHERE run_id=? AND conflict_id=?",
-        (command["decision"], run["run_id"], command["conflict_id"]),
-    )
+    _close(j, run, item, command["decision"])
     if item["operation_id"]:
         j.db.execute(
             """UPDATE operations SET state='ABANDONED',token=NULL
@@ -184,10 +172,7 @@ def clear_uncertainty(j: Journal, run: dict, operation_id: str, state: str) -> N
             "UNKNOWN_EFFECT",
             "RECEIPT_CONFLICT",
         ):
-            j.db.execute(
-                "UPDATE conflicts SET resolution=? WHERE run_id=? AND conflict_id=?",
-                (state, run["run_id"], conflict["conflict_id"]),
-            )
+            _close(j, run, conflict, state)
             j.emit(
                 run,
                 "conflict.cleared",
