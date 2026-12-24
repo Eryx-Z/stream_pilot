@@ -70,17 +70,21 @@ def sources():
     ]
     base = Path("src/streampilot")
     files += [p for p in (base / "agent").glob("*.py") if p.name != "monitor.py"]
+    benchmarks = Path("packages/benchmarks") / base
+    files += [
+        benchmarks / "asynctool/agent.py",
+        benchmarks / "asynctool/policy.py",
+        benchmarks / "asynctool/runner.py",
+        benchmarks / "benchmarks.py",
+        base / "providers/endpoints.py",
+    ]
     files += [
         base / f
         for f in (
-            "asynctool/agent.py",
-            "asynctool/policy.py",
-            "asynctool/runner.py",
             "execution/limits.py",
             "providers/streaming.py",
             "providers/telemetry.py",
             "_json.py",
-            "benchmarks.py",
         )
     ]
     files += [Path("scripts/llama-lab.sh"), Path("uv.lock")]

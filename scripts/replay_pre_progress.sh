@@ -15,13 +15,17 @@ original=reports/asynctool-revision/replay-v1.tar.gz
 echo "9a8ee916c9c6a3edfc44afcc1e8604f4d17859e357648e832b7ab4da29dab1d2  $original" | sha256sum --check --quiet
 sdk=reports/adaptive/pre-sdk.tar.gz
 echo "6ad880d99a8e85d087c00536904099386050e2e3dd78a4437110bb6f2768f26d  $sdk" | sha256sum --check --quiet
-# The frozen manifests also pin the lockfile and modules split out of the CLI.
-# git archive --format=tar.gz 58b67c7 uv.lock src/streampilot/{integration.py,providers/profiles.py,replay_view/{__init__,projection}.py}
+# Reassemble the historical layout, then restore the files edited since 58b67c7.
+# Rebuild the overlay with git archive --format=tar.gz 58b67c7 and the file
+# paths listed by tar -tf eval/pre-slim.tar.gz (exclude directory entries).
 base=eval/pre-slim.tar.gz
-echo "6a2dea5c46b91b9baa03a0d19334aa658cbf68e7cb3b7e183fd424baa17b2fed  $base" | sha256sum --check --quiet
+echo "e329df642f216f41096364f936404484a80dd64a7cfdbff0bd9dbf22773e691a  $base" | sha256sum --check --quiet
 sandbox=$(mktemp -d)
 trap 'rm -rf -- "$sandbox"' EXIT
 cp -R src eval scripts tests "$sandbox/"
+for package in packages/{evaluation,benchmarks}; do
+    cp -R "$package/src/streampilot/." "$sandbox/src/streampilot/"
+done
 # Adaptive and prefix hash every Python module. Restore the original package
 # metadata and omit newer modules only inside the disposable copy.
 tar -xzf "$base" -C "$sandbox"
