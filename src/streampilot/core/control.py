@@ -137,9 +137,9 @@ def _transition(
 
 
 def _prior(j: Journal, run_id: str | None, key: str, payload_hash: str) -> dict | None:
-    scope = "kind='create'" if run_id is None else "run_id=:run_id"
     prior = j.db.execute(
-        f"SELECT run_id,payload_hash,receipt FROM commands WHERE {scope} AND client_event_id=:key",
+        """SELECT run_id,payload_hash,receipt FROM commands WHERE client_event_id=:key
+           AND (run_id=:run_id OR (:run_id IS NULL AND kind='create'))""",
         {"run_id": run_id, "key": key},
     ).fetchone()
     if prior is None:
