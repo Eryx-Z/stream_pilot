@@ -22,7 +22,7 @@ uv run --frozen --no-dev python examples/quickstart.py
 | AsyncTool、SWE-Shift 和 IB Shopping | `python -m pip install . ./packages/benchmarks` |
 | 全部功能，含控制 API `serve` | `python -m pip install '.[web]' ./packages/evaluation ./packages/benchmarks` |
 
-在 uv 工作区中，`--no-dev` 只安装 SDK。加上 `--extra reports` 可使用财报评测，加上 `--extra benchmarks` 可使用基准命令。两者可以独立安装。外部基准的上游环境仍需按[复核说明](docs/reproduction.md)准备。
+在 uv 工作区中，运行 `uv sync --locked --no-dev` 将环境同步为仅含 SDK 及其依赖。单独使用 `uv run --no-dev` 可能保留已安装的可选包。加上 `--extra reports` 可使用财报评测，加上 `--extra benchmarks` 可使用基准命令。两者可以独立安装。外部基准的上游环境仍需按[复核说明](docs/reproduction.md)准备。
 
 ## 看一次中途改口
 
