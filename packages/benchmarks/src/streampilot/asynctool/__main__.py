@@ -9,7 +9,7 @@ from pathlib import Path
 
 from streampilot.benchmarks import PILOT_SHA256, ROOT, verify_source
 from streampilot.core.journal import digest
-from streampilot.providers import profiles
+from streampilot.providers import endpoints
 
 from .agent import MODELS, OPTIONS, Local
 from .policy import POLICIES, POLICY_VERSION
@@ -90,9 +90,9 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("交互轮数和超时须为正整数")
     local = None
     if args.mode == "model":
-        model = args.model or profiles.QWEN4
+        model = args.model or endpoints.QWEN4
         base = (
-            profiles.default_endpoint(model) if args.base_url is None else args.base_url
+            endpoints.default_endpoint(model) if args.base_url is None else args.base_url
         )
         local = Local(model, base, args.timeout)
     elif args.model is not None or args.base_url is not None or args.policy is not None:

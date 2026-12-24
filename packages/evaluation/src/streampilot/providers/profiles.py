@@ -9,21 +9,18 @@ from decimal import Decimal
 
 from streampilot.core.journal import digest
 
-from . import prompts, streaming
+from . import endpoints, prompts
 from .billing import Rates, amount, usd
+from .endpoints import LEGACY_9B, QWEN4, SMALL, default_endpoint
 from .slots import LOCAL_SLOTS, SlotDefault
 
-loopback = streaming.loopback
-QWEN4 = streaming.QWEN4
+loopback = endpoints.loopback
 LOCAL = "llama.cpp"
 ROUTED = "llama.cpp-route"
 API = "openai-responses"
 MOCK = "mock-responses"
 OPENAI = "https://api.openai.com/v1"
-LEGACY_9B = "Qwen/Qwen3.5-9B"
-SMALL = "Qwen/Qwen3.5-2B"
 MAIN = QWEN4
-_PORTS = {LEGACY_9B: 18082, SMALL: 18083, QWEN4: 18084}
 _QWEN4_SHARDS = (
     (
         "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
@@ -60,12 +57,6 @@ _BUILDS = {
         "bd122b7c9983b1cdc1f12d44b8dfe20778ba3a7f78b4410ecb1ef62657ef6e99",
     ),
 }
-
-
-def default_endpoint(model: str) -> str:
-    if model not in _PORTS:
-        raise ValueError("本地模型未登记")
-    return f"http://127.0.0.1:{_PORTS[model]}/v1"
 
 
 def local(

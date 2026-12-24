@@ -1,5 +1,9 @@
 """Synthetic financial report planning."""
 
+from pkgutil import extend_path
+
+__path__ = extend_path(__path__, __name__)
+
 from .catalog import observation
 from .compiler import compile_plan
 from .goals import normalize_goal

@@ -5,14 +5,14 @@ from collections import Counter
 from pathlib import Path
 
 from streampilot.core.journal import digest
-from streampilot.providers import profiles
+from streampilot.providers import endpoints
 
 FAMILIES = ("F10", "F11")
 MODEL_AGENTS = ("local", "streampilot")
 PILOT_ID = "streampilot-swe-shift-v2"
 ARMS = ("clean_noop", "relevant_shift")
 POSITIONS = tuple(f"T{n}" for n in range(10, 100, 10))
-DEFAULT_URL = profiles.default_endpoint(profiles.QWEN4)
+DEFAULT_URL = endpoints.default_endpoint(endpoints.QWEN4)
 
 
 def read(path: Path) -> dict:
@@ -26,9 +26,9 @@ def model_config(base_url: str, context: int) -> dict:
     if type(context) is not int or context <= 1024:
         raise ValueError("每槽上下文须大于单次输出上限 1024")
     return {
-        "endpoint": profiles.loopback(base_url).removesuffix("/v1"),
-        "model_id": profiles.QWEN4,
-        "response_model_id": profiles.QWEN4,
+        "endpoint": endpoints.loopback(base_url).removesuffix("/v1"),
+        "model_id": endpoints.QWEN4,
+        "response_model_id": endpoints.QWEN4,
         "temperature": 0,
         "seed": 20261218,
         "max_tokens": 1024,
@@ -130,7 +130,7 @@ def selection(manifest: dict, agent: str, cells: list[str] | None) -> dict:
         "manifest_sha256": digest(manifest),
         "official": False,
         "agent": agent,
-        "model_id": profiles.QWEN4 if agent in MODEL_AGENTS else "deterministic-script",
+        "model_id": endpoints.QWEN4 if agent in MODEL_AGENTS else "deterministic-script",
         **({"policy": PILOT_ID} if agent == "streampilot" else {}),
         "cells": selected,
     }

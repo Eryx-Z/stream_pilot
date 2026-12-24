@@ -11,7 +11,7 @@ import streampilot
 from streampilot._identity import code_identity
 from streampilot.benchmarks import ROOT, SOURCES, verify_source
 from streampilot.core.journal import digest, encode
-from streampilot.providers.profiles import QWEN4
+from streampilot.providers.streaming import QWEN4
 
 from .agent import OPTIONS, _unique
 from .paired_tasks import development, holdout, system_prompt

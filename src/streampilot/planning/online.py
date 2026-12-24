@@ -11,7 +11,7 @@ from dataclasses import KW_ONLY, dataclass, field
 from streampilot.core import results
 from streampilot.core.journal import digest
 
-from .graph import stamp
+from ._stamp import stamp
 
 
 @dataclass(frozen=True)

@@ -105,7 +105,7 @@ _CHECKS = {
 
 
 def _verify(root):
-    project = Path(__file__).resolve().parents[2]
+    project = Path(__file__).resolve().parents[4]
     if (
         importlib.util.find_spec("pytest") is None
         or not (project / "tests/test_delivery.py").is_file()

@@ -44,6 +44,10 @@ streampilot = { workspace = true }
 streampilot-evaluation = { workspace = true }
 streampilot-benchmarks = { workspace = true }
 
+[tool.ruff]
+src = ["src", "packages/evaluation/src", "packages/benchmarks/src"]
+namespace-packages = ["packages/benchmarks/src/streampilot", "packages/evaluation/src/streampilot"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"

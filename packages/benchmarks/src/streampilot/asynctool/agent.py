@@ -10,9 +10,9 @@ from itertools import zip_longest
 from time import monotonic
 from urllib.parse import urlsplit
 
-from streampilot.providers import profiles
+from streampilot.providers import endpoints
 
-MODELS = (profiles.QWEN4, profiles.SMALL, profiles.LEGACY_9B)
+MODELS = (endpoints.QWEN4, endpoints.SMALL, endpoints.LEGACY_9B)
 OPTIONS = {
     "temperature": 0,
     "seed": 20261218,
@@ -44,7 +44,7 @@ class Local:
     timeout: int
 
     def __post_init__(self):
-        profiles.loopback(self.base_url)
+        endpoints.loopback(self.base_url)
         if self.model not in MODELS or self.timeout < 1:
             raise ValueError("未知的本地模型或超时设置无效")
 
