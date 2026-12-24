@@ -54,6 +54,10 @@ class _Input(NamedTuple):
     value: object
 
 
+def _finite(seconds):
+    return type(seconds) in (int, float) and math.isfinite(seconds)
+
+
 class AgentRuntime:
     """One goal with revisions. Invoke controls on the same asyncio event loop.
 
@@ -77,11 +81,7 @@ class AgentRuntime:
     ):
         if any(type(i) is not int or i < 1 for i in (capacity, concurrency)):
             raise ValueError("positive capacity and concurrency required")
-        if (
-            type(partial_grace_s) not in (int, float)
-            or not math.isfinite(partial_grace_s)
-            or partial_grace_s < 0
-        ):
+        if not _finite(partial_grace_s) or partial_grace_s < 0:
             raise ValueError("partial grace must be finite and nonnegative")
         self._model, self._verify, self._tools = model, verify, dict(tools)
         if not all(isinstance(tool, ReadTool) for tool in self._tools.values()):
@@ -90,24 +90,20 @@ class AgentRuntime:
             type(write) is not WriteTool or write.name in self._tools
         ):
             raise ValueError("a dedicated write needs a distinct name")
-        self._warmer = (
-            model
-            if isinstance(model, AppendAdapter) and model.enabled and write is None
-            else None
+        self._prefill_enabled = (
+            isinstance(model, AppendAdapter) and model.enabled and write is None
         )
         self._warming: asyncio.Task | None = None
-        self._warm_from = self._warm_until = 0
         self._progress = progress
         self._read_keys: dict[str, ReadKey] = {}
         self._action = write
         self._binding: Binding | None = None
         self._write: WriteOutcome | None = None
         self._settling: asyncio.Task | None = None
-        self._handing_off = self._withdrawal_failed = False
-        self._write_unconfirmed = False
+        self._handing_off = False
+        self._write_error: str | None = None
         self._limits = limits if limits is not None else Limits()
-        self._partial = wake_on_partial
-        self._partial_grace = partial_grace_s
+        self._partial_grace = partial_grace_s if wake_on_partial else None
         self._slots = concurrency
         # Proposals retain a credit until dispatched or discarded. Controls and
         # one completion per worker never compete for these credits.
@@ -122,7 +118,8 @@ class AgentRuntime:
         self._previous_receipts: list[Receipt] = []
         self._clarifications = []
         self._receipts: list[Receipt] = []
-        self._input_seq = self._consumed = 0
+        # Only an unconsumed input can start a turn or invalidate a draft.
+        self._input_seq: int | None = None
         self._feedback: Incomplete | None = None
         self._reported: set[frozenset[str]] = set()
         self._requests = self._calls = 0
@@ -169,56 +166,54 @@ class AgentRuntime:
 
     def _control(self):
         if (
-            self._closed
-            or self._handing_off
-            or self._cancelled
+            self._handing_off
             or self._loop is not asyncio.get_running_loop()
-            or self._loop.time() >= self._deadline
+            or not self._current(self._revision)
         ):
             raise RuntimeError("run is not active on this event loop")
 
     @property
     def prefill_stats(self) -> PrefillStats:
-        return replace(self._warmer.stats) if self._warmer else PrefillStats()
+        return replace(self._model.stats) if self._prefill_enabled else PrefillStats()
 
     def _cancel_prefill(self):
         if self._warming and not self._warming.cancelling():
             self._warming.cancel()
 
-    def _offer_prefill(self):
-        # One background request at a time. Never compete with a ready turn.
+    def _offer_prefill(self, start, offered):
         if (
-            self._requests >= self._limits.max_requests
-            or self._cancelled
-            or len(self._receipts) <= self._warm_until
+            not self._prefill_enabled
+            or len(self._receipts) <= offered
+            or self._requests >= self._limits.max_requests
             or (self._warming and not self._warming.done())
             or not any(
                 k in self._pending and not t.done() for k, t in self._running.items()
             )
         ):
-            return
-        self._warm_until = len(self._receipts)
-        self._warming = asyncio.create_task(self._prefill(self._revision))
+            return offered
+        self._warming = asyncio.create_task(self._prefill(self._revision, start))
+        return len(self._receipts)
 
-    async def _prefill(self, revision):
+    async def _prefill(self, revision, start):
         await asyncio.sleep(0)
         if not self._current(revision) or not self._queue.empty() or self._active:
             return
-        receipts = tuple(self._receipts[self._warm_from :])
+        receipts = tuple(self._receipts[start:])
         if receipts and all(r.error is None for r in receipts):
-            await self._warmer.warm(receipts)
+            await self._model.warm(receipts)
 
-    def _user(self, kind):
+    def _user(self, kind, message):
+        self._messages.append(message)
+        self._question = None
         self._cancel_prefill()
-        seq = self._log(kind, "user").seq
-        self._post(kind, self._revision, "user", seq)
+        self._input_seq = self._log(kind, "user").seq
+        self._post(kind, self._revision, "user")
 
     @staticmethod
     def _message(text):
         if not isinstance(text, str) or not text.strip():
             raise ValueError("expected a nonempty user message")
         freeze(text)
-        return text
 
     def revise(self, message: str) -> int:
         """Replace the request. Revoke old handoffs before the event can queue."""
@@ -233,8 +228,8 @@ class AgentRuntime:
         self._message(message)
         previous = self._revision
         self._revision += 1
-        self._question = None
-        self._write_unconfirmed = False
+        if self._write_error == "WRITE_UNCONFIRMED":
+            self._write_error = None
         # Preserve accepted inputs in arrival order even if several edits
         # coalesce. History never counts as a read in the new revision.
         if replace:
@@ -245,12 +240,11 @@ class AgentRuntime:
         else:
             self._amendments.append(message)
             self._previous_receipts.extend(self._receipts)
-        self._messages.append(message)
         self._receipts.clear()
         self._read_keys.clear()
         self._feedback = None
         self._reported.clear()
-        self._user("user.revision" if replace else "user.amendment")
+        self._user("user.revision" if replace else "user.amendment", message)
         self._withdraw()
         self._discard_pending("REVISION", previous)
         return self._revision
@@ -267,21 +261,18 @@ class AgentRuntime:
 
     def reply(self, question_seq: int, message: str) -> None:
         self._control()
+        question = self._question
         if (
             type(question_seq) is not int
-            or self._question is None
-            or question_seq != self._question.seq
+            or not question
+            or question_seq != question.seq
         ):
             raise ValueError("question is no longer open")
         self._message(message)
-        self._messages.append(message)
         self._clarifications.append(
-            Clarification(
-                question_seq, self._question.detail, message, len(self._amendments)
-            )
+            Clarification(question.seq, question.detail, message, len(self._amendments))
         )
-        self._question = None
-        self._user("user.reply")
+        self._user("user.reply", message)
 
     def _current(self, revision):
         return (
@@ -293,7 +284,7 @@ class AgentRuntime:
 
     def _valid(self, turn):
         return (
-            not self._write_unconfirmed
+            not self._write_error
             and self._current(turn.revision)
             and (
                 not self._active
@@ -303,10 +294,8 @@ class AgentRuntime:
         )
 
     def _check_turn(self, turn: Turn) -> bool:
-        valid = self._valid(turn)
-        if not valid or turn.write is None:
-            return valid
-        self._write_unconfirmed = not self._binding.current(turn.write)
+        if turn.write and self._valid(turn) and not self._binding.current(turn.write):
+            self._write_error = "WRITE_UNCONFIRMED"
         # Journal access can consume the rest of the deadline.
         return self._valid(turn)
 
@@ -351,12 +340,11 @@ class AgentRuntime:
         if key is not None:
             # Only suppress a result already visible to this inference. A pending,
             # rejected or failed call is never proof of a reusable result.
-            for receipt in turn.receipts:
-                if (
-                    receipt.error is None
-                    and self._read_keys.get(receipt.call_id) == key
-                ):
-                    return Receipt(work.call_id, call, error="DUPLICATE")
+            if any(
+                r.error is None and self._read_keys.get(r.call_id) == key
+                for r in turn.receipts
+            ):
+                return Receipt(work.call_id, call, error="DUPLICATE")
             self._read_keys[work.call_id] = key
         self._log("tool.started", work.call_id, call.name)
         value = await tool.execute(deepcopy(call))
@@ -390,20 +378,18 @@ class AgentRuntime:
         def ended(task):
             # A task cancelled before entering its coroutine also frees its slot.
             timer.cancel()
-            error = asyncio.CancelledError() if task.cancelled() else task.exception()
-            if source not in self._running:
-                return  # Superseded inference, already logically closed.
-            if error is None:
+            try:
                 value = task.result()
                 outcome = "discarded" if work and value is None else "completed"
                 if value and value.error:
                     outcome = value.error.lower()
-            else:
+            except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001
                 outcome = "timeout" if isinstance(error, TimeoutError) else "failed"
                 value = (
                     Receipt(source, work.call, error=outcome.upper()) if work else None
                 )
-            self._post(f"{kind}.{outcome}", turn.revision, source, value)
+            if source in self._running:
+                self._post(f"{kind}.{outcome}", turn.revision, source, value)
 
         task = asyncio.create_task(worker(), name=source)
         self._running[source] = task
@@ -420,7 +406,6 @@ class AgentRuntime:
 
     def _infer(self):
         self._cancel_prefill()
-        self._warm_from = self._warm_until = len(self._receipts)
         turn = Turn(
             self._revision,
             f"m{self._requests + 1}",
@@ -436,7 +421,7 @@ class AgentRuntime:
         if not self._check_turn(turn):
             return
         self._requests += 1
-        self._consumed = self._input_seq
+        self._input_seq = None
         self._active = _Stream(turn, self._loop.time() + self._limits.model_timeout_s)
         self._log("inference.started", turn.inference_id, str(turn.input_seq))
         self._launch(turn)
@@ -505,14 +490,9 @@ class AgentRuntime:
             reason, text = "CANCELLED", None
         if not self._write or reason in ("CANCELLED", "DEADLINE"):
             self._withdraw()
-        if self._withdrawal_failed and reason != "CANCELLED":
-            reason, text = "WRITE_WITHDRAWAL_FAILED", None
-        if (
-            text is None
-            and self._write
-            and not self._write.residual
-            and self._binding.residual(self._write)
-        ):
+        if self._write_error == "WRITE_WITHDRAWAL_FAILED" and reason != "CANCELLED":
+            reason, text = self._write_error, None
+        if text is None and self._write and self._binding.residual(self._write):
             self._write = replace(self._write, residual=True)
         status = "COMPLETED" if text is not None else "BLOCKED"
         if reason == "CANCELLED":
@@ -531,13 +511,9 @@ class AgentRuntime:
         )
 
     def _withdraw(self):
-        if not self._binding or self._binding.withdrawn:
-            return
-        if not self._binding.withdraw():
-            self._withdrawal_failed = True
+        if self._binding and not self._binding.withdraw():
+            self._write_error = "WRITE_WITHDRAWAL_FAILED"
             self._log("write.withdrawal_failed")
-        elif self._write and self._write.state == "APPLIED":
-            self._write = replace(self._write, residual=True)
 
     @staticmethod
     def _decide(check, turn, candidate):
@@ -579,8 +555,6 @@ class AgentRuntime:
             else self._settling.result()
         )
         self._settling = None
-        if self._binding.withdrawn and outcome.state == "APPLIED":
-            outcome = replace(outcome, residual=True)
         self._write = outcome
         self._input_seq = self._log(
             "write.resolved", outcome.call_id, outcome.state, revision=outcome.revision
@@ -605,7 +579,7 @@ class AgentRuntime:
         turn, terminal = stream.turn, stream.terminal
         if terminal is None:
             return None
-        if self._input_seq != turn.input_seq or self._pending:
+        if self._input_seq is not None or self._pending:
             if isinstance(terminal, Pending):
                 self._log("write.stale", terminal.call_id)
             else:
@@ -640,9 +614,10 @@ class AgentRuntime:
     def _apply_user(self, item: _Input):
         if item.kind == "cancel":
             return None if self._settling else self._terminal("CANCELLED")
-        if item.revision != self._revision:
-            return None
-        if item.kind in ("user.revision", "user.amendment"):
+        if item.revision == self._revision and item.kind in (
+            "user.revision",
+            "user.amendment",
+        ):
             for task in self._running.values():
                 task.cancel()
             # Release the inference slot now. Reads still count against
@@ -658,7 +633,6 @@ class AgentRuntime:
                 )
             if self._write and not self._settling:
                 return self._terminal("WRITE_SUPERSEDED")
-        self._input_seq = item.value
 
     def _apply(self, item: _Input):
         _, _, kind, rev, source, value = item
@@ -669,57 +643,44 @@ class AgentRuntime:
             return self._terminal(reason) if reason else None
         stream = self._active
         if kind == "proposal":
-            if (
-                not stream
-                or rev != self._revision
-                or source != stream.turn.inference_id
-            ):
+            if not stream or source != stream.turn.inference_id:
                 self._credits.release()
                 return None
             if self._loop.time() < stream.deadline:
                 return self._propose(value)
-            # Dropping a late suffix can turn an invalid stream into an
-            # apparently clean FINISH when the worker has already exited.
+            # A late suffix must invalidate even an already queued clean EOF.
             self._credits.release()
             kind = "timeout"
         if kind == "timeout":
-            if rev != self._revision or source not in self._running:
-                return None
+            # Keep a timed-out worker's slot until its completion arrives.
             if stream and source == stream.turn.inference_id:
-                self._log("inference.timeout", source)
-                return self._terminal("INFERENCE_TIMEOUT")
-            # Close the read below, but keep its slot until the done callback.
-            if not (pending := self._pending.get(source)):
+                kind = "inference.timeout"
+            elif pending := self._pending.get(source):
+                kind = "tool.timeout"
+                value = Receipt(source, pending.call, error="TIMEOUT")
+            else:
                 return None
-            kind, value = "tool.timeout", Receipt(source, pending.call, error="TIMEOUT")
         elif self._running.pop(source, None) is None:
             return None
         if kind.startswith("inference."):
             self._active = None
-            if rev != self._revision:
-                self._log("inference.discarded", source, revision=rev)
-                return None
             self._log(kind, source)
-            if kind != "inference.completed":
-                return self._terminal(kind.upper().replace(".", "_"))
-            return self._eos(stream)
-        pending = self._pending.pop(source, None)
-        if pending is None:
-            # A revision or timeout has already closed this logical call.
+            if kind == "inference.completed":
+                return self._eos(stream)
+            return self._terminal(kind.upper().replace(".", "_"))
+        if self._pending.pop(source, None) is None:
             self._log("tool.retired", source, revision=rev)
-            return None
-        if rev != self._revision or value is None:
+        elif value is None:
             self._log("tool.discarded", source, revision=rev)
-            return None
-        self._receipts.append(value)
-        self._input_seq = self._log(kind, source).seq
-        return None
+        else:
+            self._receipts.append(value)
+            self._input_seq = self._log(kind, source).seq
 
     async def _partial_delay(self) -> float | None:
         # A pending snapshot can launch more reads, but can never commit a
         # finish, question or write. Reserve one request for a settled snapshot.
         if (
-            not self._partial
+            self._partial_grace is None
             or self._requests + 1 >= self._limits.max_requests
             or self._calls >= self._limits.max_tools
         ):
@@ -759,44 +720,39 @@ class AgentRuntime:
 
     async def _drive(self):
         partial_at = None
+        warm_from = offered = 0
         while self._loop.time() < self._deadline:
-            if self._withdrawal_failed and not self._settling:
-                return self._terminal("WRITE_WITHDRAWAL_FAILED")
-            if self._write_unconfirmed:
-                return self._terminal("WRITE_UNCONFIRMED")
+            if self._write_error and not self._settling:
+                return self._terminal(self._write_error)
             self._dispatch()
             wake_at = self._deadline
             busy = self._active or self._question or self._settling
             if not busy and self._queue.empty():
-                fresh = self._input_seq > self._consumed
-                if not fresh and not self._pending:
-                    return self._terminal("NO_PROGRESS")
-                ready = fresh and not self._pending
-                if fresh and self._pending:
+                ready = not self._pending
+                if self._pending and self._input_seq:
                     delay = await self._partial_delay()
                     if not self._queue.empty():
                         continue
                     if delay is not None:
-                        # More receipts do not restart the first eligible snapshot's timer.
+                        # Further receipts do not restart the first eligible timer.
                         now = self._loop.time()
                         if partial_at is None:
                             partial_at = now + delay
                         ready = now >= partial_at
-                        wake_at = min(self._deadline, partial_at)
-                    if not ready and self._warmer and wake_at == self._deadline:
-                        self._offer_prefill()
+                        wake_at = min(wake_at, partial_at)
+                    if not ready and wake_at == self._deadline:
+                        offered = self._offer_prefill(warm_from, offered)
                 if ready:
+                    if self._input_seq is None:
+                        return self._terminal("NO_PROGRESS")
                     if self._requests >= self._limits.max_requests:
                         return self._terminal("INFERENCE_LIMIT")
                     partial_at = None
-                    wake_at = self._deadline
+                    warm_from = offered = len(self._receipts)
                     self._infer()
-                    if not self._active:
-                        continue
+                    continue
             item = await self._wait(wake_at)
-            if self._loop.time() >= self._deadline or (
-                item is None and wake_at == self._deadline
-            ):
+            if self._loop.time() >= self._deadline:
                 break
             if item is not None and (result := self._apply(item)):
                 return result
@@ -812,19 +768,14 @@ class AgentRuntime:
         # Session.start must accept controls before the first event loop tick.
         if self._loop is not None:
             raise RuntimeError("create a new AgentRuntime for a new run")
-        if (
-            type(timeout) not in (int, float)
-            or not math.isfinite(timeout)
-            or timeout <= 0
-        ):
+        if not _finite(timeout) or timeout <= 0:
             raise ValueError("positive finite deadline required")
         self._message(message)
         self._loop = asyncio.get_running_loop()
         self._deadline = self._loop.time() + timeout
         if self._action:
             self._binding = Binding(self._action, int(timeout * 1e9))
-        self._messages.append(message)
-        self._user("user.message")
+        self._user("user.message", message)
 
     async def _serve(self) -> Result:
         try:
