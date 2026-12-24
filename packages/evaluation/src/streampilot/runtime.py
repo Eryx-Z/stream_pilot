@@ -39,10 +39,10 @@ class Runtime:
         planner: Planner | None = None,
         clock: Callable[[], int] = time.monotonic_ns,
         checkpoint: Checkpoint = immediate,
-        model_timeout_s: float = 30,
-        read_timeout_s: float = 15,
-        max_requests: int = 12,
-        max_tools: int = 40,
+        model_timeout_s: float = Limits.model_timeout_s,
+        read_timeout_s: float = Limits.read_timeout_s,
+        max_requests: int = Limits.max_requests,
+        max_tools: int = Limits.max_tools,
         deadline_ns: int | None = None,
         max_wall_s: float | None = None,
         neutral: Planner | None = None,
@@ -217,6 +217,7 @@ class Runtime:
         else:
             compatible = service.attach(self.profile, recovery=recovery)
         events = self.core.events(run)
+        controls = [event for event in events if event["type"] == "control.accepted"]
         planner = self.planner
         if type(planner) is ReplayPlanner and "source" in events[0]:
             planner = planner.from_publication(
@@ -232,8 +233,8 @@ class Runtime:
         ):
             expected = {
                 e["accepted_rev"]: planner.revision_digest(e["accepted_rev"])
-                for e in events
-                if e["type"] == "control.accepted" and e["kind"] in ("create", "revise")
+                for e in controls
+                if e["kind"] in ("create", "revise")
             }
             try:
                 compatible = service.replay_bindings() == expected
@@ -258,12 +259,8 @@ class Runtime:
             raise self._unavailable(run)
         self.sessions[run] = session
         if recovery or initial is not None:
-            session.command_ids.update(
-                e["client_event_id"] for e in events if e["type"] == "control.accepted"
-            )
-            session.last_accepted = max(
-                (e["seq"] for e in events if e["type"] == "control.accepted"), default=0
-            )
+            session.command_ids.update(e["client_event_id"] for e in controls)
+            session.last_accepted = max((e["seq"] for e in controls), default=0)
             state = self.core.snapshot(run)
             if state["status"] == "STOPPED" and not any(
                 e["type"] == "control.quiesced" for e in events
@@ -288,25 +285,6 @@ class Runtime:
             await asyncio.gather(*self._retiring.values(), return_exceptions=True)
         await asyncio.gather(*(session.close() for session in self.sessions.values()))
         self.core.close()
-
-    def _accepted(
-        self, session: Session, receipt: dict, upper: int, *, revision: bool
-    ) -> None:
-        if (
-            revision
-            and session.compatible
-            and isinstance(session.planner, ReplayPlanner)
-            and receipt["accepted_seq"] > session.last_accepted
-        ):
-            # A crash after acceptance but before the binding leaves a missing
-            # revision. Recovery cannot safely substitute another replay then.
-            rev = receipt["accepted_rev"]
-            try:
-                session.service.bind_replay(rev, session.planner.revision_digest(rev))
-            except (sqlite3.Error, OSError):
-                session.compatible = False
-        session.accepted(receipt, upper)
-        self._watch(session)
 
     def _unavailable(self, run: str) -> CoordinatorError:
         return CoordinatorError(
@@ -389,7 +367,7 @@ class Runtime:
             self._attach_registered(run)
         elif run not in self.sessions and run not in self._pending_http:
             session = self._attach(run, recovery=False)
-            self._accepted(session, receipt, upper, revision=True)
+            session.accepted(receipt, upper, revision=True)
         return receipt
 
     async def submit(self, run_id: str, command: dict) -> dict:
@@ -446,12 +424,8 @@ class Runtime:
                 self._restore(session, self.core.snapshot(run_id))
                 self._watch(session)
             return
-        self._accepted(
-            session,
-            receipt,
-            upper,
-            revision=command.get("kind") == "revise",
-        )
+        session.accepted(receipt, upper, revision=command.get("kind") == "revise")
+        self._watch(session)
 
     async def edit(
         self, run_id: str, update: dict, *, command: dict | None = None

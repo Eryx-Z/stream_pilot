@@ -10,6 +10,7 @@ from typing import Any
 from streampilot.core import Coordinator, CoordinatorError
 from streampilot.core.actions import ReadExpired, ReadTimeout
 from streampilot.planning import ProposalError, read_eligible
+from streampilot.providers.replay import ReplayPlanner
 
 from .limits import Budget
 from .semantic import Planner, Planning
@@ -143,10 +144,17 @@ class Session:
         self.tasks.add(task)
         task.add_done_callback(finished)
 
-    def accepted(self, receipt: dict, upper: int) -> None:
+    def accepted(self, receipt: dict, upper: int, *, revision: bool = False) -> None:
         seq = receipt["accepted_seq"]
         if seq <= self.last_accepted:
             return
+        if revision and self.compatible and isinstance(self.planner, ReplayPlanner):
+            # A missing binding after acceptance must prevent replay on recovery.
+            rev = receipt["accepted_rev"]
+            try:
+                self.service.bind_replay(rev, self.planner.revision_digest(rev))
+            except (sqlite3.Error, OSError):
+                self.compatible = False
         self.last_accepted = seq
         self.command_ids.add(receipt["client_event_id"])
         # A missing clock sample cannot undo or obstruct a committed command.
