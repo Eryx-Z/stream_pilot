@@ -23,12 +23,10 @@ def _goal_hash(j: Journal, run: dict) -> str:
 
 
 def _manifest(provenance: dict, versions: dict) -> bool:
-    if not isinstance(provenance, dict) or not isinstance(
-        provenance.get("sources"), dict
-    ):
-        return False
     if (
-        set(provenance) != {"sources", "members", "reasons"}
+        not isinstance(provenance, dict)
+        or set(provenance) != {"sources", "members", "reasons"}
+        or not isinstance(provenance["sources"], dict)
         or not isinstance(provenance["members"], list)
         or not isinstance(provenance["reasons"], dict)
     ):
@@ -159,7 +157,8 @@ def publish(
     # Never hold the environment lock while accessing the content or checking its digest.
     with environment, j.gate(), j.transaction():
         run = j.run(run_id)
-        if reason := _check(j, run, permit, draft, valid_file):
+
+        def denied(reason: str) -> dict:
             return j.emit(
                 run,
                 "publication.denied",
@@ -168,39 +167,27 @@ def publish(
                 permit_epoch=permit.get("epoch"),
                 artifact_id=draft.get("artifact_id"),
             )
+
+        if reason := _check(j, run, permit, draft, valid_file):
+            return denied(reason)
         head = uid()
-        previous = run["head_id"]
         status = "SUCCEEDED" if final else "RUNNING"
         changed = j.db.execute(
-            """UPDATE runs SET head_id=?,status=?
-            WHERE run_id=? AND status='RUNNING' AND epoch=? AND accepted_rev=applied_rev
-            AND applied_rev=? AND plan_version=? AND head_id IS ?""",
-            (
-                head,
-                status,
-                run_id,
-                permit["epoch"],
-                permit["through_rev"],
-                permit["plan_version"],
-                permit["previous_head"],
-            ),
+            """UPDATE runs SET head_id=:head,status=:status
+            WHERE run_id=:run_id AND status='RUNNING' AND epoch=:epoch
+            AND accepted_rev=applied_rev AND applied_rev=:through_rev
+            AND plan_version=:plan_version AND head_id IS :previous_head""",
+            {**permit, "head": head, "status": status},
         )
         if changed.rowcount != 1:
-            return j.emit(
-                run,
-                "publication.denied",
-                reason="HEAD_CONFLICT",
-                action_id=permit["action_id"],
-                permit_epoch=permit["epoch"],
-                artifact_id=draft["artifact_id"],
-            )
+            return denied("HEAD_CONFLICT")
         actions.consume(j, permit)
         run.update(status=status, head_id=head)
         event = j.emit(
             run,
             "publication",
             head_id=head,
-            previous_head=previous,
+            previous_head=permit["previous_head"],
             through_rev=permit["through_rev"],
             artifact_id=draft["artifact_id"],
             sha256=draft["sha256"],
@@ -208,17 +195,9 @@ def publish(
             **actions.evidence(permit),
         )
         j.db.execute(
-            "INSERT INTO publications VALUES(?,?,?,?,?,?,?,?)",
-            (
-                run_id,
-                head,
-                previous,
-                run["plan_version"],
-                draft["artifact_id"],
-                event["seq"],
-                permit["through_rev"],
-                permit["epoch"],
-            ),
+            """INSERT INTO publications VALUES(:run_id,:head_id,:previous_head,
+            :plan_version,:artifact_id,:seq,:through_rev,:permit_epoch)""",
+            event,
         )
         j.checkpoint("publication.before_commit")
     j.checkpoint("publication.after_commit")

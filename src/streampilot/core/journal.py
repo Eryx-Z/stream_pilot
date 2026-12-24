@@ -89,6 +89,10 @@ class SerialGate:
 
 
 _SCHEMA = """
+PRAGMA journal_mode=WAL;
+PRAGMA foreign_keys=ON;
+PRAGMA synchronous=FULL;
+
 CREATE TABLE IF NOT EXISTS runs (
   run_id TEXT PRIMARY KEY, status TEXT NOT NULL, epoch INTEGER NOT NULL,
   accepted_rev INTEGER NOT NULL, applied_rev INTEGER NOT NULL DEFAULT 0,
@@ -218,14 +222,7 @@ class Journal:
                 check_same_thread=False,
             )
             self.db.row_factory = sqlite3.Row
-            self.db.executescript(
-                """
-                PRAGMA journal_mode=WAL;
-                PRAGMA foreign_keys=ON;
-                PRAGMA synchronous=FULL;
-            """
-                + _SCHEMA
-            )
+            self.db.executescript(_SCHEMA)
         except BaseException:
             if hasattr(self, "db"):
                 self.db.close()
@@ -240,12 +237,8 @@ class Journal:
     @contextmanager
     def transaction(self) -> Iterator[None]:
         self.db.execute("BEGIN IMMEDIATE")
-        try:
+        with self.db:  # Commit on success, roll back on body or commit failure.
             yield
-            self.db.commit()
-        except BaseException:
-            self.db.rollback()
-            raise
 
     def run(self, run_id: str) -> dict:
         row = self.db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
