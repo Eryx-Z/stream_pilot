@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from time import time_ns
 
 from streampilot._json import load_object
-from streampilot.execution.contracts import validator_for
+from streampilot.execution.contracts import ReceiptCheck, Validator, validator_for
 from streampilot.execution.operations import Readback, observe
 
 from . import conflicts
@@ -24,10 +24,7 @@ def operations(j: Journal, run: dict) -> list[dict]:
            FROM operations WHERE run_id=? ORDER BY rowid""",
         (run["run_id"],),
     )
-    return [
-        {**r, "receipt": json.loads(r["receipt"]) if r["receipt"] else None}
-        for r in rows
-    ]
+    return [dict(r, receipt=json.loads(r["receipt"] or "null")) for r in rows]
 
 
 def pending(operations: list[dict]) -> list[dict]:
@@ -36,27 +33,20 @@ def pending(operations: list[dict]) -> list[dict]:
 
 def any_pending(j: Journal, run: dict | None = None) -> bool:
     """Check the write fence without decoding historical receipts."""
-    query = "SELECT 1 FROM operations WHERE state IN (?,?,?,?)"
-    params = _PENDING
-    if run is not None:
-        query += " AND run_id=?"
-        params = (*params, run["run_id"])
-    return j.db.execute(query + " LIMIT 1", params).fetchone() is not None
+    row = j.db.execute(
+        """SELECT 1 FROM operations WHERE state IN (?,?,?,?)
+        AND (?5 IS NULL OR run_id=?5) LIMIT 1""",
+        (*_PENDING, (run or {}).get("run_id")),
+    ).fetchone()
+    return row is not None
 
 
 def _record(j: Journal, run: dict, operation_id: str) -> sqlite3.Row | None:
     return j.db.execute(
-        "SELECT * FROM operations WHERE run_id=? AND operation_id=?",
+        """SELECT o.*,a.status AS attempt_status FROM operations o
+        LEFT JOIN attempts a USING(attempt_id,run_id) WHERE run_id=? AND operation_id=?""",
         (run["run_id"], operation_id),
     ).fetchone()
-
-
-def _planned(j: Journal, run: dict) -> list[dict]:
-    rows = j.db.execute(
-        """SELECT spec FROM nodes WHERE run_id=? AND plan_version=? AND effect_class='write'""",
-        (run["run_id"], run["plan_version"]),
-    )
-    return [json.loads(row[0])["operation"] for row in rows]
 
 
 def write_proofs(j: Journal, run: dict) -> Iterator[tuple[str, str | None, int | None]]:
@@ -99,10 +89,8 @@ def expired(op: dict) -> bool:
 
 
 def retry_after(j: Journal, run: dict, op: dict) -> str | None:
-    previous = _record(j, run, op["operation_id"])
-    if previous and previous["state"] == "ABSENT":
-        return previous["attempt_id"]
-    return None
+    item = _record(j, run, op["operation_id"])
+    return item["attempt_id"] if item and item["state"] == "ABSENT" else None
 
 
 def _retry_unsafe(op: dict, sends: int) -> bool:
@@ -111,34 +99,32 @@ def _retry_unsafe(op: dict, sends: int) -> bool:
 
 def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
     op = permit["operation"]
-    if "contract" in op:
-        contract = op["contract"] or {}
-        if not isinstance(contract, dict) or not contract.get(
-            "supports_conditional_write"
-        ):
-            return "CONDITIONAL_WRITE_REQUIRED"
-        if not registered(op):
+    scoped = "contract" in op
+    if scoped and not registered(op):
+        contract = op["contract"]
+        if isinstance(contract, dict) and contract.get("supports_conditional_write"):
             return "UNSUPPORTED_CONTRACT"
-        if expired(op):
-            return "DEADLINE"
-    previous = _record(j, run, op["operation_id"])
-    if previous:
-        if previous["spec"] != encode(op):
+        return "CONDITIONAL_WRITE_REQUIRED"
+    if expired(op):
+        return "DEADLINE"
+    item = _record(j, run, op["operation_id"])
+    if item:
+        if item["spec"] != encode(op):
             return "OPERATION_CONFLICT"
-        if previous["state"] in ("APPLIED", "RECHECK"):
+        state = item["state"]
+        if state in ("APPLIED", "RECHECK"):
             return "ALREADY_APPLIED"
-        if previous["state"] not in ("READY", "ABSENT"):
+        if state not in ("READY", "ABSENT"):
             return "RECONCILE_REQUIRED"
         if (
-            "contract" in op
-            and previous["state"] == "ABSENT"
-            and (permit.get("retry_after") != previous["attempt_id"])
+            scoped
+            and state == "ABSENT"
+            and permit.get("retry_after") != item["attempt_id"]
         ):
             return "STALE_ATTEMPT"
-        if previous["send_count"] and _retry_unsafe(op, previous["send_count"]):
+        if item["send_count"] and _retry_unsafe(op, item["send_count"]):
             return "RETRY_UNSAFE"
-    blocked = any_pending(j, None if "contract" in op else run)
-    return "PENDING_WRITE" if blocked else None
+    return "PENDING_WRITE" if any_pending(j, None if scoped else run) else None
 
 
 def prepare(j: Journal, run: dict, envelope: dict) -> None:
@@ -147,17 +133,15 @@ def prepare(j: Journal, run: dict, envelope: dict) -> None:
     j.db.execute(
         """INSERT INTO operations
         (run_id,operation_id,target,body_hash,expected_etag,state,spec,attempt_id,send_count)
-        VALUES(?,?,?,?,?,'POSSIBLE',?,?,1)
+        VALUES(:run_id,:operation_id,:target,:body_hash,:expected_etag,'POSSIBLE',:spec,:attempt_id,1)
         ON CONFLICT(run_id,operation_id) DO UPDATE SET state='POSSIBLE',send_count=send_count+1,
         attempt_id=excluded.attempt_id,token=NULL""",
-        (
-            run["run_id"],
-            op["operation_id"],
-            op["target"],
-            digest(op["body"]),
-            op["expected_etag"],
-            encode(op),
-            envelope["attempt_id"],
+        dict(
+            op,
+            run_id=run["run_id"],
+            body_hash=digest(op["body"]),
+            spec=encode(op),
+            attempt_id=envelope["attempt_id"],
         ),
     )
 
@@ -174,67 +158,57 @@ def _identifier(value: object) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
-_APPLIED_FIELDS = (
-    "attempt_id",
-    "target",
-    "server_commit_id",
-    "before_hash",
-    "before_etag",
-    "after_hash",
-    "etag",
-)
+_UNKNOWN = "UNKNOWN", "UNKNOWN_EFFECT"
+_CONFLICT = "CONFLICT", "RECEIPT_CONFLICT"
 
 
-def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str | None]:
+def _ledger(
+    op: dict, receipt: dict, observed: dict, before: str, after: str | None
+) -> tuple[str, str | None]:
     if (
-        "value" not in observed
-        or observed.get("target") != op["target"]
+        after is None
         or not _identifier(observed.get("etag"))
+        or observed.get("target") != op["target"]
         or receipt.get("operation_id") != op["operation_id"]
     ):
-        return "UNKNOWN", "UNKNOWN_EFFECT"
+        return _UNKNOWN
     state = receipt.get("state")
-    commit = item["confirmed_commit"]
-    actual = observed["value"]
+    commit = op.get("confirmed_commit")
+    expected = op["expected_etag"], before
     if state == "APPLIED":
-        if not all(_identifier(receipt.get(field)) for field in _APPLIED_FIELDS):
-            return "UNKNOWN", "UNKNOWN_EFFECT"
-        if (
-            (commit and receipt["server_commit_id"] != commit)
-            or receipt["attempt_id"] != item["attempt_id"]
-            or receipt["target"] != op["target"]
-            or receipt["before_hash"] != digest(op["before"])
-            or receipt["before_etag"] != op["expected_etag"]
-            or receipt["after_hash"] != item["body_hash"]
-        ):
-            return "CONFLICT", "RECEIPT_CONFLICT"
-        if digest(actual) != item["body_hash"] or receipt["etag"] != observed["etag"]:
-            return "CONFLICT", "USER_EDIT"
-        return "APPLIED", None
-    if commit:
-        return "CONFLICT", "RECEIPT_CONFLICT"
-    if state == "ABSENT":
-        # The server can reject one delivery and still be processing the next.
-        if receipt.get("attempt_id") != item["attempt_id"]:
-            return "UNKNOWN", "UNKNOWN_EFFECT"
+        proof = {
+            "attempt_id": op["attempt_id"],
+            "target": op["target"],
+            "before_hash": before,
+            "before_etag": op["expected_etag"],
+            "after_hash": op["body_hash"],
+            "server_commit_id": commit or receipt.get("server_commit_id"),
+        }
+        if not all(_identifier(receipt.get(k)) for k in (*proof, "etag")):
+            return _UNKNOWN
+        if any(receipt[k] != v for k, v in proof.items()):
+            return _CONFLICT
+        expected = receipt["etag"], op["body_hash"]
+    elif commit:
+        return _CONFLICT
+    elif state == "ABSENT":
+        # A rejection of the first attempt cannot settle a second delivery.
+        if receipt.get("attempt_id") != op["attempt_id"]:
+            return _UNKNOWN
         if (
             receipt.get("target", op["target"]) != op["target"]
             or receipt.get("server_commit_id") is not None
         ):
-            return "CONFLICT", "RECEIPT_CONFLICT"
-    elif digest(actual) == item["body_hash"]:
-        # A commit can land between lookup and read. Equality alone proves
-        # neither that this operation applied nor that a person edited it.
-        return "UNKNOWN", "UNKNOWN_EFFECT"
-    if observed["etag"] != op["expected_etag"] or digest(actual) != digest(
-        op["before"]
-    ):
+            return _CONFLICT
+    elif after == op["body_hash"]:
+        # A commit can land between lookup and read. Equality proves neither outcome.
+        return _UNKNOWN
+    if (observed["etag"], after) != expected:
         return "CONFLICT", "USER_EDIT"
-    if state != "ABSENT":
-        return "UNKNOWN", "UNKNOWN_EFFECT"
-    if _retry_unsafe(op, item["send_count"]):
-        return "ABSENT", "RETRY_UNSAFE"
-    return "ABSENT", None
+    if state not in ("APPLIED", "ABSENT"):
+        return _UNKNOWN
+    unsafe = state == "ABSENT" and _retry_unsafe(op, op["send_count"])
+    return state, "RETRY_UNSAFE" if unsafe else None
 
 
 @dataclass(frozen=True)
@@ -246,22 +220,23 @@ class Effect:
     retry_eligible: bool = False
 
 
-def registered(op: dict, *, readback: bool = False) -> bool:
+def _validator(op: dict, *, readback: bool = False) -> Validator | None:
     contract = op.get("contract")
-    return (
+    valid = (
         isinstance(contract, dict)
         and type(op.get("expires_ns")) is int
-        and bool(_identifier(op.get("intent_id")))
+        and _identifier(op.get("intent_id"))
         # Already-sent operations from older journals may predate service IDs.
-        and (
-            bool(_identifier(op.get("service_id")))
-            or (readback and "service_id" not in op)
-        )
-        and validator_for(contract) is not None
+        and (_identifier(op.get("service_id")) or (readback and "service_id" not in op))
         and contract.get("supports_lookup") is True
         and contract.get("supports_conditional_write") is True
         and contract.get("supports_idempotency", False) is op.get("idempotent")
     )
+    return validator_for(contract) if valid else None
+
+
+def registered(op: dict, *, readback: bool = False) -> bool:
+    return _validator(op, readback=readback) is not None
 
 
 def _same_service(op: dict, receipt: dict, observation: dict) -> bool:
@@ -277,60 +252,52 @@ def _same_service(op: dict, receipt: dict, observation: dict) -> bool:
 
 def classify_effect(operation: dict, receipt: dict | str, observation: dict) -> Effect:
     """Interpret trusted service readback only. A status flag alone never proves delivery."""
-    unknown = Effect("UNKNOWN", "UNKNOWN_EFFECT")
+    if isinstance(receipt, str):
+        try:
+            receipt = load_object(receipt)
+        except ValueError:
+            return Effect(*_UNKNOWN)
+    validate = _validator(operation, readback=True)
     if (
-        not registered(operation, readback=True)
+        not validate
         or not isinstance(observation, dict)
+        or not isinstance(receipt, dict)
+        or not _same_service(operation, receipt, observation)
         or not _identifier(operation.get("attempt_id"))
         or type(operation.get("send_count")) is not int
         or operation["send_count"] < 1
         or not {"before", "body", "expected_etag", "target", "operation_id"}
         <= operation.keys()
     ):
-        return unknown
-    if isinstance(receipt, str):
-        try:
-            receipt = load_object(receipt)
-        except ValueError:
-            return unknown
-    validate = validator_for(operation["contract"])
-    if (
-        validate is None
-        or not isinstance(receipt, dict)
-        or not _same_service(operation, receipt, observation)
-        or receipt.get("state") not in ("APPLIED", "ABSENT")
-    ):
-        return unknown
-    check = validate(receipt)
+        return Effect(*_UNKNOWN)
+    op = dict(operation, body_hash=digest(operation["body"]))
+    return _classify(op, receipt, observation, validate)[0]
+
+
+def _classify(
+    op: dict, receipt: dict, observed: dict, validate: Validator | None
+) -> tuple[Effect, str, str | None]:
+    before = digest(op["before"])
+    after = digest(observed["value"]) if "value" in observed else None
+    if validate and receipt.get("state") not in ("APPLIED", "ABSENT"):
+        return Effect(*_UNKNOWN), before, after
+    check = validate(receipt) if validate else ReceiptCheck()
     if check.error:
-        return (
-            unknown
-            if check.error == "UNKNOWN_EFFECT"
-            else Effect("CONFLICT", check.error)
-        )
-    item = {
-        **operation,
-        "confirmed_commit": operation.get("confirmed_commit"),
-        "body_hash": digest(operation["body"]),
-    }
-    state, reason = _classify(item, operation, receipt, observation)
-    return Effect(
+        error = _UNKNOWN if check.error == "UNKNOWN_EFFECT" else _CONFLICT
+        return Effect(*error), before, after
+    state, reason = _ledger(op, receipt, observed, before, after)
+    effect = Effect(
         state,
         reason,
         check.secondary_failures,
-        (digest(receipt), digest(observation)),
-        state == "ABSENT" and reason is None and time_ns() < operation["expires_ns"],
+        (digest(receipt), digest(observed)) if validate else (),
+        bool(validate) and state == "ABSENT" and reason is None and not expired(op),
     )
+    return effect, before, after
 
 
-def _check_signal(
-    j: Journal, item, op: dict, signal_id: str | None, epoch: int
-) -> str | None:
+def _check_signal(j: Journal, item, signal_id: str | None, epoch: int) -> str | None:
     """Two checks for an uncertain attempt. Revalidate settled attempts once per new epoch."""
-    if not registered(op, readback=True):
-        return "UNSUPPORTED_CONTRACT"
-    if expired(op):
-        return "DEADLINE"
     rows = j.db.execute(
         """SELECT json_extract(payload,'$.signal_id'), epoch FROM events
         WHERE run_id=? AND type='reconcile.started' AND json_extract(payload,'$.attempt_id')=?""",
@@ -344,12 +311,7 @@ def _check_signal(
         item["state"] in ("RECHECK", "UNKNOWN")
         and item["confirmed_epoch"] != epoch
         and all(r[1] != epoch for r in rows)
-        and j.db.execute(
-            """SELECT 1 FROM attempts WHERE attempt_id=? AND run_id=?
-               AND status IN ('APPLIED','ABSENT')""",
-            (item["attempt_id"], item["run_id"]),
-        ).fetchone()
-        is not None
+        and item["attempt_status"] in ("APPLIED", "ABSENT")
     )
     if len(rows) >= 2 and not refresh:
         return "CHECK_LIMIT"
@@ -360,10 +322,17 @@ def _check_signal(
 
 @dataclass(frozen=True)
 class _Check:
-    item: sqlite3.Row
     op: dict
+    validate: Validator | None
     observed_epoch: int
     token: str
+
+    def reads(self, service: Readback):
+        # Keep access to adapter properties inside the protected read.
+        return (
+            lambda: service.lookup(self.op["operation_id"]),
+            lambda: observe(service, self.op),
+        )
 
 
 def _readback(fetch: Callable[[], dict]) -> dict:
@@ -385,9 +354,7 @@ def reconcile(
     check = _begin_check(j, run_id, operation_id, signal_id)
     if not isinstance(check, _Check):
         return check
-    receipt = _readback(lambda: service.lookup(operation_id))
-    observed = _readback(lambda: observe(service, check.op))
-    return _finish_check(j, check, receipt, observed)
+    return _finish_check(j, check, *map(_readback, check.reads(service)))
 
 
 async def reconcile_async(
@@ -403,95 +370,71 @@ async def reconcile_async(
     if not isinstance(check, _Check):
         return check
     try:
-        receipt = await asyncio.to_thread(
-            _readback, lambda: service.lookup(operation_id)
-        )
-        observed = await asyncio.to_thread(
-            _readback, lambda: observe(service, check.op)
-        )
+        evidence = [
+            await asyncio.to_thread(_readback, fetch) for fetch in check.reads(service)
+        ]
     except asyncio.CancelledError:
         _finish_check(j, check, {}, {})
         raise
     except Exception:  # noqa: BLE001 - the executor itself may be unavailable
         return _finish_check(j, check, {}, {})
-    return _finish_check(j, check, receipt, observed)
+    return _finish_check(j, check, *evidence)
 
 
 def _begin_check(
     j: Journal, run_id: str, operation_id: str, signal_id: str | None
 ) -> _Check | dict:
-    key = run_id, operation_id
     with j.gate(), j.transaction():
         run = j.run(run_id)
-        observed_epoch = run["epoch"]
         item = _record(j, run, operation_id)
         if not item:
             raise CoordinatorError(404, "UNKNOWN_OPERATION", "没有此逻辑操作", run)
-        if item["state"] in ("READY", "ABANDONED"):
-            return j.emit(
-                run,
-                "reconcile.discarded",
-                operation_id=operation_id,
-                reason="NO_PENDING_WRITE",
-            )
+        fields = {"operation_id": operation_id}
         op = json.loads(item["spec"])
-        extended = "contract" in op
-        if extended and (
-            denied := _check_signal(j, item, op, signal_id, observed_epoch)
-        ):
-            return j.emit(
-                run,
-                "reconcile.discarded",
-                operation_id=operation_id,
-                reason=denied,
-                attempt_id=item["attempt_id"],
-                signal_id=_identifier(signal_id),
+        validate = _validator(op, readback=True)
+        denied = None
+        if item["state"] in ("READY", "ABANDONED"):
+            denied = "NO_PENDING_WRITE"
+        elif "contract" in op:
+            fields.update(
+                attempt_id=item["attempt_id"], signal_id=_identifier(signal_id)
             )
+            if not validate:
+                denied = "UNSUPPORTED_CONTRACT"
+            elif expired(op):
+                denied = "DEADLINE"
+            else:
+                denied = _check_signal(j, item, signal_id, run["epoch"])
+        if denied:
+            return j.emit(run, "reconcile.discarded", reason=denied, **fields)
+        fields["attempt_id"] = item["attempt_id"]
         token = uid()
         j.db.execute(
             """UPDATE operations SET token=?,state='UNKNOWN'
             WHERE run_id=? AND operation_id=?""",
-            (token, *key),
+            (token, run_id, operation_id),
         )
-        j.emit(
-            run,
-            "reconcile.started",
-            **({"signal_id": signal_id} if extended else {}),
-            operation_id=operation_id,
-            attempt_id=item["attempt_id"],
-        )
-    return _Check(item, op, observed_epoch, token)
+        j.emit(run, "reconcile.started", **fields)
+    # Attempt metadata always comes from the journal, even for older specs.
+    return _Check(op | dict(item), validate, run["epoch"], token)
 
 
 def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> dict:
-    item, op = check.item, check.op
-    observed_epoch, token = check.observed_epoch, check.token
-    run_id, operation_id = key = item["run_id"], item["operation_id"]
-    extended = "contract" in op
+    op = check.op
+    observed_epoch = check.observed_epoch
+    run_id, operation_id = key = op["run_id"], op["operation_id"]
     # Never retain a mismatched service's response in a receipt or a conflict.
-    if extended and not _same_service(op, receipt, observed):
+    if check.validate and not _same_service(op, receipt, observed):
         receipt, observed = {}, {}
     if receipt.get("operation_id") != operation_id:
         receipt = {"operation_id": operation_id, "state": "UNKNOWN"}
     if observed.get("target") != op["target"]:
         observed = {}
+    effect, before, after = _classify(op, receipt, observed, check.validate)
     with j.gate(), j.transaction():
         run = j.run(run_id)
-        if _record(j, run, operation_id)["token"] != token:
-            return j.emit(
-                run,
-                "reconcile.discarded",
-                operation_id=operation_id,
-                reason="STALE_READBACK",
-            )
-        if extended:
-            fields = ("attempt_id", "confirmed_commit", "send_count")
-            operation = op | {key: item[key] for key in fields}
-            effect = classify_effect(operation, receipt, observed)
-            if expired(op):
-                effect = Effect("UNKNOWN", "UNKNOWN_EFFECT")
-        else:
-            effect = Effect(*_classify(item, op, receipt, observed))
+        if expired(op):
+            effect = Effect(*_UNKNOWN)
         state, reason = effect.primary_effect, effect.reason
         # The service was read outside the gate. An intervening command makes
         # these facts historical, even when the incoming plan keeps this write.
@@ -499,23 +442,31 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
         current_state = "RECHECK" if stale else state
         # A user edit can block this operation while delivery is still pending.
         # Only a matching service receipt settles the transport attempt.
-        confirmed = receipt.get("state") in ("APPLIED", "ABSENT") and reason in (
+        delivery = receipt.get("state")
+        commit = op["confirmed_commit"]
+        settled = delivery in ("APPLIED", "ABSENT") and reason in (
             None,
             "USER_EDIT",
             "RETRY_UNSAFE",
         )
-        commit = item["confirmed_commit"]
-        if confirmed and receipt["state"] == "APPLIED":
+        if settled and delivery == "APPLIED":
             commit = receipt["server_commit_id"]
-        j.db.execute(
+        updated = j.db.execute(
             """UPDATE operations SET state=?,receipt=?,token=NULL,confirmed_epoch=?,confirmed_commit=?
-            WHERE run_id=? AND operation_id=?""",
-            (current_state, encode(receipt), observed_epoch, commit, *key),
+            WHERE run_id=? AND operation_id=? AND token=?""",
+            (current_state, encode(receipt), observed_epoch, commit, *key, check.token),
         )
-        if confirmed:
+        if not updated.rowcount:
+            return j.emit(
+                run,
+                "reconcile.discarded",
+                operation_id=operation_id,
+                reason="STALE_READBACK",
+            )
+        if settled:
             j.db.execute(
                 "UPDATE attempts SET status=? WHERE attempt_id=?",
-                (receipt["state"], item["attempt_id"]),
+                (delivery, op["attempt_id"]),
             )
         if reason and not stale:
             conflicts.block(
@@ -529,81 +480,75 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
                 proposed=op["body"],
                 operation_id=operation_id,
             )
-        elif not stale and state in ("APPLIED", "ABSENT"):
+        elif not stale:
             conflicts.clear_uncertainty(j, run, operation_id, state)
-        residual = bool(commit) and _withdrawn(j, run, op)
-        if residual:
-            record_residuals(j, run)
+        withdrawn = record_residuals(j, run, checked=op["spec"])
         details = {}
-        if extended:
+        if check.validate:
+            retry = not stale and run["status"] == "RUNNING" and not withdrawn
             details = {
                 "secondary_failures": list(effect.secondary_failures),
                 "evidence_refs": list(effect.evidence_refs),
-                "retry_eligible": effect.retry_eligible
-                and not stale
-                and run["status"] == "RUNNING"
-                and not _withdrawn(j, run, op),
+                "retry_eligible": effect.retry_eligible and retry,
             }
         return j.emit(
             run,
             "reconcile.completed",
             **details,
             operation_id=operation_id,
-            attempt_id=item["attempt_id"],
+            attempt_id=op["attempt_id"],
             reason=reason,
             expected_etag=op["expected_etag"],
-            before_hash=digest(op["before"]),
-            after_hash=digest(observed["value"]) if "value" in observed else None,
+            before_hash=before,
+            after_hash=after,
             server_commit_id=_identifier(receipt.get("server_commit_id")),
             receipt_state=state,
             observed_epoch=observed_epoch,
             operation_state=current_state,
             resource_version=_identifier(observed.get("etag")),
-            residual=residual,
+            residual=bool(commit) and withdrawn,
         )
 
 
-def _withdrawn(j: Journal, run: dict, op: dict) -> bool:
-    return run["status"] in ("STOPPED", "FAILED") or (
-        run["applied_rev"] == run["accepted_rev"]
-        and encode(op) not in map(encode, _planned(j, run))
-    )
-
-
-def record_residuals(j: Journal, run: dict) -> None:
-    """A readback can precede the first plan that makes a withdrawal explicit."""
+def record_residuals(j: Journal, run: dict, *, checked: str | None = None) -> bool:
+    """Record withdrawn commits and report whether the checked write was withdrawn."""
+    retained = set()
+    if run["status"] not in ("STOPPED", "FAILED"):
+        if run["applied_rev"] != run["accepted_rev"]:
+            return False
+        rows = j.db.execute(
+            """SELECT spec FROM nodes WHERE run_id=? AND plan_version=? AND effect_class='write'""",
+            (run["run_id"], run["plan_version"]),
+        )
+        retained = {encode(json.loads(row[0])["operation"]) for row in rows}
     items = j.db.execute(
-        """SELECT o.*,a.epoch AS issued FROM operations o
-        JOIN attempts a USING(attempt_id) WHERE o.run_id=? AND o.confirmed_commit IS NOT NULL
+        """SELECT o.operation_id,o.attempt_id,o.target,o.confirmed_commit AS server_commit_id,
+            a.epoch AS permit_epoch,o.spec FROM operations o
+        JOIN attempts a USING(attempt_id) WHERE o.run_id=? AND o.confirmed_commit <> ''
         AND NOT EXISTS (
             SELECT 1 FROM residuals r WHERE o.run_id=r.run_id
             AND o.operation_id=r.operation_id AND o.confirmed_commit=r.server_commit_id
         )""",
         (run["run_id"],),
     ).fetchall()
-    for item in items:
-        commit = item["confirmed_commit"]
-        if not commit or not _withdrawn(j, run, json.loads(item["spec"])):
+    for row in items:
+        fields = dict(row)
+        if fields.pop("spec") in retained:
             continue
-        key = run["run_id"], item["operation_id"], commit
-        event = j.emit(
-            run,
-            "effect.residual",
-            operation_id=item["operation_id"],
-            server_commit_id=commit,
-            attempt_id=item["attempt_id"],
-            permit_epoch=item["issued"],
-            target=item["target"],
-            residual=True,
+        event = j.emit(run, "effect.residual", residual=True, **fields)
+        j.db.execute(
+            "INSERT INTO residuals VALUES(:run_id,:operation_id,:server_commit_id,:seq)",
+            event,
         )
-        j.db.execute("INSERT INTO residuals VALUES(?,?,?,?)", (*key, event["seq"]))
+    return checked is not None and checked not in retained
 
 
 def recheck_required(j: Journal, run: dict) -> None:
     # A prior success prevents resends, but cannot certify the current target.
-    for op in _planned(j, run):
-        j.db.execute(
-            """UPDATE operations SET state='RECHECK' WHERE run_id=? AND operation_id=?
-            AND state='APPLIED' AND confirmed_epoch IS NOT ?""",
-            (run["run_id"], op["operation_id"], run["epoch"]),
-        )
+    j.db.execute(
+        """UPDATE operations SET state='RECHECK' WHERE run_id=:run_id
+        AND state='APPLIED' AND confirmed_epoch IS NOT :epoch
+        AND operation_id IN (SELECT json_extract(spec,'$.operation.operation_id')
+          FROM nodes WHERE run_id=:run_id AND plan_version=:plan_version AND effect_class='write')""",
+        run,
+    )
