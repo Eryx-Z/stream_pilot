@@ -437,27 +437,21 @@ def recover(j: Journal) -> None:
 
 
 def _current(j: Journal, run: dict, base: dict) -> bool:
-    if (
-        base.get("epoch") != run["epoch"]
-        or base.get("plan_version") != run["plan_version"]
-    ):
+    if any(base.get(k) != run[k] for k in ("epoch", "plan_version")):
         return False
     if "action_id" in base:
-        issued = j.db.execute(
-            """SELECT p.envelope,p.consumed,a.status FROM permits p
-               LEFT JOIN attempts a USING(action_id) WHERE p.action_id=?""",
-            (base["action_id"],),
-        ).fetchone()
+        issued = actions.issued(j, base)
         if (
             not issued
-            or issued["envelope"] != encode(base)
             or base["previous_head"] != run["head_id"]
-            or (base["deadline_ns"] is not None and j.clock() >= base["deadline_ns"])
+            or actions.expired(j, base)
         ):
             return False
         if issued["consumed"]:
             return issued["status"] == "SENT"
-        return not actions.superseded(j, run, base, actions.inflight(j, run))
+        return not actions.superseded(
+            base, actions.inputs(j, run), actions.inflight(j, run)
+        )
     return all(
         base.get(k) == run[k]
         for k in ("status", "accepted_rev", "applied_rev", "head_id")

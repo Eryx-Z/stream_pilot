@@ -41,6 +41,12 @@ def _manifest(provenance: dict, versions: dict) -> bool:
     return used == versions.keys()
 
 
+def _permit_denial(j: Journal, run: dict, permit: dict) -> str | None:
+    return actions.deny_reason(j, run, permit, actions.inputs(j, run)) or (
+        None if permit["effect_class"] == "publish" else "WRONG_EFFECT"
+    )
+
+
 def stage(
     j: Journal,
     permit: dict,
@@ -52,9 +58,8 @@ def stage(
     run_id = permit["run_id"]
     with j.gate():
         run = j.run(run_id)
-        reason = actions.deny_reason(j, run, permit)
-        if reason or permit["effect_class"] != "publish":
-            raise CoordinatorError(409, reason or "WRONG_EFFECT", "无有效发布许可", run)
+        if reason := _permit_denial(j, run, permit):
+            raise CoordinatorError(409, reason, "无有效发布许可", run)
         missing = j.db.execute(
             """SELECT 1 FROM nodes n LEFT JOIN bindings b
             USING(run_id,plan_version,node_id) WHERE n.run_id=? AND n.plan_version=?
@@ -113,10 +118,8 @@ def stage(
 def _check(
     j: Journal, run: dict, permit: dict, proof: dict, valid_file: bool
 ) -> str | None:
-    if reason := actions.deny_reason(j, run, permit):
+    if reason := _permit_denial(j, run, permit):
         return reason
-    if permit["effect_class"] != "publish":
-        return "WRONG_EFFECT"
     row = j.db.execute(
         """SELECT value FROM artifacts WHERE run_id=? AND artifact_id=?
         AND disposition='PRIVATE'""",

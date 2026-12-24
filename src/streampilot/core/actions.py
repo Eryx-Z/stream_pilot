@@ -2,6 +2,7 @@
 
 import inspect
 import json
+import sqlite3
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from operator import itemgetter
@@ -156,17 +157,22 @@ def issue(
     return permit
 
 
-def _expired(j: Journal, permit: dict) -> bool:
+def expired(j: Journal, permit: dict) -> bool:
     deadline = permit["deadline_ns"]
     return deadline is not None and j.clock() >= deadline
 
 
-def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
-    row = j.db.execute(
-        "SELECT envelope,consumed FROM permits WHERE action_id=?",
-        (permit.get("action_id"),),
+def issued(j: Journal, permit: dict) -> sqlite3.Row | None:
+    return j.db.execute(
+        """SELECT p.consumed,a.status FROM permits p LEFT JOIN attempts a USING(action_id)
+           WHERE p.action_id=? AND p.envelope=?""",
+        (permit.get("action_id"), encode(permit)),
     ).fetchone()
-    if row is None or row["envelope"] != encode(permit):
+
+
+def deny_reason(j: Journal, run: dict, permit: dict, bindings: dict) -> str | None:
+    row = issued(j, permit)
+    if row is None:
         return "INVALID_PERMIT"
     if permit["epoch"] != run["epoch"]:
         return "STALE_EPOCH"
@@ -181,14 +187,13 @@ def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
         return "STATE_CHANGED"
     if row["consumed"]:
         return "CONSUMED"
-    if _expired(j, permit):
+    if expired(j, permit):
         return "EXPIRED"
     if (
         permit["focus"] != run["observation"]["focus"]
         or permit["notes_etag"] != run["observation"]["notes_etag"]
     ):
         return "RESOURCE_CHANGED"
-    bindings = inputs(j, run)
     if any(bindings.get(dep) != v for dep, v in permit["inputs"].items()):
         return "INPUT_CHANGED"
     return None
@@ -229,9 +234,9 @@ _input_key = itemgetter(
 )
 
 
-def superseded(j: Journal, run: dict, permit: dict, current: list[dict]) -> str | None:
+def superseded(permit: dict, bindings: dict, current: list[dict]) -> str | None:
     """Another attempt owns this exact input, or the result is already bound."""
-    if permit["node_id"] in inputs(j, run):
+    if permit["node_id"] in bindings:
         return "ALREADY_BOUND"
     if _input_key(permit) in map(_input_key, current):
         return "IN_FLIGHT"
@@ -241,14 +246,13 @@ def superseded(j: Journal, run: dict, permit: dict, current: list[dict]) -> str 
 def _dispatch_denial(
     j: Journal, run: dict, permit: dict, handoff: Callable, reservation_expired: bool
 ) -> str | None:
-    if reason := deny_reason(j, run, permit):
+    bindings = inputs(j, run)
+    if reason := deny_reason(j, run, permit, bindings):
         return reason
     if permit["effect_class"] == "write":
-        if reason := effects.deny_reason(j, run, permit):
-            return reason
-        if misrouted(handoff, permit["operation"]):
-            return "SERVICE_MISMATCH"
-        return None
+        return effects.deny_reason(j, run, permit) or (
+            "SERVICE_MISMATCH" if misrouted(handoff, permit["operation"]) else None
+        )
     if permit["effect_class"] not in ("read", "compute"):
         return "WRONG_EFFECT"
     if (
@@ -260,7 +264,7 @@ def _dispatch_denial(
     ):
         return "ALREADY_SENT"
     current = inflight(j, run)
-    if reason := superseded(j, run, permit, current):
+    if reason := superseded(permit, bindings, current):
         return reason
     if permit["effect_class"] == "read":
         if sum(a["effect_class"] == "read" for a in current) >= 3:
@@ -284,7 +288,7 @@ def _deliver(j: Journal, envelope: dict, handoff: Callable[[dict], object]) -> b
     """Return False only on known expiry before transmission."""
     delivery = json.loads(encode(envelope))
     j.checkpoint("dispatch.before_handoff")
-    if _expired(j, envelope) or (
+    if expired(j, envelope) or (
         envelope["effect_class"] == "write" and effects.expired(envelope["operation"])
     ):
         return False
