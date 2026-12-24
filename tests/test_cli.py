@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
+import streampilot
 from streampilot.evaluation import (
     archive,
     cases,
@@ -939,24 +940,37 @@ def test_hashes_follow_actual_package_and_configs_not_invocation_directory(
 ):
     import shutil
 
-    package = tmp_path / "source" / "src" / "streampilot"
-    shutil.copytree(
-        manifest.PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__")
-    )
-    project = package.parents[1]
-    (project / "pyproject.toml").write_text('[project]\nversion="1.0.0"\n')
+    project = tmp_path / "source"
+    package = project / "src" / "streampilot"
+    for root in streampilot.__path__:
+        shutil.copytree(
+            root,
+            package,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+    # Simulate an SDK checkout with a separate editable evaluation package.
+    addon = project / "packages" / "evaluation"
+    extension = addon / "src" / "streampilot"
+    extension.mkdir(parents=True)
+    (package / "evaluation").rename(extension / "evaluation")
+    for root in (project, addon):
+        (root / "pyproject.toml").write_text('[project]\nversion="1.0.0"\n')
     (project / "configs").mkdir()
     config = project / "configs" / "experiment.json"
     config.write_text("{}")
-    monkeypatch.setattr(manifest, "PACKAGE", package)
+    monkeypatch.setattr(streampilot, "__path__", [str(package), str(extension)])
+    monkeypatch.setattr(manifest, "_EVALUATION", extension / "evaluation")
+    monkeypatch.chdir(tmp_path)
     m = one()
     assert m["code"]["commit"] is None and m["code"]["origin"] == "source"
     for file in [
         config,
+        addon / "pyproject.toml",
         package / "providers" / "replay.py",
-        package / "evaluation" / "oracle.py",
+        extension / "evaluation" / "oracle.py",
         package / "execution" / "semantic.py",
-        package / "evaluation" / "data" / "public.json",
+        extension / "evaluation" / "data" / "public.json",
     ]:
         before = file.read_bytes()
         file.write_bytes(before + b"\n")
@@ -968,6 +982,7 @@ def test_hashes_follow_actual_package_and_configs_not_invocation_directory(
         file.write_bytes(before)
         manifest.validate(m)
     subprocess.run(["git", "init", "-q", project], check=True)
+    subprocess.run(["git", "-C", project, "add", "."], check=True)
     subprocess.run(
         [
             "git",
@@ -978,7 +993,6 @@ def test_hashes_follow_actual_package_and_configs_not_invocation_directory(
             "-c",
             "user.email=test@example.invalid",
             "commit",
-            "--allow-empty",
             "-q",
             "-m",
             "example",
@@ -986,7 +1000,31 @@ def test_hashes_follow_actual_package_and_configs_not_invocation_directory(
         check=True,
     )
     real = manifest.code_identity()
-    assert real["dirty"] and len(real["commit"]) == 40
+    assert not real["dirty"] and len(real["commit"]) == 40
+    (extension / "evaluation" / "new.py").touch()
+    assert manifest.code_identity()["dirty"]
+
+
+def test_code_identity_tracks_installed_extensions_by_logical_path(
+    tmp_path, monkeypatch
+):
+    sdk = tmp_path / "site-packages" / "streampilot"
+    sdk.mkdir(parents=True)
+    (sdk / "__init__.py").touch()
+    addon = tmp_path / "extra" / "streampilot"
+    addon.mkdir(parents=True)
+    (addon / "benchmarks.py").touch()
+    monkeypatch.setattr(streampilot, "__path__", [str(sdk)])
+    base = manifest.code_identity()
+    assert base["origin"] == "installed"
+    monkeypatch.setattr(streampilot, "__path__", [str(sdk), str(addon)])
+    split = manifest.code_identity()
+    assert split["sha256"] != base["sha256"]
+    (sdk / "benchmarks.py").touch()
+    with pytest.raises(ValueError, match="benchmarks.py"):
+        manifest.code_identity()
+    monkeypatch.setattr(streampilot, "__path__", [str(sdk)])
+    assert manifest.code_identity() == split
 
 
 @pytest.mark.parametrize(
