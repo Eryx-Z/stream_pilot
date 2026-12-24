@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run after uv sync --locked and uv build --wheel have populated the cache.
+# Run after uv sync --locked and uv build --all-packages --wheel have populated the cache.
 set -euo pipefail
 umask 077
 export UV_OFFLINE=1
@@ -13,21 +13,41 @@ sha256sum --quiet --check "$proof/bridge/sources.sha256"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 # Build the wheel from the source distribution so missing packaged files fail here.
-uv build --out-dir "$work/wheels"
+uv build --all-packages --out-dir "$work/wheels"
 python="$work/venv/bin/python"
 install_wheel() {
-    UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --frozen --no-dev --no-install-project --python 3.12 "$@"
-    uv pip install --python "$python" --no-deps "$work"/wheels/*.whl
+    local extra
+    local -a flags=() wheels=("$work"/wheels/streampilot-[0-9]*.whl)
+    for extra in "$@"; do
+        flags+=(--extra "$extra")
+        case "$extra" in
+            reports) wheels+=("$work"/wheels/streampilot_evaluation-*.whl) ;;
+            benchmarks) wheels+=("$work"/wheels/streampilot_benchmarks-*.whl) ;;
+        esac
+    done
+    uv venv --clear --python 3.12 "$work/venv"
+    UV_PROJECT_ENVIRONMENT="$work/venv" uv sync --frozen --no-dev --no-install-workspace "${flags[@]}"
+    uv pip install --python "$python" --no-deps "${wheels[@]}"
     uv pip check --python "$python"
 }
 install_wheel
 
 # No editable import, PYTHONPATH, repository working directory or network service.
 cp "$proof"/bridge/*audit.synthetic.jsonl "$work/"
-"$python" -I - "$work"/wheels/*.tar.gz > "$work/quickstart.py" <<'PY'
+"$python" -I - "$work"/wheels/streampilot-[0-9]*.tar.gz "$work"/wheels/*.whl > "$work/quickstart.py" <<'PY'
 import sys
 import tarfile
 from pathlib import PurePosixPath
+from zipfile import ZipFile
+
+assert len(sys.argv[2:]) == 3
+owners = {}
+for wheel in sys.argv[2:]:
+    with ZipFile(wheel) as archive:
+        for name in archive.namelist():
+            if name.startswith("streampilot/") and not name.endswith("/"):
+                assert name not in owners, (name, owners.get(name), wheel)
+                owners[name] = wheel
 
 with tarfile.open(sys.argv[1]) as archive:
     files = {}
@@ -37,10 +57,10 @@ with tarfile.open(sys.argv[1]) as archive:
         files[PurePosixPath(*path.parts[1:]).as_posix()] = member
     assert "docs/images/playground.png" in files
     assert "src/streampilot/sdk.py" in files
-    assert not any(name.startswith(("reports/", "eval/", "tests/", "integrations/", "scripts/")) for name in files)
+    assert not any(name.startswith(("packages/", "reports/", "eval/", "tests/", "integrations/", "scripts/")) for name in files)
     sys.stdout.buffer.write(archive.extractfile(files["examples/quickstart.py"]).read())
 PY
-# Exercise the SDK and CLI before installing either optional dependency group.
+# Exercise the SDK and CLI before installing any optional dependencies.
 (
     cd "$work"
     "$python" -I quickstart.py | grep -Fx 'COMPLETED 雪松'
@@ -48,7 +68,8 @@ PY
 from importlib.util import find_spec
 from streampilot.replay_view import render_agent
 
-for package in ("openpyxl", "fastapi", "uvicorn"):
+for package in ("openpyxl", "fastapi", "uvicorn", "streampilot.evaluation",
+                "streampilot.benchmarks", "streampilot.runtime", "streampilot.replay_view.projection"):
     assert find_spec(package) is None, package
 PY
     "$python" -I -m streampilot --help >/dev/null
@@ -63,15 +84,27 @@ PY
         grep -F "streampilot[$extra]" err
     }
     check_missing web playground
+    check_missing benchmarks benchmarks
+    check_missing benchmarks integration compare
     check_missing reports demo
     check_missing reports manifest --out manifest.json
     check_missing web,reports serve
 )
-install_wheel --extra web
+install_wheel web
 "$python" -I -c 'from streampilot.demo import create_app; create_app()'
-install_wheel --extra reports
+install_wheel reports
+"$python" -I -c 'from importlib.util import find_spec; assert find_spec("streampilot.benchmarks") is None'
 "$python" -I -m streampilot demo --out "$work/reports-only" >/dev/null
-install_wheel --extra web --extra reports
+install_wheel benchmarks
+"$python" -I - <<'PY'
+from importlib.util import find_spec
+from streampilot import benchmarks
+for package in ("openpyxl", "streampilot.evaluation", "streampilot.runtime"):
+    assert find_spec(package) is None, package
+PY
+"$python" -I -m streampilot integration manifest --experiment E0 --track local --seed 42 --split dev --out "$work/bench.json"
+test -s "$work/bench.json"
+install_wheel web reports benchmarks
 cp configs/integration.toml "$work/"
 cp -R reports/p05/{E0,E2} "$work/"
 cp -R reports/p05-idle/{dev-v2,holdout-v2,holdout-v1} "$work/"

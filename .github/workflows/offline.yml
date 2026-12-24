@@ -20,13 +20,13 @@ jobs:
       - name: Prepare locked dependencies and wheel builder
         run: |
           uv sync --locked
-          uv build --wheel
+          uv build --all-packages --wheel
       - name: Check sources, fixtures and installed wheel without model keys
         env:
           UV_OFFLINE: "1"
         run: |
-          uv run --frozen ruff check src tests examples eval/transfer.py reports/tool-description/verify.py
-          uv run --frozen ruff format --check src tests examples eval/transfer.py reports/tool-description/verify.py
+          uv run --frozen ruff check src packages tests examples eval/transfer.py reports/tool-description/verify.py
+          uv run --frozen ruff format --check src packages tests examples eval/transfer.py reports/tool-description/verify.py
           uv run --frozen python reports/tool-description/verify.py
           uv run --frozen pytest -q
           bash scripts/verify_release.sh
