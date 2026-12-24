@@ -385,8 +385,7 @@ async def reconcile_async(
 def _begin_check(
     j: Journal, run_id: str, operation_id: str, signal_id: str | None
 ) -> _Check | dict:
-    with j.gate(), j.transaction():
-        run = j.run(run_id)
+    with j.edit(run_id) as (_, run):
         item = _record(j, run, operation_id)
         if not item:
             raise CoordinatorError(404, "UNKNOWN_OPERATION", "没有此逻辑操作", run)
@@ -432,8 +431,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
         observed = {}
     effect, before, after = _classify(op, receipt, observed, check.validate)
     version = _identifier(observed.get("etag"))
-    with j.gate(), j.transaction():
-        run = j.run(run_id)
+    with j.edit(run_id) as (_, run):
         if expired(op):
             effect = Effect(*_UNKNOWN)
         state, reason = effect.primary_effect, effect.reason

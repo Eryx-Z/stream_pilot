@@ -91,8 +91,7 @@ def stage(
         "inputs": permit["inputs"],
         "provenance": provenance,
     }
-    with j.gate(), j.transaction():
-        run = j.run(run_id)
+    with j.edit(run_id) as (_, run):
         j.db.execute(
             "INSERT INTO artifacts VALUES(?,?,?,?,NULL,?,1,'PRIVATE',?)",
             (
@@ -158,8 +157,7 @@ def publish(
     except (ValueError, OSError):
         valid_file = False
     # Never hold the environment lock while accessing the content or checking its digest.
-    with environment, j.gate(), j.transaction():
-        run = j.run(run_id)
+    with environment, j.edit(run_id) as (_, run):
 
         def denied(reason: str) -> dict:
             return j.emit(
