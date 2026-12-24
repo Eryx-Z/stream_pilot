@@ -145,16 +145,16 @@ def _prior(j: Journal, run_id: str | None, key: str, payload_hash: str) -> dict 
         prior = j.db.execute(
             "SELECT * FROM commands WHERE run_id=? AND client_event_id=?", (run_id, key)
         ).fetchone()
-    if prior:
-        if prior["payload_hash"] != payload_hash:
-            raise CoordinatorError(
-                409,
-                "IDEMPOTENCY_CONFLICT",
-                "命令 ID 已用于不同内容",
-                j.run(prior["run_id"]),
-            )
-        return json.loads(prior["receipt"])
-    return None
+    if prior is None:
+        return None
+    if prior["payload_hash"] != payload_hash:
+        raise CoordinatorError(
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "命令 ID 已用于不同内容",
+            j.run(prior["run_id"]),
+        )
+    return json.loads(prior["receipt"])
 
 
 def receipt(j: Journal, run_id: str | None, command: dict) -> dict | None:
@@ -233,55 +233,40 @@ def _accept(
         freeze_reason=kind,
         status=status,
     )
+    revisions = {k: run[k] for k in ("accepted_rev", "applied_rev")}
     accepted = j.clock()
-    event = j.emit(
+    seq = j.emit(
         run,
         "control.accepted",
         client_event_id=key,
         kind=kind,
-        accepted_rev=run["accepted_rev"],
-        applied_rev=run["applied_rev"],
+        **revisions,
         status=status,
         freeze_reason=kind,
         t_in=t_in,
         t_accept=accepted,
         queue_ms=(accepted - t_in) / 1e6,
         **creation_fields,
+    )["seq"]
+    receipt = dict(
+        run_id=run_id,
+        status=status,
+        epoch=run["epoch"],
+        **revisions,
+        plan_version=run["plan_version"],
+        dispatch_frozen=True,
+        client_event_id=key,
+        accepted_seq=seq,
     )
-    receipt = {
-        k: run[k]
-        for k in (
-            "run_id",
-            "status",
-            "epoch",
-            "accepted_rev",
-            "applied_rev",
-            "plan_version",
-        )
-    }
-    receipt.update(dispatch_frozen=True, client_event_id=key, accepted_seq=event["seq"])
+    payload = encode(command)
     j.db.execute(
         "INSERT INTO commands VALUES(?,?,?,?,?,?,?,?)",
-        (
-            run_id,
-            key,
-            kind,
-            payload_hash,
-            event["seq"],
-            revision,
-            encode(command),
-            encode(receipt),
-        ),
+        (run_id, key, kind, payload_hash, seq, revision, payload, encode(receipt)),
     )
     if revision:
+        text = command["goal_text" if kind == "create" else "text"]
         j.db.execute(
-            "INSERT INTO revisions VALUES(?,?,?,?)",
-            (
-                run_id,
-                revision,
-                key,
-                command["goal_text" if kind == "create" else "text"],
-            ),
+            "INSERT INTO revisions VALUES(?,?,?,?)", (run_id, revision, key, text)
         )
     if status == "STOPPED":
         effects.record_residuals(j, run)
@@ -289,16 +274,16 @@ def _accept(
     # Timestamp as close to COMMIT as possible. A second clock sample on
     # return from submit bounds fsync latency without changing the receipt.
     final_sample = j.clock()
-    if run["seq"] > event["seq"]:
+    if run["seq"] > seq:
         j.db.execute(
             "UPDATE events SET mono_ns=? WHERE run_id=? AND seq>?",
-            (final_sample, run_id, event["seq"]),
+            (final_sample, run_id, seq),
         )
-    event.update(t_accept=final_sample, queue_ms=(final_sample - t_in) / 1e6)
+    queue_ms = (final_sample - t_in) / 1e6
     j.db.execute(
         """UPDATE events SET mono_ns=?,
         payload=json_set(payload,'$.t_accept',?,'$.queue_ms',?) WHERE run_id=? AND seq=?""",
-        (final_sample, final_sample, event["queue_ms"], run_id, event["seq"]),
+        (final_sample, final_sample, queue_ms, run_id, seq),
     )
     return receipt
 
