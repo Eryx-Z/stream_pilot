@@ -121,7 +121,9 @@ class Binding:
         return replace(outcome, state="UNKNOWN")
 
     def residual(self, outcome: WriteOutcome) -> bool:
-        """An external control may have withdrawn an already confirmed effect."""
+        """A local or external stop can withdraw an already confirmed effect."""
+        if outcome.residual or (self.withdrawn and outcome.state == "APPLIED"):
+            return True
         try:
             return any(
                 event["type"] == "effect.residual"
