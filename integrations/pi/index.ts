@@ -12,6 +12,7 @@ import { type ToolCall, validateToolArguments } from "@earendil-works/pi-ai";
 import { isDeepStrictEqual } from "node:util";
 import { type PiPrefill, prefillWindow } from "./prefill.ts";
 import { type Batch, type Scheduler, withScheduler } from "./bridge.ts";
+export { AdaptivePrefill, type AdaptiveOptions, type PrefixEstimate } from "./adaptive.ts";
 
 type Tool = AgentTool<any>;
 type Policy = "A" | "B" | "C";
@@ -71,6 +72,7 @@ type Entry = {
   tool: Tool;
   args: unknown;
   used?: boolean;
+  started?: number;
   outcome?: { result: AgentToolResult<any> } | { error: unknown };
 };
 
@@ -212,11 +214,15 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
       const accepted = batch.propose(async (scope) => {
         checkVersion();
         if (!allowed(reads, tool, args)) throw new Error("Read permission revoked");
+        entry.started = performance.now();
+        if (options.prefill?.adaptive) window?.check();
         try {
           entry.outcome = { result: await tool.execute(call.id, structuredClone(args), scope) };
         } catch (error) {
           entry.outcome = { error };
         }
+        if (!scope.aborted && "result" in entry.outcome)
+          options.prefill?.adaptive?.record(tool.name, performance.now() - entry.started);
         window?.check();
       });
       if (accepted) entries.set(call.id, entry);
@@ -279,21 +285,33 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
         if (reads.mixed && prefix.length !== entries.size)
           throw new Error("Final Pi call order changed");
         if (options.prefill && !config.afterToolCall && ids.length > 1 && prefix.length) {
-          window = prefillWindow(options.prefill, abort, wire, event.message, prefix, (call) => {
-            const entry = entries.get(call.id);
-            if (!entry?.outcome || !("result" in entry.outcome)) return;
-            checkVersion();
-            if (!allowed(reads, entry.tool, entry.args)) return;
-            return {
-              role: "toolResult",
-              toolCallId: call.id,
-              toolName: call.name,
-              timestamp: Date.now(),
-              isError: false,
-              details: {},
-              content: entry.outcome.result.content,
-            };
-          });
+          window = prefillWindow(
+            options.prefill,
+            abort,
+            wire,
+            event.message,
+            prefix,
+            (call) => {
+              const entry = entries.get(call.id);
+              if (!entry?.outcome || !("result" in entry.outcome)) return;
+              checkVersion();
+              if (!allowed(reads, entry.tool, entry.args)) return;
+              return {
+                role: "toolResult",
+                toolCallId: call.id,
+                toolName: call.name,
+                timestamp: Date.now(),
+                isError: false,
+                details: {},
+                content: entry.outcome.result.content,
+              };
+            },
+            (call) => {
+              const entry = entries.get(call.id);
+              if (!entry || entry.outcome || entry.started === undefined) return;
+              return performance.now() - entry.started;
+            },
+          );
         }
         await batch.end(true);
         if (entries.size) checkVersion();
