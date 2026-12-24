@@ -13,8 +13,8 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["src/streampilot/evaluation"]
+only-include = ["src/streampilot"]
 sources = ["src"]
 
 [tool.hatch.build.targets.sdist]
-only-include = ["src/streampilot/evaluation"]
+only-include = ["src/streampilot"]

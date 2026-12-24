@@ -6,20 +6,21 @@ import platform
 import random
 import re
 import sqlite3
-import subprocess
-import tomllib
 from collections.abc import Sequence
 from copy import deepcopy
 from importlib.metadata import version
 from pathlib import Path
 
+from streampilot._identity import code_identity
 from streampilot.core.journal import digest
+from streampilot.execution import semantic
 from streampilot.execution.limits import Limits
+from streampilot.planning import schema
 from streampilot.providers import profiles
 
 from . import _files, _route_contract, cases
 
-PACKAGE = Path(__file__).resolve().parents[1]
+_EVALUATION = Path(__file__).resolve().parent
 _SCORING = (
     "_answers",
     "_computed",
@@ -36,84 +37,8 @@ _SCORING = (
 )
 
 
-def _git(project: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", project, *args],
-        check=True,
-        env={"PATH": os.environ.get("PATH", os.defpath), "GIT_OPTIONAL_LOCKS": "0"},
-        text=True,
-        capture_output=True,
-        timeout=5,
-    ).stdout.strip()
-
-
-def code_identity() -> dict:
-    """Fingerprint the installed module tree. A caller's working tree is irrelevant."""
-    files = {
-        path.relative_to(PACKAGE).as_posix(): _files.checksum(path)
-        for path in PACKAGE.rglob("*")
-        if path.is_file()
-        and "__pycache__" not in path.parts
-        and path.suffix not in (".pyc", ".pyo")
-    }
-    project = PACKAGE.parents[1]
-    source = PACKAGE.parent.name == "src" and (project / "pyproject.toml").is_file()
-    if source:
-        installed = tomllib.loads((project / "pyproject.toml").read_text())["project"][
-            "version"
-        ]
-    else:
-        installed = version("streampilot")
-    identity = {
-        "version": installed,
-        "origin": "installed",
-        "commit": None,
-        "dirty": None,
-        "sha256": digest(files),
-    }
-    if not source:
-        return identity
-    config = [
-        project / "pyproject.toml",
-        project / "uv.lock",
-        *(project / "configs").rglob("*"),
-    ]
-    identity.update(
-        origin="source",
-        config_sha256=digest(
-            {
-                p.relative_to(project).as_posix(): _files.checksum(p)
-                for p in config
-                if p.is_file()
-            }
-        ),
-    )
-    if (project / ".git").exists():
-        try:
-            commit = _git(project, "rev-parse", "--verify", "HEAD")
-            changed = _git(
-                project,
-                "status",
-                "--porcelain",
-                "--untracked-files=all",
-                "--",
-                "src/streampilot",
-                "pyproject.toml",
-                "uv.lock",
-                "configs",
-            )
-        except (subprocess.SubprocessError, OSError):
-            pass
-        else:
-            identity.update(commit=commit, dirty=bool(changed))
-    return identity
-
-
 def scorer_identity() -> dict:
-    files = {
-        name: _files.checksum(PACKAGE / "evaluation" / f"{name}.py")
-        for name in _SCORING
-    }
+    files = {name: _files.checksum(_EVALUATION / f"{name}.py") for name in _SCORING}
     return {"version": 1, "sha256": digest(files), "openpyxl": version("openpyxl")}
 
 
@@ -144,8 +69,8 @@ def fixture_profile() -> dict:
         "provider": "fixture-replay",
         "model": "fixture-replay",
         "revision": cases.hashes()["replies"],
-        "prompt_hash": _files.checksum(PACKAGE / "execution" / "semantic.py"),
-        "schema_hash": _files.checksum(PACKAGE / "planning" / "schema.py"),
+        "prompt_hash": _files.checksum(Path(semantic.__file__)),
+        "schema_hash": _files.checksum(Path(schema.__file__)),
         "sampling": None,
         "unsupported": ["temperature", "seed"],
         "price_version": "offline-zero",
