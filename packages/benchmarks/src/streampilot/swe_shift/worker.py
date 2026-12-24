@@ -367,8 +367,8 @@ def main(request: dict) -> int:
 if __name__ == "__main__":
     from swe_shift.errors import SWEShiftError
 
-    # Isolated mode ignores the caller's PYTHONPATH. Use this installed package.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    # -I ignores PYTHONPATH. The launcher supplies its SDK and benchmark roots.
+    sys.path[:0] = sys.argv[1:]
     try:
         sys.exit(main(json.load(sys.stdin)))
     except (SWEShiftError, KeyError, ValueError, RuntimeError, OSError) as exc:

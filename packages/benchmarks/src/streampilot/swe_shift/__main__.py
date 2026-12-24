@@ -6,7 +6,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from streampilot.benchmarks import ROOT, verify_source
+from streampilot.benchmarks import ROOT, verify_source, worker_roots
 
 from .manifest import (
     DEFAULT_URL,
@@ -71,7 +71,13 @@ def _worker(args: argparse.Namespace, repo: Path, manifest: dict) -> tuple[int, 
     }
     env["SWE_SHIFT_PROJECT_ROOT"] = str(repo)
     result = subprocess.run(
-        [str(python), "-I", "-B", str(Path(__file__).with_name("worker.py"))],
+        [
+            str(python),
+            "-I",
+            "-B",
+            str(Path(__file__).with_name("worker.py")),
+            *worker_roots(),
+        ],
         cwd=repo,
         env=env,
         input=json.dumps(request),

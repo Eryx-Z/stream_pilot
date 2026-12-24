@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import streampilot
+
 ROOT = Path("runs/benchmarks")
 SOURCES = {
     "asynctool": (
@@ -171,6 +173,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+def worker_roots() -> list[str]:
+    """Use the SDK and these suites, even when installed from separate sources."""
+    paths = (streampilot.__file__, __file__)
+    return list(dict.fromkeys(str(Path(path).resolve().parents[1]) for path in paths))
+
+
 def _launch(suite: str, args: list[str]) -> int:
     if suite == "asynctool" and args[:1] == ["sample"]:
         from .asynctool.sample import main as sample
@@ -190,7 +198,7 @@ def _launch(suite: str, args: list[str]) -> int:
         python = str(source / ".venv/bin/python")
     env = dict(
         os.environ,
-        PYTHONPATH=str(Path(__file__).resolve().parents[1]),
+        PYTHONPATH=os.pathsep.join(worker_roots()),
         PYTHON_DOTENV_DISABLED="1",
         PYTHONNOUSERSITE="1",
     )

@@ -7,9 +7,10 @@ import re
 import subprocess
 from pathlib import Path
 
+import streampilot
+from streampilot._identity import code_identity
 from streampilot.benchmarks import ROOT, SOURCES, verify_source
 from streampilot.core.journal import digest, encode
-from streampilot.evaluation.manifest import code_identity
 from streampilot.providers.profiles import QWEN4
 
 from .agent import OPTIONS, _unique
@@ -206,7 +207,10 @@ def execute(args):
     env = dict(
         os.environ,
         PYTHONHASHSEED=str(m["hash_seed"]),
-        PYTHONPATH=str(Path(__file__).resolve().parents[2]),
+        # The pilot recomputes the manifest over every installed extension.
+        PYTHONPATH=os.pathsep.join(
+            str(Path(root).resolve().parent) for root in streampilot.__path__
+        ),
         PYTHON_DOTENV_DISABLED="1",
         PYTHONNOUSERSITE="1",
     )
