@@ -694,14 +694,12 @@ async def test_delivered_replay_prefix_is_bound_to_accepted_text_on_reopen(
         if revision == 2:
             await asyncio.wait_for(installed.wait(), 2)
             original.supply(SCRIPT[1])
-            await rt.submit(
-                run,
-                {
-                    "kind": "revise",
-                    "text": SCRIPT[1]["text"],
-                    "client_event_id": "update",
-                },
-            )
+            update = {
+                "kind": "revise",
+                "text": SCRIPT[1]["text"],
+                "client_event_id": "update",
+            }
+            accepted = await rt.submit(run, update)
         await asyncio.wait_for(hold.wait(), 2)
     new = ReplayPlanner()
     for i, step in enumerate(deepcopy(SCRIPT[:revision]), 1):
@@ -711,6 +709,11 @@ async def test_delivered_replay_prefix_is_bound_to_accepted_text_on_reopen(
             step["changes"][0]["entity"] = "INTC"
         new.supply(step)
     async with Runtime(tmp_path, FIXTURE, planner=new) as rt:
+        if revision == 2:
+            # A retried revision must not repeat an environment edit after recovery.
+            retry = await rt.edit(run, {"focus": "duplicate"}, command=update)
+            assert retry == accepted
+            assert rt.sessions[run].service.observe()["focus"] != "duplicate"
         state = await asyncio.wait_for(rt.wait(run), 2)
         if changed:
             assert (
