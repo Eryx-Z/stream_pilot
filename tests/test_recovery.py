@@ -656,8 +656,11 @@ def test_confirmed_service_commit_survives_inconsistent_later_lookup(tmp_path):
 
         assert c.reconcile(run, "save", Misleading())["reason"] == "RECEIPT_CONFLICT"
         assert c.snapshot(run)["status"] == "WAITING_USER"
-        c.submit(run, command("stop", "stop"))
-        (residual,) = [e for e in c.events(run) if e["type"] == "effect.residual"]
+        receipt = c.submit(run, command("stop", "stop"))
+        accepted, residual = c.events(run, receipt["accepted_seq"] - 1)
+        assert residual["type"] == "effect.residual"
+        assert residual["mono_ns"] == accepted["t_accept"] == accepted["mono_ns"]
+        assert "t_accept" not in residual and "queue_ms" not in residual
         assert residual["server_commit_id"] == service.commits()[0]["server_commit_id"]
 
 

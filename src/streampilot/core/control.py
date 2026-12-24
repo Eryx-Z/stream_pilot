@@ -130,21 +130,18 @@ def _transition(
     if kind == "resolve":
         conflicts.resolve(j, run, command, observed)
         return status
-    if observed is not None:
+    if kind == "revise" and observed is not None:
         j.update(run, observation=observation(observed))
         conflicts.invalidate(j, run, run["observation"]["resource_versions"])
     return status if status in ("PAUSED", "WAITING_USER") else "REPLANNING"
 
 
 def _prior(j: Journal, run_id: str | None, key: str, payload_hash: str) -> dict | None:
-    if run_id is None:
-        prior = j.db.execute(
-            "SELECT * FROM commands WHERE kind='create' AND client_event_id=?", (key,)
-        ).fetchone()
-    else:
-        prior = j.db.execute(
-            "SELECT * FROM commands WHERE run_id=? AND client_event_id=?", (run_id, key)
-        ).fetchone()
+    scope = "kind='create'" if run_id is None else "run_id=:run_id"
+    prior = j.db.execute(
+        f"SELECT run_id,payload_hash,receipt FROM commands WHERE {scope} AND client_event_id=:key",
+        {"run_id": run_id, "key": key},
+    ).fetchone()
     if prior is None:
         return None
     if prior["payload_hash"] != payload_hash:
@@ -204,13 +201,8 @@ def _accept(
         j.db.execute(
             """INSERT INTO runs
             (run_id,status,epoch,accepted_rev,observation,policy,fixture_id)
-            VALUES(?,'REPLANNING',0,0,?,?,?)""",
-            (
-                run_id,
-                encode(observation(observed)),
-                command["policy"],
-                command["fixture_id"],
-            ),
+            VALUES(:run_id,'REPLANNING',0,0,:observation,:policy,:fixture_id)""",
+            {**command, "run_id": run_id, "observation": encode(observation(observed))},
         )
         if attachment is not None:
             marker = j.db.execute(
@@ -233,29 +225,24 @@ def _accept(
         freeze_reason=kind,
         status=status,
     )
-    revisions = {k: run[k] for k in ("accepted_rev", "applied_rev")}
-    accepted = j.clock()
-    seq = j.emit(
+    summary = {k: run[k] for k in ("status", "accepted_rev", "applied_rev")}
+    summary["client_event_id"] = key
+    event = j.emit(
         run,
         "control.accepted",
-        client_event_id=key,
         kind=kind,
-        **revisions,
-        status=status,
         freeze_reason=kind,
         t_in=t_in,
-        t_accept=accepted,
-        queue_ms=(accepted - t_in) / 1e6,
+        **summary,
         **creation_fields,
-    )["seq"]
+    )
+    seq = event["seq"]
     receipt = dict(
+        **summary,
         run_id=run_id,
-        status=status,
         epoch=run["epoch"],
-        **revisions,
         plan_version=run["plan_version"],
         dispatch_frozen=True,
-        client_event_id=key,
         accepted_seq=seq,
     )
     payload = encode(command)
@@ -271,19 +258,13 @@ def _accept(
     if status == "STOPPED":
         effects.record_residuals(j, run)
     j.checkpoint("control.before_commit")
-    # Timestamp as close to COMMIT as possible. A second clock sample on
-    # return from submit bounds fsync latency without changing the receipt.
-    final_sample = j.clock()
-    if run["seq"] > seq:
-        j.db.execute(
-            "UPDATE events SET mono_ns=? WHERE run_id=? AND seq>?",
-            (final_sample, run_id, seq),
-        )
-    queue_ms = (final_sample - t_in) / 1e6
+    # The control and any residuals share the last sample before COMMIT.
+    accepted = j.clock()
     j.db.execute(
-        """UPDATE events SET mono_ns=?,
-        payload=json_set(payload,'$.t_accept',?,'$.queue_ms',?) WHERE run_id=? AND seq=?""",
-        (final_sample, final_sample, queue_ms, run_id, seq),
+        """UPDATE events SET mono_ns=:accepted, payload=CASE WHEN seq=:seq
+             THEN json_set(payload,'$.t_accept',:accepted,'$.queue_ms',:queue_ms)
+             ELSE payload END WHERE run_id=:run_id AND seq>=:seq""",
+        {**event, "accepted": accepted, "queue_ms": (accepted - t_in) / 1e6},
     )
     return receipt
 
@@ -388,12 +369,11 @@ def accept(
     command = dict(command)
     payload_hash = digest(command)
     with _control_transaction(j, run_id, kind, payload_hash) as write:
-        prior = _prior(j, run_id, command["client_event_id"], payload_hash)
-        result = prior or _accept(
-            j, run_id, command, kind, payload_hash, observed, t_in, attachment
-        )
-        if prior is None:
-            write.registered = result
+        result = _prior(j, run_id, command["client_event_id"], payload_hash)
+        if result is None:
+            result = write.registered = _accept(
+                j, run_id, command, kind, payload_hash, observed, t_in, attachment
+            )
     return Acceptance(result, write.upper_ns, write.released)
 
 
@@ -458,8 +438,7 @@ def _current(j: Journal, run: dict, base: dict) -> bool:
     )
 
 
-def fail(j: Journal, base: dict, reason: str) -> dict:
-    run = j.run(base["run_id"])
+def fail(j: Journal, run: dict, base: dict, reason: str) -> dict:
     if (
         run["status"] not in ("REPLANNING", "RUNNING")
         or not _current(j, run, base)

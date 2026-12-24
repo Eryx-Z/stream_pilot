@@ -2,8 +2,8 @@
 
 import sqlite3
 import time
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, suppress
+from collections.abc import Callable
+from contextlib import AbstractContextManager, suppress
 from copy import deepcopy
 from pathlib import Path
 from threading import Lock
@@ -24,13 +24,8 @@ class Coordinator:
         clock_id: str | None = None,
         checkpoint: Callable[[str], None] | None = None,
     ):
-        self._j = Journal(Path(root), clock, clock_id, checkpoint)
         self._environment = Lock()
-        try:
-            control.recover(self._j)
-        except BaseException:
-            self.close()
-            raise
+        self._j = Journal(Path(root), clock, clock_id, checkpoint, control.recover)
 
     def close(self) -> None:
         self._j.close()
@@ -41,16 +36,9 @@ class Coordinator:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    @contextmanager
-    def _run_transaction(self, run_id: str) -> Iterator[tuple[Journal, dict]]:
-        j = self._j
-        with j.gate(), j.transaction():
-            yield j, j.run(run_id)
-
     def prepare_serving(self) -> None:
         """Only the HTTP server uses these auxiliary records."""
-        j = self._j
-        with j.gate():
+        with self._j.gate() as j:
             j.db.executescript("""
                 CREATE TABLE IF NOT EXISTS pending_attachments (
                     run_id TEXT PRIMARY KEY REFERENCES runs,
@@ -65,8 +53,7 @@ class Coordinator:
 
     def pending_attachments(self) -> dict[str, control.Attachment]:
         """A trial may reopen an HTTP directory. Never add tables to trial stores."""
-        j = self._j
-        with j.gate():
+        with self._j.gate() as j:
             if not j.db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_attachments'"
             ).fetchone():
@@ -80,8 +67,7 @@ class Coordinator:
 
     def finish_attachment(self, run_id: str, attachment: control.Attachment) -> bool:
         """Only an untouched creation can complete its first service binding."""
-        j = self._j
-        with j.gate(), j.transaction():
+        with self._j.gate() as j, j.transaction():
             if run_id in j.faults or j.run(run_id)["status"] != "REPLANNING":
                 return False
             deleted = j.db.execute(
@@ -95,25 +81,17 @@ class Coordinator:
 
     def record_accept_upper(self, receipt: dict, upper_ns: int) -> None:
         """A missing sample cannot undo a commit or prevent a confirmed stop."""
-        j = self._j
-        with j.gate(control=True), suppress(sqlite3.Error, OSError):
+        with self._j.gate(control=True) as j, suppress(sqlite3.Error, OSError):
             j.db.execute(
                 """INSERT OR IGNORE INTO control_times
-                   SELECT run_id,seq,clock_id,? FROM events
-                   WHERE run_id=? AND seq=? AND type='control.accepted'
-                     AND clock_id=? AND mono_ns<=?""",
-                (
-                    upper_ns,
-                    receipt["run_id"],
-                    receipt["accepted_seq"],
-                    j.clock_id,
-                    upper_ns,
-                ),
+                   SELECT run_id,seq,clock_id,:upper FROM events
+                   WHERE run_id=:run_id AND seq=:accepted_seq AND type='control.accepted'
+                     AND clock_id=:clock AND mono_ns<=:upper""",
+                {**receipt, "clock": j.clock_id, "upper": upper_ns},
             )
 
     def accept_times(self, run_id: str, after_seq: int) -> dict[int, int]:
-        j = self._j
-        with j.gate():
+        with self._j.gate() as j:
             return dict(
                 j.db.execute(
                     """SELECT seq,upper_ns FROM control_times JOIN events
@@ -141,9 +119,9 @@ class Coordinator:
 
     def initial_text(self, run_id: str) -> str:
         """The first instruction selects a continuation in a fixed replay."""
-        with self._j.gate():
-            self._j.run(run_id)
-            return self._j.db.execute(
+        with self._j.gate() as j:
+            j.run(run_id)
+            return j.db.execute(
                 "SELECT text FROM revisions WHERE run_id=? AND revision=1", (run_id,)
             ).fetchone()[0]
 
@@ -162,15 +140,13 @@ class Coordinator:
 
     def run_ids(self) -> list[str]:
         """Local startup inventory. The public client can only address known runs."""
-        with self._j.gate():
+        with self._j.gate() as j:
             return [
-                row[0]
-                for row in self._j.db.execute("SELECT run_id FROM runs ORDER BY rowid")
+                row[0] for row in j.db.execute("SELECT run_id FROM runs ORDER BY rowid")
             ]
 
     def snapshot(self, run_id: str) -> dict:
-        j = self._j
-        with j.gate():
+        with self._j.gate() as j:
             run = j.run(run_id)
             if run_id in j.faults:
                 run["freeze_reason"] = "CONTROL_FAILED"
@@ -189,7 +165,7 @@ class Coordinator:
             }
 
     def planning_snapshot(self, run_id: str) -> dict:
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             return plans.request(j, run)
 
     def install(
@@ -201,7 +177,7 @@ class Coordinator:
         metadata: dict | None = None,
         retain_reads: bool = False,
     ) -> dict:
-        with self._run_transaction(snapshot["run_id"]) as (j, run):
+        with self._j.edit(snapshot["run_id"]) as (j, run):
             return plans.install(
                 j, run, snapshot, goal, nodes, metadata or {}, retain_reads
             )
@@ -209,17 +185,17 @@ class Coordinator:
     def issue(
         self, run_id: str, node_id: str, *, deadline_ns: int | None = None
     ) -> dict:
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             return actions.issue(j, run, node_id, deadline_ns)
 
     def has_pending_writes(self) -> bool:
         """The final dispatch check also enforces this fence under the serial gate."""
-        with self._j.gate():
-            return effects.any_pending(self._j)
+        with self._j.gate() as j:
+            return effects.any_pending(j)
 
     def install_initial_write(self, run_id: str, goal: dict, node: dict) -> None:
         """Idempotently install the first write for the original control event."""
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             if run["epoch"] != 1 or node.get("effect_class") != "write":
                 raise CoordinatorError(409, "WRITE_UNAVAILABLE", "写入授权已变更", run)
             if run["plan_version"]:
@@ -244,7 +220,7 @@ class Coordinator:
         if type(ttl_ns) is not int or ttl_ns <= 0:
             raise ValueError("positive write lifetime required")
         deadline = self._j.clock() + ttl_ns
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             plan = plans.current(j, run)
             nodes = plan["nodes"]
             if (
@@ -265,8 +241,7 @@ class Coordinator:
 
     def write_confirmed(self, permit: dict, attempt_id: str) -> bool:
         """Require an applied operation from this exact attempt and active epoch."""
-        j = self._j
-        with j.gate():
+        with self._j.gate() as j:
             run = j.run(permit["run_id"])
             return (
                 actions.active(j, run)
@@ -274,16 +249,11 @@ class Coordinator:
                 and run["plan_version"] == permit["plan_version"]
                 and j.db.execute(
                     """SELECT 1 FROM operations o JOIN attempts a USING(attempt_id,run_id)
-                       WHERE o.run_id=? AND o.operation_id=? AND o.attempt_id=?
-                       AND a.action_id=? AND o.state='APPLIED' AND o.confirmed_epoch=?
+                       WHERE o.run_id=:run_id AND o.operation_id=:operation_id
+                       AND o.attempt_id=:attempt_id AND a.action_id=:action_id
+                       AND o.state='APPLIED' AND o.confirmed_epoch=:epoch
                        AND o.confirmed_commit IS NOT NULL""",
-                    (
-                        run["run_id"],
-                        permit["operation_id"],
-                        attempt_id,
-                        permit["action_id"],
-                        run["epoch"],
-                    ),
+                    {**permit, "attempt_id": attempt_id, "epoch": run["epoch"]},
                 ).fetchone()
                 is not None
             )
@@ -300,7 +270,7 @@ class Coordinator:
         )
 
     def verified(self, run_id: str, attempt_id: str, result: object) -> dict:
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             return results.verified(j, run, attempt_id, result)
 
     def complete(
@@ -311,11 +281,11 @@ class Coordinator:
         *,
         delivery_expired: bool = False,
     ) -> dict:
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             return results.complete(j, run, attempt_id, result, delivery_expired)
 
     def request_cancel(self, run_id: str, attempt_id: str) -> dict:
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             return actions.cancel(j, run, attempt_id, "CANCELLING")
 
     def cancelled(
@@ -326,14 +296,9 @@ class Coordinator:
         timed_out: bool = False,
         timeout: actions.ReadTimeout | None = None,
     ) -> dict:
-        with self._run_transaction(run_id) as (j, run):
-            return actions.cancel(
-                j,
-                run,
-                attempt_id,
-                "TIMED_OUT" if timed_out else "CANCELLED",
-                timeout,
-            )
+        with self._j.edit(run_id) as (j, run):
+            status = "TIMED_OUT" if timed_out else "CANCELLED"
+            return actions.cancel(j, run, attempt_id, status, timeout)
 
     def quiesce(
         self,
@@ -342,7 +307,7 @@ class Coordinator:
         keys_released: bool,
         inflight_models: tuple[tuple[str, str], ...] = (),
     ) -> dict:
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             if run["status"] != "STOPPED" or keys_released is not True:
                 raise CoordinatorError(
                     409, "NOT_QUIESCENT", "尚未停止或按键尚未释放", run
@@ -368,7 +333,7 @@ class Coordinator:
     def wait_for_user(
         self, snapshot: dict, reason: str, *, question: str | None = None
     ) -> dict:
-        with self._run_transaction(snapshot["run_id"]) as (j, run):
+        with self._j.edit(snapshot["run_id"]) as (j, run):
             valid, evidence = plans.check_request(j, run, snapshot, clarification=True)
             if not valid:
                 return j.emit(run, "plan.rejected", reason="STALE_PLAN", **evidence)
@@ -401,17 +366,17 @@ class Coordinator:
         return publication.publish(self._j, permit, draft, final, self._environment)
 
     def publications(self, run_id: str) -> list[dict]:
-        with self._j.gate():
-            return publication.history(self._j, run_id)
+        with self._j.gate() as j:
+            return publication.history(j, run_id)
 
     def read_published(self, run_id: str, head_id: str) -> bytes:
         return publication.verified(self._j, run_id, head_id)[0]
 
     def artifact_root(self, run_id: str) -> Path:
         """For the local observer only. The user API accepts published head IDs."""
-        with self._j.gate():
-            self._j.run(run_id)
-            return publication.root(self._j, run_id)
+        with self._j.gate() as j:
+            j.run(run_id)
+            return publication.root(j, run_id)
 
     def reconcile(
         self,
@@ -438,9 +403,8 @@ class Coordinator:
         )
 
     def fail(self, snapshot: dict, reason: str) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            return control.fail(j, snapshot, reason)
+        with self._j.edit(snapshot["run_id"]) as (j, run):
+            return control.fail(j, run, snapshot, reason)
 
     def observe(self, snapshot: dict, observation: dict) -> dict:
         return control.observe(self._j, snapshot, observation)
@@ -505,5 +469,5 @@ class Coordinator:
             raise CoordinatorError(
                 422, "INVALID_METRIC", "无效的观测指标", {"run_id": run_id}
             )
-        with self._run_transaction(run_id) as (j, run):
+        with self._j.edit(run_id) as (j, run):
             return j.emit(run, event_type, **fields)
