@@ -11,7 +11,8 @@ dependencies = [
 
 [project.optional-dependencies]
 web = ["fastapi>=0.165,<1", "uvicorn>=0.55,<1"]
-reports = ["openpyxl>=3.1.5,<4"]
+reports = ["streampilot-evaluation==1.0.0"]
+benchmarks = ["streampilot-benchmarks==1.0.0"]
 
 [project.scripts]
 streampilot = "streampilot.cli:main"
@@ -28,12 +29,20 @@ only-include = [
 
 [dependency-groups]
 dev = [
-    "streampilot[web,reports]",
+    "streampilot[web,reports,benchmarks]",
     "httpx>=0.29,<1",
     "pytest>=8.3,<10",
     "pytest-asyncio>=1,<2",
     "ruff>=0.11,<1",
 ]
+
+[tool.uv.workspace]
+members = ["packages/evaluation", "packages/benchmarks"]
+
+[tool.uv.sources]
+streampilot = { workspace = true }
+streampilot-evaluation = { workspace = true }
+streampilot-benchmarks = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -2,6 +2,13 @@ version = 1
 revision = 3
 requires-python = ">=3.12"
 
+[manifest]
+members = [
+    "streampilot",
+    "streampilot-benchmarks",
+    "streampilot-evaluation",
+]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.7"
@@ -399,8 +406,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+benchmarks = [
+    { name = "streampilot-benchmarks" },
+]
 reports = [
-    { name = "openpyxl" },
+    { name = "streampilot-evaluation" },
 ]
 web = [
     { name = "fastapi" },
@@ -413,7 +423,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
-    { name = "streampilot", extra = ["reports", "web"] },
+    { name = "streampilot", extra = ["benchmarks", "reports", "web"] },
 ]
 
 [package.metadata]
@@ -421,10 +431,11 @@ requires-dist = [
     { name = "certifi", specifier = ">=2025" },
     { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.165,<1" },
     { name = "httpcore", extras = ["asyncio"], specifier = ">=1.0.9,<1.1" },
-    { name = "openpyxl", marker = "extra == 'reports'", specifier = ">=3.1.5,<4" },
+    { name = "streampilot-benchmarks", marker = "extra == 'benchmarks'", editable = "packages/benchmarks" },
+    { name = "streampilot-evaluation", marker = "extra == 'reports'", editable = "packages/evaluation" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.55,<1" },
 ]
-provides-extras = ["web", "reports"]
+provides-extras = ["web", "reports", "benchmarks"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -432,7 +443,33 @@ dev = [
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "pytest-asyncio", specifier = ">=1,<2" },
     { name = "ruff", specifier = ">=0.11,<1" },
-    { name = "streampilot", extras = ["web", "reports"] },
+    { name = "streampilot", extras = ["web", "reports", "benchmarks"], editable = "." },
+]
+
+[[package]]
+name = "streampilot-benchmarks"
+version = "1.0.0"
+source = { editable = "packages/benchmarks" }
+dependencies = [
+    { name = "streampilot" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "streampilot", editable = "." }]
+
+[[package]]
+name = "streampilot-evaluation"
+version = "1.0.0"
+source = { editable = "packages/evaluation" }
+dependencies = [
+    { name = "openpyxl" },
+    { name = "streampilot" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "openpyxl", specifier = ">=3.1.5,<4" },
+    { name = "streampilot", editable = "." },
 ]
 
 [[package]]
