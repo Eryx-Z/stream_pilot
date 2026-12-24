@@ -4,6 +4,7 @@ import inspect
 import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from operator import itemgetter
 
 from streampilot.execution.operations import misrouted
 
@@ -21,18 +22,15 @@ def active(j: Journal, run: dict) -> bool:
 
 def inflight(j: Journal, run: dict) -> list[dict]:
     rows = j.db.execute(
-        """SELECT a.*,p.envelope FROM attempts a JOIN permits p USING(action_id)
+        """SELECT a.attempt_id,a.status,a.verified_digest,p.envelope
+        FROM attempts a JOIN permits p USING(action_id)
         WHERE a.run_id=? AND a.status IN ('POSSIBLE','SENT','CANCELLING') ORDER BY a.rowid""",
         (run["run_id"],),
     )
     return [
-        {
-            **json.loads(row["envelope"]),
-            "attempt_id": row["attempt_id"],
-            "status": row["status"],
-            "verified_digest": row["verified_digest"],
-        }
-        for row in rows
+        json.loads(envelope)
+        | {"attempt_id": attempt, "status": status, "verified_digest": verified}
+        for attempt, status, verified, envelope in rows
     ]
 
 
@@ -46,22 +44,19 @@ def node(j: Journal, run: dict, node_id: str) -> dict | None:
 
 def bound(j: Journal, run: dict) -> dict:
     rows = j.db.execute(
-        """SELECT b.node_id,a.*,t.generation FROM bindings b JOIN artifacts a USING(artifact_id)
+        """SELECT b.node_id,a.artifact_id,a.digest,a.producer AS attempt_id,t.generation,
+                  a.value,a.source_ids FROM bindings b JOIN artifacts a USING(artifact_id)
         JOIN attempts t ON t.attempt_id=a.producer
         WHERE b.run_id=? AND b.plan_version=? AND t.status='COMPLETED' """,
         (run["run_id"], run["plan_version"]),
     )
-    return {
-        r["node_id"]: {
-            "artifact_id": r["artifact_id"],
-            "digest": r["digest"],
-            "attempt_id": r["producer"],
-            "generation": r["generation"],
-            "value": json.loads(r["value"]),
-            "source_ids": json.loads(r["source_ids"]),
-        }
-        for r in rows
-    }
+    available = {}
+    for row in rows:
+        artifact = dict(row)
+        artifact["value"] = json.loads(artifact["value"])
+        artifact["source_ids"] = json.loads(artifact["source_ids"])
+        available[artifact.pop("node_id")] = artifact
+    return available
 
 
 def inputs(j: Journal, run: dict) -> dict:
@@ -146,14 +141,8 @@ def issue(
             after_hash=digest(op["body"]),
         )
     j.db.execute(
-        "INSERT INTO permits VALUES(?,?,?,?,?,0)",
-        (
-            permit["action_id"],
-            run["run_id"],
-            run["plan_version"],
-            node_id,
-            encode(permit),
-        ),
+        """INSERT INTO permits VALUES(:action_id,:run_id,:plan_version,:node_id,:envelope,0)""",
+        {**permit, "envelope": encode(permit)},
     )
     j.emit(
         run,
@@ -163,6 +152,11 @@ def issue(
         action_id=permit["action_id"],
     )
     return permit
+
+
+def _expired(j: Journal, permit: dict) -> bool:
+    deadline = permit["deadline_ns"]
+    return deadline is not None and j.clock() >= deadline
 
 
 def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
@@ -185,7 +179,7 @@ def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
         return "STATE_CHANGED"
     if row["consumed"]:
         return "CONSUMED"
-    if permit["deadline_ns"] is not None and j.clock() >= permit["deadline_ns"]:
+    if _expired(j, permit):
         return "EXPIRED"
     if (
         permit["focus"] != run["observation"]["focus"]
@@ -230,32 +224,31 @@ def evidence(envelope: dict) -> dict:
     )
 
 
+_input_key = itemgetter(
+    "node_id", "generation", "input_hash", "resource_versions", "inputs"
+)
+
+
 def superseded(j: Journal, run: dict, permit: dict, current: list[dict]) -> str | None:
     """Another attempt owns this exact input, or the result is already bound."""
     if permit["node_id"] in inputs(j, run):
         return "ALREADY_BOUND"
-    if any(
-        all(
-            a[k] == permit[k]
-            for k in (
-                "node_id",
-                "generation",
-                "input_hash",
-                "resource_versions",
-                "inputs",
-            )
-        )
-        for a in current
-    ):
+    if _input_key(permit) in map(_input_key, current):
         return "IN_FLIGHT"
     return None
 
 
-def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
+def _dispatch_denial(
+    j: Journal, run: dict, permit: dict, handoff: Callable, reservation_expired: bool
+) -> str | None:
     if reason := deny_reason(j, run, permit):
         return reason
     if permit["effect_class"] == "write":
-        return effects.deny_reason(j, run, permit)
+        if reason := effects.deny_reason(j, run, permit):
+            return reason
+        if misrouted(handoff, permit["operation"]):
+            return "SERVICE_MISMATCH"
+        return None
     if permit["effect_class"] not in ("read", "compute"):
         return "WRONG_EFFECT"
     if (
@@ -269,16 +262,44 @@ def _reserve(j: Journal, run: dict, permit: dict) -> str | None:
     current = inflight(j, run)
     if reason := superseded(j, run, permit, current):
         return reason
-    if (
-        permit["effect_class"] == "read"
-        and sum(a["effect_class"] == "read" for a in current) >= 3
-    ):
-        return "READ_LIMIT"
+    if permit["effect_class"] == "read":
+        if sum(a["effect_class"] == "read" for a in current) >= 3:
+            return "READ_LIMIT"
+        if reservation_expired:
+            return "EXPIRED"
     return None
+
+
+def _set_status(j: Journal, attempt_id: str, status: str) -> None:
+    j.db.execute(
+        "UPDATE attempts SET status=? WHERE attempt_id=?", (status, attempt_id)
+    )
 
 
 class ReadExpired(Exception):
     """The local source refused a read before accepting any transmission."""
+
+
+def _deliver(j: Journal, envelope: dict, handoff: Callable[[dict], object]) -> bool:
+    """Return False only on known expiry before transmission."""
+    delivery = json.loads(encode(envelope))
+    j.checkpoint("dispatch.before_handoff")
+    if _expired(j, envelope) or (
+        envelope["effect_class"] == "write" and effects.expired(envelope["operation"])
+    ):
+        return False
+    try:
+        returned = handoff(delivery)
+    except ReadExpired:
+        if envelope["effect_class"] != "read":
+            raise
+        return False
+    if inspect.isawaitable(returned):
+        if inspect.iscoroutine(returned):
+            returned.close()
+        raise TypeError("交付动作必须同步")
+    j.checkpoint("dispatch.after_handoff")
+    return True
 
 
 def dispatch(
@@ -293,15 +314,7 @@ def dispatch(
     with j.gate():
         with j.transaction():
             run = j.run(permit["run_id"])
-            reason = _reserve(j, run, permit)
-            if (
-                not reason
-                and permit["effect_class"] == "write"
-                and misrouted(handoff, permit["operation"])
-            ):
-                reason = "SERVICE_MISMATCH"
-            if not reason and reservation_expired and permit["effect_class"] == "read":
-                reason = "EXPIRED"
+            reason = _dispatch_denial(j, run, permit, handoff, reservation_expired)
             if reason:
                 refusal = {}
                 if reason == "EXPIRED" and permit.get("effect_class") == "read":
@@ -317,81 +330,43 @@ def dispatch(
                 )
             if inspect.iscoroutinefunction(handoff):
                 raise CoordinatorError(422, "ASYNC_HANDOFF", "交付动作必须同步", run)
-            attempt = uid()
+            envelope = {**permit, "attempt_id": uid(), "dispatch_seq": run["seq"] + 2}
             consume(j, permit)
             j.db.execute(
                 """INSERT INTO attempts
                 (attempt_id,action_id,run_id,plan_version,node_id,generation,epoch,status,deadline,effect_class)
-                VALUES(?,?,?,?,?,?,?,'POSSIBLE',?,?)""",
-                (
-                    attempt,
-                    permit["action_id"],
-                    run["run_id"],
-                    run["plan_version"],
-                    permit["node_id"],
-                    permit["generation"],
-                    permit["epoch"],
-                    permit["deadline_ns"],
-                    permit["effect_class"],
-                ),
+                VALUES(:attempt_id,:action_id,:run_id,:plan_version,:node_id,:generation,
+                       :epoch,'POSSIBLE',:deadline_ns,:effect_class)""",
+                envelope,
             )
-            envelope = {**permit, "attempt_id": attempt, "dispatch_seq": run["seq"] + 2}
             if permit["effect_class"] == "write":
                 effects.prepare(j, run, envelope)
-            j.emit(run, "dispatch.prepared", **evidence(envelope))
+            proof = evidence(envelope)
+            j.emit(run, "dispatch.prepared", **proof)
         try:
-            delivery = json.loads(encode(envelope))
-            j.checkpoint("dispatch.before_handoff")
-            expired = (
-                permit["deadline_ns"] is not None and j.clock() >= permit["deadline_ns"]
-            ) or (
-                permit["effect_class"] == "write"
-                and effects.expired(permit["operation"])
-            )
-            if not expired:
-                try:
-                    returned = handoff(delivery)
-                except ReadExpired:
-                    if permit["effect_class"] != "read":
-                        raise
-                    expired = True
-            if expired:
+            if not _deliver(j, envelope, handoff):
                 with j.transaction():
-                    j.db.execute(
-                        "UPDATE attempts SET status='EXPIRED' WHERE attempt_id=?",
-                        (attempt,),
-                    )
+                    _set_status(j, envelope["attempt_id"], "EXPIRED")
                     if permit["effect_class"] == "write":
                         effects.expire(j, run, envelope)
-                    return j.emit(
-                        run, "dispatch.denied", reason="EXPIRED", **evidence(envelope)
-                    )
-            if inspect.isawaitable(returned):
-                if inspect.iscoroutine(returned):
-                    returned.close()
-                raise TypeError("交付动作必须同步")
-            j.checkpoint("dispatch.after_handoff")
+                    return j.emit(run, "dispatch.denied", reason="EXPIRED", **proof)
         except Exception as exc:
             with j.transaction():
                 j.emit(
                     run,
                     "dispatch.uncertain",
                     reason=type(exc).__name__,
-                    **evidence(envelope),
+                    **proof,
                 )
             raise
         with j.transaction():
-            j.db.execute(
-                "UPDATE attempts SET status='SENT' WHERE attempt_id=?", (attempt,)
-            )
+            _set_status(j, envelope["attempt_id"], "SENT")
             event = {
                 "read": "tool.sent",
                 "compute": "node.started",
                 "write": "write.sent",
             }[permit["effect_class"]]
-            return j.emit(
-                run, event, dispatch_seq=envelope["dispatch_seq"], **evidence(envelope)
-            )
+            return j.emit(run, event, dispatch_seq=envelope["dispatch_seq"], **proof)
 
 
 def lookup(j: Journal, run: dict, attempt_id: str) -> tuple[dict, dict]:
@@ -447,9 +422,7 @@ def cancel(
         or (timeout.returned_ns is not None) != bool(attempt["verified_digest"])
     ):
         raise CoordinatorError(422, "INVALID_INPUT", "读取超时证明与实际尝试不符", run)
-    j.db.execute(
-        "UPDATE attempts SET status=? WHERE attempt_id=?", (status, attempt_id)
-    )
+    _set_status(j, attempt_id, status)
     name = {
         "CANCELLING": "cancel.requested",
         "CANCELLED": "cancel.completed",
