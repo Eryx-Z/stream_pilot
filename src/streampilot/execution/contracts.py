@@ -17,12 +17,14 @@ class Contract:
 
     def matches(self, declaration: object) -> bool:
         """Bind the kind of service independently of its capability flags."""
-        return (
-            isinstance(declaration, dict)
-            and declaration.get("completion_validator") == self.completion_validator
-            and declaration.get("target_resolver") == self.target_resolver
-            and declaration.get("effect_class") == self.effect_class
-            and declaration.get("receipt_mode") == self.receipt_mode
+        fields = (
+            "completion_validator",
+            "target_resolver",
+            "effect_class",
+            "receipt_mode",
+        )
+        return isinstance(declaration, dict) and all(
+            declaration.get(k) == getattr(self, k) for k in fields
         )
 
 
@@ -32,15 +34,13 @@ class InboxContract(Contract):
     target_resolver: str = "mailbox"
 
 
-INBOX = InboxContract(
-    supports_lookup=True, supports_conditional_write=True, supports_idempotency=True
-)
-REPLACE = Contract(
-    "resource.replaced.v1",
-    supports_lookup=True,
-    supports_conditional_write=True,
-    supports_idempotency=True,
-)
+_CAPABILITIES = {
+    "supports_lookup": True,
+    "supports_conditional_write": True,
+    "supports_idempotency": True,
+}
+INBOX = InboxContract(**_CAPABILITIES)
+REPLACE = Contract("resource.replaced.v1", **_CAPABILITIES)
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,10 @@ def _replace(receipt: dict) -> ReceiptCheck:
     return ReceiptCheck()
 
 
-def validator_for(contract: dict) -> Callable[[dict], ReceiptCheck] | None:
+type Validator = Callable[[dict], ReceiptCheck]
+
+
+def validator_for(contract: dict) -> Validator | None:
     if INBOX.matches(contract):
         return _inbox
     if REPLACE.matches(contract):
