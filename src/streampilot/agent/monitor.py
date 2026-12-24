@@ -9,7 +9,7 @@ from enum import StrEnum
 from time import monotonic_ns
 from typing import Literal
 
-from .protocol import Event
+from .protocol import RUN_ENDS, TOOL_OUTCOMES, USER_INPUTS, Event
 from .session import Chat
 
 
@@ -75,10 +75,10 @@ class RuntimeMonitor:
         kind = event.kind
         if self._closed:
             return
-        if kind in ("user.cancel", "run.completed", "run.cancelled", "run.blocked"):
+        if kind == "user.cancel" or kind in RUN_ENDS:
             self._closed = True
             return
-        if kind in ("user.message", "user.amendment", "user.revision", "user.reply"):
+        if kind in USER_INPUTS:
             self._reset()
             self._revision = event.revision
         elif kind == "write.resolved":
@@ -104,13 +104,7 @@ class RuntimeMonitor:
             self._pending += 1
         elif kind == "tool.discarded":
             self._pending -= 1
-        elif kind in (
-            "tool.completed",
-            "tool.denied",
-            "tool.duplicate",
-            "tool.failed",
-            "tool.timeout",
-        ):
+        elif kind in TOOL_OUTCOMES:
             self._pending -= 1
             self._outcomes = (*self._outcomes[-7:], kind.removeprefix("tool."))
         self._seq, self._last_ns = event.seq, event.at_ns

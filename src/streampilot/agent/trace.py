@@ -5,22 +5,25 @@ from dataclasses import asdict, fields
 
 from streampilot._json import load_object
 
-from .protocol import Event, Result
+from .protocol import RUN_ENDS, TOOL_OUTCOMES, USER_INPUTS, Event, Result
 
 _FORMAT = "streampilot.events.v1"
 _FIELDS = {f.name for f in fields(Event)}
-_TERMINALS = {"run.completed", "run.cancelled", "run.blocked"}
-_CALL_END = {
-    "tool.completed",
-    "tool.denied",
-    "tool.duplicate",
-    "tool.failed",
-    "tool.timeout",
-    "tool.discarded",
-}
+_CALL_END = TOOL_OUTCOMES | {"tool.discarded"}
 _CLOSED = _CALL_END | {"tool.retired"}
 _RETIRABLE = {"tool.discarded", "tool.timeout"}
-_POSSIBLE_WORKERS = _RETIRABLE | {"tool.proposed", "tool.started"}
+_OPEN = {"tool.proposed", "tool.started"}
+_POSSIBLE_WORKERS = _RETIRABLE | _OPEN
+_PREVIOUS = {
+    "tool.started": {"tool.proposed"},
+    "tool.denied": {"tool.proposed"},
+    "tool.duplicate": {"tool.proposed"},
+    "tool.completed": {"tool.started"},
+    "tool.failed": _OPEN,
+    "tool.timeout": _OPEN,
+    "tool.discarded": _OPEN,
+    "tool.retired": _RETIRABLE,
+}
 _LATE = {
     "write.resolved",
     "tool.discarded",
@@ -29,21 +32,16 @@ _LATE = {
     "park.end",
     "idle.end",
 }
-_INPUTS = {
-    "finish.incomplete",
-    "write.resolved",
-    "user.message",
-    "user.reply",
-    "user.revision",
-    "user.amendment",
-    "tool.completed",
-    "tool.timeout",
-    "tool.failed",
-    "tool.denied",
-    "tool.duplicate",
-    "evidence.reused",
-    "evidence.rejected",
-}
+_INPUTS = (
+    USER_INPUTS
+    | TOOL_OUTCOMES
+    | {
+        "finish.incomplete",
+        "write.resolved",
+        "evidence.reused",
+        "evidence.rejected",
+    }
+)
 _INFERENCE_END = {
     "inference.completed",
     "inference.discarded",
@@ -53,7 +51,7 @@ _INFERENCE_END = {
 _KNOWN = (
     _INPUTS
     | _LATE
-    | _TERMINALS
+    | RUN_ENDS
     | _INFERENCE_END
     | {
         "idle.start",
@@ -113,7 +111,7 @@ def _read_events(raw: str | bytes):
             or event.at_ns < last
             or (seq == 1 and event.at_ns != 0)
             or (seq == 1) != (kind == "user.message")
-            or (seq == len(rows)) != (kind in _TERMINALS)
+            or (seq == len(rows)) != (kind in RUN_ENDS)
         ):
             raise ValueError("invalid event order")
         last = event.at_ns
@@ -146,20 +144,15 @@ def _wakeups(event, active, question, calls, checking):
         ):
             raise ValueError("partial wakeup needs a running read")
         allowed.add("partial")
+    for worker in (checking, active and active[1], question):
+        if worker:
+            if worker not in remaining:
+                raise ValueError("missing wakeup source")
+            remaining.remove(worker)
     if checking:
-        if checking not in remaining:
-            raise ValueError("missing reconciliation")
-        remaining.remove(checking)
         allowed.add("write.result")
     if active:
-        if active[1] not in remaining:
-            raise ValueError("missing inference worker")
-        remaining.remove(active[1])
         allowed.update(_INFERENCE_END | {"proposal", "timeout"})
-    if question:
-        if question not in remaining:
-            raise ValueError("missing open question")
-        remaining.remove(question)
     if any(
         worker not in calls or calls[worker][1] not in _POSSIBLE_WORKERS
         for worker in remaining
@@ -184,7 +177,8 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
     proposal = checking = resolved = None
     write_required = False
     withdrawal_failed = False
-    latest = snapshot = requests = call_index = 0
+    pending_input = None
+    requests = call_index = 0
     for i, event in enumerate(events):
         kind, source, revision = event.kind, event.source, event.revision
         if kind.startswith("user."):
@@ -211,7 +205,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 prior.kind != "inference.completed"
                 or prior.source != source
                 or finish != (revision, source)
-                or latest != snapshot
+                or pending_input is not None
                 or any(state not in _CLOSED for _, state in calls.values())
                 or (write_required and resolved != (revision, "APPLIED"))
                 or invalidated
@@ -220,7 +214,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 raise ValueError("feedback requires a fresh finish")
             finish = None
         if kind in _INPUTS:
-            latest = event.seq
+            pending_input = event.seq
         if kind in ("evidence.reused", "evidence.rejected"):
             if source not in candidates or active or question or cancelled:
                 raise ValueError("evidence requires a previous successful read")
@@ -239,7 +233,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 or proposal
                 or events[i - 1].kind != "inference.completed"
                 or events[i - 1].source != source
-                or latest != snapshot
+                or pending_input is not None
             ):
                 raise ValueError("question without a fresh model response")
             question = f"question:{event.seq}"
@@ -257,14 +251,14 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 or (resolved and resolved != (revision, "APPLIED"))
                 or invalidated
                 or source != f"m{requests + 1}"
-                or latest <= snapshot
-                or event.detail != str(latest)
+                or pending_input is None
+                or event.detail != str(pending_input)
             ):
                 raise ValueError("invalid inference snapshot")
             candidates.clear()
             requests += 1
             call_index = 0
-            active, finish, snapshot = (revision, source), None, latest
+            active, finish, pending_input = (revision, source), None, None
         elif kind in _INFERENCE_END:
             if active != (event.revision, source):
                 raise ValueError("unmatched inference")
@@ -282,22 +276,26 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             if phase != (kind, revision) or event.detail not in wakeups:
                 raise ValueError("unpaired wakeup")
             phase = None
-        elif kind == "write.proposed":
+        elif kind in ("tool.proposed", "write.proposed"):
+            call_index += 1
             if (
-                revision != 1
-                or not active
+                not active
                 or finish
                 or proposal
-                or resolved
-                or source != f"{active[1]}.t1"
                 or source in calls
+                or source != f"{active[1]}.t{call_index}"
             ):
-                raise ValueError("invalid write proposal")
-            proposal = source
-            write_required = True
+                raise ValueError("invalid proposal")
+            if kind == "write.proposed":
+                if revision != 1 or resolved or call_index != 1:
+                    raise ValueError("invalid write proposal")
+                proposal = source
+                write_required = True
+            else:
+                calls[source] = (revision, kind)
         elif kind in ("write.stale", "write.checking"):
             previous = events[i - 1]
-            fresh = latest == snapshot and all(
+            fresh = pending_input is None and all(
                 prior in _CLOSED for _, prior in calls.values()
             )
             if (
@@ -331,35 +329,11 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             resolved = (revision, event.detail)
         elif kind == "write.withdrawal_failed":
             withdrawal_failed = True
-        elif kind == "tool.proposed":
-            call_index += 1
-            if (
-                not active
-                or finish
-                or proposal
-                or source in calls
-                or source != f"{active[1]}.t{call_index}"
-            ):
-                raise ValueError("invalid proposal")
-            calls[source] = (revision, kind)
-        elif kind == "tool.retired":
+        elif kind in _PREVIOUS:
             rev, prior = calls.get(source, (None, None))
-            if rev != revision or prior not in _RETIRABLE:
-                raise ValueError("unexpected worker retirement")
-            calls[source] = (rev, kind)
-        elif kind == "tool.started" or kind in _CALL_END:
-            rev, prior = calls.get(source, (None, None))
-            if (
-                rev != event.revision
-                or prior in _CLOSED
-                or (
-                    kind in ("tool.started", "tool.denied", "tool.duplicate")
-                    and prior != "tool.proposed"
-                )
-                or (kind == "tool.completed" and prior != "tool.started")
-            ):
+            if rev != revision or prior not in _PREVIOUS[kind]:
                 raise ValueError("unmatched call event")
-            calls[source] = (rev, kind)
+            calls[source] = (revision, kind)
             if kind == "tool.completed":
                 completed.add(source)
     if phase or any(kind not in _CLOSED for _, kind in calls.values()):
@@ -386,7 +360,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             or (resolved and resolved != (revision, "APPLIED"))
             or prior.kind != "inference.completed"
             or finish != (revision, prior.source)
-            or latest != snapshot
+            or pending_input is not None
         ):
             raise ValueError("completion missing a current finish and clean EOS")
     return events

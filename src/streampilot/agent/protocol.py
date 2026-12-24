@@ -136,6 +136,22 @@ class ReadTool:
     )
 
 
+# Only these outcomes deliver a receipt. Discard and retirement are cleanup.
+TOOL_OUTCOMES = frozenset(
+    {
+        "tool.completed",
+        "tool.denied",
+        "tool.duplicate",
+        "tool.failed",
+        "tool.timeout",
+    }
+)
+USER_INPUTS = frozenset(
+    {"user.message", "user.reply", "user.revision", "user.amendment"}
+)
+RUN_ENDS = frozenset({"run.completed", "run.cancelled", "run.blocked"})
+
+
 @dataclass(frozen=True, slots=True)
 class Event:
     seq: int
