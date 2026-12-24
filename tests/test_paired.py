@@ -1,6 +1,10 @@
 """Small, synthetic E0/E2 pilot. No provider or upstream installation in CI."""
 
 import json
+import subprocess
+import sys
+import sysconfig
+from types import SimpleNamespace
 
 import pytest
 
@@ -144,6 +148,50 @@ def test_e0_guard_switch_preserves_authorization(tmp_path):
             assert row["stop"] == "unapproved_write" and not row["passed"]
         else:
             assert row["passed"]
+
+
+def test_paired_worker_rechecks_manifest_without_editable_installs(
+    tmp_path, monkeypatch
+):
+    from streampilot.asynctool import paired
+
+    manifest = tmp_path / "manifest.json"
+    paired.save(manifest, paired.build("E0", "local", 7))
+    python = tmp_path / "asynctool/.venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    monkeypatch.setattr(paired, "ROOT", tmp_path)
+    monkeypatch.setattr(paired, "verify_source", lambda suite, source: None)
+
+    def probe(cmd, *, env, check):
+        assert cmd[0] == python and cmd[-2] == manifest
+        # -S skips editable .pth files. Keep third-party dependencies available.
+        script = """
+import sys
+from pathlib import Path
+sys.path.append(sys.argv[1])
+from streampilot.asynctool import pilot, paired
+paired.load(Path(sys.argv[2]))
+assert "streampilot.evaluation" not in sys.modules
+assert "openpyxl" not in sys.modules
+"""
+        return subprocess.run(
+            [
+                sys.executable,
+                "-SP",
+                "-c",
+                script,
+                sysconfig.get_path("purelib"),
+                manifest,
+            ],
+            cwd=tmp_path,
+            env=env,
+            check=True,
+        )
+
+    monkeypatch.setattr(paired, "subprocess", SimpleNamespace(run=probe))
+    args = SimpleNamespace(action="evaluate", manifest=manifest, out=tmp_path / "out")
+    assert paired.execute(args) == 0
 
 
 def test_evaluate_rejects_drift_before_launch(tmp_path):
