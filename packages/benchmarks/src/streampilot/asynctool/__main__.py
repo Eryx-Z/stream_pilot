@@ -92,7 +92,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.mode == "model":
         model = args.model or endpoints.QWEN4
         base = (
-            endpoints.default_endpoint(model) if args.base_url is None else args.base_url
+            endpoints.default_endpoint(model)
+            if args.base_url is None
+            else args.base_url
         )
         local = Local(model, base, args.timeout)
     elif args.model is not None or args.base_url is not None or args.policy is not None:

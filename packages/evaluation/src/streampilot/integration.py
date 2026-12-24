@@ -11,7 +11,6 @@ from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 
-from .asynctool import paired
 from .core.journal import digest, encode
 from .evaluation import cases, manifest
 from .evaluation.delivery import CASES, run_case
@@ -40,9 +39,7 @@ _PROFILE = {
 }
 
 
-def register(parser):
-    actions = parser.add_subparsers(dest="action", required=True)
-    paired.register(actions)
+def register(actions):
     demo = actions.add_parser("demo", help="生成模拟收件箱时间线")
     demo.add_argument("--case", choices=("delivery-switch-01",), required=True)
     verify = actions.add_parser("verify", help="运行项目中的离线集成验收")
@@ -182,8 +179,6 @@ def _verify(root):
 
 
 async def execute(args: argparse.Namespace) -> int:
-    if args.action not in ("demo", "verify"):
-        return paired.execute(args)
     config = _config(args.config)
     root = args.out.resolve()
     if root.exists():

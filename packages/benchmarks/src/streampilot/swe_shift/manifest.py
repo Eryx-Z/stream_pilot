@@ -130,7 +130,9 @@ def selection(manifest: dict, agent: str, cells: list[str] | None) -> dict:
         "manifest_sha256": digest(manifest),
         "official": False,
         "agent": agent,
-        "model_id": endpoints.QWEN4 if agent in MODEL_AGENTS else "deterministic-script",
+        "model_id": endpoints.QWEN4
+        if agent in MODEL_AGENTS
+        else "deterministic-script",
         **({"policy": PILOT_ID} if agent == "streampilot" else {}),
         "cells": selected,
     }
