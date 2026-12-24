@@ -739,7 +739,7 @@ class AgentRuntime:
         self._input_seq = self._log(kind, source).seq
         return None
 
-    async def _can_use_partial(self):
+    async def _partial_delay(self) -> float | None:
         # A pending snapshot can launch more reads, but can never commit a
         # finish, question or write. Reserve one request for a settled snapshot.
         if (
@@ -747,12 +747,14 @@ class AgentRuntime:
             or self._requests + 1 >= self._limits.max_requests
             or self._calls >= self._limits.max_tools
         ):
-            return False
+            return None
         # Let reads dispatched at EOS enter their adapters. A synchronous
         # denial/result may still be waiting for its done callback.
         await asyncio.sleep(0)
         workers = [t for k, t in self._running.items() if k in self._pending]
-        return bool(workers) and not any(t.done() for t in workers)
+        if not workers or any(t.done() for t in workers):
+            return None
+        return self._partial_grace
 
     async def _drive(self):
         partial_at = None
@@ -770,15 +772,15 @@ class AgentRuntime:
                     fresh = self._input_seq > self._consumed
                     ready = fresh and not self._pending
                     if fresh and self._pending:
-                        partial = await self._can_use_partial()
+                        delay = await self._partial_delay()
                         if not self._queue.empty():
                             continue
-                        if partial:
+                        if delay is not None:
                             # Bound the delay from the first eligible snapshot.
                             # More receipts do not restart the timer.
                             now = self._loop.time()
                             if partial_at is None:
-                                partial_at = now + self._partial_grace
+                                partial_at = now + delay
                             ready = now >= partial_at
                             if not ready:
                                 wake_at = min(wake_at, partial_at)

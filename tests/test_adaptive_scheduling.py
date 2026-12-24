@@ -130,6 +130,10 @@ async def test_wait_for_settled_snapshot(mode):
         limits=limits,
         concurrency=1 if mode == "full" else 2,
     )
+    if mode == "normal":
+        # An adaptive session must not turn on partial reads for the next one.
+        async with adaptive_start(agent, "discard") as prior:
+            prior.cancel()
     async with (
         agent.start("job", timeout=2)
         if mode == "normal"
