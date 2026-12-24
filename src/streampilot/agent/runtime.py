@@ -370,13 +370,12 @@ class AgentRuntime:
         return Receipt(work.call_id, call, json.loads(freeze(value)))
 
     def _launch(self, turn, work=None):
-        source = work.call_id if work else turn.inference_id
-        kind = "tool" if work else "inference"
-        deadline = (
-            self._loop.time() + self._limits.read_timeout_s
-            if work
-            else self._active.deadline
-        )
+        if work:
+            source, kind = work.call_id, "tool"
+            deadline = self._loop.time() + self._limits.read_timeout_s
+        else:
+            source, kind = turn.inference_id, "inference"
+            deadline = self._active.deadline
 
         async def worker():
             result = (
@@ -403,12 +402,10 @@ class AgentRuntime:
                 return  # Superseded inference, already logically closed.
             if error is None:
                 value = task.result()
-                outcome = "completed"
-                if work:
-                    if value is None:
-                        outcome = "discarded"
-                    elif value.error:
-                        outcome = value.error.lower()
+                if value is None:
+                    outcome = "discarded" if work else "completed"
+                else:
+                    outcome = (value.error or "COMPLETED").lower()
             else:
                 outcome = "timeout" if isinstance(error, TimeoutError) else "failed"
                 value = (
@@ -422,10 +419,8 @@ class AgentRuntime:
         task.add_done_callback(ended)
 
     def _dispatch(self):
-        while (
-            self._ready
-            and len(self._running) - int(self._active is not None) < self._slots
-        ):
+        capacity = self._slots + int(self._active is not None)
+        while self._ready and len(self._running) < capacity:
             turn, work = self._ready.popleft()
             self._credits.release()
             if self._current(turn.revision):
@@ -679,37 +674,36 @@ class AgentRuntime:
                     return self._terminal("WRITE_SUPERSEDED")
             self._input_seq = value
             return None
+        stream = self._active
         if kind == "proposal":
             if (
-                not self._active
+                not stream
                 or rev != self._revision
-                or source != self._active.turn.inference_id
+                or source != stream.turn.inference_id
             ):
                 self._credits.release()
                 return None
+            if self._loop.time() < stream.deadline:
+                reason = self._propose(value)
+                return self._terminal(reason) if reason else None
             # Dropping a late suffix can turn an invalid stream into an
             # apparently clean FINISH when the worker has already exited.
-            if self._loop.time() >= self._active.deadline:
-                self._credits.release()
-                self._log("inference.timeout", source)
-                return self._terminal("INFERENCE_TIMEOUT")
-            if reason := self._propose(value):
-                return self._terminal(reason)
-            return None
+            self._credits.release()
+            kind = "timeout"
         if kind == "timeout":
             if rev != self._revision or source not in self._running:
                 return None
-            if self._active and source == self._active.turn.inference_id:
+            if stream and source == stream.turn.inference_id:
                 self._log("inference.timeout", source)
                 return self._terminal("INFERENCE_TIMEOUT")
-            if pending := self._pending.pop(source, None):
-                self._receipts.append(Receipt(source, pending.call, error="TIMEOUT"))
-                self._input_seq = self._log("tool.timeout", source).seq
-            return None
-        if self._running.pop(source, None) is None:
+            # Close the read below, but keep its slot until the done callback.
+            if not (pending := self._pending.get(source)):
+                return None
+            kind, value = "tool.timeout", Receipt(source, pending.call, error="TIMEOUT")
+        elif self._running.pop(source, None) is None:
             return None
         if kind.startswith("inference."):
-            stream, self._active = self._active, None
+            self._active = None
             if rev != self._revision:
                 self._log("inference.discarded", source, revision=rev)
                 return None
