@@ -5,9 +5,9 @@ umask 077
 cd "$(dirname "$0")/.."
 archive=reports/asynctool-progress/replay-v2.tar.gz
 echo "71837725cb52ee16c16e346433e09ee30ea2dae7bf87b84d929d70c429278c80  $archive" | sha256sum --check --quiet
-if [[ ${1:-} == --progress ]]; then
+if [[ ${1:-} == --progress || ${1:-} == --completion ]]; then
+    restore=${1#--}
     shift
-    restore=progress
 else
     restore=revision
 fi
@@ -45,7 +45,13 @@ for path in (root / "src/streampilot").rglob("*.py"):
         path.unlink()
 PY
 rm -rf -- "$sandbox/src/streampilot/agent"
-if [[ $restore == progress ]]; then
+if [[ $restore == completion ]]; then
+    # git archive -o eval/completion.tar.gz ac4e867 src/streampilot/agent eval/asynctool_{completion,revision}.py
+    completion=eval/completion.tar.gz
+    echo "627be3cf1ccd4ddf82fc80584e7a9c805094e1ade197017eee6c7ef0621973b1  $completion" | sha256sum --check --quiet
+    tar -xzf "$archive" -C "$sandbox" src/streampilot/reads/__init__.py
+    tar -xzf "$completion" -C "$sandbox"
+elif [[ $restore == progress ]]; then
     tar -xzf "$archive" -C "$sandbox"
 else
     tar -xzf "$archive" -C "$sandbox" src/streampilot/reads/__init__.py
