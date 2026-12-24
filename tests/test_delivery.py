@@ -414,3 +414,30 @@ def test_t09_crash_during_refresh_keeps_previously_confirmed_attempt(tmp_path):
                 == "APPLIED"
             )
             assert len(box.commits()) == len(box.deliveries()) == 1
+
+
+@pytest.mark.parametrize("off_loop", [False, True])
+async def test_wrong_target_cannot_contribute_evidence_or_secondary_failures(
+    env, off_loop
+):
+    c, box = env
+    box.seed("B", ["unrelated"])
+    run = authorize(c, box, BOOK, "u1")
+    sent = c.dispatch(c.issue(run, "send"), box.send)
+    op = sent["operation_id"]
+
+    class WrongTarget:
+        lookup = box.lookup
+
+        def read(self, target):
+            return box.snapshot("B")
+
+    if off_loop:
+        event = await c.reconcile_async(run, op, WrongTarget())
+    else:
+        event = c.reconcile(run, op, WrongTarget())
+    assert event["operation_state"] == "UNKNOWN"
+    assert event["evidence_refs"] == event["secondary_failures"] == []
+    assert event["after_hash"] is None
+    assert c.snapshot(run)["conflicts"][0]["current"] is None
+    assert c.reconcile(run, op, box, signal_id="ready")["operation_state"] == "APPLIED"

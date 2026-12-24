@@ -15,6 +15,7 @@ from . import conflicts
 from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
 
 _PENDING = ("POSSIBLE", "UNKNOWN", "CONFLICT", "RECHECK")
+_SETTLED = ("APPLIED", "ABSENT")
 
 
 def operations(j: Journal, run: dict) -> list[dict]:
@@ -34,9 +35,9 @@ def pending(operations: list[dict]) -> list[dict]:
 def any_pending(j: Journal, run: dict | None = None) -> bool:
     """Check the write fence without decoding historical receipts."""
     row = j.db.execute(
-        """SELECT 1 FROM operations WHERE state IN (?,?,?,?)
-        AND (?5 IS NULL OR run_id=?5) LIMIT 1""",
-        (*_PENDING, (run or {}).get("run_id")),
+        """SELECT 1 FROM operations WHERE (?1 IS NULL OR run_id=?1)
+        AND state IN (?,?,?,?) LIMIT 1""",
+        ((run or {}).get("run_id"), *_PENDING),
     ).fetchone()
     return row is not None
 
@@ -205,7 +206,7 @@ def _ledger(
         return _UNKNOWN
     if (observed["etag"], after) != expected:
         return "CONFLICT", "USER_EDIT"
-    if state not in ("APPLIED", "ABSENT"):
+    if state not in _SETTLED:
         return _UNKNOWN
     unsafe = state == "ABSENT" and _retry_unsafe(op, op["send_count"])
     return state, "RETRY_UNSAFE" if unsafe else None
@@ -242,12 +243,11 @@ def registered(op: dict, *, readback: bool = False) -> bool:
 def _same_service(op: dict, receipt: dict, observation: dict) -> bool:
     # A historical operation may have no service ID. Its two records must still
     # agree when the adapter supplies IDs. Never combine scoped and plain data.
-    if not any("service_id" in record for record in (op, receipt, observation)):
-        return True
     source = _identifier(receipt.get("service_id"))
-    return source is not None and source == op.get(
-        "service_id", source
-    ) == observation.get("service_id")
+    return (
+        source
+        and op.get("service_id", source) == source == observation.get("service_id")
+    ) or all("service_id" not in record for record in (op, receipt, observation))
 
 
 def classify_effect(operation: dict, receipt: dict | str, observation: dict) -> Effect:
@@ -263,9 +263,6 @@ def classify_effect(operation: dict, receipt: dict | str, observation: dict) -> 
         or not isinstance(observation, dict)
         or not isinstance(receipt, dict)
         or not _same_service(operation, receipt, observation)
-        or not _identifier(operation.get("attempt_id"))
-        or type(operation.get("send_count")) is not int
-        or operation["send_count"] < 1
         or not {"before", "body", "expected_etag", "target", "operation_id"}
         <= operation.keys()
     ):
@@ -279,7 +276,13 @@ def _classify(
 ) -> tuple[Effect, str, str | None]:
     before = digest(op["before"])
     after = digest(observed["value"]) if "value" in observed else None
-    if validate and receipt.get("state") not in ("APPLIED", "ABSENT"):
+    if validate and (
+        receipt.get("state") not in _SETTLED
+        or ("service_id" in receipt and not observed)
+        or not _identifier(op.get("attempt_id"))
+        or type(op.get("send_count")) is not int
+        or op["send_count"] < 1
+    ):
         return Effect(*_UNKNOWN), before, after
     check = validate(receipt) if validate else ReceiptCheck()
     if check.error:
@@ -311,11 +314,11 @@ def _check_signal(j: Journal, item, signal_id: str | None, epoch: int) -> str | 
         item["state"] in ("RECHECK", "UNKNOWN")
         and item["confirmed_epoch"] != epoch
         and all(r[1] != epoch for r in rows)
-        and item["attempt_status"] in ("APPLIED", "ABSENT")
+        and item["attempt_status"] in _SETTLED
     )
     if len(rows) >= 2 and not refresh:
         return "CHECK_LIMIT"
-    if item["state"] in ("APPLIED", "ABSENT") or item["token"]:
+    if item["state"] in _SETTLED or item["token"]:
         return "ALREADY_CHECKED"
     return None
 
@@ -327,12 +330,10 @@ class _Check:
     observed_epoch: int
     token: str
 
-    def reads(self, service: Readback):
+    def reads(self, service: Readback) -> Iterator[Callable[[], dict]]:
         # Keep access to adapter properties inside the protected read.
-        return (
-            lambda: service.lookup(self.op["operation_id"]),
-            lambda: observe(service, self.op),
-        )
+        yield lambda: service.lookup(self.op["operation_id"])
+        yield lambda: observe(service, self.op)
 
 
 def _readback(fetch: Callable[[], dict]) -> dict:
@@ -396,24 +397,23 @@ def _begin_check(
         if item["state"] in ("READY", "ABANDONED"):
             denied = "NO_PENDING_WRITE"
         elif "contract" in op:
-            fields.update(
-                attempt_id=item["attempt_id"], signal_id=_identifier(signal_id)
-            )
+            fields["attempt_id"] = item["attempt_id"]
             if not validate:
                 denied = "UNSUPPORTED_CONTRACT"
             elif expired(op):
                 denied = "DEADLINE"
             else:
                 denied = _check_signal(j, item, signal_id, run["epoch"])
+            fields["signal_id"] = _identifier(signal_id) if denied else signal_id
         if denied:
             return j.emit(run, "reconcile.discarded", reason=denied, **fields)
-        fields["attempt_id"] = item["attempt_id"]
         token = uid()
         j.db.execute(
             """UPDATE operations SET token=?,state='UNKNOWN'
             WHERE run_id=? AND operation_id=?""",
             (token, run_id, operation_id),
         )
+        fields["attempt_id"] = item["attempt_id"]
         j.emit(run, "reconcile.started", **fields)
     # Attempt metadata always comes from the journal, even for older specs.
     return _Check(op | dict(item), validate, run["epoch"], token)
@@ -431,6 +431,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
     if observed.get("target") != op["target"]:
         observed = {}
     effect, before, after = _classify(op, receipt, observed, check.validate)
+    version = _identifier(observed.get("etag"))
     with j.gate(), j.transaction():
         run = j.run(run_id)
         if expired(op):
@@ -444,11 +445,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
         # Only a matching service receipt settles the transport attempt.
         delivery = receipt.get("state")
         commit = op["confirmed_commit"]
-        settled = delivery in ("APPLIED", "ABSENT") and reason in (
-            None,
-            "USER_EDIT",
-            "RETRY_UNSAFE",
-        )
+        settled = state in _SETTLED or (reason == "USER_EDIT" and delivery in _SETTLED)
         if settled and delivery == "APPLIED":
             commit = receipt["server_commit_id"]
         updated = j.db.execute(
@@ -474,7 +471,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
                 run,
                 reason,
                 op["target"],
-                _identifier(observed.get("etag")) or "unknown",
+                version or "unknown",
                 before=op["before"],
                 current=observed.get("value"),
                 proposed=op["body"],
@@ -482,7 +479,9 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
             )
         elif not stale:
             conflicts.clear_uncertainty(j, run, operation_id, state)
-        withdrawn = record_residuals(j, run, checked=op["spec"])
+        withdrawn = (bool(commit) or effect.retry_eligible) and record_residuals(
+            j, run, checked=op["spec"]
+        )
         details = {}
         if check.validate:
             retry = not stale and run["status"] == "RUNNING" and not withdrawn
@@ -505,7 +504,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
             receipt_state=state,
             observed_epoch=observed_epoch,
             operation_state=current_state,
-            resource_version=_identifier(observed.get("etag")),
+            resource_version=version,
             residual=bool(commit) and withdrawn,
         )
 
@@ -521,6 +520,8 @@ def record_residuals(j: Journal, run: dict, *, checked: str | None = None) -> bo
             (run["run_id"], run["plan_version"]),
         )
         retained = {encode(json.loads(row[0])["operation"]) for row in rows}
+    if checked in retained:
+        return False
     items = j.db.execute(
         """SELECT o.operation_id,o.attempt_id,o.target,o.confirmed_commit AS server_commit_id,
             a.epoch AS permit_epoch,o.spec FROM operations o
@@ -540,7 +541,7 @@ def record_residuals(j: Journal, run: dict, *, checked: str | None = None) -> bo
             "INSERT INTO residuals VALUES(:run_id,:operation_id,:server_commit_id,:seq)",
             event,
         )
-    return checked is not None and checked not in retained
+    return checked is not None
 
 
 def recheck_required(j: Journal, run: dict) -> None:

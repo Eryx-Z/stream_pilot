@@ -1051,3 +1051,31 @@ def test_t11_malformed_readback_version_cannot_confirm_or_abort_reconciliation(
         assert c.reconcile(run, "save", service)["receipt_state"] == "APPLIED"
         assert not c.snapshot(run)["conflicts"]
         assert len(service.commits()) == 1
+
+
+@pytest.mark.parametrize("off_loop", [False, True])
+async def test_older_readback_cannot_replace_a_newer_commit(tmp_path, off_loop):
+    from streampilot.execution.operations import LocalService
+
+    with LocalService(tmp_path / "db") as service, Coordinator(tmp_path) as c:
+        service.seed("field", "old")
+        run = begin(c, write())
+        c.dispatch(c.issue(run, "save"), service.send)
+
+        class Superseded:
+            def lookup(self, key):
+                c.reconcile(run, key, service)
+                return {"state": "UNKNOWN", "operation_id": key}
+
+            read = service.read
+
+        if off_loop:
+            event = await c.reconcile_async(run, "save", Superseded())
+        else:
+            event = c.reconcile(run, "save", Superseded())
+        assert event["reason"] == "STALE_READBACK"
+        snapshot = c.snapshot(run)
+        assert not snapshot["conflicts"] and not snapshot["pending_writes"]
+        (op,) = snapshot["operations"]
+        assert op["state"] == op["receipt"]["state"] == "APPLIED"
+        assert op["confirmed_commit"] == service.commits()[0]["server_commit_id"]
