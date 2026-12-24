@@ -74,6 +74,21 @@ def inputs(j: Journal, run: dict) -> dict[str, str]:
     return available
 
 
+def input_evidence(n: dict, bindings: dict[str, str]) -> dict:
+    """The same snapshot identifies both scheduled work and reusable results."""
+    snapshot = {
+        "node_id": n["node_id"],
+        "generation": n["generation"],
+        "input_hash": n["input_hash"],
+        "resource_versions": n["read_set"],
+        "effect_class": n["effect_class"],
+        "inputs": {dep: bindings[dep] for dep in n["deps"]},
+    }
+    if n["effect_class"] == "read":
+        snapshot["resource"] = n["resource"]
+    return snapshot
+
+
 def issue(
     j: Journal,
     run: dict,
@@ -99,18 +114,13 @@ def issue(
         "through_rev": run["applied_rev"],
         "previous_head": run["head_id"],
         "action_id": uid(),
-        "node_id": node_id,
-        "generation": n["generation"],
-        "input_hash": n["input_hash"],
-        "resource_versions": n["read_set"],
-        "effect_class": n["effect_class"],
-        "inputs": {dep: bindings[dep] for dep in n["deps"]},
+        **input_evidence(n, bindings),
         "focus": run["observation"]["focus"],
         "notes_etag": run["observation"]["notes_etag"],
         "deadline_ns": deadline_ns,
     }
     if n["effect_class"] == "read":
-        permit.update(resource=n["resource"], version=n["read_set"][n["resource"]])
+        permit["version"] = n["read_set"][n["resource"]]
         if n.get("background"):
             permit["background"] = True
     if n["effect_class"] == "write":

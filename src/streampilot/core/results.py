@@ -55,18 +55,10 @@ def matches(n: dict | None, envelope: dict, current: dict[str, str]) -> bool:
     """Check generation, resource versions and the evidence for each dependency."""
     if not n or n["effect_class"] not in ("read", "compute"):
         return False
-    if any(
-        n[k] != envelope[k]
-        for k in ("node_id", "generation", "input_hash", "effect_class")
-    ):
+    if not set(n["deps"]) <= current.keys():
         return False
-    if n["effect_class"] == "read" and n["resource"] != envelope["resource"]:
-        return False
-    return (
-        n["read_set"] == envelope["resource_versions"]
-        and set(n["deps"]) == envelope["inputs"].keys()
-        and all(current.get(dep) == v for dep, v in envelope["inputs"].items())
-    )
+    expected = actions.input_evidence(n, current)
+    return all(envelope[k] == v for k, v in expected.items())
 
 
 def _bind(j: Journal, run: dict, node_id: str, artifact_id: str) -> None:

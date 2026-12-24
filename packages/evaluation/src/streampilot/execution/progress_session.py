@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic_ns
 
+from streampilot.core.actions import input_evidence
 from streampilot.core.journal import uid
 from streampilot.core.results import matches, reads_changed
 from streampilot.planning.graph import stamp_requirements
@@ -239,11 +240,10 @@ class ProgressSession:
             key, spec.generation, uid(), tuple(r.ref for r in choice.inputs)
         )
         worker = self._worker(spec)
+        bindings = dict(zip(node["deps"], ticket.inputs, strict=True))
         self._issued[ticket] = {
-            **node,
+            **input_evidence(node, bindings),
             "worker": worker,
-            "resource_versions": node["read_set"],
-            "inputs": dict(zip(node["deps"], ticket.inputs, strict=True)),
             "revision": self._plan.goal.revision,
         }
         self._active[key] = ticket

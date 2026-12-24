@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import KW_ONLY, dataclass, field
 
-from streampilot.core import results
+from streampilot.core import actions, results
 from streampilot.core.journal import digest
 
 from ._stamp import stamp
@@ -89,15 +89,7 @@ class EvidencePlan:
             raise ValueError("节点尚不可调度")
         node = self._nodes[node_id]
         ticket = Ticket(node_id)
-        envelope = {
-            **{
-                k: node[k]
-                for k in ("node_id", "generation", "input_hash", "effect_class")
-            },
-            "resource_versions": node["read_set"],
-            "inputs": {dep: self._bound[dep] for dep in node["deps"]},
-        }
-        self._pending[node_id] = (ticket, envelope)
+        self._pending[node_id] = (ticket, actions.input_evidence(node, self._bound))
         return ticket
 
     def accept(self, ticket: Ticket, value: object) -> bool:
