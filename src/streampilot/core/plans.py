@@ -17,7 +17,7 @@ def current(j: Journal, run: dict) -> dict:
     result = {}
     if plan["source"]:
         result["source"] = json.loads(plan["source"])
-    if not key[1]:
+    if not run["plan_version"]:
         result.update(
             goal=None, goal_hash=None, nodes=[], retained_reads=[], metadata={}
         )
@@ -79,17 +79,21 @@ def request(j: Journal, run: dict) -> dict:
     return snapshot
 
 
-def matches(j: Journal, run: dict, snapshot: dict) -> bool:
+def check_request(
+    j: Journal, run: dict, snapshot: dict, *, clarification: bool = False
+) -> tuple[bool, dict]:
+    """Authenticate once. A forged clarification cannot supply revision evidence."""
+    request_id = snapshot.get("request_id")
     recorded = j.db.execute(
         "SELECT snapshot_hash FROM requests WHERE run_id=? AND request_id=?",
-        (run["run_id"], snapshot["request_id"]),
+        (run["run_id"], request_id if isinstance(request_id, str) else None),
     ).fetchone()
-    return (
-        not effects.pending(j, run)
+    known = recorded is not None and recorded[0] == digest(snapshot)
+    current = (
+        known
+        and not effects.pending(j, run)
         and run["run_id"] not in j.faults
         and run["status"] == "REPLANNING"
-        and recorded is not None
-        and recorded[0] == digest(snapshot)
         and all(
             snapshot[k] == run[k]
             for k in (
@@ -101,6 +105,13 @@ def matches(j: Journal, run: dict, snapshot: dict) -> bool:
             )
         )
     )
+    disclose = known or not clarification
+    return current, {
+        "request_id": snapshot["request_id"] if disclose else None,
+        "base_version": snapshot["plan_version"] if disclose else None,
+        "through_rev": snapshot["accepted_rev"] if disclose else None,
+        "request_epoch": snapshot["epoch"] if disclose else None,
+    }
 
 
 def _check(nodes: list[dict], observation: dict) -> str | None:
@@ -178,28 +189,23 @@ def _retained(j: Journal, run: dict, nodes: list[dict]) -> list[dict]:
 
 def install(
     j: Journal,
+    run: dict,
     snapshot: dict,
     goal: dict,
     nodes: list[dict],
     metadata: dict,
     retain_reads: bool = False,
 ) -> dict:
-    run = j.run(snapshot["run_id"])
-    audit = {
-        "request_id": snapshot["request_id"],
-        "base_version": snapshot["plan_version"],
-        "through_rev": snapshot["accepted_rev"],
-        "request_epoch": snapshot["epoch"],
-    }
-    if not matches(j, run, snapshot):
-        return j.emit(run, "plan.rejected", reason="STALE_PLAN", **audit)
+    valid, evidence = check_request(j, run, snapshot)
+    if not valid:
+        return j.emit(run, "plan.rejected", reason="STALE_PLAN", **evidence)
     if reason := _check(nodes, run["observation"]):
-        return j.emit(run, "plan.rejected", reason=reason, **audit)
+        return j.emit(run, "plan.rejected", reason=reason, **evidence)
     if retain_reads and run["policy"] != "filter_only":
-        return j.emit(run, "plan.rejected", reason="BACKGROUND_DENIED", **audit)
+        return j.emit(run, "plan.rejected", reason="BACKGROUND_DENIED", **evidence)
     retained = _retained(j, run, nodes) if retain_reads else []
     if len(retained) + len(nodes) > 128:
-        return j.emit(run, "plan.rejected", reason="INVALID_GRAPH", **audit)
+        return j.emit(run, "plan.rejected", reason="INVALID_GRAPH", **evidence)
     # A retained request does not extend the lifetime of a deleted business node.
     prior = j.db.execute(
         """SELECT node_id,MAX(generation),MAX(plan_version)
@@ -211,14 +217,14 @@ def install(
         identity: gen + (last < run["plan_version"]) for identity, gen, last in prior
     }
     if any(n["generation"] < minimum.get(n["node_id"], 1) for n in nodes):
-        return j.emit(run, "plan.rejected", reason="STALE_GENERATION", **audit)
+        return j.emit(run, "plan.rejected", reason="STALE_GENERATION", **evidence)
     version = run["plan_version"] + 1
     graph_hash = digest(nodes)
     j.db.execute(
         """INSERT INTO plans VALUES(:run_id,:version,:base_version,:through_rev,
         :goal,:goal_hash,:graph_hash,:metadata,:request_id)""",
         dict(
-            audit,
+            evidence,
             run_id=run["run_id"],
             version=version,
             goal=encode(goal),
@@ -250,7 +256,7 @@ def install(
         status="RUNNING",
         freeze_reason=None,
     )
-    event = j.emit(run, "plan.installed", graph_hash=graph_hash, **audit)
+    event = j.emit(run, "plan.installed", graph_hash=graph_hash, **evidence)
     effects.recheck_required(j, run)
     effects.record_residuals(j, run)
     results.rebind(j, run, nodes, reads_only=retain_reads)

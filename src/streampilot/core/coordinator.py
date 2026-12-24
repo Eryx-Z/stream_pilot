@@ -199,9 +199,10 @@ class Coordinator:
         metadata: dict | None = None,
         retain_reads: bool = False,
     ) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            return plans.install(j, snapshot, goal, nodes, metadata or {}, retain_reads)
+        with self._run_transaction(snapshot["run_id"]) as (j, run):
+            return plans.install(
+                j, run, snapshot, goal, nodes, metadata or {}, retain_reads
+            )
 
     def issue(
         self, run_id: str, node_id: str, *, deadline_ns: int | None = None
@@ -232,7 +233,7 @@ class Coordinator:
             snapshot = plans.request(j, run)
             if snapshot["revisions"][0]["text"] != encode(goal):
                 raise CoordinatorError(409, "OPERATION_CONFLICT", "授权目标不一致", run)
-            installed = plans.install(j, snapshot, goal, [node], {})
+            installed = plans.install(j, run, snapshot, goal, [node], {})
             if installed["type"] != "plan.installed":
                 raise ValueError(installed["reason"])
 
@@ -365,30 +366,10 @@ class Coordinator:
     def wait_for_user(
         self, snapshot: dict, reason: str, *, question: str | None = None
     ) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            run = j.run(snapshot["run_id"])
-            request_id = snapshot.get("request_id")
-            if not isinstance(request_id, str) or not plans.matches(j, run, snapshot):
-                # Attribute stale clarifications only to a genuine frozen request.
-                # A malformed snapshot cannot supply its own revision evidence.
-                known = (
-                    isinstance(request_id, str)
-                    and j.db.execute(
-                        """SELECT 1 FROM requests
-                    WHERE run_id=? AND request_id=? AND snapshot_hash=?""",
-                        (run["run_id"], request_id, digest(snapshot)),
-                    ).fetchone()
-                )
-                return j.emit(
-                    run,
-                    "plan.rejected",
-                    reason="STALE_PLAN",
-                    request_id=request_id if known else None,
-                    base_version=snapshot["plan_version"] if known else None,
-                    through_rev=snapshot["accepted_rev"] if known else None,
-                    request_epoch=snapshot["epoch"] if known else None,
-                )
+        with self._run_transaction(snapshot["run_id"]) as (j, run):
+            valid, evidence = plans.check_request(j, run, snapshot, clarification=True)
+            if not valid:
+                return j.emit(run, "plan.rejected", reason="STALE_PLAN", **evidence)
             return conflicts.block(
                 j,
                 run,
