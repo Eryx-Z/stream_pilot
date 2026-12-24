@@ -182,27 +182,8 @@ class AgentRuntime:
         return replace(self._warmer.stats) if self._warmer else PrefillStats()
 
     def _cancel_prefill(self):
-        if (
-            self._warming
-            and not self._warming.done()
-            and not self._warming.cancelling()
-        ):
+        if self._warming and not self._warming.cancelling():
             self._warming.cancel()
-
-    def _offer_prefill(self):
-        # One background request at a time. Never compete with a ready turn.
-        if (
-            self._requests >= self._limits.max_requests
-            or self._cancelled
-            or len(self._receipts) <= self._warm_until
-            or (self._warming and not self._warming.done())
-            or not any(
-                k in self._pending and not t.done() for k, t in self._running.items()
-            )
-        ):
-            return
-        self._warm_until = len(self._receipts)
-        self._warming = asyncio.create_task(self._prefill(self._revision))
 
     async def _prefill(self, revision):
         await asyncio.sleep(0)
@@ -723,22 +704,65 @@ class AgentRuntime:
         self._input_seq = self._log(kind, source).seq
         return None
 
-    async def _partial_delay(self) -> float | None:
+    async def _pending_wakeup(self, partial_at):
         # A pending snapshot can launch more reads, but can never commit a
         # finish, question or write. Reserve one request for a settled snapshot.
-        if (
-            not self._partial
-            or self._requests + 1 >= self._limits.max_requests
-            or self._calls >= self._limits.max_tools
-        ):
-            return None
-        # Let reads dispatched at EOS enter their adapters. A synchronous
-        # denial/result may still be waiting for its done callback.
-        await asyncio.sleep(0)
+        partial = (
+            self._partial
+            and self._requests + 1 < self._limits.max_requests
+            and self._calls < self._limits.max_tools
+        )
+        if partial:
+            # Let reads dispatched at EOS enter their adapters. A synchronous
+            # denial/result may still be waiting for its done callback.
+            await asyncio.sleep(0)
+            if not self._queue.empty():
+                return self._deadline
+        elif not self._warmer:
+            return self._deadline
         workers = [t for k, t in self._running.items() if k in self._pending]
-        if not workers or any(t.done() for t in workers):
-            return None
-        return self._partial_grace
+        if partial and workers and not any(t.done() for t in workers):
+            # More receipts do not restart the first eligible snapshot's timer.
+            if partial_at is None:
+                partial_at = self._loop.time() + self._partial_grace
+            if partial_at < self._deadline:
+                return partial_at
+
+        # One background request at a time. Never compete with a ready turn.
+        if (
+            self._warmer
+            and self._requests < self._limits.max_requests
+            and not self._cancelled
+            and len(self._receipts) > self._warm_until
+            and (not self._warming or self._warming.done())
+            and any(not t.done() for t in workers)
+        ):
+            self._warm_until = len(self._receipts)
+            self._warming = asyncio.create_task(self._prefill(self._revision))
+        return self._deadline
+
+    async def _wait(self, wake_at):
+        sources = list(self._running)
+        if self._settling:
+            sources.append(self._write.call_id)
+        if self._question:
+            sources.append(f"question:{self._question.seq}")
+        if wake_at < self._deadline:
+            sources.append("partial")
+        phase = "park" if self._active else "idle"
+        rev = self._revision
+        self._log(phase + ".start", detail=",".join(sources))
+        reason = "cancelled"
+        try:
+            async with asyncio.timeout_at(wake_at):
+                item = await self._queue.get()
+            reason = item.kind
+            return item
+        except TimeoutError:
+            partial = wake_at < self._deadline and self._loop.time() < self._deadline
+            reason = "partial" if partial else "deadline"
+        finally:
+            self._log(phase + ".end", detail=reason, revision=rev)
 
     async def _drive(self):
         partial_at = None
@@ -748,58 +772,34 @@ class AgentRuntime:
             if self._write_unconfirmed:
                 return self._terminal("WRITE_UNCONFIRMED")
             self._dispatch()
-            if self._queue.empty():
-                wake_at = self._deadline
-                if self._active is None and not self._question and not self._settling:
-                    fresh = self._input_seq > self._consumed
-                    ready = fresh and not self._pending
-                    if fresh and self._pending:
-                        delay = await self._partial_delay()
-                        if not self._queue.empty():
-                            continue
-                        if delay is not None:
-                            # Bound the delay from the first eligible snapshot.
-                            # More receipts do not restart the timer.
-                            now = self._loop.time()
-                            if partial_at is None:
-                                partial_at = now + delay
-                            ready = now >= partial_at
-                            if not ready:
-                                wake_at = min(wake_at, partial_at)
-                    if ready:
-                        if self._requests >= self._limits.max_requests:
-                            return self._terminal("INFERENCE_LIMIT")
-                        partial_at = None
-                        self._infer()
-                        if not self._active:
-                            continue
-                    elif not self._pending:
-                        return self._terminal("NO_PROGRESS")
-                    elif self._warmer and fresh and wake_at == self._deadline:
-                        self._offer_prefill()
-                sources = list(self._running)
-                if self._settling:
-                    sources.append(self._write.call_id)
-                if self._question:
-                    sources.append(f"question:{self._question.seq}")
-                if wake_at < self._deadline:
-                    sources.append("partial")
-                phase = "park" if self._active else "idle"
-                rev = self._revision
-                self._log(phase + ".start", detail=",".join(sources))
-                try:
-                    async with asyncio.timeout_at(wake_at):
-                        item = await self._queue.get()
-                except TimeoutError:
-                    if wake_at < self._deadline and self._loop.time() < self._deadline:
-                        self._log("idle.end", detail="partial", revision=rev)
+            wake_at = self._deadline
+            busy = self._active or self._question or self._settling
+            if not busy and self._queue.empty():
+                fresh = self._input_seq > self._consumed
+                if not fresh and not self._pending:
+                    return self._terminal("NO_PROGRESS")
+                ready = fresh and not self._pending
+                if fresh and self._pending:
+                    wake_at = await self._pending_wakeup(partial_at)
+                    if not self._queue.empty():
                         continue
-                    self._log(phase + ".end", detail="deadline", revision=rev)
+                    if wake_at < self._deadline:
+                        partial_at = wake_at
+                        ready = self._loop.time() >= partial_at
+                if ready:
+                    if self._requests >= self._limits.max_requests:
+                        return self._terminal("INFERENCE_LIMIT")
+                    partial_at = None
+                    wake_at = self._deadline
+                    self._infer()
+                    if not self._active:
+                        continue
+            if self._queue.empty():
+                item = await self._wait(wake_at)
+                if item is None:
+                    if wake_at < self._deadline:
+                        continue
                     break
-                except asyncio.CancelledError:
-                    self._log(phase + ".end", detail="cancelled", revision=rev)
-                    raise
-                self._log(phase + ".end", detail=item.kind, revision=rev)
             else:
                 item = self._queue.get_nowait()
             if self._loop.time() >= self._deadline:
