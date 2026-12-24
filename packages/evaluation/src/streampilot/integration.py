@@ -11,6 +11,8 @@ from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 
+import streampilot
+
 from .core.journal import digest, encode
 from .evaluation import cases, manifest
 from .evaluation.delivery import CASES, run_case
@@ -102,7 +104,7 @@ _CHECKS = {
 
 
 def _verify(root):
-    project = Path(__file__).resolve().parents[4]
+    project = Path(streampilot.__file__).resolve().parents[2]
     if (
         importlib.util.find_spec("pytest") is None
         or not (project / "tests/test_delivery.py").is_file()
