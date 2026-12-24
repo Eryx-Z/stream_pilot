@@ -97,6 +97,10 @@ def retry_after(j: Journal, run: dict, op: dict) -> str | None:
     return None
 
 
+def _retry_unsafe(op: dict, sends: int) -> bool:
+    return not op["idempotent"] or sends >= 2
+
+
 def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
     op = permit["operation"]
     if "contract" in op:
@@ -123,14 +127,10 @@ def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
             and (permit.get("retry_after") != previous["attempt_id"])
         ):
             return "STALE_ATTEMPT"
-        if previous["send_count"] and (
-            not op["idempotent"] or previous["send_count"] >= 2
-        ):
+        if previous["send_count"] and _retry_unsafe(op, previous["send_count"]):
             return "RETRY_UNSAFE"
     blocked = any_pending(j) if "contract" in op else pending(j, run)
-    if blocked:
-        return "PENDING_WRITE"
-    return None
+    return "PENDING_WRITE" if blocked else None
 
 
 def prepare(j: Journal, run: dict, envelope: dict) -> None:
@@ -166,51 +166,46 @@ def _identifier(value: object) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
+_APPLIED_FIELDS = (
+    "attempt_id",
+    "target",
+    "server_commit_id",
+    "before_hash",
+    "before_etag",
+    "after_hash",
+    "etag",
+)
+
+
 def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str | None]:
     if (
         "value" not in observed
         or observed.get("target") != op["target"]
         or not _identifier(observed.get("etag"))
         or receipt.get("operation_id") != op["operation_id"]
-        or (
-            receipt.get("state") == "APPLIED"
-            and not all(
-                _identifier(receipt.get(field))
-                for field in (
-                    "attempt_id",
-                    "target",
-                    "server_commit_id",
-                    "before_hash",
-                    "before_etag",
-                    "after_hash",
-                    "etag",
-                )
-            )
-        )
     ):
         return "UNKNOWN", "UNKNOWN_EFFECT"
+    state = receipt.get("state")
+    commit = item["confirmed_commit"]
     actual = observed["value"]
-    if item["confirmed_commit"] and (
-        receipt.get("state") != "APPLIED"
-        or receipt.get("server_commit_id") != item["confirmed_commit"]
-    ):
-        return "CONFLICT", "RECEIPT_CONFLICT"
-    if receipt.get("state") == "APPLIED":
+    if state == "APPLIED":
+        if not all(_identifier(receipt.get(field)) for field in _APPLIED_FIELDS):
+            return "UNKNOWN", "UNKNOWN_EFFECT"
         if (
-            receipt.get("attempt_id") != item["attempt_id"]
-            or receipt.get("target") != op["target"]
-            or receipt.get("before_hash") != digest(op["before"])
-            or receipt.get("before_etag") != op["expected_etag"]
-            or receipt.get("after_hash") != item["body_hash"]
+            (commit and receipt["server_commit_id"] != commit)
+            or receipt["attempt_id"] != item["attempt_id"]
+            or receipt["target"] != op["target"]
+            or receipt["before_hash"] != digest(op["before"])
+            or receipt["before_etag"] != op["expected_etag"]
+            or receipt["after_hash"] != item["body_hash"]
         ):
             return "CONFLICT", "RECEIPT_CONFLICT"
-        if (
-            digest(actual) != item["body_hash"]
-            or receipt.get("etag") != observed["etag"]
-        ):
+        if digest(actual) != item["body_hash"] or receipt["etag"] != observed["etag"]:
             return "CONFLICT", "USER_EDIT"
         return "APPLIED", None
-    if receipt.get("state") == "ABSENT":
+    if commit:
+        return "CONFLICT", "RECEIPT_CONFLICT"
+    if state == "ABSENT":
         # The server can reject one delivery and still be processing the next.
         if receipt.get("attempt_id") != item["attempt_id"]:
             return "UNKNOWN", "UNKNOWN_EFFECT"
@@ -219,7 +214,7 @@ def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str |
             or receipt.get("server_commit_id") is not None
         ):
             return "CONFLICT", "RECEIPT_CONFLICT"
-    if receipt.get("state") != "ABSENT" and digest(actual) == item["body_hash"]:
+    elif digest(actual) == item["body_hash"]:
         # A commit can land between lookup and read. Equality alone proves
         # neither that this operation applied nor that a person edited it.
         return "UNKNOWN", "UNKNOWN_EFFECT"
@@ -227,9 +222,9 @@ def _classify(item, op: dict, receipt: dict, observed: dict) -> tuple[str, str |
         op["before"]
     ):
         return "CONFLICT", "USER_EDIT"
-    if receipt.get("state") != "ABSENT":
+    if state != "ABSENT":
         return "UNKNOWN", "UNKNOWN_EFFECT"
-    if not op["idempotent"] or item["send_count"] >= 2:
+    if _retry_unsafe(op, item["send_count"]):
         return "ABSENT", "RETRY_UNSAFE"
     return "ABSENT", None
 
@@ -290,12 +285,13 @@ def classify_effect(operation: dict, receipt: dict | str, observation: dict) -> 
             receipt = load_object(receipt)
         except ValueError:
             return unknown
-    if not isinstance(receipt, dict):
-        return unknown
-    if not _same_service(operation, receipt, observation):
-        return unknown
     validate = validator_for(operation["contract"])
-    if validate is None or receipt.get("state") not in ("APPLIED", "ABSENT"):
+    if (
+        validate is None
+        or not isinstance(receipt, dict)
+        or not _same_service(operation, receipt, observation)
+        or receipt.get("state") not in ("APPLIED", "ABSENT")
+    ):
         return unknown
     check = validate(receipt)
     if check.error:
@@ -325,7 +321,7 @@ def _check_signal(
     """Two checks for an uncertain attempt. Revalidate settled attempts once per new epoch."""
     if not registered(op, readback=True):
         return "UNSUPPORTED_CONTRACT"
-    if time_ns() >= op["expires_ns"]:
+    if expired(op):
         return "DEADLINE"
     rows = j.db.execute(
         """SELECT json_extract(payload,'$.signal_id'), epoch FROM events
@@ -468,11 +464,9 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
     if extended and not _same_service(op, receipt, observed):
         receipt, observed = {}, {}
     if receipt.get("operation_id") != operation_id:
-        receipt = {}
+        receipt = {"operation_id": operation_id, "state": "UNKNOWN"}
     if observed.get("target") != op["target"]:
         observed = {}
-    if not receipt.get("operation_id") and receipt.get("state") in (None, "UNKNOWN"):
-        receipt = {"operation_id": operation_id, "state": "UNKNOWN"}
     with j.gate(), j.transaction():
         run = j.run(run_id)
         if _record(j, run, operation_id)["token"] != token:
@@ -483,21 +477,14 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
                 reason="STALE_READBACK",
             )
         if extended:
-            effect = classify_effect(
-                {
-                    **op,
-                    "attempt_id": item["attempt_id"],
-                    "confirmed_commit": item["confirmed_commit"],
-                    "send_count": item["send_count"],
-                },
-                receipt,
-                observed,
-            )
-            if time_ns() >= op["expires_ns"]:
+            fields = ("attempt_id", "confirmed_commit", "send_count")
+            operation = op | {key: item[key] for key in fields}
+            effect = classify_effect(operation, receipt, observed)
+            if expired(op):
                 effect = Effect("UNKNOWN", "UNKNOWN_EFFECT")
-            state, reason = effect.primary_effect, effect.reason
         else:
-            state, reason = _classify(item, op, receipt, observed)
+            effect = Effect(*_classify(item, op, receipt, observed))
+        state, reason = effect.primary_effect, effect.reason
         # The service was read outside the gate. An intervening command makes
         # these facts historical, even when the incoming plan keeps this write.
         stale = observed_epoch != run["epoch"] and run["status"] not in TERMINAL
@@ -539,21 +526,20 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
         residual = bool(commit) and _withdrawn(j, run, op)
         if residual:
             record_residuals(j, run)
+        details = {}
+        if extended:
+            details = {
+                "secondary_failures": list(effect.secondary_failures),
+                "evidence_refs": list(effect.evidence_refs),
+                "retry_eligible": effect.retry_eligible
+                and not stale
+                and run["status"] == "RUNNING"
+                and not _withdrawn(j, run, op),
+            }
         return j.emit(
             run,
             "reconcile.completed",
-            **(
-                {
-                    "secondary_failures": list(effect.secondary_failures),
-                    "evidence_refs": list(effect.evidence_refs),
-                    "retry_eligible": effect.retry_eligible
-                    and not stale
-                    and run["status"] == "RUNNING"
-                    and not _withdrawn(j, run, op),
-                }
-                if extended
-                else {}
-            ),
+            **details,
             operation_id=operation_id,
             attempt_id=item["attempt_id"],
             reason=reason,
