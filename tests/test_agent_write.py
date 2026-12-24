@@ -718,3 +718,24 @@ async def test_preempted_check_reports_possible_until_an_actual_lookup(app, cont
     )
     assert event["operation_state"] == "APPLIED" and event["residual"]
     assert len(app.service.commits()) == 1
+
+
+async def test_failed_withdrawal_blocks_even_if_next_edit_succeeds(app, monkeypatch):
+    submit = app.coordinator.submit
+
+    def fail_once(*args, **kwargs):
+        monkeypatch.setattr(app.coordinator, "submit", submit)
+        raise OSError("stop failed")
+
+    async def model(turn):
+        runtime.revise("replacement")
+        runtime.amend("additional instruction")
+        yield ToolCall(NAME)
+
+    runtime = agent(app, model)
+    monkeypatch.setattr(app.coordinator, "submit", fail_once)
+    result = await runtime.run("go", timeout=1)
+    assert result.reason == "WRITE_WITHDRAWAL_FAILED"
+    assert ledger(app)["status"] == "STOPPED"
+    assert not app.service.deliveries()
+    replay_trace(dump_trace(result))

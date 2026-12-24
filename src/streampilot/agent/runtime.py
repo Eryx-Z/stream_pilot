@@ -611,13 +611,10 @@ class AgentRuntime:
                 return None
         return self._terminal("FINISH_REJECTED")
 
-    def _apply_user(self, item: _Input):
-        if item.kind == "cancel":
+    def _apply_user(self, kind, revision):
+        if kind == "cancel":
             return None if self._settling else self._terminal("CANCELLED")
-        if item.revision == self._revision and item.kind in (
-            "user.revision",
-            "user.amendment",
-        ):
+        if revision == self._revision and kind in ("user.revision", "user.amendment"):
             for task in self._running.values():
                 task.cancel()
             # Release the inference slot now. Reads still count against
@@ -637,10 +634,12 @@ class AgentRuntime:
     def _apply(self, item: _Input):
         _, _, kind, rev, source, value = item
         if source == "user":
-            return self._apply_user(item)
+            return self._apply_user(kind, rev)
         if kind == "write.result":
             reason = self._take_write_result()
             return self._terminal(reason) if reason else None
+        # Higher-priority edits have already detached the old inference and
+        # removed its pending calls. Source IDs are unique across revisions.
         stream = self._active
         if kind == "proposal":
             if not stream or source != stream.turn.inference_id:
@@ -752,7 +751,9 @@ class AgentRuntime:
                     self._infer()
                     continue
             item = await self._wait(wake_at)
-            if self._loop.time() >= self._deadline:
+            if self._loop.time() >= self._deadline or (
+                item is None and wake_at == self._deadline
+            ):
                 break
             if item is not None and (result := self._apply(item)):
                 return result
@@ -787,8 +788,7 @@ class AgentRuntime:
                 self._terminal("CANCELLED")
             raise
         finally:
-            if self._settling:
-                await self._end_check()
+            await self._end_check()
             self._closed = True
             self._changed.set()
             tasks = (*self._running.values(), *self._retiring)
