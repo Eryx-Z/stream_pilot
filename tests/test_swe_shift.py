@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import streampilot
 from streampilot.core.journal import digest, encode
 from streampilot.providers.profiles import QWEN4
 from streampilot.swe_shift import __main__ as cli
@@ -118,6 +119,11 @@ def test_cli_isolates_preflight_and_refuses_overwrite(repo, tmp_path, monkeypatc
 
     def invoke(cmd, *, env, cwd, input, text, check):
         assert cmd[1:3] == ["-I", "-B"] and cwd == repo and text and not check
+        assert Path(cmd[3]) == Path(worker.__file__) and "PYTHONPATH" not in env
+        assert set(map(Path, cmd[4:])) == {
+            Path(streampilot.__file__).resolve().parents[1],
+            Path(worker.__file__).resolve().parents[2],
+        }
         assert "SWE_SHIFT_API_KEY" not in env and "HTTP_PROXY" not in env
         request = json.loads(input)
         assert request["check_adapters"] and not request["static_only"]
