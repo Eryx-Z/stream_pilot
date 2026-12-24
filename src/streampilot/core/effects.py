@@ -19,23 +19,13 @@ _PENDING = ("POSSIBLE", "UNKNOWN", "CONFLICT", "RECHECK")
 
 def operations(j: Journal, run: dict) -> list[dict]:
     rows = j.db.execute(
-        "SELECT * FROM operations WHERE run_id=? ORDER BY rowid", (run["run_id"],)
+        """SELECT operation_id,target,state,attempt_id,send_count,expected_etag,
+                  body_hash,confirmed_commit,receipt
+           FROM operations WHERE run_id=? ORDER BY rowid""",
+        (run["run_id"],),
     )
     return [
-        {
-            k: r[k]
-            for k in (
-                "operation_id",
-                "target",
-                "state",
-                "attempt_id",
-                "send_count",
-                "expected_etag",
-                "body_hash",
-                "confirmed_commit",
-            )
-        }
-        | {"receipt": json.loads(r["receipt"]) if r["receipt"] else None}
+        {**r, "receipt": json.loads(r["receipt"]) if r["receipt"] else None}
         for r in rows
     ]
 
@@ -72,34 +62,25 @@ def _planned(j: Journal, run: dict) -> list[dict]:
 def outstanding(j: Journal, run: dict) -> bool:
     if pending(j, run):
         return True
-    for op in _planned(j, run):
-        item = _record(j, run, op["operation_id"])
-        if not item or item["state"] != "APPLIED" or item["spec"] != encode(op):
-            return True
-    return False
+    applied = dict(
+        j.db.execute(
+            "SELECT operation_id,spec FROM operations WHERE run_id=? AND state='APPLIED'",
+            (run["run_id"],),
+        )
+    )
+    return any(applied.get(op["operation_id"]) != encode(op) for op in _planned(j, run))
 
 
 def valid(n: dict) -> bool:
     op = n.get("operation")
-    if (
-        not isinstance(op, dict)
-        or not {
-            "operation_id",
-            "body",
-            "target",
-            "expected_etag",
-            "before",
-            "idempotent",
-        }
-        <= op.keys()
-    ):
-        return False
     return (
-        all(
-            isinstance(op[k], str) and op[k]
+        isinstance(op, dict)
+        and {"body", "before"} <= op.keys()
+        and all(
+            isinstance(op.get(k), str) and op[k]
             for k in ("operation_id", "target", "expected_etag")
         )
-        and type(op["idempotent"]) is bool
+        and type(op.get("idempotent")) is bool
         and n["write_set"] == [op["target"]]
         and n["read_set"].get(op["target"]) == op["expected_etag"]
     )
@@ -599,7 +580,11 @@ def record_residuals(j: Journal, run: dict) -> None:
     """A readback can precede the first plan that makes a withdrawal explicit."""
     items = j.db.execute(
         """SELECT o.*,a.epoch AS issued FROM operations o
-        JOIN attempts a USING(attempt_id) WHERE o.run_id=? AND o.confirmed_commit IS NOT NULL""",
+        JOIN attempts a USING(attempt_id) WHERE o.run_id=? AND o.confirmed_commit IS NOT NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM residuals r WHERE o.run_id=r.run_id
+            AND o.operation_id=r.operation_id AND o.confirmed_commit=r.server_commit_id
+        )""",
         (run["run_id"],),
     ).fetchall()
     for item in items:
@@ -607,12 +592,6 @@ def record_residuals(j: Journal, run: dict) -> None:
         if not commit or not _withdrawn(j, run, json.loads(item["spec"])):
             continue
         key = run["run_id"], item["operation_id"], commit
-        if j.db.execute(
-            """SELECT 1 FROM residuals
-            WHERE run_id=? AND operation_id=? AND server_commit_id=?""",
-            key,
-        ).fetchone():
-            continue
         event = j.emit(
             run,
             "effect.residual",
