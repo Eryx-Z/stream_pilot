@@ -39,11 +39,9 @@ class _Stream:
     turn: Turn
     deadline: float
     text: str = ""
-    question: bool = False
-    finish: bool = False
+    terminal: Text | Finish | Pending | None = None
     calls: set[tuple[str, str]] = field(default_factory=set)
     call_count: int = 0
-    write: Pending | None = None
 
 
 class _Input(NamedTuple):
@@ -458,7 +456,7 @@ class AgentRuntime:
 
     def _propose(self, frame):
         stream = self._active
-        if stream.finish or stream.question or stream.write:
+        if stream.terminal is not None:
             return "FRAME_AFTER_TERMINAL"
         if isinstance(frame, ToolCall):
             key = (frame.name, freeze(frame.arguments))
@@ -480,7 +478,7 @@ class AgentRuntime:
                     return "WRITE_ALREADY_REQUESTED"
                 if stream.call_count != 1 or frame.arguments or stream.text:
                     return "INVALID_WRITE"
-                stream.write = proposal
+                stream.terminal = proposal
                 self._log("write.proposed", source)
                 return None
             self._pending[source] = proposal
@@ -495,10 +493,11 @@ class AgentRuntime:
             stream.text += frame.text
             if len(stream.text) > 65536:
                 return "TEXT_LIMIT"
-            stream.question = frame.question
-        elif isinstance(frame, Finish):
-            stream.finish = True
+            if not frame.question:
+                return None
+        else:
             self._log("finish.proposed", stream.turn.inference_id)
+        stream.terminal = frame
         return None
 
     def _discard_pending(self, reason, revision):
@@ -514,7 +513,7 @@ class AgentRuntime:
     def _terminal(self, reason, text=None):
         if self._cancelled:
             reason, text = "CANCELLED", None
-        if self._binding and (not self._write or reason in ("CANCELLED", "DEADLINE")):
+        if not self._write or reason in ("CANCELLED", "DEADLINE"):
             self._withdraw()
         if self._withdrawal_failed and reason != "CANCELLED":
             reason, text = "WRITE_WITHDRAWAL_FAILED", None
@@ -525,13 +524,9 @@ class AgentRuntime:
             and self._binding.residual(self._write)
         ):
             self._write = replace(self._write, residual=True)
-        status = (
-            "COMPLETED"
-            if text is not None
-            else "CANCELLED"
-            if reason == "CANCELLED"
-            else "BLOCKED"
-        )
+        status = "COMPLETED" if text is not None else "BLOCKED"
+        if reason == "CANCELLED":
+            status = "CANCELLED"
         self._discard_pending(reason, self._revision)
         self._closed = True
         self._log("run." + status.lower(), detail=reason)
@@ -554,21 +549,20 @@ class AgentRuntime:
         elif self._write and self._write.state == "APPLIED":
             self._write = replace(self._write, residual=True)
 
-    def _commit(self, stream):
-        """A write is the sole frame in a clean stream. Never run it as a read."""
-        proposal, turn = stream.write, stream.turn
-        if self._input_seq != turn.input_seq or self._pending:
-            self._log("write.stale", proposal.call_id)
-            return None
+    @staticmethod
+    def _decide(check, turn, candidate):
         try:
-            approved = (
-                self._action.authorize(deepcopy(turn), deepcopy(proposal.call)) is True
-            )
+            return check(deepcopy(turn), deepcopy(candidate))
         except (Exception, asyncio.CancelledError):  # noqa: BLE001
-            approved = False
+            return False
+
+    def _commit(self, stream, proposal: Pending):
+        """A write is the sole frame in a clean stream. Never run it as a read."""
+        turn = stream.turn
+        approved = self._decide(self._action.authorize, turn, proposal.call)
         if not self._check_turn(turn):
             return None
-        if not approved:
+        if approved is not True:
             return self._terminal("WRITE_DENIED")
         if self._loop.time() >= stream.deadline:
             return self._terminal("INFERENCE_TIMEOUT")
@@ -623,27 +617,27 @@ class AgentRuntime:
         return None
 
     def _eos(self, stream):
-        if stream.write:
-            return self._commit(stream)
-        if not (stream.finish or stream.question):
+        turn, terminal = stream.turn, stream.terminal
+        if terminal is None:
             return None
-        turn = stream.turn
         if self._input_seq != turn.input_seq or self._pending:
-            self._log("finish.stale", turn.inference_id)
+            if isinstance(terminal, Pending):
+                self._log("write.stale", terminal.call_id)
+            else:
+                self._log("finish.stale", turn.inference_id)
             return None
+        if isinstance(terminal, Pending):
+            return self._commit(stream, terminal)
         if not stream.text.strip():
             return self._terminal("EMPTY_TEXT")
         if not self._check_turn(turn):
             return None
-        if stream.question:
+        if isinstance(terminal, Text):
             self._question = self._log("question", turn.inference_id, stream.text)
             return None
         if self._binding and self._revision == 1 and not self._write:
             return self._terminal("WRITE_REQUIRED")
-        try:
-            verdict = self._verify(deepcopy(turn), stream.text)
-        except (Exception, asyncio.CancelledError):  # noqa: BLE001
-            verdict = False
+        verdict = self._decide(self._verify, turn, stream.text)
         if not self._check_turn(turn):
             return None
         if verdict is True:
@@ -756,9 +750,7 @@ class AgentRuntime:
         partial_at = None
         while self._loop.time() < self._deadline:
             if self._withdrawal_failed and not self._settling:
-                return self._terminal(
-                    "CANCELLED" if self._cancelled else "WRITE_WITHDRAWAL_FAILED"
-                )
+                return self._terminal("WRITE_WITHDRAWAL_FAILED")
             if self._write_unconfirmed:
                 return self._terminal("WRITE_UNCONFIRMED")
             self._dispatch()
