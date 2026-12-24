@@ -964,3 +964,30 @@ async def test_unverified_text_is_never_published_as_part_of_a_question():
     assert result.reason == "INVALID_QUESTION"
     assert not any(e.kind == "question" for e in result.events)
     assert not result.text
+
+
+@pytest.mark.parametrize("when", ["proposal", "inference.completed"])
+async def test_edits_preempt_queued_frames_and_eof(monkeypatch, when):
+    turns = []
+
+    async def model(turn):
+        turns.append(turn)
+        yield Text("obsolete" if turn.revision == 1 else "ok")
+        yield Finish()
+
+    runtime = agent(model, capacity=1)
+    post = runtime._post
+
+    def revise_before_owner(kind, revision, source, value=None):
+        post(kind, revision, source, value)
+        if source == "m1" and kind == when:
+            runtime.revise("replace")
+            runtime.amend("append")
+
+    monkeypatch.setattr(runtime, "_post", revise_before_owner)
+    result = await runtime.run("original", timeout=1)
+    assert result.text == "ok"
+    assert [turn.messages for turn in turns] == [("original",), ("replace", "append")]
+    assert kinds(result).count("inference.discarded") == 1
+    assert kinds(result).count("inference.completed") == 1
+    replay_trace(dump_trace(result))
