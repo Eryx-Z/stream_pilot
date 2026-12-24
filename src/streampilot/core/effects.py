@@ -3,7 +3,7 @@
 import asyncio
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from time import time_ns
 
@@ -30,18 +30,18 @@ def operations(j: Journal, run: dict) -> list[dict]:
     ]
 
 
-def pending(j: Journal, run: dict) -> list[dict]:
-    return [op for op in operations(j, run) if op["state"] in _PENDING]
+def pending(operations: list[dict]) -> list[dict]:
+    return [op for op in operations if op["state"] in _PENDING]
 
 
-def any_pending(j: Journal) -> bool:
-    """Check the journal-wide write fence without loading other runs' data."""
-    return (
-        j.db.execute(
-            "SELECT 1 FROM operations WHERE state IN (?,?,?,?) LIMIT 1", _PENDING
-        ).fetchone()
-        is not None
-    )
+def any_pending(j: Journal, run: dict | None = None) -> bool:
+    """Check the write fence without decoding historical receipts."""
+    query = "SELECT 1 FROM operations WHERE state IN (?,?,?,?)"
+    params = _PENDING
+    if run is not None:
+        query += " AND run_id=?"
+        params = (*params, run["run_id"])
+    return j.db.execute(query + " LIMIT 1", params).fetchone() is not None
 
 
 def _record(j: Journal, run: dict, operation_id: str) -> sqlite3.Row | None:
@@ -59,16 +59,24 @@ def _planned(j: Journal, run: dict) -> list[dict]:
     return [json.loads(row[0])["operation"] for row in rows]
 
 
-def outstanding(j: Journal, run: dict) -> bool:
-    if pending(j, run):
-        return True
-    applied = dict(
-        j.db.execute(
-            "SELECT operation_id,spec FROM operations WHERE run_id=? AND state='APPLIED'",
-            (run["run_id"],),
-        )
+def write_proofs(j: Journal, run: dict) -> Iterator[tuple[str, str | None, int | None]]:
+    """Yield every planned write, including those with no matching proof."""
+    rows = j.db.execute(
+        """SELECT n.node_id,n.spec,o.spec,o.body_hash,o.confirmed_epoch
+        FROM nodes n LEFT JOIN operations o ON n.run_id=o.run_id AND o.state='APPLIED'
+        AND json_extract(n.spec,'$.operation.operation_id')=o.operation_id
+        WHERE n.run_id=? AND n.plan_version=? AND n.effect_class='write'""",
+        (run["run_id"], run["plan_version"]),
     )
-    return any(applied.get(op["operation_id"]) != encode(op) for op in _planned(j, run))
+    for node, spec, original, body_hash, epoch in rows:
+        matches = original == encode(json.loads(spec)["operation"])
+        yield node, body_hash if matches else None, epoch
+
+
+def outstanding(j: Journal, run: dict) -> bool:
+    return any_pending(j, run) or any(
+        body is None for _, body, _ in write_proofs(j, run)
+    )
 
 
 def valid(n: dict) -> bool:
@@ -129,7 +137,7 @@ def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
             return "STALE_ATTEMPT"
         if previous["send_count"] and _retry_unsafe(op, previous["send_count"]):
             return "RETRY_UNSAFE"
-    blocked = any_pending(j) if "contract" in op else pending(j, run)
+    blocked = any_pending(j, None if "contract" in op else run)
     return "PENDING_WRITE" if blocked else None
 
 

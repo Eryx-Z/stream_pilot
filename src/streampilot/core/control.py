@@ -116,7 +116,7 @@ def _transition(
             raise CoordinatorError(
                 409, "STATE_CHANGED", "只能恢复暂停或等待中的任务", run
             )
-        if conflicts.pending(j, run) or effects.pending(j, run):
+        if conflicts.pending(j, run) or effects.any_pending(j, run):
             raise CoordinatorError(409, "UNRESOLVED", "尚有冲突未裁决", run)
         if not _complete_observation(observed):
             raise CoordinatorError(
@@ -479,7 +479,7 @@ def fail(j: Journal, base: dict, reason: str) -> dict:
         run,
         "run.failed",
         reason=reason,
-        pending_writes=effects.pending(j, run),
+        pending_writes=effects.pending(effects.operations(j, run)),
         conflicts=conflicts.pending(j, run),
         action_id=base.get("action_id"),
         request_id=base.get("request_id"),

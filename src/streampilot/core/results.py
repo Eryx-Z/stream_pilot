@@ -51,7 +51,7 @@ def verified(j: Journal, run: dict, attempt_id: str, result: object) -> dict:
     return event
 
 
-def matches(n: dict | None, envelope: dict, current: dict) -> bool:
+def matches(n: dict | None, envelope: dict, current: dict[str, str]) -> bool:
     """Check generation, resource versions and the evidence for each dependency."""
     if not n or n["effect_class"] not in ("read", "compute"):
         return False
@@ -65,10 +65,7 @@ def matches(n: dict | None, envelope: dict, current: dict) -> bool:
     return (
         n["read_set"] == envelope["resource_versions"]
         and set(n["deps"]) == envelope["inputs"].keys()
-        and all(
-            current.get(dep, {}).get("digest") == v
-            for dep, v in envelope["inputs"].items()
-        )
+        and all(current.get(dep) == v for dep, v in envelope["inputs"].items())
     )
 
 
@@ -161,9 +158,8 @@ def complete(
         return json.loads(prior[0])
     fields = _evidence(envelope, fingerprint, uid(), run["seq"] + 1)
     received = j.emit(run, "result.received", **fields)
-    if attempt["result_digest"] or attempt["verified_digest"] not in (
-        None,
-        fingerprint,
+    if attempt["result_digest"] or (
+        attempt["verified_digest"] and attempt["verified_digest"] != fingerprint
     ):
         _conflict(j, run, attempt, fingerprint)
         reason = "RESULT_CONFLICT"
@@ -238,7 +234,7 @@ def rebind(
             ):
                 continue
             _bind(j, run, n["node_id"], item["artifact_id"])
-            current[n["node_id"]] = {"digest": item["digest"]}
+            current[n["node_id"]] = item["digest"]
             if item["reused"]:
                 j.emit(
                     run,

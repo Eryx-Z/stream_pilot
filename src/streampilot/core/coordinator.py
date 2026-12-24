@@ -4,6 +4,7 @@ import sqlite3
 import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
+from copy import deepcopy
 from pathlib import Path
 from threading import Lock
 from typing import Self
@@ -174,14 +175,15 @@ class Coordinator:
             if run_id in j.faults:
                 run["freeze_reason"] = "CONTROL_FAILED"
             verified = actions.bound(j, run)
+            operations = effects.operations(j, run)
             return {
                 **run,
                 "dispatch_frozen": run["status"] != "RUNNING" or run_id in j.faults,
                 "bindings": verified if actions.active(j, run) else {},
                 "verified_bindings": verified,
                 "conflicts": conflicts.pending(j, run),
-                "operations": effects.operations(j, run),
-                "pending_writes": effects.pending(j, run),
+                "operations": operations,
+                "pending_writes": deepcopy(effects.pending(operations)),
                 "inflight": actions.inflight(j, run),
                 **plans.current(j, run),
             }

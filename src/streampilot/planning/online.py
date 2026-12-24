@@ -34,7 +34,7 @@ class EvidencePlan:
     def __init__(self) -> None:
         self._nodes: dict[str, dict] = {}
         self._generations: dict[str, int] = {}
-        self._bound: dict[str, dict] = {}
+        self._bound: dict[str, str] = {}
         self._pending: dict[str, tuple[Ticket, dict]] = {}
 
     def install(self, steps: Iterable[Step]) -> dict[str, str]:
@@ -95,7 +95,7 @@ class EvidencePlan:
                 for k in ("node_id", "generation", "input_hash", "effect_class")
             },
             "resource_versions": node["read_set"],
-            "inputs": {dep: self._bound[dep]["digest"] for dep in node["deps"]},
+            "inputs": {dep: self._bound[dep] for dep in node["deps"]},
         }
         self._pending[node_id] = (ticket, envelope)
         return ticket
@@ -108,6 +108,6 @@ class EvidencePlan:
             return False
         if not results.matches(self._nodes[name], sent[1], self._bound):
             return False
-        self._bound[name] = {"digest": digest(value)}
+        self._bound[name] = digest(value)
         del self._pending[name]
         return True

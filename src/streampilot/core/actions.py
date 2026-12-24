@@ -59,7 +59,7 @@ def bound(j: Journal, run: dict) -> dict:
     return available
 
 
-def inputs(j: Journal, run: dict) -> dict:
+def inputs(j: Journal, run: dict) -> dict[str, str]:
     """Use small digest rows for readiness. A write needs proof from this epoch."""
     key = run["run_id"], run["plan_version"]
     rows = j.db.execute(
@@ -67,18 +67,10 @@ def inputs(j: Journal, run: dict) -> dict:
         WHERE b.run_id=? AND b.plan_version=?""",
         key,
     )
-    available = {row["node_id"]: {"digest": row["digest"]} for row in rows}
-    writes = j.db.execute(
-        """SELECT n.node_id,n.spec,o.spec AS original,o.body_hash
-        FROM nodes n JOIN operations o ON n.run_id=o.run_id
-        AND json_extract(n.spec,'$.operation.operation_id')=o.operation_id
-        WHERE n.run_id=? AND n.plan_version=? AND n.effect_class='write'
-        AND o.state='APPLIED' AND o.confirmed_epoch=?""",
-        (*key, run["epoch"]),
-    )
-    for row in writes:
-        if encode(json.loads(row["spec"])["operation"]) == row["original"]:
-            available[row["node_id"]] = {"digest": row["body_hash"]}
+    available = dict(rows)
+    for node_id, body_hash, epoch in effects.write_proofs(j, run):
+        if body_hash is not None and epoch == run["epoch"]:
+            available[node_id] = body_hash
     return available
 
 
@@ -112,7 +104,7 @@ def issue(
         "input_hash": n["input_hash"],
         "resource_versions": n["read_set"],
         "effect_class": n["effect_class"],
-        "inputs": {dep: bindings[dep]["digest"] for dep in n["deps"]},
+        "inputs": {dep: bindings[dep] for dep in n["deps"]},
         "focus": run["observation"]["focus"],
         "notes_etag": run["observation"]["notes_etag"],
         "deadline_ns": deadline_ns,
@@ -187,9 +179,7 @@ def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
     ):
         return "RESOURCE_CHANGED"
     bindings = inputs(j, run)
-    if any(
-        bindings.get(dep, {}).get("digest") != v for dep, v in permit["inputs"].items()
-    ):
+    if any(bindings.get(dep) != v for dep, v in permit["inputs"].items()):
         return "INPUT_CHANGED"
     return None
 

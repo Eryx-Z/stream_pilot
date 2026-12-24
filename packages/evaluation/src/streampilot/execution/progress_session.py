@@ -171,7 +171,7 @@ class ProgressSession:
             ):
                 retained[key] = ticket
                 if ticket in self._returned:
-                    current[key] = {"digest": self._returned[ticket].ref}
+                    current[key] = self._returned[ticket].ref
         self._active = retained
 
     def snapshot(self) -> Snapshot:

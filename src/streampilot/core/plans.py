@@ -50,7 +50,7 @@ def current(j: Journal, run: dict) -> dict:
 def request(j: Journal, run: dict) -> dict:
     if run["run_id"] in j.faults:
         raise CoordinatorError(503, "CONTROL_FAILED", "控制记录失败，请重试原事件", run)
-    if effects.pending(j, run):
+    if effects.any_pending(j, run):
         raise CoordinatorError(409, "RECONCILE_REQUIRED", "未决写入应先对账", run)
     if run["status"] != "REPLANNING":
         raise CoordinatorError(409, "STATE_CHANGED", "运行未处于规划阶段", run)
@@ -91,7 +91,7 @@ def check_request(
     known = recorded is not None and recorded[0] == digest(snapshot)
     current = (
         known
-        and not effects.pending(j, run)
+        and not effects.any_pending(j, run)
         and run["run_id"] not in j.faults
         and run["status"] == "REPLANNING"
         and all(
