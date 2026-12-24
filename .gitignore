@@ -9,3 +9,5 @@ htmlcov/
 build/
 dist/
 runs/
+
+.worktrees/
