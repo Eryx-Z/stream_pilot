@@ -160,11 +160,11 @@ class AgentRuntime:
             self._changed.clear()
             await self._changed.wait()
 
-    def _post(self, kind, rev, source, value=None, *, control=False):
+    def _post(self, kind, rev, source, value=None):
         if not self._closed:
             self._arrival += 1
             self._queue.put_nowait(
-                _Input(0 if control else 1, self._arrival, kind, rev, source, value)
+                _Input(int(source != "user"), self._arrival, kind, rev, source, value)
             )
 
     def _control(self):
@@ -211,7 +211,7 @@ class AgentRuntime:
     def _user(self, kind):
         self._cancel_prefill()
         seq = self._log(kind, "user").seq
-        self._post(kind, self._revision, "user", seq, control=True)
+        self._post(kind, self._revision, "user", seq)
 
     @staticmethod
     def _message(text):
@@ -263,7 +263,7 @@ class AgentRuntime:
         self._withdraw()
         if self._settling:
             self._settling.cancel()
-        self._post("cancel", self._revision, "user", control=True)
+        self._post("cancel", self._revision, "user")
 
     def reply(self, question_seq: int, message: str) -> None:
         self._control()
@@ -395,10 +395,9 @@ class AgentRuntime:
                 return  # Superseded inference, already logically closed.
             if error is None:
                 value = task.result()
-                if value is None:
-                    outcome = "discarded" if work else "completed"
-                else:
-                    outcome = (value.error or "COMPLETED").lower()
+                outcome = "discarded" if work and value is None else "completed"
+                if value and value.error:
+                    outcome = value.error.lower()
             else:
                 outcome = "timeout" if isinstance(error, TimeoutError) else "failed"
                 value = (
@@ -445,47 +444,50 @@ class AgentRuntime:
     def _propose(self, frame):
         stream = self._active
         if stream.terminal is not None:
-            return "FRAME_AFTER_TERMINAL"
+            return self._terminal("FRAME_AFTER_TERMINAL")
         if isinstance(frame, ToolCall):
-            key = (frame.name, freeze(frame.arguments))
-            tool = self._tools.get(frame.name)
-            if key in stream.calls and not (tool and tool.allow_repeated is True):
-                return "DUPLICATE_CALL"
-            if self._calls >= self._limits.max_tools:
-                return "TOOL_LIMIT"
-            self._calls += 1
-            stream.calls.add(key)
-            stream.call_count += 1
-            source = f"{stream.turn.inference_id}.t{stream.call_count}"
-            proposal = Pending(source, frame)
-            if self._action and frame.name == self._action.name:
-                self._credits.release()
-                if self._revision != 1:
-                    return "WRITE_REVOKED"
-                if self._write:
-                    return "WRITE_ALREADY_REQUESTED"
-                if stream.call_count != 1 or frame.arguments or stream.text:
-                    return "INVALID_WRITE"
-                stream.terminal = proposal
-                self._log("write.proposed", source)
-                return None
-            self._pending[source] = proposal
-            self._ready.append((stream.turn, proposal))
-            self._log("tool.proposed", source, frame.name)
-            return None
+            return self._propose_call(stream, frame)
         self._credits.release()
         if isinstance(frame, Text):
             if frame.question and stream.text:
                 # A question is public. Do not attach buffered answer drafts.
-                return "INVALID_QUESTION"
+                return self._terminal("INVALID_QUESTION")
             stream.text += frame.text
             if len(stream.text) > 65536:
-                return "TEXT_LIMIT"
+                return self._terminal("TEXT_LIMIT")
             if not frame.question:
                 return None
         else:
             self._log("finish.proposed", stream.turn.inference_id)
         stream.terminal = frame
+        return None
+
+    def _propose_call(self, stream, frame):
+        key = (frame.name, freeze(frame.arguments))
+        tool = self._tools.get(frame.name)
+        if key in stream.calls and not (tool and tool.allow_repeated is True):
+            return self._terminal("DUPLICATE_CALL")
+        if self._calls >= self._limits.max_tools:
+            return self._terminal("TOOL_LIMIT")
+        self._calls += 1
+        stream.calls.add(key)
+        stream.call_count += 1
+        source = f"{stream.turn.inference_id}.t{stream.call_count}"
+        proposal = Pending(source, frame)
+        if self._action and frame.name == self._action.name:
+            self._credits.release()
+            if self._revision != 1:
+                return self._terminal("WRITE_REVOKED")
+            if self._write:
+                return self._terminal("WRITE_ALREADY_REQUESTED")
+            if stream.call_count != 1 or frame.arguments or stream.text:
+                return self._terminal("INVALID_WRITE")
+            stream.terminal = proposal
+            self._log("write.proposed", source)
+            return None
+        self._pending[source] = proposal
+        self._ready.append((stream.turn, proposal))
+        self._log("tool.proposed", source, frame.name)
         return None
 
     def _discard_pending(self, reason, revision):
@@ -635,34 +637,36 @@ class AgentRuntime:
                 return None
         return self._terminal("FINISH_REJECTED")
 
-    def _apply(self, item):
-        _, _, kind, rev, source, value = item
-        if kind == "cancel":
+    def _apply_user(self, item: _Input):
+        if item.kind == "cancel":
             return None if self._settling else self._terminal("CANCELLED")
+        if item.revision != self._revision:
+            return None
+        if item.kind in ("user.revision", "user.amendment"):
+            for task in self._running.values():
+                task.cancel()
+            # Release the inference slot now. Reads still count against
+            # the concurrency limit until the adapter actually exits.
+            if self._active:
+                turn = self._active.turn
+                self._active = None
+                task = self._running.pop(turn.inference_id)
+                self._retiring.add(task)
+                task.add_done_callback(self._retiring.discard)
+                self._log(
+                    "inference.discarded", turn.inference_id, revision=turn.revision
+                )
+            if self._write and not self._settling:
+                return self._terminal("WRITE_SUPERSEDED")
+        self._input_seq = item.value
+
+    def _apply(self, item: _Input):
+        _, _, kind, rev, source, value = item
+        if source == "user":
+            return self._apply_user(item)
         if kind == "write.result":
             reason = self._take_write_result()
             return self._terminal(reason) if reason else None
-        if kind.startswith("user."):
-            if rev != self._revision:
-                return None
-            if kind in ("user.revision", "user.amendment"):
-                for task in self._running.values():
-                    task.cancel()
-                # Release the inference slot now. Reads still count against
-                # the concurrency limit until the adapter actually exits.
-                if self._active:
-                    turn = self._active.turn
-                    self._active = None
-                    task = self._running.pop(turn.inference_id)
-                    self._retiring.add(task)
-                    task.add_done_callback(self._retiring.discard)
-                    self._log(
-                        "inference.discarded", turn.inference_id, revision=turn.revision
-                    )
-                if self._write and not self._settling:
-                    return self._terminal("WRITE_SUPERSEDED")
-            self._input_seq = value
-            return None
         stream = self._active
         if kind == "proposal":
             if (
@@ -673,8 +677,7 @@ class AgentRuntime:
                 self._credits.release()
                 return None
             if self._loop.time() < stream.deadline:
-                reason = self._propose(value)
-                return self._terminal(reason) if reason else None
+                return self._propose(value)
             # Dropping a late suffix can turn an invalid stream into an
             # apparently clean FINISH when the worker has already exited.
             self._credits.release()
@@ -730,6 +733,8 @@ class AgentRuntime:
         return self._partial_grace
 
     async def _wait(self, wake_at):
+        if not self._queue.empty():
+            return self._queue.get_nowait()
         sources = list(self._running)
         if self._settling:
             sources.append(self._write.call_id)
@@ -788,17 +793,12 @@ class AgentRuntime:
                     self._infer()
                     if not self._active:
                         continue
-            if self._queue.empty():
-                item = await self._wait(wake_at)
-                if item is None:
-                    if wake_at < self._deadline:
-                        continue
-                    break
-            else:
-                item = self._queue.get_nowait()
-            if self._loop.time() >= self._deadline:
+            item = await self._wait(wake_at)
+            if self._loop.time() >= self._deadline or (
+                item is None and wake_at == self._deadline
+            ):
                 break
-            if result := self._apply(item):
+            if item is not None and (result := self._apply(item)):
                 return result
         await self._end_check()
         return self._terminal("DEADLINE")
