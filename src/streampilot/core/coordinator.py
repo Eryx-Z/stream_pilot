@@ -2,8 +2,8 @@
 
 import sqlite3
 import time
-from collections.abc import Callable
-from contextlib import AbstractContextManager, suppress
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, suppress
 from pathlib import Path
 from threading import Lock
 from typing import Self
@@ -39,6 +39,12 @@ class Coordinator:
 
     def __exit__(self, *_exc: object) -> None:
         self.close()
+
+    @contextmanager
+    def _run_transaction(self, run_id: str) -> Iterator[tuple[Journal, dict]]:
+        j = self._j
+        with j.gate(), j.transaction():
+            yield j, j.run(run_id)
 
     def prepare_serving(self) -> None:
         """Only the HTTP server uses these auxiliary records."""
@@ -181,9 +187,8 @@ class Coordinator:
             }
 
     def planning_snapshot(self, run_id: str) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            return plans.request(j, j.run(run_id))
+        with self._run_transaction(run_id) as (j, run):
+            return plans.request(j, run)
 
     def install(
         self,
@@ -201,9 +206,8 @@ class Coordinator:
     def issue(
         self, run_id: str, node_id: str, *, deadline_ns: int | None = None
     ) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            return actions.issue(j, j.run(run_id), node_id, deadline_ns)
+        with self._run_transaction(run_id) as (j, run):
+            return actions.issue(j, run, node_id, deadline_ns)
 
     def has_pending_writes(self) -> bool:
         """The final dispatch check also enforces this fence under the serial gate."""
@@ -212,9 +216,7 @@ class Coordinator:
 
     def install_initial_write(self, run_id: str, goal: dict, node: dict) -> None:
         """Idempotently install the first write for the original control event."""
-        j = self._j
-        with j.gate(), j.transaction():
-            run = j.run(run_id)
+        with self._run_transaction(run_id) as (j, run):
             if run["epoch"] != 1 or node.get("effect_class") != "write":
                 raise CoordinatorError(409, "WRITE_UNAVAILABLE", "写入授权已变更", run)
             if run["plan_version"]:
@@ -236,12 +238,10 @@ class Coordinator:
 
     def claim_write(self, run_id: str, *, ttl_ns: int) -> dict:
         """Bind a fresh dedicated write run to a single session, with no retry."""
-        j = self._j
         if type(ttl_ns) is not int or ttl_ns <= 0:
             raise ValueError("positive write lifetime required")
-        deadline = j.clock() + ttl_ns
-        with j.gate(), j.transaction():
-            run = j.run(run_id)
+        deadline = self._j.clock() + ttl_ns
+        with self._run_transaction(run_id) as (j, run):
             plan = plans.current(j, run)
             nodes = plan["nodes"]
             if (
@@ -297,9 +297,8 @@ class Coordinator:
         )
 
     def verified(self, run_id: str, attempt_id: str, result: object) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            return results.verified(j, j.run(run_id), attempt_id, result)
+        with self._run_transaction(run_id) as (j, run):
+            return results.verified(j, run, attempt_id, result)
 
     def complete(
         self,
@@ -309,16 +308,12 @@ class Coordinator:
         *,
         delivery_expired: bool = False,
     ) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            return results.complete(
-                j, j.run(run_id), attempt_id, result, delivery_expired
-            )
+        with self._run_transaction(run_id) as (j, run):
+            return results.complete(j, run, attempt_id, result, delivery_expired)
 
     def request_cancel(self, run_id: str, attempt_id: str) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            return actions.cancel(j, j.run(run_id), attempt_id, "CANCELLING")
+        with self._run_transaction(run_id) as (j, run):
+            return actions.cancel(j, run, attempt_id, "CANCELLING")
 
     def cancelled(
         self,
@@ -328,11 +323,10 @@ class Coordinator:
         timed_out: bool = False,
         timeout: actions.ReadTimeout | None = None,
     ) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
+        with self._run_transaction(run_id) as (j, run):
             return actions.cancel(
                 j,
-                j.run(run_id),
+                run,
                 attempt_id,
                 "TIMED_OUT" if timed_out else "CANCELLED",
                 timeout,
@@ -345,9 +339,7 @@ class Coordinator:
         keys_released: bool,
         inflight_models: tuple[tuple[str, str], ...] = (),
     ) -> dict:
-        j = self._j
-        with j.gate(), j.transaction():
-            run = j.run(run_id)
+        with self._run_transaction(run_id) as (j, run):
             if run["status"] != "STOPPED" or keys_released is not True:
                 raise CoordinatorError(
                     409, "NOT_QUIESCENT", "尚未停止或按键尚未释放", run
@@ -530,6 +522,5 @@ class Coordinator:
             raise CoordinatorError(
                 422, "INVALID_METRIC", "无效的观测指标", {"run_id": run_id}
             )
-        j = self._j
-        with j.gate(), j.transaction():
-            return j.emit(j.run(run_id), event_type, **fields)
+        with self._run_transaction(run_id) as (j, run):
+            return j.emit(run, event_type, **fields)
