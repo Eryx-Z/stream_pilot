@@ -32,7 +32,7 @@ class _PrefillRuntime(_AdaptiveRuntime):
 
     def _log(self, kind, source="", detail="", *, revision=None):
         # Observe the driver's actual decision after its ready and budget
-        # checks. No synthetic inputs, changes to _consumed or worker slots.
+        # checks. No synthetic inputs, changes to the input snapshot or worker slots.
         event = super()._log(kind, source, detail, revision=revision)
         if kind == "inference.started":
             self._inference_id = source
@@ -47,7 +47,7 @@ class _PrefillRuntime(_AdaptiveRuntime):
         elif (
             kind == "idle.start"
             and self._pending
-            and self._requests < self._limits.max_requests
+            and self._state.requests < self._limits.max_requests
             and len(self._receipts) > self._offered
         ):
             # While busy, coalesce further arrivals into the latest idle view.
