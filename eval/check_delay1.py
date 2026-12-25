@@ -8,10 +8,10 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from streampilot._json import digest
 from streampilot.asynctool.guard import _EVENTS, failed
 from streampilot.asynctool.merge import _turns
 from streampilot.asynctool.policy import _invocation, verify_policy
-from streampilot.core.journal import digest
 
 ROOT = Path("runs/benchmarks")
 

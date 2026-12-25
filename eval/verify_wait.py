@@ -9,8 +9,8 @@ from pathlib import Path
 from asynctool_wait import ARMS, OPTIONS, QWEN4, SOURCE, load_tasks, run, upstream
 from guard_outcomes import _EVENTS, failed
 
+from streampilot._json import digest
 from streampilot.asynctool.agent import OutputLimit
-from streampilot.core.journal import digest
 
 
 def counters(item):

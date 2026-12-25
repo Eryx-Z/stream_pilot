@@ -100,15 +100,13 @@ async def inspect(case, job, record):
     errors, early, proposed, incomplete = 0, 0, 0, 0
     for event in events:
         kind, source, when = event.kind, event.source, event.at_ns + offset
-        if event.revision != 1 or kind.startswith(("write.", "evidence.")):
+        if event.revision != 1 or kind.startswith("write."):
             raise ValueError("unexpected control in read-only trace")
         if kind == "inference.started":
             item = models[source]
             if pending or not when <= item["start"] <= item["end"] <= elapsed:
                 raise ValueError("inference while pending or outside time window")
-            turn = Turn(
-                1, source, int(event.detail), (case.goal,), tuple(receipts), (), ()
-            )
+            turn = Turn(1, source, int(event.detail), (case.goal,), tuple(receipts), ())
             cut = not item["usage"]
             if cut:
                 if (

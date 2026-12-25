@@ -9,7 +9,7 @@ import pytest
 from streampilot.asynctool import __main__ as cli
 from streampilot.asynctool import agent
 from streampilot.asynctool.runner import summarize, trace
-from streampilot.providers.profiles import QWEN4, default_endpoint
+from streampilot.providers.endpoints import QWEN4, default_endpoint
 
 URL = default_endpoint(QWEN4)
 TASK = {"id": "a", "ground_truth": ["echo(content='a')", "pwd()"]}

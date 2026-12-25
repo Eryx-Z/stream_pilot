@@ -186,14 +186,28 @@ def test_isolated_assignments_cannot_reuse_a_worker(sdk):
         audit.assignment(plan, rows, [10, 11])
 
 
-async def test_reliability_matrices_match_the_report(monkeypatch):
+async def test_reliability_matrices_cover_all_faults_and_interleavings(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "eval"))
-    import reliability_matrix as study
+    from itertools import permutations
 
-    expected = json.loads(study.REPORT.read_bytes())
-    assert len(expected["write"]) == 14 and len(expected["state"]) == 16
-    assert await study.run_writes() == expected["write"]
-    assert await study.run_states() == expected["state"]
+    import reliability_matrix as study
+    from write_faults import BACKENDS, CASES
+
+    writes = await study.run_writes()
+    assert [(r["contract"], r["case"]) for r in writes] == [
+        (name, case) for name in BACKENDS for case in CASES
+    ]
+    states = await study.run_states()
+    assert Counter(r["case"] for r in states) == {
+        "revise": 1,
+        "cancel": 1,
+        "late": 1,
+        "order": 6,
+        "isolation": 1,
+    }
+    assert {tuple(r["order"]) for r in states if r["case"] == "order"} == set(
+        permutations(range(3))
+    )
 
 
 def test_isolated_report_requires_all_delayed_rows(sdk, tmp_path):

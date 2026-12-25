@@ -20,12 +20,12 @@ from zipfile import ZipFile
 import asynctool_native as native
 
 import streampilot
+from streampilot._json import digest
 from streampilot.asynctool.__main__ import load_tasks, write
 from streampilot.asynctool.agent import reference_steps
 from streampilot.asynctool.policy import POLICY_VERSION, verify_policy
 from streampilot.asynctool.runner import execute
 from streampilot.benchmarks import ROOT, verify_source
-from streampilot.core.journal import digest
 
 SOURCE = (ROOT / "asynctool").resolve()
 DATA = SOURCE / "AsyncTool/data/bench/712/bench.json"

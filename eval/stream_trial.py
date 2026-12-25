@@ -27,7 +27,7 @@ from streampilot.agent.local import options
 from streampilot.benchmarks import ROOT, SOURCES
 from streampilot.providers.streaming import QWEN4
 
-DEFAULT = Path("reports/m5")
+DEFAULT = Path("runs/stream")
 MAX_DRAWS = 4
 
 
@@ -69,7 +69,7 @@ def sources():
         )
     ]
     base = Path("src/streampilot")
-    files += [p for p in (base / "agent").glob("*.py") if p.name != "monitor.py"]
+    files.extend((base / "agent").glob("*.py"))
     benchmarks = Path("packages/benchmarks") / base
     files += [
         benchmarks / "asynctool/agent.py",
@@ -109,7 +109,6 @@ def manifest(public):
         "limits": asdict(LIMITS),
         "deadline_s": TIMEOUT,
         "concurrency": 4,
-        "wake_on_partial": False,
         "seed": SEED,
         "tool_rng": tool_rng(),
         "sources": sources(),
@@ -152,7 +151,7 @@ def calculate(family, invocation, seed, *, single_draw=False):
         random.setstate(state)
 
 
-# Preserve the exact single-draw behavior for archived runs and sensitivity probes.
+# Use one draw for sensitivity probes.
 single_draw = partial(calculate, single_draw=True)
 
 

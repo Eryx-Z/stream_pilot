@@ -9,13 +9,13 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from streampilot._json import digest
 from streampilot.asynctool.__main__ import load_tasks, write
 from streampilot.asynctool.compare import _load
 from streampilot.asynctool.merge import _turns
 from streampilot.asynctool.policy import POLICY_VERSION, StreamPilot, verify_policy
 from streampilot.asynctool.runner import execute
 from streampilot.benchmarks import verify_source
-from streampilot.core.journal import digest
 
 ROOT = Path("runs/benchmarks")
 SOURCE = ROOT / "asynctool"

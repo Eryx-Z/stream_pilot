@@ -1,6 +1,4 @@
-import gzip
 import json
-from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -74,79 +72,3 @@ def test_server_delta_includes_only_this_run_and_discloses_missing_usage(evidenc
             evidence.counters(
                 broken, {"requests": 2, "input": 20, "output": 90, "incomplete": 0}
             )
-
-
-def test_interrupted_load_accounts_for_requests_without_replacing_failures(
-    evidence, tmp_path
-):
-    def trial(i, interrupted):
-        row = {
-            "index": i,
-            "load_ns": [i * 10, i * 10 + 5],
-            "trace": {
-                "events": [
-                    {
-                        "kind": "run.blocked" if interrupted else "run.completed",
-                        "detail": "DEADLINE" if interrupted else "VERIFIED",
-                    }
-                ]
-            },
-            "turns": [
-                {
-                    "eos": not interrupted,
-                    "output": "" if interrupted else "ok",
-                    "usage": {},
-                }
-            ],
-        }
-        return (json.dumps(row) + "\n").encode()
-
-    before, after = trial(0, True), trial(1, False)
-    with gzip.open(tmp_path / "journal.jsonl.gz", "wb") as f:
-        f.write(before + after)
-    point = {
-        "num_requests_running": 0,
-        "num_requests_waiting": 0,
-        "prompt_tokens_total": 0,
-        "generation_tokens_total": 0,
-    }
-    first = dict(point, t=1, requests=2)
-    idle = dict(point, t=3, requests=5)
-    second = dict(point, t=4, requests=5)
-    segments = [[first, dict(idle, t=2)], [second, dict(point, t=5, requests=6)]]
-    pause = {
-        "reason": "deadline",
-        "committed_sessions": 1,
-        "prefix_sha256": sha256(before).hexdigest(),
-        "idle_after": idle,
-    }
-    last = {
-        "reason": "user_pause",
-        "committed_sessions": 2,
-        "prefix_sha256": sha256(before + after).hexdigest(),
-        "idle_after": dict(point, t=6, requests=6),
-    }
-    result, totals = evidence.interruptions(tmp_path, segments, [pause, last])
-    assert result[0]["unaccounted_requests"] == 2
-    assert result[0]["trigger_index"] == 0
-    assert result[0]["committed_requests"] == 1
-    assert result[1]["trigger_index"] is None
-    assert totals["requests"] == 2 and totals["incomplete"] == 1
-    with pytest.raises(ValueError):
-        evidence.interruptions(
-            tmp_path, segments, [dict(pause, prefix_sha256="changed"), last]
-        )
-    with pytest.raises(ValueError):
-        evidence.interruptions(
-            tmp_path, segments, [dict(pause, committed_sessions=2), last]
-        )
-    with pytest.raises(ValueError):
-        evidence.interruptions(tmp_path, segments, [pause])
-    with pytest.raises(ValueError):
-        evidence.interruptions(
-            tmp_path, segments, [dict(pause, idle_after=dict(idle, requests=4)), last]
-        )
-    with pytest.raises(ValueError):
-        evidence.interruptions(
-            tmp_path, segments, [pause, dict(last, reason="deadline")]
-        )

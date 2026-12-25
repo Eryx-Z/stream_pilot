@@ -11,12 +11,11 @@ from itertools import batched
 from pathlib import Path
 
 from agent_02 import fingerprint
-from architecture_trial import declared
 from guarded_handoff import build_agent
 from handoff_cases import Case, suite
 from handoff_study import idle_server
 from protocol_e1 import INSTRUCTIONS
-from stream_benchmark import LIMITS, TIMEOUT, TOOL_SEED, action, catalog
+from stream_benchmark import LIMITS, TIMEOUT, TOOL_SEED, action, catalog, declared
 from stream_trial import checksum, seal, sources
 
 from streampilot.agent import Agent, dump_trace
@@ -73,7 +72,6 @@ def plan(tasks):
                 "guarded_handoff",
                 "handoff_cases",
                 "handoff_study",
-                "architecture_trial",
                 "protocol_e1",
                 "vllm_sample",
             )
@@ -188,10 +186,10 @@ async def record(case, job):
     return await session(case, job, model) | {"turns": turns}
 
 
-async def live(tasks, jobs):
+async def live(root, tasks, jobs):
     server = idle_server()
-    seal(ROOT / "server.json", server, create=True)
-    with gzip.open(ROOT / "sessions.jsonl.gz", "xt", encoding="utf8") as out:
+    seal(root / "server.json", server, create=True)
+    with gzip.open(root / "sessions.jsonl.gz", "xt", encoding="utf8") as out:
         for wave in batched(jobs, len(tasks)):
             for batch in batched(wave, WIDTH):
                 rows = await asyncio.gather(*(record(tasks[j[2]], j) for j in batch))
@@ -215,9 +213,13 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--freeze", action="store_true")
     mode.add_argument("--live", action="store_true")
+    parser.add_argument("--root", type=Path, required=True)
     args = parser.parse_args()
+    root = args.root
+    if args.freeze:
+        root.mkdir(parents=True, exist_ok=False)
     tasks = cases()
     manifest = plan(tasks)
-    seal(ROOT / "manifest.json", manifest, create=args.freeze)
+    seal(root / "manifest.json", manifest, create=args.freeze)
     if args.live:
-        asyncio.run(live(tasks, manifest["jobs"]))
+        asyncio.run(live(root, tasks, manifest["jobs"]))

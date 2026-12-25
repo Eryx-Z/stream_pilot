@@ -8,7 +8,7 @@ import pytest
 
 from streampilot.asynctool.agent import DONE, OutputLimit
 from streampilot.asynctool.policy import StreamPilot
-from streampilot.providers.profiles import QWEN4
+from streampilot.providers.endpoints import QWEN4
 
 
 @pytest.fixture

@@ -1,11 +1,12 @@
 """Check the frozen pair design and offline scoring without a model or AsyncTool."""
 
-import gzip
 import json
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from test_handoff_cases import record
 
 
 @pytest.fixture
@@ -61,14 +62,18 @@ def test_arms_are_paired_and_reversed_each_round(report, suite):
 async def test_regrade_includes_failures_and_rejects_missing_pairs(report):
     plan, cases, _, synthetic = report.prepare("novel")
     names = report.groups(plan["definitions"], synthetic)["transform"]
-    jobs = plan["rotations"]["2"]
-    with gzip.open(report.REPORT / "novel/rep2.jsonl.gz") as stream:
-        rows = list(map(json.loads, stream))
+    jobs = [job for job in plan["rotations"]["2"] if job[1][0] in names]
+    rows = []
+    for wave, key, _ in jobs:
+        case = replace(synthetic[key[0]], problem=cases[key])
+        incorrect = key in {("HC1_6", "hint"), ("HC1_5", "base")}
+        row = await record(case, copy_receipt=incorrect)
+        rows.append({"wave": wave, **row})
     scores = await report.grade_novel(rows, jobs, cases, synthetic)
     paired = report.paired(scores, names)
-    assert paired["both"] == 11
+    assert paired["both"] == 14
     assert paired["neither"] == 0
-    assert len(paired["wins"]) == 4
+    assert paired["wins"] == ["HC1_5"]
     assert paired["losses"] == ["HC1_6"]
     failure = scores["hint"]["HC1_6"]
     assert failure["reason"] == "VERIFIED"

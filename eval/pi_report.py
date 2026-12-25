@@ -4,15 +4,49 @@ import argparse
 import itertools
 import json
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
+from random import Random
 from statistics import fmean, median
 
-from architecture_report import DRAWS, compare
+from stream_benchmark import SEED
+from stream_report import NS
 from stream_trial import checksum, seal
 
 PI = Path("integrations/pi")
-LIMIT = 60 * 10**9
+LIMIT = 60 * NS
+DRAWS = 10_000
+
+
+def compare(pairs, draws):
+    """Positive = lower cost for the candidate. Resample whole matched cases."""
+    counts = Counter((a["strict"], b["strict"]) for a, b in pairs)
+    diff = [a["cost_ns"] - b["cost_ns"] for a, b in pairs]
+    both = [
+        a["elapsed_ns"] - b["elapsed_ns"]
+        for a, b in pairs
+        if a["strict"] and b["strict"]
+    ]
+    rng = Random(SEED)
+    samples = sorted(sum(rng.choices(diff, k=len(diff))) for _ in range(draws))
+
+    def bound(offset):
+        return samples[offset] / len(diff) / NS
+
+    base = sum(a["cost_ns"] for a, b in pairs)
+    return {
+        "pairs": len(diff),
+        "both": counts[1, 1],
+        "wins": counts[0, 1],
+        "losses": counts[1, 0],
+        "neither": counts[0, 0],
+        "mean_saved_s": fmean(diff) / NS,
+        "fraction_saved": sum(diff) / base if base else None,
+        "ci95_s": [bound(draws // 40), bound(-1 - draws // 40)],
+        "both_mean_saved_s": fmean(both) / NS if both else None,
+        "both_median_saved_s": median(both) / NS if both else None,
+        "extra_requests": sum(b["requests"] - a["requests"] for a, b in pairs),
+    }
 
 
 def metrics(r, sample):

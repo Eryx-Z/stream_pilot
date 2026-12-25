@@ -19,10 +19,10 @@ from statistics import fmean, median
 
 from stream_audit import (
     inspect_trial,
-    legacy_protocol,
     replay,
     seal_analysis,
     server_evidence,
+    validate_protocol,
 )
 from stream_benchmark import Problem, inputs, schedule
 from stream_report import NS, aggregate, compare, paired
@@ -90,11 +90,11 @@ async def verify(root, plan, public, expected, *, full, create):
         rows = [load_object(line) for line in file]
     server_evidence(root / "timing.log.gz", rows)
     grades = []
-    legacy = legacy_protocol(plan)
+    validate_protocol(plan)
     for i, (row, job) in enumerate(zip(rows, plan["jobs"], strict=True)):
-        accepted = inspect_trial(row, job, i, stamp, legacy=legacy)
+        accepted = inspect_trial(row, job, i, stamp)
         if full:
-            await replay(cases[row["case"]], row, compute, accepted, legacy=legacy)
+            await replay(cases[row["case"]], row, compute, accepted)
         calls = [
             (*a, b.get("value")) for a, b in zip(accepted, row["calls"], strict=True)
         ]

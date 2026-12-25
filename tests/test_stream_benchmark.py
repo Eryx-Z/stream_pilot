@@ -219,9 +219,6 @@ def test_mixed_task_permissions_follow_full_public_catalogs(bench, monkeypatch):
         call = ToolCall("left", {"task_id": key, "params": {}})
         assert tools["left"].authorize(None, call) is (key != "y")
         assert tools["shared"].authorize(None, ToolCall("shared", call.arguments))
-    # Pre-fix archives used the union of the two catalogs for every ID.
-    old = bench.catalog(case, None, legacy=True)
-    assert old["left"].authorize(None, ToolCall("left", {"task_id": "y", "params": {}}))
 
 
 def test_incomplete_outcomes_never_win_by_stopping_early(bench):
@@ -360,44 +357,19 @@ async def test_wire_audit_ties_each_tool_to_a_sealed_line_and_matching_arguments
             inspect_trial(row, job, *expected)
 
 
-def test_position_seeds_only_validate_when_replaying_the_old_protocol(bench):
-    import gzip
-
-    from stream_audit import inspect_trial
-    from stream_trial import checksum
-
-    folder = Path(__file__).resolve().parents[1] / "reports/eryx-mini/g0"
-    path = folder / "manifest.json"
-    plan = json.loads(path.read_bytes())
-    with gzip.open(folder / "trials.jsonl.gz") as stream:
-        row = next(r for r in map(json.loads, stream) if r["calls"])
-    i = row["index"]
-    args = row, plan["jobs"][i], i, checksum(path)
-    assert inspect_trial(*args, legacy=True)
-    with pytest.raises(ValueError, match="invocation"):
-        inspect_trial(*args)
-    row["calls"][0]["seed"] = 42
-    with pytest.raises(ValueError, match="invocation"):
-        inspect_trial(*args, legacy=True)
-
-
 def test_paired_audit_does_not_infer_a_protocol_from_individual_calls(bench, puzzle):
-    from stream_audit import legacy_protocol
+    from stream_audit import validate_protocol
     from stream_trial import manifest
 
     current = manifest([puzzle])
-    assert not legacy_protocol(current)
-    legacy = json.loads(
-        (Path(__file__).resolve().parents[1] / "reports/m5/manifest.json").read_bytes()
-    )
-    assert legacy_protocol(legacy)
+    validate_protocol(current)
     for invalid in (
-        dict(legacy, tool_rng=current["tool_rng"]),
+        dict(current, version=1),
         dict(current, tool_rng={"seed": 13, "max_draws": 4}),
         dict(current, version=3),
     ):
         with pytest.raises(ValueError, match="protocol"):
-            legacy_protocol(invalid)
+            validate_protocol(invalid)
 
 
 def test_timing_log_is_bound_to_wire_duration_and_counts(bench, tmp_path):
@@ -477,3 +449,107 @@ def test_position_control_changes_delay_not_questions_or_budget(bench):
         )
     assert len({p.goal for p in public}) == 16
     assert assignments()[2] == jobs
+
+
+def test_no_arg_reads_must_supply_an_empty_object(bench, puzzle):
+    from streampilot.agent import ToolCall
+
+    puzzle.docs.append({"name": "draw", "parameters": {}, "description": "Draw"})
+    tools = bench.catalog(puzzle, None)
+    draw = tools["draw"]
+    assert "params" in draw.parameters["required"]
+    params = draw.parameters["properties"]["params"]
+    assert params["additionalProperties"] is False
+    assert "{}" in params["description"]
+    assert draw.authorize(None, ToolCall("draw", {"task_id": "x", "params": {}}))
+    for extra in ({}, {"params": None}, {"params": "{}"}, {"params": {"x": 1}}):
+        assert not draw.authorize(None, ToolCall("draw", {"task_id": "x", **extra}))
+    assert tools["a"].parameters["properties"]["params"]["properties"] == {
+        "x": {"type": "integer"}
+    }
+
+
+@pytest.mark.parametrize("finish_tool", [None, "finish"])
+async def test_native_advertises_exact_task_ids_from_first_request(
+    bench, puzzle, finish_tool
+):
+    from architecture import run_policy
+
+    from streampilot.agent import NativeProtocol, ToolCall
+
+    requests = []
+
+    async def model(request):
+        requests.append(request)
+        yield {
+            "type": "response.completed",
+            "response": {"status": "completed", "output": []},
+        }
+
+    tools = bench.catalog(puzzle, None)
+
+    await run_policy(
+        "C",
+        puzzle.goal,
+        model,
+        tools,
+        verify=lambda *_: False,
+        protocol=NativeProtocol(question_tool=None, finish_tool=finish_tool),
+    )
+    first = requests[0]["tools"]
+    assert first[0]["parameters"]["properties"]["task_id"] == {
+        "type": "string",
+        "enum": ["x", "y"],
+    }
+    if finish_tool:
+        assert "task_id" not in first[-1]["parameters"]["properties"]
+    # Schema hints cannot authorize an invented step ID.
+    first[0]["parameters"]["properties"]["task_id"]["enum"].append("x_sum")
+    for key in ("x", "y", "x_sum"):
+        proposal = ToolCall("a", {"task_id": key, "params": {"x": 1}})
+        assert tools["a"].authorize(None, proposal) is (key != "x_sum")
+
+
+async def test_fresh_reads_reproduce_the_upstream_receipt_even_after_a_retry(
+    bench, puzzle
+):
+    import string
+    from random import Random
+
+    def call(key, n=1):
+        return (
+            json.dumps(
+                {
+                    "type": "TOOL_CALL",
+                    "name": "a",
+                    "arguments": {"task_id": key, "params": {"x": n}},
+                }
+            )
+            + "\n"
+        )
+
+    END = '{"type":"TEXT","text":"ALL COMPLETED"}\n{"type":"FINISH"}'
+
+    def usage(counts):
+        counts.update(input_tokens=20, output_tokens=10, total_tokens=30)
+
+    async def draw(domain, text, seed):
+        # Same alphabet and draw as the pinned generate_random_string_of_length.
+        rng = Random(seed)
+        alphabet = string.ascii_letters + string.digits
+        return "".join(rng.choice(alphabet) for _ in range(10))
+
+    async def script(messages, *, counts, **kwargs):
+        usage(counts)
+        state = json.loads(messages[1]["content"])
+        if not state["receipts"]:
+            yield call("x") + call("y")
+        elif len(state["receipts"]) == 2:
+            yield call("x")
+        else:
+            yield END
+
+    job = {"case": puzzle.name, "arm": "stream", "delay_ms": {"x": 0, "y": 0}}
+    row = await bench.measure(puzzle, job, draw, script)
+    assert [r["value"] for r in row["calls"]] == ["OhbVrpoiVg"] * 3
+    assert [r["seed"] for r in row["calls"]] == [42] * 3

@@ -8,13 +8,13 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from streampilot._json import digest, encode
 from streampilot.asynctool.agent import OutputLimit
 from streampilot.asynctool.clock import Clock
 from streampilot.asynctool.paired import load
 from streampilot.asynctool.paired_report import read_results
 from streampilot.asynctool.pilot import trial
 from streampilot.benchmarks import ROOT, verify_source
-from streampilot.core.journal import digest, encode
 
 
 def replay(m, row, dest, manager):

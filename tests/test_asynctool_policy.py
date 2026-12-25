@@ -5,10 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from streampilot._json import digest
 from streampilot.asynctool import __main__ as cli
 from streampilot.asynctool.agent import DONE, OutputLimit
 from streampilot.asynctool.policy import StreamPilot, policy_of, verify_policy
-from streampilot.core.journal import digest
 
 WAIT = {"role": "tool", "content": '{"wait":"The current function is being executed."}'}
 

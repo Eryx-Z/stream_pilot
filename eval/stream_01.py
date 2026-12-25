@@ -13,10 +13,10 @@ from dataclasses import asdict
 from pathlib import Path
 from time import monotonic_ns
 
+from streampilot._json import digest
 from streampilot.agent import AgentRuntime, Limits, ReadTool, decode
 from streampilot.agent.local import chat_text, options
-from streampilot.core.journal import digest
-from streampilot.providers.profiles import QWEN4
+from streampilot.providers.endpoints import QWEN4
 
 FACTS = {"flight": "SP417", "weather": "18 C", "hotel": "Harbor Inn"}
 GOAL = "Look up the flight, weather and hotel for Osaka. Report all three results."

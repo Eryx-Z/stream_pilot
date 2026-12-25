@@ -13,7 +13,7 @@ from streampilot.asynctool.compare import compare
 from streampilot.asynctool.policy import StreamPilot
 from streampilot.asynctool.runner import METRICS, summarize, trace
 from streampilot.benchmarks import SOURCES
-from streampilot.providers.profiles import QWEN4
+from streampilot.providers.endpoints import QWEN4
 
 
 def read(path):

@@ -32,8 +32,6 @@ def inspect(result):
         "revision": result.revision,
         "reads": sum(e.kind == "tool.started" for e in events),
         "discarded": sum(e.kind == "tool.discarded" for e in events),
-        "retained": sum(e.kind == "evidence.reused" for e in events),
-        "rejected": sum(e.kind == "evidence.rejected" for e in events),
         "receipts": len(result.receipts),
     }
 
@@ -91,7 +89,7 @@ async def interrupt(case):
         assert result.status == "COMPLETED" and result.text == "fresh"
         assert reads == ["A", "B"] and result.revision == 2
         assert [t.messages for t in snapshots] == [("A",), ("B",), ("B",)]
-        assert not snapshots[1].pending and not snapshots[1].receipts
+        assert not snapshots[1].receipts
         assert [r.value for r in result.receipts] == ["fresh"]
     assert all(r.value != "obsolete" for t in snapshots for r in t.receipts)
     return {"case": case, "late_value_returned": True, **inspect(result)}
@@ -187,82 +185,10 @@ async def isolation():
     }
 
 
-async def reuse(mode):
-    # Only these historical rows require the retired read policy API.
-    from archived_sdk.agent import Agent, Finish, ReadTool, Text, ToolCall
-    from archived_sdk.sdk import ProposalProtocol
-
-    version = 1
-    accessed, inspected, observed = [], [], []
-
-    def grant(turn, _call):
-        return turn.revision == 1 or mode != "revoked"
-
-    async def read(_call):
-        accessed.append(version)
-        return {"version": version}
-
-    def allow(turn, evidence):
-        inspected.append((turn.revision, evidence.origin_revision))
-        return evidence.receipt.value["version"] == version
-
-    async def model(turn):
-        observed.append(turn)
-        if turn.revision == 1 and turn.receipts:
-            yield Text("?", question=True)
-        elif not (turn.retained or turn.receipts) and not (
-            turn.revision > 1 and mode == "revoked"
-        ):
-            yield ToolCall("get")
-        else:
-            items = [*turn.receipts, *(e.receipt for e in turn.retained)]
-            yield Text(str(items[0].value["version"]) if items else "none")
-            yield Finish()
-
-    tool = ReadTool(read, grant, reuse=None if mode == "no_policy" else allow)
-    legacy = Agent(
-        model, {"get": tool}, protocol=ProposalProtocol(), verify=lambda *_: True
-    )
-    async with legacy.start("A", timeout=5) as session:
-        async for event in session.events():
-            if event.kind == "question":
-                if mode == "changed":
-                    version = 2
-                if mode == "replace":
-                    session.revise("B")
-                else:
-                    session.amend("B")
-                    if mode == "skipped":
-                        session.amend("C")
-        result = await session.result()
-    keep = mode == "unchanged"
-    assert result.status == "COMPLETED"
-    assert result.text == ("none" if mode == "revoked" else str(version))
-    assert result.revision == (3 if mode == "skipped" else 2)
-    assert accessed == ([1] if keep or mode == "revoked" else [1, version])
-    assert set(inspected) == ({(2, 1)} if mode in ("unchanged", "changed") else set())
-    assert len(result.retained) == int(keep)
-    assert all(not t.retained for t in observed if t.revision == 1 or not keep)
-    if keep:
-        assert result.retained[0].origin_revision == 1 and not result.receipts
-    return {"case": "reuse", "mode": mode, "versions_read": accessed, **inspect(result)}
-
-
 async def run_states():
     async with asyncio.timeout(12):
         return [
             *[await interrupt(case) for case in ("revise", "cancel", "late")],
             *[await ordering(order) for order in permutations(range(3))],
             await isolation(),
-            *[
-                await reuse(mode)
-                for mode in (
-                    "unchanged",
-                    "changed",
-                    "revoked",
-                    "no_policy",
-                    "replace",
-                    "skipped",
-                )
-            ],
         ]

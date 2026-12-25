@@ -44,7 +44,7 @@ class Problem:
     amend: None = None  # Static tasks, including during transcript replay.
 
 
-def action(call, *, legacy=False):
+def action(call):
     if call.arguments.keys() != {"task_id", "params"}:
         raise ValueError("task_id and params required")
     item = {
@@ -54,13 +54,8 @@ def action(call, *, legacy=False):
     }
     _validate(item)
     # Keyword order is irrelevant. Values such as ordered input dictionaries
-    # must reach the executor intact. Only archived runs sorted recursively.
-    params = item["params"]
-    item["params"] = (
-        json.loads(json.dumps(params, sort_keys=True))
-        if legacy
-        else dict(sorted(params.items()))
-    )
+    # must reach the executor intact.
+    item["params"] = dict(sorted(item["params"].items()))
     return item
 
 
@@ -70,12 +65,12 @@ def _family_tools(loader, family):
     return frozenset(d["name"] for d in loader([], family, func_filter=False))
 
 
-def catalog(case, execute, *, legacy=False):
+def catalog(case, execute):
     """Use the same argument contract for JSONL and native function calls."""
     # A single-family or synthetic catalog already applies to every task.
     families = set(case.domains.values())
     available = {}
-    if not legacy and len(families) > 1 and families.intersection(FAMILIES):
+    if len(families) > 1 and families.intersection(FAMILIES):
         from runner import get_func_content
 
         available = {f: _family_tools(get_func_content, f) for f in families}
@@ -90,7 +85,7 @@ def catalog(case, execute, *, legacy=False):
         if not allowed:
             raise ValueError(f"no executor for {name}")
         params = {"type": "object", "properties": doc["parameters"]}
-        empty = not legacy and not doc["parameters"]
+        empty = not doc["parameters"]
         if empty:
             params.update(
                 additionalProperties=False,
@@ -115,9 +110,7 @@ def catalog(case, execute, *, legacy=False):
             parameters={
                 "type": "object",
                 "properties": {
-                    "task_id": {"type": "string"}
-                    if legacy
-                    else {"type": "string", "enum": list(allowed)},
+                    "task_id": {"type": "string", "enum": list(allowed)},
                     "params": params,
                 },
                 "required": ["task_id", "params"],
@@ -127,37 +120,32 @@ def catalog(case, execute, *, legacy=False):
     return {doc["name"]: build(doc) for doc in case.docs}
 
 
-async def session(
-    case, model, assignment, *, compute, calls, live, replay_seeds=None, legacy=False
-):
+def declared(case, receipts, text):
+    # A public end marker only. Upstream correctness is evaluated offline.
+    return text == "ALL COMPLETED" and set(case.domains) == {
+        r.call.arguments["task_id"] for r in receipts if not r.error
+    }
+
+
+async def session(case, model, assignment, *, compute, calls, live):
     async def evaluate(call):
         key = call.arguments["task_id"]
-        seed = TOOL_SEED
-        if not live and replay_seeds is not None:
-            seed = replay_seeds[key].popleft()
-        text = _invocation(action(call, legacy=legacy))
-        entry = {"task": key, "text": text, "seed": seed, "start": monotonic_ns()}
+        text = _invocation(action(call))
+        entry = {"task": key, "text": text, "seed": TOOL_SEED, "start": monotonic_ns()}
         calls.append(entry)
         if live:
             await asyncio.sleep(assignment["delay_ms"][key] / 1000)
-        value = await compute(case.domains[key], text, seed)
+        value = await compute(case.domains[key], text, TOOL_SEED)
         entry.update(stop=monotonic_ns(), value=value)
         return value
 
-    def declared(turn, text):
-        # This is only a public end marker. The external scorer judges correctness.
-        return text == "ALL COMPLETED" and set(case.domains) == {
-            r.call.arguments["task_id"] for r in turn.receipts if not r.error
-        }
-
     agent = Agent(
         model,
-        catalog(case, evaluate, legacy=legacy),
-        verify=declared,
+        catalog(case, evaluate),
+        verify=lambda turn, text: declared(case, turn.receipts, text),
         instructions=INSTRUCTIONS,
         limits=LIMITS,
         concurrency=4,
-        wake_on_partial=False,
     )
     async with agent.start(case.goal, timeout=TIMEOUT) as run:
         async for event in run.events():

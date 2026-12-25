@@ -1,4 +1,4 @@
-"""Independent round-based schedulers for the read-only A/B/C/D comparison."""
+"""Independent round-based schedulers for the read-only A/B/C comparison."""
 
 import asyncio
 import json
@@ -20,7 +20,7 @@ from streampilot.agent import (
 )
 from streampilot.agent.protocol import freeze
 
-POLICIES = ("A", "B", "C", "D")
+POLICIES = ("A", "B", "C")
 SLOTS = 4
 
 
@@ -119,7 +119,6 @@ class _Rounds:
                 (self.goal,),
                 tuple(self.receipts),
                 (),
-                (),
             )
             self.log("inference.started", source, str(self.latest))
             calls = {}
@@ -205,12 +204,11 @@ async def run_policy(
     limits=LIMITS,
     timeout=TIMEOUT,
     revision=None,
-    partial_grace_s=0,
 ):
     """All policies use Agent's catalog and the same selected model protocol."""
     if policy not in POLICIES:
         raise ValueError("unknown policy")
-    streaming = policy in ("C", "D")
+    streaming = policy == "C"
     agent = Agent(
         model if streaming else lambda request: buffered(model, request),
         tools,
@@ -219,8 +217,6 @@ async def run_policy(
         instructions=instructions,
         concurrency=SLOTS,
         limits=limits,
-        wake_on_partial=policy == "D",
-        partial_grace_s=partial_grace_s,
     )
     if streaming:
         async with agent.start(goal, timeout=timeout) as session:

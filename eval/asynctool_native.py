@@ -12,7 +12,7 @@ from hashlib import sha256
 from http.client import HTTPConnection
 
 from streampilot.asynctool.agent import DONE, OPTIONS, OutputLimit, _unique
-from streampilot.providers.profiles import QWEN4
+from streampilot.providers.endpoints import QWEN4
 
 GENERATION = {
     **{

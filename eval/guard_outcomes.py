@@ -13,13 +13,13 @@ from pathlib import Path
 from diagnose_pilot import WRITES, match, read
 from replay_guard import BASE, DATA, PILOT, ROOT, SOURCE, run, sources
 
+from streampilot._json import digest
 from streampilot.asynctool._v2 import targets
 from streampilot.asynctool.agent import reference_steps
 from streampilot.asynctool.compare import _load
 from streampilot.asynctool.guard import _EVENTS, failed
 from streampilot.asynctool.policy import POLICY_VERSION
 from streampilot.benchmarks import verify_source
-from streampilot.core.journal import digest
 
 RUN = ROOT / "sp-guard-20261219"
 CURRENT = ROOT / "sp-v3-online-20261219"

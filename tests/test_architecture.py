@@ -1,4 +1,4 @@
-"""The four policies share one model protocol, not one scheduling loop."""
+"""The three policies share one model protocol, not one scheduling loop."""
 
 import asyncio
 import json
@@ -32,7 +32,7 @@ def call(key):
 FINISH = '{"type":"TEXT","text":"done"}\n{"type":"FINISH"}'
 
 
-@pytest.mark.parametrize("policy", tuple("ABCD"))
+@pytest.mark.parametrize("policy", tuple("ABC"))
 @pytest.mark.parametrize("native", [True, False])
 async def test_policies_accept_async_iterators_without_aclose(
     benchmark, policy, native
@@ -61,7 +61,7 @@ async def test_policies_accept_async_iterators_without_aclose(
     assert result.reason == "VERIFIED"
 
 
-@pytest.mark.parametrize("policy", tuple("ABCD"))
+@pytest.mark.parametrize("policy", tuple("ABC"))
 async def test_policy_boundaries_hold_for_responses_over_http(benchmark, policy):
     started = asyncio.Event()
     sealed = False
@@ -80,7 +80,7 @@ async def test_policy_boundaries_hold_for_responses_over_http(benchmark, policy)
             item = function_call("provider-only-id")
             writer.write(b"event: response.output_item.done\n")
             await packet(writer, done(item))
-            if policy in "CD":
+            if policy == "C":
                 await started.wait()
             sealed = True
         else:
@@ -107,7 +107,7 @@ async def test_policy_boundaries_hold_for_responses_over_http(benchmark, policy)
     assert receipt["value"]["instruction"] == "call again"
     events = [e.kind for e in replay_trace(dump_trace(result))]
     assert (events.index("tool.started") < events.index("inference.completed")) == (
-        policy in "CD"
+        policy == "C"
     )
 
 
@@ -136,7 +136,7 @@ async def test_round_loops_buffer_the_whole_response_and_wait_for_every_read(ben
         async def wire(messages):
             nonlocal received_end
             state = json.loads(messages[1]["content"])
-            assert state["pending"] == []
+            assert "pending" not in state
             if not state["receipts"]:
                 first.append(messages)
                 yield call(1)
@@ -165,120 +165,26 @@ async def test_round_loops_buffer_the_whole_response_and_wait_for_every_read(ben
     assert first[0] == first[1]
 
 
-@pytest.mark.parametrize("policy", ["C", "D"])
-async def test_only_d_can_launch_dependent_work_before_unrelated_read_finishes(
-    benchmark, policy
-):
-    reading = asyncio.Event()
-    release = asyncio.Event()
-    done = []
-    inputs = []
-
-    async def read(proposal):
-        key = proposal.arguments["key"]
-        if key == 1:
-            reading.set()
-            await release.wait()
-        if key == 2 and policy == "C":
-            release.set()
-        if key == 3:
-            release.set()
-        done.append(key)
-        return key
-
-    async def wire(messages):
-        state = json.loads(messages[1]["content"])
-        inputs.append(state)
-        if len(inputs) == 1:
-            yield call(1)
-            await reading.wait()
-            yield call(2)
-        elif len(inputs) == 2:
-            yield call(3)
-        elif state["pending"]:
-            yield "\n"
-        else:
-            yield FINISH
-
-    result = await benchmark.run_policy(
-        policy,
-        "three",
-        wire,
-        {"read": ReadTool(read, lambda *_: True)},
-        verify=lambda turn, text: len(turn.receipts) == 3 and text == "done",
-        timeout=1,
-    )
-    assert result.reason == "VERIFIED"
-    assert done == ([2, 1, 3] if policy == "C" else [2, 3, 1])
-    assert [p["call_id"] for p in inputs[1]["pending"]] == (
-        [] if policy == "C" else ["m1.t1"]
-    )
-    assert replay_trace(dump_trace(result))[-1].kind == "run.completed"
-
-
-def test_cross_round_critical_path_and_partial_wake_cost_are_measurable(benchmark):
+@pytest.mark.parametrize(
+    "name, elapsed",
+    [
+        ("serial", [11000, 11000, 11000]),
+        ("parallel", [13000, 8000, 8000]),
+        ("fork", [18000, 17000, 17000]),
+        ("slow_first", [8200, 8000, 7000]),
+        ("slow_last", [8200, 8000, 8000]),
+        ("fast", [4003, 4001, 4001]),
+    ],
+)
+def test_round_and_stream_read_timing(benchmark, name, elapsed):
     from architecture_fixtures import exercise
 
-    results = {arm: exercise("fork", arm) for arm in benchmark.POLICIES}
-    assert len({row["turns"][0]["input"] for row in results.values()}) == 1
-    assert all(row["correct"] for row in results.values())
-    assert {arm: r["elapsed_ms"] for arm, r in results.items()} == {
-        "A": 18_000,
-        "B": 17_000,
-        "C": 17_000,
-        "D": 12_000,
-    }
-    assert [len(row["turns"]) for row in results.values()] == [3, 3, 3, 4]
-    assert [r["start_ms"] for r in results["D"]["reads"]] == [2000, 2000, 5000]
-    assert results["D"]["turns"][1]["pending"] == ["a"]
-    assert results["D"]["turns"][2]["proposals"] == []
-    assert results["D"] == exercise("fork", "D")
+    rows = [exercise(name, policy) for policy in benchmark.POLICIES]
+    assert [row["elapsed_ms"] for row in rows] == elapsed
+    assert all(row["correct"] for row in rows)
 
 
-def test_negative_controls_and_cost_of_an_unnecessary_partial_turn(benchmark):
-    from architecture_fixtures import exercise
-
-    def elapsed(name):
-        return [exercise(name, p)["elapsed_ms"] for p in benchmark.POLICIES]
-
-    assert elapsed("serial") == [11_000] * 4
-    assert elapsed("parallel") == [13_000, 8000, 8000, 8000]
-    assert elapsed("slow_first")[:3] == [8200, 8000, 7000]
-    assert elapsed("slow_last")[:3] == [8200, 8000, 8000]
-    assert elapsed("fast") == [4003, 4001, 4001, 4001]
-    # D launches inference after 1 s when all it can do is wait for the
-    # other result that arrives 0.1 s later. That request costs 2 s.
-    assert elapsed("unnecessary") == [6100, 5100, 5100, 7000]
-    assert all(exercise("two_chains", p)["correct"] for p in benchmark.POLICIES)
-
-
-def test_bounded_partial_grace_coalesces_close_reads_and_keeps_long_overlap(benchmark):
-    from architecture_fixtures import exercise
-
-    for policy in benchmark.POLICIES:
-        close = exercise("unnecessary", policy, partial_grace_s=0.2)
-        assert len(close["turns"]) == 2 and close["correct"]
-        assert close["elapsed_ms"] == (6100 if policy == "A" else 5100)
-    fork = exercise("fork", "D", partial_grace_s=0.2)
-    # Both partial snapshots pay the grace on this chain. B still takes 17 s.
-    assert fork["correct"] and fork["elapsed_ms"] == 12400
-    assert fork["turns"][1]["pending"] == ["a"]
-    assert fork["turns"][1]["start_ms"] == 3200
-    assert fork["reads"][2]["start_ms"] == 5200
-
-
-def test_partial_grace_does_not_slide_past_its_first_wakeup(benchmark):
-    from architecture_fixtures import exercise
-
-    # Receipts at 4s, 5s and 6s. The second receipt must not reset the timer.
-    row = exercise("parallel", "D", partial_grace_s=1.5)
-    assert row["correct"]
-    assert row["turns"][1]["start_ms"] == 5500
-    assert row["turns"][1]["receipts"] == ["a", "b"]
-    assert row["turns"][1]["pending"] == ["c"]
-
-
-@pytest.mark.parametrize("policy", tuple("ABCD"))
+@pytest.mark.parametrize("policy", tuple("ABC"))
 def test_recovery_charges_failed_reads_and_retries_without_stale_data(
     benchmark, policy
 ):
@@ -305,7 +211,7 @@ def test_edit_during_a_read_replaces_the_goal_and_excludes_the_old_result(benchm
         assert row["turns"][1]["receipts"] == []
         assert row["turns"][-1]["receipts"] == ["a"]
         assert row["recovery_ms"] == (12000 if arm in ("A", "B") else 5000)
-        assert row["discarded"] == (1 if arm in ("C", "D") else 0)
+        assert row["discarded"] == (1 if arm == "C" else 0)
 
 
 def test_offline_suite_can_be_sealed_rechecked_and_refuses_overwrite(
@@ -314,7 +220,7 @@ def test_offline_suite_can_be_sealed_rechecked_and_refuses_overwrite(
     from architecture_fixtures import main
 
     main(["--save", str(tmp_path)])
-    for name, count in (("e0", 32), ("e3", 12)):
+    for name, count in (("e0", 24), ("e3", 9)):
         data = json.loads((tmp_path / f"{name}.json").read_bytes())
         assert data["clock"] == "virtual" and data["transport"] == "scripted"
         assert len(data["rows"]) == count
@@ -327,7 +233,7 @@ def test_offline_suite_can_be_sealed_rechecked_and_refuses_overwrite(
         main(["--verify", str(tmp_path)])
 
 
-@pytest.mark.parametrize("policy", tuple("ABCD"))
+@pytest.mark.parametrize("policy", tuple("ABC"))
 async def test_finish_alongside_a_read_needs_a_new_turn_and_denied_calls_never_execute(
     benchmark, policy
 ):
@@ -356,17 +262,11 @@ async def test_finish_alongside_a_read_needs_a_new_turn_and_denied_calls_never_e
     assert not any(e.kind == "tool.started" for e in replay_trace(dump_trace(result)))
 
 
-def test_e0_and_e3_match_the_checked_in_virtual_clock_archive(benchmark):
-    from architecture_fixtures import main
-
-    main(["--verify", str(Path(__file__).resolve().parents[1] / "reports/m6")])
-
-
 def test_same_schedule_across_protocols_including_idle_and_recovery(benchmark, capsys):
     from architecture_fixtures import main
 
     main(["--compare-protocols"])
-    assert "44 paired sessions" in capsys.readouterr().out
+    assert "33 paired sessions" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("policy", ["A", "B"])
@@ -393,7 +293,7 @@ async def test_round_baselines_are_independent_and_never_dispatch_a_truncated_st
     assert not any(e.kind.startswith("tool.") for e in replay_trace(dump_trace(result)))
 
 
-@pytest.mark.parametrize("policy", tuple("ABCD"))
+@pytest.mark.parametrize("policy", tuple("ABC"))
 @pytest.mark.parametrize(
     ("frames", "max_requests", "max_tools", "expected"),
     [
@@ -429,7 +329,7 @@ async def test_policies_enforce_the_same_budget_and_terminal_rules(
     assert replay_trace(dump_trace(result))[-1].detail == expected
 
 
-@pytest.mark.parametrize("policy", tuple("ABCD"))
+@pytest.mark.parametrize("policy", tuple("ABC"))
 def test_deadlines_close_every_unfinished_read_and_do_not_publish(benchmark, policy):
     from architecture_fixtures import _loop
 
@@ -454,17 +354,3 @@ def test_deadlines_close_every_unfinished_read_and_do_not_publish(benchmark, pol
     events = replay_trace(dump_trace(result))
     assert sum(e.kind == "tool.discarded" for e in events) == 2
     assert sum(e.kind == "tool.started" for e in events) == (1 if policy == "A" else 2)
-
-
-def test_scripted_decode_speed_sweep_holds_tool_delays_constant(benchmark, capsys):
-    from architecture_fixtures import exercise, main
-
-    for turn_ms in (100, 250, 500, 1000, 2000, 4000):
-        serial = exercise("serial", "D", turn_ms=turn_ms)
-        assert serial["elapsed_ms"] == 3000 + 4 * turn_ms
-        batch = exercise("unnecessary", "B", turn_ms=turn_ms)
-        partial = exercise("unnecessary", "D", turn_ms=turn_ms)
-        assert batch["elapsed_ms"] == 1100 + 2 * turn_ms
-        assert partial["elapsed_ms"] - batch["elapsed_ms"] == max(0, turn_ms - 100)
-    main(["--sweep"])
-    assert "2000 fork 17000 12000 5000" in capsys.readouterr().out

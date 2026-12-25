@@ -7,13 +7,11 @@ import gzip
 import io
 import json
 import os
-from collections import Counter, defaultdict, deque
 from functools import cache, partial
 from pathlib import Path
-from random import Random
 
 import agent_02
-from stream_benchmark import LIMITS, SEED, TOOL_SEED, action, session
+from stream_benchmark import LIMITS, TOOL_SEED, action, session
 from stream_report import paired, summarize
 from stream_score import controls, upstream
 from stream_trial import (
@@ -69,21 +67,12 @@ def sealed_calls(source, turn, wire, arm):
             yield f"{source}.t{calls}", (proposal, release)
 
 
-def legacy_protocol(plan):
-    """Select one calculation protocol for the entire paired archive."""
-    if plan["version"] == 1 and "tool_rng" not in plan:
-        return True
-    if plan["version"] == 2 and plan.get("tool_rng") == tool_rng():
-        return False
-    raise ValueError("unknown paired calculation protocol")
+def validate_protocol(plan):
+    if plan["version"] != 2 or plan.get("tool_rng") != tool_rng():
+        raise ValueError("unknown paired calculation protocol")
 
 
-def legacy_read_seed(case_name, key, position):
-    """Reconstruct pre-alignment evidence only. Never used by collection."""
-    return Random(f"{SEED}/{case_name}/{key}/{position}").getrandbits(64)
-
-
-def inspect_trial(row, job, index, stamp, *, legacy=False):
+def inspect_trial(row, job, index, stamp):
     """Rebuild accepted invocations. Never execute text copied out of the archive."""
     if (
         row["manifest"] != stamp
@@ -133,22 +122,17 @@ def inspect_trial(row, job, index, stamp, *, legacy=False):
         if e.kind in ("tool.completed", "tool.discarded", "tool.failed", "tool.timeout")
     }
     accepted = []
-    counts = Counter()
     for event, observed in zip(started, row["calls"], strict=True):
         proposal, _ = frames[event.source]
-        item = action(proposal, legacy=legacy)
+        item = action(proposal)
         key = item["id"]
         text = _invocation(item)
-        seed = TOOL_SEED
-        if legacy:
-            seed = legacy_read_seed(job["case"], key, counts[key])
-            counts[key] += 1
         if (
             key not in job["delay_ms"]
             or observed["task"] != key
             or observed["text"] != text
             or type(observed["seed"]) is not int
-            or observed["seed"] != seed
+            or observed["seed"] != TOOL_SEED
         ):
             raise ValueError(f"mismatched invocation at {event.source}")
         end = closed[event.source]
@@ -169,21 +153,9 @@ def inspect_trial(row, job, index, stamp, *, legacy=False):
     return accepted
 
 
-async def replay(case, row, compute, accepted, *, legacy=False):
+async def replay(case, row, compute, accepted):
     """Re-run the captured responses, checking fresh receipts and all input hashes."""
-    # inspect_trial already validated the complete sequence against the protocol.
-    # Group by subtask so replay scheduling cannot exchange two tasks' seeds.
-    seeds = defaultdict(deque)
-    for (task, _), call in zip(accepted, row["calls"], strict=True):
-        seeds[task].append(call["seed"])
-    execute = partial(
-        session,
-        compute=compute,
-        calls=[],
-        live=False,
-        replay_seeds=seeds,
-        legacy=legacy,
-    )
+    execute = partial(session, compute=compute, calls=[], live=False)
     await agent_02.check(case, row["names"], row, execute=execute)
     permitted = {d["name"] for d in case.docs}
     # A rejected last turn may close before replay launches all its workers.
@@ -212,7 +184,7 @@ def server_evidence(path, rows):
             raise ValueError("server time outside observed request")
 
 
-def seed_exposure(public, tasks, run=single_draw, *, legacy=False):
+def seed_exposure(public, tasks, run=single_draw):
     """Post-hoc probe. No model outputs or scores are used in selecting cases."""
     exposed = {}
     for p, task in zip(public, tasks, strict=True):
@@ -222,8 +194,7 @@ def seed_exposure(public, tasks, run=single_draw, *, legacy=False):
             key = sub["id"]
             for pos, step in enumerate(reference_steps(sub)[:-1]):
                 args = p.domains[key], _invocation(step)
-                seed = legacy_read_seed(p.name, key, pos) if legacy else TOOL_SEED
-                baseline = run(*args, seed)
+                baseline = run(*args, TOOL_SEED)
                 if any(run(*args, seed) != baseline for seed in range(42, 50)):
                     exposed.setdefault(p.name, []).append(
                         {"task": key, "step": pos + 1, "function": step["func_name"]}
@@ -247,7 +218,7 @@ def upstream_miss(task, calls, score):
     return "arguments"
 
 
-async def grade(rows, accepted, public, tasks, *, legacy=False):
+async def grade(rows, accepted, public, tasks):
     cases = {p.name: p for p in public}
     # Repeated identical calculations are deterministic under the per-call seed.
     local = cache(calculate)
@@ -257,7 +228,7 @@ async def grade(rows, accepted, public, tasks, *, legacy=False):
 
     for row, calls in zip(rows, accepted, strict=True):
         try:
-            await replay(cases[row["case"]], row, compute, calls, legacy=legacy)
+            await replay(cases[row["case"]], row, compute, calls)
         except Exception as e:
             raise ValueError(f"replay failed at trial {row['index']}") from e
     print(len(rows), "sessions replayed", flush=True)
@@ -331,13 +302,13 @@ def audit(root, *, full=False, create=False):
     manifest_path = root / "manifest.json"
     stamp = checksum(manifest_path)
     plan = load_object(manifest_path.read_bytes())
-    legacy = legacy_protocol(plan)
+    validate_protocol(plan)
     if len(plan["jobs"]) != 720:
         raise ValueError("expected 720 assignments")
     with gzip.open(root / "trials.jsonl.gz", "rb") as file:
         rows = [load_object(line) for line in file]
     accepted = [
-        inspect_trial(row, job, i, stamp, legacy=legacy)
+        inspect_trial(row, job, i, stamp)
         for i, (row, job) in enumerate(zip(rows, plan["jobs"], strict=True))
     ]
     server_evidence(root / "timing.log.gz", rows)
@@ -347,7 +318,7 @@ def audit(root, *, full=False, create=False):
         public, tasks = inputs(ROOT / "asynctool")
         seal(manifest_path, manifest(public))
         seal(root / "controls.json", controls(tasks))
-        grades = asyncio.run(grade(rows, accepted, public, tasks, legacy=legacy))
+        grades = asyncio.run(grade(rows, accepted, public, tasks))
         seal(root / "grades.json", grades, create=create)
     else:
         grades = load_object((root / "grades.json").read_bytes())

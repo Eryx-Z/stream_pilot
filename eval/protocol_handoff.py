@@ -107,7 +107,6 @@ async def main():
         parser.error("set PYTHONHASHSEED=10")
     public, tasks = inputs(ROOT / "asynctool")
     plan = design(cohort(public), "e1")
-    seal(DEFAULT / "e1.json", plan)
     jobs, cases = assignment(public, plan["blocks"], args.repeat)
     files = [
         Path("eval") / f"{name}.py"
@@ -116,7 +115,6 @@ async def main():
             "protocol_e1",
             "architecture",
             "architecture_plan",
-            "architecture_trial",
             "stream_audit",
         )
     ]

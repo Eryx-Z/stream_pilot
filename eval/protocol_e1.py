@@ -16,9 +16,8 @@ from statistics import fmean
 from agent_02 import fingerprint
 from architecture import SLOTS, run_policy
 from architecture_plan import DEFAULT, cohort, design, selected
-from architecture_trial import declared
 from stream_audit import upstream_miss
-from stream_benchmark import LIMITS, TOOL_SEED, action, catalog, inputs
+from stream_benchmark import LIMITS, TOOL_SEED, action, catalog, declared, inputs
 from stream_score import adjudicate, upstream
 from stream_trial import ROOT, calculate, checksum, seal, sources, tool_rng
 
@@ -178,7 +177,7 @@ async def inspect(case, row, recompute):
     ).adapter()
     for event in events:
         kind, source = event.kind, event.source
-        if event.revision != 1 or kind.startswith(("write.", "evidence.")):
+        if event.revision != 1 or kind.startswith("write."):
             raise ValueError("unexpected control")
         if kind == "inference.started":
             if pending:
@@ -186,9 +185,7 @@ async def inspect(case, row, recompute):
             record = turns[source]
             if record["usage"] and not valid_usage(record["usage"]):
                 raise ValueError("invalid token usage")
-            turn = Turn(
-                1, source, int(event.detail), (case.goal,), tuple(receipts), (), ()
-            )
+            turn = Turn(1, source, int(event.detail), (case.goal,), tuple(receipts), ())
             async for _ in generate(turn):
                 raise ValueError("unexpected replay output")
         elif kind == "inference.completed" and not turns[source]["usage"]:
@@ -353,7 +350,6 @@ async def main():
         parser.error("set PYTHONHASHSEED=10")
     public, tasks = inputs(ROOT / "asynctool")
     plan = design(cohort(public), "e1")
-    seal(DEFAULT / "e1.json", plan)
     jobs = rotation(plan["blocks"])
     cases = {p.name: p for p in public}
     files = [
@@ -362,7 +358,6 @@ async def main():
             "protocol_e1",
             "architecture",
             "architecture_plan",
-            "architecture_trial",
             "stream_audit",
         )
     ]

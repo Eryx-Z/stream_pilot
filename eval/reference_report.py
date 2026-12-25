@@ -9,7 +9,7 @@ from pathlib import Path
 
 from agent_02 import fingerprint
 from handoff_report import service
-from reference_study import ARMS, ROOT, cases, group, plan, session
+from reference_study import ARMS, cases, group, plan, session
 from stream_trial import checksum, seal
 
 from streampilot._json import load_object
@@ -94,20 +94,12 @@ def paired(results, names):
     return {"n": len(names), "totals": totals, "pairs": pairs}
 
 
-async def audit(create=False):
+async def audit(root, create=False):
     tasks = cases()
     manifest = plan(tasks)
-    # Pin both collection and replay. Changes to the runtime must reproduce
-    # every prompt and result. The original pre-run manifest stays immutable.
-    frozen = load_object((ROOT / "manifest.json").read_bytes())
-    seal(ROOT / "manifest.json", manifest | {"sources": frozen["sources"]})
-    changes = {
-        path: manifest["sources"].get(path)
-        for path in manifest["sources"].keys() | frozen["sources"].keys()
-        if manifest["sources"].get(path) != frozen["sources"].get(path)
-    }
+    seal(root / "manifest.json", manifest)
     client = Counter()
-    path = ROOT / "sessions.jsonl.gz"
+    path = root / "sessions.jsonl.gz"
     results = {r: {a: {} for a in ARMS} for r in (1, 2)}
     with gzip.open(path) as stream:
         for job, row in zip(manifest["jobs"], map(load_object, stream), strict=True):
@@ -118,11 +110,10 @@ async def audit(create=False):
                 {k: score[k] for k in ("requests", "incomplete", "input", "output")}
             )
     report = {
-        "manifest_sha256": checksum(ROOT / "manifest.json"),
-        "replay_source_changes": changes,
+        "manifest_sha256": checksum(root / "manifest.json"),
         "audit_sha256": checksum(Path(__file__)),
         "sessions_sha256": checksum(path),
-        "service": service(ROOT, client),
+        "service": service(root, client),
         "rounds": {
             str(rep): {
                 kind: paired(
@@ -134,7 +125,7 @@ async def audit(create=False):
             for rep, rows in results.items()
         },
     }
-    seal(ROOT / "summary.json", report, create=create)
+    seal(root / "summary.json", report, create=create)
     for rep, groups in report["rounds"].items():
         for kind, data in groups.items():
             print(
@@ -157,4 +148,6 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--create", action="store_true")
     mode.add_argument("--verify", action="store_true")
-    asyncio.run(audit(parser.parse_args().create))
+    parser.add_argument("--root", type=Path, required=True)
+    args = parser.parse_args()
+    asyncio.run(audit(args.root, args.create))

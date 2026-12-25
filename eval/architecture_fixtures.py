@@ -77,9 +77,9 @@ def _key(item):
     return item["call"]["arguments"]["key"]
 
 
-async def _exercise(name, policy, turn_ms, partial_grace_s, protocol):
+async def _exercise(name, policy, protocol):
     script = (E0 | E3)[name]
-    spacing = round(script.spacing * turn_ms / TURN_MS)
+    spacing = script.spacing
     parent = {b: a for chain in script.chains for a, b in pairwise(chain)}
     turns, reads = [], []
     revised = name == "revise"
@@ -89,27 +89,22 @@ async def _exercise(name, policy, turn_ms, partial_grace_s, protocol):
         content = messages["input"][0]["content"] if native else messages[1]["content"]
         state = json.loads(content)
         available = {_key(r): r["value"] for r in state["receipts"] if not r["error"]}
-        pending = [_key(r) for r in state["pending"]]
         ready = [
             k
             for k in script.delays
-            if k not in available
-            and k not in pending
-            and (k not in parent or parent[k] in available)
+            if k not in available and (k not in parent or parent[k] in available)
         ]
         if state["goal"] == "old":
             ready = ["old"]
         turn = {
             "start_ms": _ms(),
-            # The original archive binds the entire JSONL prompt. The paired
-            # check compares only the common, serialized user snapshot.
+            # Compare the shared user snapshot across protocols.
             "input": fingerprint(messages if protocol is None else content),
-            "pending": pending,
             "receipts": list(available),
             "proposals": ready,
         }
         turns.append(turn)
-        await asyncio.sleep((turn_ms - max(0, len(ready) - 1) * spacing) / 1000)
+        await asyncio.sleep((TURN_MS - max(0, len(ready) - 1) * spacing) / 1000)
         output = []
         for i, key in enumerate(ready):
             if i:
@@ -137,7 +132,7 @@ async def _exercise(name, policy, turn_ms, partial_grace_s, protocol):
                     + "\n"
                 )
         if native:
-            if not ready and not pending:
+            if not ready:
                 output.append(
                     {
                         "type": "message",
@@ -150,11 +145,7 @@ async def _exercise(name, policy, turn_ms, partial_grace_s, protocol):
                 "response": {"status": "completed", "output": output},
             }
         elif not ready:
-            if pending:
-                # No work can be proposed on this snapshot. Charge the full turn.
-                yield "\n"
-            else:
-                yield '{"type":"TEXT","text":"done"}\n{"type":"FINISH"}'
+            yield '{"type":"TEXT","text":"done"}\n{"type":"FINISH"}'
         turn["end_ms"] = _ms()
 
     async def read(call):
@@ -176,7 +167,7 @@ async def _exercise(name, policy, turn_ms, partial_grace_s, protocol):
             k: chain[: i + 1] for chain in script.chains for i, k in enumerate(chain)
         }
         got = {r.call.arguments["key"]: r.value for r in turn.receipts if not r.error}
-        return text == "done" and got == expected and not turn.pending
+        return text == "done" and got == expected
 
     result = await run_policy(
         policy,
@@ -186,7 +177,6 @@ async def _exercise(name, policy, turn_ms, partial_grace_s, protocol):
         verify=verify,
         protocol=protocol,
         revision=(3, "revised") if revised else None,
-        partial_grace_s=partial_grace_s,
     )
     events = replay_trace(dump_trace(result))
     faults = [r.error for r in result.receipts if r.error]
@@ -212,11 +202,9 @@ async def _exercise(name, policy, turn_ms, partial_grace_s, protocol):
     return row
 
 
-def exercise(name, policy, *, turn_ms=TURN_MS, partial_grace_s=0, protocol=None):
-    if turn_ms <= 0 or (name in E3 and turn_ms != TURN_MS):
-        raise ValueError("only E0 supports varying the scripted turn duration")
+def exercise(name, policy, *, protocol=None):
     with asyncio.Runner(loop_factory=_loop) as runner:
-        return runner.run(_exercise(name, policy, turn_ms, partial_grace_s, protocol))
+        return runner.run(_exercise(name, policy, protocol))
 
 
 def suite(cases):
@@ -239,7 +227,7 @@ def suite(cases):
 
 def compare_protocols():
     """Compare snapshots, reads, timing, errors and recovery under one virtual clock."""
-    sessions = turns = empty = 0
+    sessions = turns = 0
     for name in E0 | E3:
         for policy in POLICIES:
             reference = exercise(name, policy, protocol=JsonlProtocol())
@@ -249,13 +237,9 @@ def compare_protocols():
                 raise ValueError(f"failed {name}/{policy}, changed fields {changed}")
             sessions += 1
             turns += len(native["turns"])
-            empty += sum(
-                bool(t["pending"]) and not t["proposals"] for t in native["turns"]
-            )
     print(
         f"JSONL / Responses matched in {sessions} paired sessions, {turns} turns per protocol"
     )
-    print(f"{empty} empty turns with pending reads per protocol. Virtual time only.")
 
 
 def main(argv=None):
@@ -268,22 +252,9 @@ def main(argv=None):
         action="store_true",
         help="pair JSONL and Responses on E0/E3",
     )
-    mode.add_argument(
-        "--sweep", action="store_true", help="vary only scripted turn time"
-    )
     args = parser.parse_args(argv)
     if args.compare_protocols:
         compare_protocols()
-        return
-    if args.sweep:
-        print("turn_ms case B_ms D_ms saved_ms")
-        for duration in (100, 250, 500, 1000, 2000, 4000):
-            for name in ("serial", "fork", "two_chains", "unnecessary"):
-                b, d = (exercise(name, p, turn_ms=duration) for p in ("B", "D"))
-                if not b["correct"] or not d["correct"]:
-                    raise ValueError(f"failed sweep {name}")
-                x, y = b["elapsed_ms"], d["elapsed_ms"]
-                print(duration, name, x, y, x - y)
         return
     dest = args.save or args.verify
     if args.save:

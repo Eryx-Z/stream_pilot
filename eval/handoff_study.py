@@ -48,7 +48,6 @@ def prepare(suite):
             "protocol_e1",
             "architecture",
             "architecture_plan",
-            "architecture_trial",
             "stream_audit",
             "vllm_sample",
             "eryx_evidence",
@@ -59,11 +58,7 @@ def prepare(suite):
         problems, tasks = inputs(ROOT / "asynctool")
         population = cohort(problems)
         e1, e2 = (design(population, stage) for stage in ("e1", "e2"))
-        for plan in (e1, e2):
-            path = DEFAULT / (plan["stage"] + ".json")
-            seal(path, plan)
-            files.append(path)
-        files.append(CONTRACTS)
+        files.extend([DEFAULT / "e1.json", DEFAULT / "e2.json", CONTRACTS])
         names = disjoint(e1, e2)
         if len(set(names)) != 74:
             raise ValueError("unexpected transfer cohort")
