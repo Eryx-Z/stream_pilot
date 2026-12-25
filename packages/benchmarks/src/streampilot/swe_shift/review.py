@@ -109,11 +109,11 @@ class Review:
         before = self.plan.bound
         self.plan.install(nodes)
         self.invalidated = sorted(before - self.plan.bound)
-        self._bind("work", sorted(self.files))
+        self._bind("work")
 
-    def _bind(self, name: str, value: object) -> None:
+    def _bind(self, name: str) -> None:
         if name in self.plan.ready:
-            self.plan.accept(self.plan.dispatch(name), value)
+            self.plan.accept(self.plan.dispatch(name))
 
     def _read(self, query: str | None) -> dict | None:
         if not query:
@@ -236,7 +236,7 @@ class Review:
                 self.check += 1
                 self._install()
             else:
-                self._bind("verify", text)
+                self._bind("verify")
         if kind not in ("query_state", "invoke_state"):
             return
         if kind == "invoke_state":
@@ -268,7 +268,7 @@ class Review:
                     self._install()
                 self.origin_id = request_id
                 self.requested = result["requested"]
-            self._bind("origin", result)
+            self._bind("origin")
         elif query in (self.inspect, self.refresh) and "payload" in result:
             if query == self.inspect:
                 self.initial_id = request_id
@@ -277,9 +277,9 @@ class Review:
                 self._install()
             self.expected_id = sent_id
             self.receipt = result
-            self._bind("inspect", result)
+            self._bind("inspect")
         if self._fresh():
-            self._bind("fresh", self.receipt)
+            self._bind("fresh")
 
     def advice(self) -> Advice:
         if not self.epoch:

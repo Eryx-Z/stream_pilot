@@ -109,7 +109,7 @@ class StreamPilot:
             if (
                 tool["id"] != sent["id"]
                 or tool["function name"] != _invocation(sent)
-                or not self.plan.accept(ticket, tool["response"])
+                or not self.plan.accept(ticket)
             ):
                 raise ValueError("工具回执与待处理调用不匹配")
             if self.version != 1:
