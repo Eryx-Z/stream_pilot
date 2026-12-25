@@ -5,13 +5,9 @@ receipt for an operation, never a permit to execute it or proof of task success.
 """
 
 from collections.abc import Iterable
-from copy import deepcopy
 from dataclasses import KW_ONLY, dataclass, field
 
-from streampilot.core import actions, results
-from streampilot.core.journal import digest
-
-from ._stamp import stamp
+from streampilot._json import digest
 
 
 @dataclass(frozen=True)
@@ -29,17 +25,17 @@ class Ticket:
 
 
 class EvidencePlan:
-    """Reuse the planner's generation stamps and the coordinator's binding rule."""
+    """A changed step invalidates its tickets and all dependent steps."""
 
     def __init__(self) -> None:
-        self._nodes: dict[str, dict] = {}
-        self._generations: dict[str, int] = {}
+        self._nodes: dict[str, tuple[tuple[str, ...], str, str]] = {}
         self._bound: dict[str, str] = {}
-        self._pending: dict[str, tuple[Ticket, dict]] = {}
+        self._pending: dict[str, Ticket] = {}
 
     def install(self, steps: Iterable[Step]) -> dict[str, str]:
         """Replace the plan in topological order, retaining unaffected work."""
         nodes = {}
+        changed = {}
         for step in steps:
             name = step.node_id
             if not isinstance(name, str) or not name or name in nodes:
@@ -49,18 +45,19 @@ class EvidencePlan:
                 or not set(step.deps) <= nodes.keys()
             ):
                 raise ValueError("依赖应互不重复且已在计划中列出")
-            nodes[name] = {
-                "node_id": name,
-                "params": {"operation": deepcopy(step.params)},
-                "deps": list(step.deps),
-                "read_set": dict(step.read_set),
-                "effect_class": "compute",
-            }
-        generations = self._generations.copy()
-        changed = stamp(
-            list(nodes.values()), list(self._nodes.values()), generations, set()
-        )
-        self._nodes, self._generations = nodes, generations
+            spec = step.deps, digest(step.read_set), digest(step.params)
+            old = self._nodes.get(name)
+            if old is None:
+                changed[name] = "ADDED"
+            elif old[0] != step.deps:
+                changed[name] = "DEPENDENCY_CHANGED"
+            elif old[1] != spec[1]:
+                changed[name] = "RESOURCE_CHANGED"
+            elif old != spec or any(dep in changed for dep in step.deps):
+                changed[name] = "INPUT_CHANGED"
+            nodes[name] = spec
+        changed.update(dict.fromkeys(self._nodes.keys() - nodes.keys(), "REMOVED"))
+        self._nodes = nodes
         for name in changed:
             self._bound.pop(name, None)
             self._pending.pop(name, None)
@@ -70,10 +67,10 @@ class EvidencePlan:
     def ready(self) -> tuple[str, ...]:
         return tuple(
             name
-            for name, node in self._nodes.items()
+            for name, (deps, _, _) in self._nodes.items()
             if name not in self._pending
             and name not in self._bound
-            and all(dep in self._bound for dep in node["deps"])
+            and all(dep in self._bound for dep in deps)
         )
 
     @property
@@ -87,18 +84,14 @@ class EvidencePlan:
     def dispatch(self, node_id: str) -> Ticket:
         if node_id not in self.ready:
             raise ValueError("节点尚不可调度")
-        node = self._nodes[node_id]
         ticket = Ticket(node_id)
-        self._pending[node_id] = (ticket, actions.input_evidence(node, self._bound))
+        self._pending[node_id] = ticket
         return ticket
 
     def accept(self, ticket: Ticket, value: object) -> bool:
         """Bind a visible result once. Late callbacks cannot consume a newer ticket."""
         name = ticket.node_id
-        sent = self._pending.get(name)
-        if not sent or ticket is not sent[0]:
-            return False
-        if not results.matches(self._nodes[name], sent[1], self._bound):
+        if ticket is not self._pending.get(name):
             return False
         self._bound[name] = digest(value)
         del self._pending[name]

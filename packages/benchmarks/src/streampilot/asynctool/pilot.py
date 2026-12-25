@@ -108,7 +108,9 @@ class _Executor:
             target=target,
             config_hash=self.manifest_id,
         )
-        sent = self.c.dispatch(self.c.issue(run, "send"), self.box.send)
+        sent = self.c.dispatch(
+            self.c.claim_write(run, ttl_ns=5_000_000_000), self.box.send
+        )
         if sent["type"] != "write.sent":
             raise ValueError("unapproved kernel delivery")
         check = self.c.reconcile(run, sent["operation_id"], self.box)
