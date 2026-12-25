@@ -5,7 +5,7 @@ import math
 import re
 from collections import deque
 
-from streampilot.core.journal import digest
+from streampilot._json import digest
 from streampilot.planning.online import EvidencePlan, Step, Ticket
 
 from .agent import (

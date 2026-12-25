@@ -12,7 +12,7 @@ from statistics import fmean
 from tempfile import TemporaryDirectory
 
 from streampilot.benchmarks import ROOT, SOURCES, verify_source
-from streampilot.core.journal import digest
+from streampilot._json import digest
 
 from .__main__ import load_tasks, write
 from .agent import OPTIONS, Local, OutputLimit, _unique

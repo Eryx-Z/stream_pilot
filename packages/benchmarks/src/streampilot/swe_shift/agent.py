@@ -6,7 +6,7 @@ from copy import deepcopy
 from swe_shift.agents.reference import OpenAIReferenceAgent, OpenAIReferenceAgentFactory
 from swe_shift.errors import AgentProtocolError
 
-from streampilot.core.journal import digest
+from streampilot._json import digest
 
 from .manifest import PILOT_ID
 from .review import Review

@@ -10,7 +10,7 @@ from pathlib import Path
 import streampilot
 from streampilot._identity import code_identity
 from streampilot.benchmarks import ROOT, SOURCES, verify_source
-from streampilot.core.journal import digest, encode
+from streampilot._json import digest, encode
 from streampilot.providers.streaming import QWEN4
 
 from .agent import OPTIONS, _unique

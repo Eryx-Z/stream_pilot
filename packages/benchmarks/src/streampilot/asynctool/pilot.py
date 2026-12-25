@@ -7,7 +7,7 @@ from time import monotonic
 from types import SimpleNamespace
 
 from streampilot.core import Coordinator
-from streampilot.core.journal import digest, encode
+from streampilot._json import digest, encode
 from streampilot.execution.inbox import Inbox, authorize
 from streampilot.planning.progress import Receipt
 from streampilot.planning.requirements import Goal, StepSpec, derive_requirements

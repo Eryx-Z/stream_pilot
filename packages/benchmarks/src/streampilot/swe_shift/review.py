@@ -4,7 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from streampilot.core.journal import digest, encode
+from streampilot._json import digest, encode
 from streampilot.planning.online import EvidencePlan, Step
 
 

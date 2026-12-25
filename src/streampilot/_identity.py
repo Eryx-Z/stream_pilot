@@ -9,7 +9,7 @@ from pathlib import Path
 
 import streampilot
 
-from .core.journal import digest
+from ._json import digest
 
 
 def _git(project: Path, *args: str) -> str:

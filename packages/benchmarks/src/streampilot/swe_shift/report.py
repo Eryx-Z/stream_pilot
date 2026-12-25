@@ -5,7 +5,7 @@ from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 
-from streampilot.core.journal import digest, encode
+from streampilot._json import digest, encode
 
 from .manifest import ARMS, MODEL_AGENTS, PILOT_ID, read, selection
 

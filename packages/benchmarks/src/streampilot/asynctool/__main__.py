@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from streampilot.benchmarks import PILOT_SHA256, ROOT, verify_source
-from streampilot.core.journal import digest
+from streampilot._json import digest
 from streampilot.providers import endpoints
 
 from .agent import MODELS, OPTIONS, Local

@@ -7,7 +7,7 @@ import math
 from collections import Counter
 from itertools import zip_longest
 
-from streampilot.core.journal import digest, encode
+from streampilot._json import digest, encode
 
 from .agent import DONE, _unique
 from .paired import assignments, save

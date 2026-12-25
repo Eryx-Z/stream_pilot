@@ -8,7 +8,7 @@ import json
 import re
 from copy import deepcopy
 
-from streampilot.core.journal import digest
+from streampilot._json import digest
 from streampilot.execution.decisions import Limits, decide
 from streampilot.planning.progress import Snapshot, Ticket, assess_all
 from streampilot.planning.requirements import Plan

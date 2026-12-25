@@ -3,7 +3,7 @@
 import json
 from collections import Counter
 
-from streampilot.core.journal import digest, encode
+from streampilot._json import digest, encode
 
 from .agent import _unique
 from .policy import _invocation

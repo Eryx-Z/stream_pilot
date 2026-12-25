@@ -4,7 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from streampilot.core.journal import digest
+from streampilot._json import digest
 from streampilot.providers import endpoints
 
 FAMILIES = ("F10", "F11")
