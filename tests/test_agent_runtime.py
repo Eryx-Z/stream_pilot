@@ -784,6 +784,9 @@ async def test_tool_timeout_signals_before_the_physical_slot_is_released():
     runtime = agent(model, read, concurrency=1, limits=Limits(read_timeout_s=0.03))
     result = await runtime.run("next", timeout=0.5)
     assert result.text == "ok" and started == [{}, {"second": True}]
+    assert [r.error for r in result.receipts] == ["TIMEOUT", None]
+    assert kinds(result).index("tool.timeout") < kinds(result).index("tool.retired")
+    replay_trace(dump_trace(result))
 
 
 @pytest.mark.parametrize("boundary", ["authorize", "verify"])
