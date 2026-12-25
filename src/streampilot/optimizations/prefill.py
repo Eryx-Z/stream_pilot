@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from streampilot.agent.context import _LIMIT, receipt_line
 from streampilot.agent.jsonl import JsonlProtocol
-from streampilot.agent.protocol import Receipt, Turn
+from streampilot.agent.protocol import Receipt
 from streampilot.agent.vllm import VllmChat
 
 from ._vllm import warm
@@ -45,7 +45,6 @@ class AsyncPrefill:
         # JSONL adapter remains the only writer of the formal input history.
         messages = []
         counts = {}
-        seen = 0
 
         def chat(prompt):
             nonlocal messages
@@ -57,14 +56,8 @@ class AsyncPrefill:
             chat, tools, instructions=instructions, write=None
         )
 
-        def run(turn: Turn):
-            nonlocal seen
-            seen = len(turn.receipts)
-            return generate(turn)
-
-        async def on_read_wait(receipts: tuple[Receipt, ...]):
-            new = receipts[seen:]
-            if not new or any(r.error is not None for r in new):
+        async def on_read_wait(new: tuple[Receipt, ...]):
+            if any(r.error is not None for r in new):
                 self.stats.skipped += 1
                 return
             try:
@@ -98,5 +91,5 @@ class AsyncPrefill:
             except Exception:  # noqa: BLE001 - Optional provider calls cannot fail the turn.
                 self.stats.failed += 1
 
-        run.on_read_wait = on_read_wait
-        return run
+        generate.on_read_wait = on_read_wait
+        return generate

@@ -613,8 +613,9 @@ class AgentRuntime:
             self._log(phase + ".end", detail=reason, revision=start.revision)
 
     async def _drive(self):
-        observe = getattr(self._model, "on_read_wait", None)
         observer = None
+        start = 0
+        observe = getattr(self._model, "on_read_wait", None)
         while self._loop.time() < self._deadline:
             if not self._settling:
                 if self._state.cancelled:
@@ -631,10 +632,13 @@ class AgentRuntime:
                 if observer is not None:
                     observer.cancel()
                     observer = None
+                start = len(self._receipts)
                 result = self._infer()
+                if self._state.requests >= self._limits.max_requests:
+                    observe = None
             else:
-                if idle and observe and observer is None and self._state.input_seq:
-                    receipts = deepcopy(tuple(self._receipts))
+                if idle and observe and observer is None and len(self._receipts) > start:
+                    receipts = deepcopy(tuple(self._receipts[start:]))
                     observer = asyncio.create_task(observe(receipts))
                     self._track_cleanup(observer)
                 item = await self._wait()

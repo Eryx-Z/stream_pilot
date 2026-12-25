@@ -7,7 +7,7 @@ import pytest
 from model_context import records
 from test_providers import chat, packet, service
 
-from streampilot import Agent, JsonlProtocol, ReadTool, VllmChat
+from streampilot import Agent, JsonlProtocol, Limits, ReadTool, VllmChat
 from streampilot.agent import dump_trace, replay_trace
 from streampilot.optimizations import prefill
 from streampilot.optimizations.prefill import AsyncPrefill
@@ -220,3 +220,71 @@ def test_protocol_requires_supported_backend_and_bypasses_dedicated_writes():
         write={"name": "send"},
     )
     assert not hasattr(bound, "on_read_wait")
+
+
+@pytest.mark.parametrize("case", ["denied", "last-request", "single"])
+async def test_no_speculative_request_for_ineligible_reads(monkeypatch, case):
+    release = asyncio.Event()
+    calls = []
+    fake_chat(monkeypatch, READ if case == "single" else BATCH)
+
+    async def unexpected(*args, **kwargs):
+        calls.append(args)
+
+    monkeypatch.setattr(prefill, "warm", unexpected)
+    agent = Agent(
+        VllmChat("http://127.0.0.1:9123/v1"),
+        tools(release, allow=case != "denied"),
+        limits=Limits(max_requests=1 if case == "last-request" else 2),
+        protocol=AsyncPrefill(),
+        verify=lambda *_: True,
+    )
+    async with agent.start("go", timeout=2) as session:
+        async for event in session.events():
+            if event.kind == "idle.start":
+                release.set()
+        result = await session.result()
+    assert result.reason == (
+        "INFERENCE_LIMIT" if case == "last-request" else "VERIFIED"
+    )
+    assert not calls
+
+
+async def test_multiple_batches_only_preheat_new_receipts(monkeypatch):
+    previews, inputs = [], []
+    release = asyncio.Event()
+
+    async def stream(model, messages, *, counts):
+        inputs.append(messages[1]["content"])
+        counts["input_tokens"] = 42
+        release.clear()
+        yield BATCH if len(inputs) <= 2 else END
+
+    async def warm(model, preview, probe, **options):
+        previews.append(preview[1]["content"])
+        release.set()
+        return 80
+
+    monkeypatch.setattr(VllmChat, "__call__", stream)
+    monkeypatch.setattr(prefill, "warm", warm)
+
+    async def read(call):
+        if call.name == "slow":
+            await release.wait()
+        return call.name
+
+    agent = Agent(
+        VllmChat("http://127.0.0.1:9123/v1"),
+        {
+            name: ReadTool(read, lambda *_: True, allow_repeated=True)
+            for name in ("fast", "slow")
+        },
+        protocol=AsyncPrefill(),
+        verify=lambda *_: True,
+    )
+    result = await agent.start("go", timeout=2).result()
+    assert result.text == "ok" and len(previews) == 2
+    for i, preview in enumerate(previews):
+        assert preview.startswith(inputs[i] + "\n")
+        assert inputs[i + 1].startswith(preview + "\n")
+        assert len(records(preview)) == 2 * i + 2
