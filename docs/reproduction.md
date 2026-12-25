@@ -26,7 +26,7 @@ uv sync --locked
 
 主线不再提供财报发行包及其 HTTP 服务、计划、工作簿发布和报告复算命令。使用旧环境时，建议用 `uv sync --locked` 同步依赖，避免混装旧扩展。保留的 Web 演示只使用内存中的 Agent 和模拟读取。
 
-**SDK 迁移。** 删除传给构造器的 `context_mode`、`async_prefill`、`wake_on_partial`、`partial_grace_s`、`block_tokens` 和 `local_token_count`。用 `agent.start` 启动会话，用 `session.events()` 观察事件。模型每轮看到当前快照，工具仍可提前并发执行。快照和 `Turn` 不再有 `pending`，不再生成 `in_progress` 任务状态。旧请求哈希不可直接与新快照比较。Pi 接入需移除 `prefill` 选项。
+**SDK 迁移。** 删除传给构造器的 `context_mode`、`async_prefill`、`wake_on_partial`、`partial_grace_s`、`block_tokens` 和 `local_token_count`。用 `agent.start` 启动会话，用 `session.events()` 观察事件。JSONL 和 Native 统一使用[追加输入](event-runtime.md#追加输入)，不再生成 `pending` 和 `in_progress`。vLLM 预热改用独立的 [AsyncPrefill](event-runtime.md#异步预热) 协议。复核旧请求哈希请使用采集时的代码，切换 Append 前的版本为 `e0d7c38`。Pi 接入需移除 `prefill` 选项。
 
 **回放与恢复。** 普通 `streampilot.events.v1` 轨迹仍可读取。含 `evidence.*`、部分唤醒或在途读取期间启动下一轮推理的旧轨迹会被拒绝。请在冻结版复核，保留原始文件。旧库的未决写入仍可[对账](runtime.md)，旧计划无法取得新授权。
 
