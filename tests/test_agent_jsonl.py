@@ -1,9 +1,10 @@
 """Public turn data and the default streaming chat protocol."""
 
-import json
 from dataclasses import replace
 
 import pytest
+from model_context import records
+from streampilot.agent.context import AppendContext, catalog
 
 from streampilot.agent.jsonl import JsonlProtocol
 from streampilot.agent.protocol import (
@@ -16,42 +17,49 @@ from streampilot.agent.protocol import (
     Turn,
     WriteOutcome,
 )
-from streampilot.agent.snapshot import catalog, snapshot
 
 INITIAL = Turn(1, "m1", 1, ("Ω",), (), ())
 
 
-def test_snapshot_includes_only_public_inputs_and_detaches_read_data():
+def test_context_includes_only_public_inputs_and_detaches_read_data():
     read = Receipt("a", ToolCall("get", {"key": 1}), {"items": [2]})
     turn = replace(
         INITIAL,
         revision=2,
         messages=("Ω", "edit", "reply"),
         amendments=("edit",),
-        clarifications=(Clarification(9, "unit?", "reply"),),
+        clarifications=(Clarification(9, "unit?", "reply", after_amendments=1),),
         receipts=(Receipt("c", ToolCall("probe"), error="DENIED"), read),
     )
-    data = snapshot(turn)
-    assert data == {
-        "goal": "Ω",
-        "amendments": ["edit"],
-        "clarifications": [{"question": "unit?", "reply": "reply"}],
-        "receipts": [
-            {
+    data = records(AppendContext().append(turn))
+    assert data == [
+        {"goal": "Ω"},
+        {"amendment": "edit"},
+        {
+            "clarification": {
+                "question": "unit?",
+                "reply": "reply",
+                "after_amendments": 1,
+            }
+        },
+        {
+            "receipt": {
                 "call_id": "c",
                 "call": {"name": "probe", "arguments": {}},
                 "value": None,
                 "error": "DENIED",
-            },
-            {
+            }
+        },
+        {
+            "receipt": {
                 "call_id": "a",
                 "call": {"name": "get", "arguments": {"key": 1}},
                 "value": {"items": [2]},
                 "error": None,
-            },
-        ],
-    }
-    data["receipts"][1]["value"]["items"].clear()
+            }
+        },
+    ]
+    data[-1]["receipt"]["value"]["items"].clear()
     assert read.value == {"items": [2]}
 
 
@@ -99,9 +107,8 @@ async def test_jsonl_rebuilds_prompt_for_available_confirmed_and_withdrawn_actio
         assert [part async for part in generate(turn)] == [Text("ok"), Finish()]
     first, confirmed, revised = seen
     assert [m["role"] for m in first] == ["system", "user"]
-    assert first[1]["content"] == (
-        '{"amendments": [], "clarifications": [], "goal": "Ω", "receipts": []}'
-    )
+    assert first[1]["content"] == '{"goal": "Ω"}'
+    assert revised[1] == first[1]
     base = revised[0]["content"]
     assert base.endswith("\nTools\n[]\nApplication instructions\nKeep it short.")
     assert first[0]["content"].startswith(base)
@@ -110,7 +117,7 @@ async def test_jsonl_rebuilds_prompt_for_available_confirmed_and_withdrawn_actio
     )
     assert "Approved delivery" not in base + confirmed[0]["content"]
     assert "no longer callable" in confirmed[0]["content"]
-    assert json.loads(confirmed[1]["content"])["write"] == {
+    assert records(confirmed[1]["content"])[-1]["write"] == {
         "name": "send",
         "call_id": "a",
         "state": "APPLIED",

@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import pytest
+from model_context import receipts, records
 from test_agent_responses import call, completed, done, message
 
 from streampilot.agent import (
@@ -70,10 +71,8 @@ async def test_execution_preserves_key_order_inside_tool_arguments(protocol):
 
     async def model(request):
         native = isinstance(protocol, NativeProtocol)
-        state = json.loads(
-            request["input"][0]["content"] if native else request[1]["content"]
-        )
-        if state["receipts"]:
+        item = request["input"][0] if native else request[1]
+        if receipts(item["content"]):
             yield (
                 completed(message("ok"))
                 if native
@@ -100,9 +99,9 @@ async def test_execution_preserves_key_order_inside_tool_arguments(protocol):
     assert result.reason == "VERIFIED"
 
 
-async def test_both_protocols_stream_concurrent_reads_then_send_the_same_snapshot():
+async def test_both_protocols_stream_concurrent_reads_then_send_the_same_context():
     async def exercise(protocol):
-        snapshots = []
+        prompts = []
         fast = asyncio.Event()
         slow = asyncio.Event()
 
@@ -121,9 +120,8 @@ async def test_both_protocols_stream_concurrent_reads_then_send_the_same_snapsho
             content = (
                 request["input"][0]["content"] if native else request[1]["content"]
             )
-            snapshots.append(content)
-            state = json.loads(content)
-            if state["receipts"]:
+            prompts.append(content)
+            if receipts(content):
                 yield (
                     completed(message("ok"))
                     if native
@@ -162,12 +160,15 @@ async def test_both_protocols_stream_concurrent_reads_then_send_the_same_snapsho
             limits=Limits(max_requests=2),
         )
         result = await agent.start("goal", timeout=2).result()
-        assert result.text == "ok" and len(snapshots) == 2
-        state = json.loads(snapshots[1])
-        assert "pending" not in state
-        assert [r["call_id"] for r in state["receipts"]] == ["m1.t2", "m1.t1"]
+        assert result.text == "ok" and len(prompts) == 2
+        goal, fast_read, slow_read = records(prompts[1])
+        assert goal == {"goal": "goal"}
+        assert [line["receipt"]["call_id"] for line in (fast_read, slow_read)] == [
+            "m1.t2",
+            "m1.t1",
+        ]
         trace = [(e.kind, e.source, e.detail) for e in replay_trace(dump_trace(result))]
-        return snapshots, result.receipts, trace
+        return prompts, result.receipts, trace
 
     assert await exercise(JsonlProtocol()) == await exercise(NativeProtocol())
 
@@ -175,15 +176,15 @@ async def test_both_protocols_stream_concurrent_reads_then_send_the_same_snapsho
 @pytest.mark.parametrize("phase", [None, "commentary"])
 async def test_native_read_preface_is_private_and_does_not_delay_dispatch(phase):
     started = asyncio.Event()
-    snapshots = []
+    prompts = []
 
     async def read(request):
         started.set()
         return request.arguments["key"]
 
     async def model(request):
-        snapshots.append(request["input"][0]["content"])
-        if len(snapshots) == 1:
+        prompts.append(request["input"][0]["content"])
+        if len(prompts) == 1:
             note = message("private preface", phase=phase)
             yield done(note)
             yield done(call(), 1)
@@ -199,8 +200,8 @@ async def test_native_read_preface_is_private_and_does_not_delay_dispatch(phase)
         verify=lambda turn, text: text == "answer" and turn.receipts[0].value == "Ω",
     )
     result = await worker.start("goal", timeout=2).result()
-    assert result.text == "answer" and len(snapshots) == 2
-    assert "private preface" not in str(snapshots) + dump_trace(result)
+    assert result.text == "answer" and len(prompts) == 2
+    assert "private preface" not in str(prompts) + dump_trace(result)
     assert [r.call_id for r in result.receipts] == ["m1.t1"]
 
 
@@ -259,12 +260,12 @@ async def test_native_request_is_detached_and_runtime_still_checks_permissions(p
     ]
     (item,) = request["input"]
     assert item["role"] == "user"
-    (receipt,) = json.loads(item["content"])["receipts"]
+    (receipt,) = receipts(item["content"])
     assert receipt["error"] == "DENIED" and receipt["call_id"] == "m1.t1"
     assert "fc_a" not in str(request)
 
 
-async def test_native_question_is_a_control_and_reply_is_in_the_next_snapshot():
+async def test_native_question_is_a_control_and_reply_is_in_the_next_prompt():
     seen = []
 
     async def model(request):
@@ -284,8 +285,10 @@ async def test_native_question_is_a_control_and_reply_is_in_the_next_snapshot():
         result = await session.result()
     assert result.text == "B" and not result.receipts
     assert seen[0]["tools"][0]["name"] == "ask_user"
-    state = json.loads(seen[1]["input"][0]["content"])
-    assert state["clarifications"] == [{"question": "Which one?", "reply": "B"}]
+    assert records(seen[1]["input"][0]["content"]) == [
+        {"goal": "pick"},
+        {"clarification": {"question": "Which one?", "reply": "B"}},
+    ]
     assert not any(e.kind.startswith("tool.") for e in result.events)
 
 
@@ -354,9 +357,9 @@ async def test_revise_closes_the_old_native_stream_and_drops_all_old_items():
     goals = []
 
     async def model(request):
-        state = json.loads(request["input"][0]["content"])
-        goals.append(state["goal"])
-        if state["goal"] == "old":
+        (goal,) = records(request["input"][0]["content"])
+        goals.append(goal["goal"])
+        if goal["goal"] == "old":
             try:
                 yield done(message("old answer"))
                 started.set()
@@ -364,7 +367,6 @@ async def test_revise_closes_the_old_native_stream_and_drops_all_old_items():
             finally:
                 closed.set()
         else:
-            assert not state["receipts"]
             yield completed(message("new answer"))
 
     agent = Agent(model, {}, protocol=NativeProtocol(), verify=lambda *_: True)
@@ -381,7 +383,7 @@ async def test_native_amendment_keeps_answered_questions_and_previous_receipts()
     views = []
 
     async def model(request):
-        views.append(json.loads(request["input"][0]["content"]))
+        views.append(records(request["input"][0]["content"]))
         if len(views) == 1:
             yield completed(call())
         elif len(views) == 2:
@@ -410,9 +412,17 @@ async def test_native_amendment_keeps_answered_questions_and_previous_receipts()
                 session.amend("only morning")
         result = await session.result()
     assert result.text == "ok" and len(views) == 3
-    assert views[-1]["receipts"] == views[1]["receipts"]
-    assert views[-1]["previous_call_ids"] == ["m1.t1"]
-    assert views[-1]["clarifications"] == [
-        {"question": "Which day?", "reply": "Monday", "after_amendments": 1}
+    assert views[0] == [{"goal": "goal"}, {"amendment": "week"}]
+    assert views[1][:-1] == views[0]
+    assert views[1][-1]["receipt"]["call_id"] == "m1.t1"
+    assert views[-1] == views[1] + [
+        {
+            "clarification": {
+                "question": "Which day?",
+                "reply": "Monday",
+                "after_amendments": 1,
+            }
+        },
+        {"amendment": "only morning"},
     ]
     replay_trace(dump_trace(result))

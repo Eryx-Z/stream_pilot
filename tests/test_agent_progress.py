@@ -1,6 +1,8 @@
 """The application owns task scope, identity, acceptance and permissions."""
 
 import pytest
+from model_context import records
+from streampilot.agent.context import AppendContext
 
 from streampilot.agent import (
     AgentRuntime,
@@ -15,7 +17,6 @@ from streampilot.agent import (
     dump_trace,
     replay_trace,
 )
-from streampilot.agent.snapshot import snapshot
 
 
 def test_states_do_not_interpret_text_or_certify_receipts():
@@ -34,7 +35,7 @@ def test_states_do_not_interpret_text_or_certify_receipts():
         ),
         (),
     )
-    assert "progress" not in snapshot(turn)
+    assert all("progress" not in line for line in records(AppendContext().append(turn)))
     scope = TaskProgress(tuple("ABCDE"), lambda c: c.arguments["id"], ("F",), ("E",))
     assert scope.states(turn) == {
         "A": "has_receipts",
@@ -165,7 +166,6 @@ async def test_suppression_still_consumes_budget():
 
 
 async def test_native_progress_cannot_relabel_duplicate_as_success():
-    import json
 
     from test_agent_responses import call, completed, message
 
@@ -174,7 +174,7 @@ async def test_native_progress_cannot_relabel_duplicate_as_success():
     views = []
 
     async def model(request):
-        views.append(json.loads(request["input"][0]["content"]))
+        views.append(records(request["input"][0]["content"]))
         if len(views) < 3:
             yield completed(call())
         else:
@@ -195,9 +195,14 @@ async def test_native_progress_cannot_relabel_duplicate_as_success():
     async with agent.start("test") as session:
         result = await session.result()
     assert result.reason == "VERIFIED"
-    assert [v["progress"]["tasks"]["a"] for v in views] == [
+    latest = [
+        next(line["progress"] for line in reversed(v) if "progress" in line)
+        for v in views
+    ]
+    assert [p["tasks"]["a"] for p in latest] == [
         "not_started",
         "has_receipts",
         "has_receipts",
     ]
-    assert views[2]["receipts"][-1]["error"] == "DUPLICATE"
+    reads = [line["receipt"] for line in views[2] if "receipt" in line]
+    assert reads[-1]["error"] == "DUPLICATE"

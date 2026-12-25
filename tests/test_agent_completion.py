@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from model_context import records
 from test_agent_responses import call, completed, message
 from test_read_contracts import END, proposal, scripted
 
@@ -25,8 +26,8 @@ async def test_public_step_feedback_once_then_fresh_verification(native):
     views, verified = [], []
 
     async def model(request):
-        snapshot = request["input"][0] if native else request[1]
-        views.append(json.loads(snapshot["content"]))
+        item = request["input"][0] if native else request[1]
+        views.append(records(item["content"]))
         if len(views) == 2:
             yield completed(call()) if native else proposal("lookup", key="Ω")
         else:
@@ -52,8 +53,11 @@ async def test_public_step_feedback_once_then_fresh_verification(native):
     assert result.reason == "VERIFIED" and result.text == "ok"
     assert verified == [(None, "ok")]
     assert len(views) == 3
-    assert views[1]["finish_feedback"]["missing"] == ["fetch-record"]
-    assert all("finish_feedback" not in views[i] for i in (0, 2))
+    assert views[0] == [{"goal": "goal"}]
+    assert views[1][:-1] == views[0]
+    assert views[1][-1]["finish_feedback"]["missing"] == ["fetch-record"]
+    assert views[2][:-1] == views[1]
+    assert views[2][-1]["receipt"]["value"] == 42
     trace = dump_trace(result)
     assert "private draft" not in trace + json.dumps(views)
     assert "fetch-record" not in trace
@@ -152,7 +156,7 @@ async def test_required_reads_deduplicate_only_within_revision():
         return len(executed)
 
     async def model(request):
-        views.append(json.loads(request[1]["content"]))
+        views.append(records(request[1]["content"]))
         match len(views):
             case 1 | 4 | 5:
                 yield proposal("required") + proposal("optional")
@@ -178,9 +182,9 @@ async def test_required_reads_deduplicate_only_within_revision():
     async with agent.start("read both") as session:
         result = await session.result()
     assert result.reason == "VERIFIED"
-    assert views[2]["receipts"] == views[1]["receipts"]
-    assert views[2]["previous_call_ids"] == ["m1.t1", "m1.t2"]
-    assert views[3]["finish_feedback"]["missing"] == ["refresh"]
+    assert [line["receipt"]["call_id"] for line in views[1][1:]] == ["m1.t1", "m1.t2"]
+    assert views[2] == views[1] + [{"amendment": "keep both"}]
+    assert views[3][-1]["finish_feedback"]["missing"] == ["refresh"]
     assert executed == ["required", "optional"] * 2
     assert (
         sum(e.kind == "tool.duplicate" for e in replay_trace(dump_trace(result))) == 2
