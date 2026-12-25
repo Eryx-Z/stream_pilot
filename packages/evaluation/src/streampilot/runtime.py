@@ -5,7 +5,7 @@ import math
 import sqlite3
 import time
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -23,74 +23,6 @@ from .execution.signals import Checkpoint, immediate
 from .providers.replay import ReplayPlanner
 
 POLICIES = {"full_async", "full_batch", "patch_async", "patch_batch", "filter_only"}
-
-
-class _ReportCoordinator(Coordinator):
-    """HTTP records share the run journal and its single-writer gate."""
-
-    def prepare_serving(self) -> None:
-        """Only the HTTP server uses these auxiliary records."""
-        with self._j.gate() as j:
-            j.db.executescript("""
-                CREATE TABLE IF NOT EXISTS pending_attachments (
-                    run_id TEXT PRIMARY KEY REFERENCES runs,
-                    profile TEXT NOT NULL, replay_digest TEXT
-                );
-                CREATE TABLE IF NOT EXISTS control_times (
-                    run_id TEXT, seq INTEGER, clock_id TEXT NOT NULL,
-                    upper_ns INTEGER NOT NULL, PRIMARY KEY (run_id, seq),
-                    FOREIGN KEY (run_id, seq) REFERENCES events
-                );
-            """)
-
-    def pending_attachments(self) -> dict[str, Attachment]:
-        """A trial may reopen an HTTP directory. Never add tables to trial stores."""
-        with self._j.gate() as j:
-            if not j.db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_attachments'"
-            ).fetchone():
-                return {}
-            return {
-                run: Attachment(profile, replay)
-                for run, profile, replay in j.db.execute(
-                    "SELECT run_id,profile,replay_digest FROM pending_attachments"
-                )
-            }
-
-    def finish_attachment(self, run_id: str, attachment: Attachment) -> bool:
-        """Only an untouched creation can complete its first service binding."""
-        with self._j.edit(run_id) as (j, run):
-            if run_id in j.faults or run["status"] != "REPLANNING":
-                return False
-            deleted = j.db.execute(
-                """DELETE FROM pending_attachments
-                   WHERE run_id=?1 AND profile=?2 AND replay_digest IS ?3
-                     AND NOT EXISTS (SELECT 1 FROM events WHERE run_id=?1
-                         AND seq>1 AND type!='run.recovered')""",
-                (run_id, *attachment),
-            )
-            return deleted.rowcount == 1
-
-    def record_accept_upper(self, receipt: dict, upper_ns: int) -> None:
-        """A missing sample cannot undo a commit or prevent a confirmed stop."""
-        with self._j.gate(control=True) as j, suppress(sqlite3.Error, OSError):
-            j.db.execute(
-                """INSERT OR IGNORE INTO control_times
-                   SELECT run_id,seq,clock_id,:upper FROM events
-                   WHERE run_id=:run_id AND seq=:accepted_seq AND type='control.accepted'
-                     AND clock_id=:clock AND mono_ns<=:upper""",
-                {**receipt, "clock": j.clock_id, "upper": upper_ns},
-            )
-
-    def accept_times(self, run_id: str, after_seq: int) -> dict[int, int]:
-        with self._j.gate() as j:
-            return dict(
-                j.db.execute(
-                    """SELECT seq,upper_ns FROM control_times JOIN events
-                       USING(run_id,seq,clock_id) WHERE run_id=? AND seq>?""",
-                    (run_id, after_seq),
-                )
-            )
 
 
 class _Unattached(NamedTuple):
@@ -150,7 +82,7 @@ class Runtime:
                 "origin": self.fixture,
             }
         )
-        self.core = _ReportCoordinator(self.root, clock=clock)
+        self.core = Coordinator(self.root, clock=clock)
         self.sessions: dict[str, Session] = {}
         self._pending = self.core.run_ids()
         self._pending_http = self.core.pending_attachments() if self._pending else {}
