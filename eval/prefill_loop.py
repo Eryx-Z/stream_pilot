@@ -27,7 +27,7 @@ class _PrefillRuntime(_AdaptiveRuntime):
         super().__init__(*args, **kwargs)
         self._warm = warm
         self._include_history = include_history
-        self._preview = None
+        self._prefill_enabled = False  # The probe takes the place of SDK prefill.
         self._idle = None
 
     def _log(self, kind, source="", detail="", *, revision=None):
@@ -38,10 +38,6 @@ class _PrefillRuntime(_AdaptiveRuntime):
             self._inference_id = source
             self._seen = len(self._receipts)
             self._offered = -1 if self._include_history else self._seen
-        if kind == "inference.started" or kind.startswith(("user.", "run.")):
-            self._idle = None
-            if self._preview is not None and not self._preview.cancelling():
-                self._preview.cancel()
         elif kind == "idle.end":
             self._idle = None
         elif (
@@ -52,8 +48,8 @@ class _PrefillRuntime(_AdaptiveRuntime):
         ):
             # While busy, coalesce further arrivals into the latest idle view.
             self._idle = event
-            if self._preview is None or self._preview.done():
-                self._preview = asyncio.create_task(self._prefetch())
+            if self._warming is None or self._warming.done():
+                self._warming = asyncio.create_task(self._prefetch())
         return event
 
     async def _prefetch(self):
@@ -90,14 +86,6 @@ class _PrefillRuntime(_AdaptiveRuntime):
             except Exception:  # noqa: BLE001 - isolate the optional transport
                 logging.getLogger(__name__).warning("Discarding failed prefill")
 
-    async def _serve(self):
-        try:
-            return await super()._serve()
-        finally:
-            if self._preview is not None:
-                self._preview.cancel()
-                await asyncio.gather(self._preview, return_exceptions=True)
-
 
 def prefill_start(
     agent: Agent,
@@ -115,11 +103,12 @@ def prefill_start(
     """
     if warm is None:
         return adaptive_start(agent, message, timeout=timeout)
-    runtime = _PrefillRuntime(
-        agent.adapter(),
-        agent._tools,
+    return agent._start(
+        _PrefillRuntime,
+        message,
+        timeout,
+        None,
         warm=warm,
         include_history=include_history,
-        **(agent._options | {"wake_on_partial": True}),
+        wake_on_partial=True,
     )
-    return Session(runtime, message, timeout)
