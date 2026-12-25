@@ -140,6 +140,7 @@ class AgentRuntime:
         self._state.advance(event)
         self._events.append(event)
         self._changed.set()
+        return event
 
     async def listen(self) -> AsyncIterator[Event]:
         """Replay the trace then follow it live. No provisional answer is exposed."""
@@ -398,6 +399,10 @@ class AgentRuntime:
                 self._launch(turn, work)
 
     def _infer(self):
+        if self._state.input_seq is None:
+            return self._terminal("NO_PROGRESS")
+        if self._state.requests >= self._limits.max_requests:
+            return self._terminal("INFERENCE_LIMIT")
         self._cancel_prefill()
         turn = Turn(
             self._state.revision,
@@ -566,14 +571,15 @@ class AgentRuntime:
         turn, terminal = stream.turn, stream.terminal
         if terminal is None:
             return None
-        if self._state.input_seq is not None or self._pending:
-            if isinstance(terminal, Pending):
-                self._log("write.stale", terminal.call_id)
-            else:
-                self._log("finish.stale", turn.inference_id)
-            return None
+        stale = self._state.input_seq is not None or self._pending
         if isinstance(terminal, Pending):
+            if stale:
+                self._log("write.stale", terminal.call_id)
+                return
             return self._commit(stream, terminal)
+        if stale:
+            self._log("finish.stale", turn.inference_id)
+            return
         if not stream.text.strip():
             return self._terminal("EMPTY_TEXT")
         if not self._check_turn(turn):
@@ -581,13 +587,16 @@ class AgentRuntime:
         if isinstance(terminal, Text):
             self._log("question", turn.inference_id, stream.text)
             return None
-        if self._binding and self._state.revision == 1 and not self._write:
+        return self._finish(turn, stream.text)
+
+    def _finish(self, turn, text):
+        if self._binding and turn.revision == 1 and not self._write:
             return self._terminal("WRITE_REQUIRED")
-        verdict = self._decide(self._verify, turn, stream.text)
+        verdict = self._decide(self._verify, turn, text)
         if not self._check_turn(turn):
             return None
         if verdict is True:
-            return self._terminal("VERIFIED", stream.text)
+            return self._terminal("VERIFIED", text)
         if type(verdict) is Incomplete:
             # A rejected draft never becomes a user message or a successful read.
             missing = frozenset(verdict.missing)
@@ -601,22 +610,20 @@ class AgentRuntime:
     def _apply_user(self, kind, revision):
         if kind == "cancel":
             return None if self._settling else self._terminal("CANCELLED")
-        if revision == self._state.revision and kind in EDITS:
-            for task in self._running.values():
-                task.cancel()
-            # Release the inference slot now. Reads still count against
-            # the concurrency limit until the adapter actually exits.
-            if self._active:
-                turn = self._active.turn
-                self._active = None
-                task = self._running.pop(turn.inference_id)
-                self._retiring.add(task)
-                task.add_done_callback(self._retiring.discard)
-                self._log(
-                    "inference.discarded", turn.inference_id, revision=turn.revision
-                )
-            if self._write and not self._settling:
-                return self._terminal("WRITE_SUPERSEDED")
+        if kind not in EDITS or revision != self._state.revision:
+            return
+        for task in self._running.values():
+            task.cancel()
+        # Release the inference slot now. Reads count until the adapter exits.
+        if self._active:
+            turn = self._active.turn
+            self._active = None
+            task = self._running.pop(turn.inference_id)
+            self._retiring.add(task)
+            task.add_done_callback(self._retiring.discard)
+            self._log("inference.discarded", turn.inference_id, revision=turn.revision)
+        if self._write and not self._settling:
+            return self._terminal("WRITE_SUPERSEDED")
 
     def _apply(self, item: _Input):
         _, _, kind, rev, source, value = item
@@ -625,42 +632,42 @@ class AgentRuntime:
         if kind == "write.result":
             reason = self._take_write_result()
             return self._terminal(reason) if reason else None
-        # Higher-priority edits have already detached the old inference and
-        # removed its pending calls. Source IDs are unique across revisions.
-        stream = self._active
+        # Edits detach the old inference before any queued frame or EOF.
         if kind == "proposal":
-            if not stream or source != stream.turn.inference_id:
+            if source not in self._running:
                 self._credits.release()
-                return None
-            if self._loop.time() < stream.deadline:
+                return
+            if self._loop.time() < self._active.deadline:
                 return self._propose(value)
-            # A late suffix must invalidate even an already queued clean EOF.
+            # A late suffix invalidates even an already queued clean EOF.
             self._credits.release()
             kind = "timeout"
-        if kind == "timeout":
-            # Keep a timed-out worker's slot until its completion arrives.
-            if stream and source == stream.turn.inference_id:
-                kind = "inference.timeout"
-            elif pending := self._pending.get(source):
-                kind = "tool.timeout"
-                value = Receipt(source, pending.call, error="TIMEOUT")
-            else:
-                return None
-        elif self._running.pop(source, None) is None:
-            return None
-        if kind.startswith("inference."):
+        # A logical timeout leaves the physical slot occupied until completion.
+        if kind != "timeout" and self._running.pop(source, None) is None:
+            return
+        stream = self._active
+        if stream and stream.turn.inference_id == source:
             self._active = None
+            if kind == "timeout":
+                kind = "inference.timeout"
             self._log(kind, source)
             if kind == "inference.completed":
                 return self._eos(stream)
             return self._terminal(kind.upper().replace(".", "_"))
-        if self._pending.pop(source, None) is None:
-            self._log("tool.retired", source, revision=rev)
-        elif value is None:
-            self._log("tool.discarded", source, revision=rev)
-        else:
-            self._receipts.append(value)
-            self._log(kind, source)
+        self._apply_read(kind, source, rev, value)
+
+    def _apply_read(self, kind, source, revision, receipt):
+        work = self._pending.pop(source, None)
+        if work is None:
+            if kind != "timeout":
+                self._log("tool.retired", source, revision=revision)
+            return
+        if kind == "timeout":
+            kind = "tool.timeout"
+            receipt = Receipt(source, work.call, error="TIMEOUT")
+        if receipt is not None:
+            self._receipts.append(receipt)
+        self._log(kind, source, revision=revision)
 
     async def _partial_delay(self) -> float | None:
         # A pending snapshot can launch more reads, but can never commit a
@@ -690,8 +697,7 @@ class AgentRuntime:
         if wake_at < self._deadline:
             sources.append("partial")
         phase = "park" if self._active else "idle"
-        rev = self._state.revision
-        self._log(phase + ".start", detail=",".join(sources))
+        start = self._log(phase + ".start", detail=",".join(sources))
         reason = "cancelled"
         try:
             async with asyncio.timeout_at(wake_at):
@@ -702,7 +708,7 @@ class AgentRuntime:
             partial = wake_at < self._deadline and self._loop.time() < self._deadline
             reason = "partial" if partial else "deadline"
         finally:
-            self._log(phase + ".end", detail=reason, revision=rev)
+            self._log(phase + ".end", detail=reason, revision=start.revision)
 
     async def _drive(self):
         partial_at = None
@@ -714,38 +720,27 @@ class AgentRuntime:
             wake_at = self._deadline
             busy = self._active or self._state.question or self._settling
             if not busy and self._queue.empty():
-                ready = not self._pending
                 if self._pending and self._state.input_seq:
                     delay = await self._partial_delay()
                     if not self._queue.empty():
                         continue
                     if delay is not None:
                         # Further receipts do not restart the first eligible timer.
-                        now = self._loop.time()
-                        if partial_at is None:
-                            partial_at = now + delay
-                        ready = now >= partial_at
+                        partial_at = partial_at or self._loop.time() + delay
                         wake_at = min(wake_at, partial_at)
-                    if not ready and wake_at == self._deadline:
+                    if wake_at == self._deadline:
                         offered = self._offer_prefill(warm_from, offered)
-                if ready:
-                    if self._state.input_seq is None:
-                        return self._terminal("NO_PROGRESS")
-                    if self._state.requests >= self._limits.max_requests:
-                        return self._terminal("INFERENCE_LIMIT")
+                if not self._pending or wake_at <= self._loop.time():
                     partial_at = None
                     warm_from = offered = len(self._receipts)
-                    self._infer()
+                    if result := self._infer():
+                        return result
                     continue
             item = await self._wait(wake_at)
-            if self._loop.time() >= self._deadline or (
-                item is None and wake_at == self._deadline
-            ):
+            if self._loop.time() >= self._deadline:
                 break
             if item is not None and (result := self._apply(item)):
                 return result
-        await self._end_check()
-        return self._terminal("DEADLINE")
 
     async def run(self, message: str, *, timeout: float = 60) -> Result:
         """Run once. Park only with a live source and a finite wall deadline."""
@@ -767,15 +762,15 @@ class AgentRuntime:
 
     async def _serve(self) -> Result:
         try:
-            return await self._drive()
-        except asyncio.CancelledError:
             try:
-                await self._end_check()
+                result = await self._drive()
             finally:
-                self._terminal("CANCELLED")
+                await self._end_check()
+            return result or self._terminal("DEADLINE")
+        except asyncio.CancelledError:
+            self._terminal("CANCELLED")
             raise
         finally:
-            await self._end_check()
             self._closed = True
             self._changed.set()
             tasks = (*self._running.values(), *self._retiring)
