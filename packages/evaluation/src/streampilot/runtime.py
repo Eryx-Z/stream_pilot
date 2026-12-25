@@ -333,7 +333,7 @@ class Runtime:
             creation = self.core.prepare_create(request)
         initial = None
         if self._serving:
-            if prior := self.core.receipt(None, request):
+            if prior := creation.receipt():
                 run = prior["run_id"]
                 if pending := self._unattached.get(run):
                     initial = pending.initial

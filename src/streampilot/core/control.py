@@ -42,11 +42,11 @@ class ControlReleaseError(CoordinatorError):
         self.committed = committed
 
 
-def _validate(command: dict, run_id: str | None) -> str:
+def validate(command: dict, run_id: str | None) -> dict:
     if not isinstance(command, dict):
         raise CoordinatorError(422, "INVALID_INPUT", "控制事件必须是对象")
+    command = dict(command)
     if run_id is None:
-        kind = "create"
         fields = {"client_event_id", "goal_text", "policy", "fixture_id"}
         if "head_id" in command or "source_run_id" in command:
             fields.update(("source_run_id", "head_id"))
@@ -67,22 +67,23 @@ def _validate(command: dict, run_id: str | None) -> str:
         raise CoordinatorError(
             422, "INVALID_INPUT", "控制事件字段有误", {"run_id": run_id}
         )
-    return kind
+    return command
 
 
 def observation(value: dict | None) -> dict:
+    result = {
+        "notes_etag": "0",
+        "user_notes": {},
+        "resource_versions": {},
+        "focus": None,
+    }
     if value is None:
-        return {
-            "notes_etag": "0",
-            "user_notes": {},
-            "resource_versions": {},
-            "focus": None,
-        }
+        return result
     if not isinstance(value, dict) or not isinstance(
         value.get("resource_versions", {}), dict
     ):
         raise CoordinatorError(422, "INVALID_OBSERVATION", "资源快照无效")
-    result = {**observation(None), **value}
+    result.update(value)
     if (
         not isinstance(result["notes_etag"], str)
         or not result["notes_etag"]
@@ -156,28 +157,31 @@ def _prior(j: Journal, run_id: str | None, key: str, payload_hash: str) -> dict 
 
 def receipt(j: Journal, run_id: str | None, command: dict) -> dict | None:
     """Read committed receipts even when no service is available to observe."""
-    _validate(command, run_id)
+    payload_hash = digest(command)
     with j.gate(control=True):
-        return _prior(j, run_id, command["client_event_id"], digest(command))
+        return _prior(j, run_id, command["client_event_id"], payload_hash)
 
 
 class Creation:
     """Check source files off the event loop before synchronous registration."""
 
     def __init__(self, j: Journal, command: dict):
-        _validate(command, None)
-        self._j, self._command = j, dict(command)
+        self._j = j
+        self._command = command = validate(command, None)
         self.source_goal_hash = None
-        if "head_id" in command and receipt(j, None, command) is None:
+        if "head_id" in command and self.receipt() is None:
             _, self.source_goal_hash = publication.verified(
                 j, command["source_run_id"], command["head_id"]
             )
+
+    def receipt(self) -> dict | None:
+        return receipt(self._j, None, self._command)
 
     def register(
         self, *, observation: dict | None, attachment: Attachment | None
     ) -> dict:
         return accept(
-            self._j, None, self._command, observation, attachment=attachment
+            self._j, None, self._command, observation, self._j.clock(), attachment
         ).receipt
 
 
@@ -237,14 +241,8 @@ def _accept(
         **creation_fields,
     )
     seq = event["seq"]
-    receipt = dict(
-        **summary,
-        run_id=run_id,
-        epoch=run["epoch"],
-        plan_version=run["plan_version"],
-        dispatch_frozen=True,
-        accepted_seq=seq,
-    )
+    receipt = {k: event[k] for k in (*summary, "run_id", "epoch", "plan_version")}
+    receipt.update(dispatch_frozen=True, accepted_seq=seq)
     payload = encode(command)
     j.db.execute(
         "INSERT INTO commands VALUES(?,?,?,?,?,?,?,?)",
@@ -361,12 +359,10 @@ def accept(
     run_id: str | None,
     command: dict,
     observed: dict | None,
-    *,
+    t_in: int,
     attachment: Attachment | None = None,
 ) -> Acceptance:
-    t_in = j.clock()
-    kind = _validate(command, run_id)
-    command = dict(command)
+    kind = command.get("kind", "create")
     payload_hash = digest(command)
     with _control_transaction(j, run_id, kind, payload_hash) as write:
         result = _prior(j, run_id, command["client_event_id"], payload_hash)
@@ -390,10 +386,16 @@ def recover(j: Journal) -> None:
     # reconcile.started event still consumes one check from the inbox budget.
     with j.transaction():
         j.db.execute("UPDATE operations SET token=NULL WHERE token IS NOT NULL")
-    rows = j.db.execute("SELECT run_id,status FROM runs").fetchall()
+    # A clean stop has no workers to retire. Avoid reopening every historical run.
+    rows = j.db.execute(
+        """SELECT run_id,status FROM runs r WHERE status NOT IN (?,?,?)
+           OR (status='STOPPED' AND EXISTS (
+               SELECT 1 FROM attempts a WHERE a.run_id=r.run_id
+               AND a.effect_class!='write' AND a.status IN ('POSSIBLE','SENT','CANCELLING')
+           ))""",
+        tuple(TERMINAL),
+    ).fetchall()
     for run_id, previous in rows:
-        if previous in TERMINAL and previous != "STOPPED":
-            continue
         with j.transaction():
             run = j.run(run_id)
             if previous == "STOPPED":
