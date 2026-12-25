@@ -37,7 +37,7 @@ class ProposalProtocol:
 
     The callback already knows its tools and receives a private copy of the full
     Turn, including any write journal IDs. Do not forward
-    it to a provider. JsonlProtocol and NativeProtocol build public snapshots.
+    it to a provider. JsonlProtocol and NativeProtocol append public inputs.
     Configure instructions on the callback itself. This protocol builds no prompt.
     """
 

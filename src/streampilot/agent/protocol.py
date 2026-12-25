@@ -1,4 +1,4 @@
-"""Business-neutral proposals, input snapshots and tool results."""
+"""Business-neutral proposals, accepted inputs and tool results."""
 
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable

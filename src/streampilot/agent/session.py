@@ -9,6 +9,7 @@ from typing import Self
 
 from streampilot.execution.limits import Limits
 
+from .context import catalog
 from .jsonl import Chat, JsonlProtocol
 from .progress import TaskProgress
 from .protocol import (
@@ -21,7 +22,6 @@ from .protocol import (
     Turn,
 )
 from .runtime import AgentRuntime
-from .snapshot import catalog
 from .vllm import VllmChat
 from .writes import WriteTool
 
@@ -96,7 +96,7 @@ class Session:
         self._task = asyncio.create_task(runtime._serve())
 
     def revise(self, message: str) -> int:
-        """Replace the entire goal. The next snapshot starts with this message."""
+        """Replace the entire goal. History restarts with this message."""
         return self._runtime.revise(message)
 
     def amend(self, message: str) -> int:
