@@ -23,11 +23,12 @@ class VllmChat:
         ):
             raise ValueError("insufficient context_tokens")
 
-    def __call__(self, messages):
+    def __call__(self, messages, *, counts: dict[str, int] | None = None):
         return chat_text(
             messages,
             base_url=self.base_url,
             model=self.model,
             context_tokens=self.context_tokens,
             cache_salt=self._salt,
+            counts=counts,
         )

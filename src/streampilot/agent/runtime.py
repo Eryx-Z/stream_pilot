@@ -198,10 +198,13 @@ class AgentRuntime:
             turn = self._active.turn
             self._active = None
             task = self._running.pop(turn.inference_id)
-            self._retiring.add(task)
-            task.add_done_callback(self._retiring.discard)
+            self._track_cleanup(task)
             self._log("inference.discarded", turn.inference_id, revision=turn.revision)
         return self._state.revision
+
+    def _track_cleanup(self, task):
+        self._retiring.add(task)
+        task.add_done_callback(self._retiring.discard)
 
     def cancel(self) -> None:
         self._control()
@@ -610,6 +613,8 @@ class AgentRuntime:
             self._log(phase + ".end", detail=reason, revision=start.revision)
 
     async def _drive(self):
+        observe = getattr(self._model, "on_read_wait", None)
+        observer = None
         while self._loop.time() < self._deadline:
             if not self._settling:
                 if self._state.cancelled:
@@ -619,11 +624,19 @@ class AgentRuntime:
                 if self._write_error:
                     return self._terminal(self._write_error)
             self._dispatch()
-            if self._queue.empty() and not (
-                self._active or self._pending or self._state.question or self._settling
-            ):
+            idle = self._queue.empty() and not (
+                self._active or self._state.question or self._settling
+            )
+            if idle and not self._pending:
+                if observer is not None:
+                    observer.cancel()
+                    observer = None
                 result = self._infer()
             else:
+                if idle and observe and observer is None and self._state.input_seq:
+                    receipts = deepcopy(tuple(self._receipts))
+                    observer = asyncio.create_task(observe(receipts))
+                    self._track_cleanup(observer)
                 item = await self._wait()
                 if item is None or self._loop.time() >= self._deadline:
                     break

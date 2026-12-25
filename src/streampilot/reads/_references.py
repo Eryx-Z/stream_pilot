@@ -1,6 +1,7 @@
 """Expand an explicit read reference once, before dispatch and authorization."""
 
 from copy import deepcopy
+from functools import wraps
 
 from streampilot.agent.protocol import ToolCall, checked
 
@@ -15,7 +16,6 @@ class References:
 
     def __init__(self, protocol, steps):
         self.protocol = protocol
-        self.supports_append = getattr(protocol, "supports_append", False)
         self.links = []
         for step in steps.values():
             if step.into:
@@ -53,6 +53,7 @@ class References:
             instructions=instructions,
         )
 
+        @wraps(generate)
         async def run(turn):
             stream = generate(deepcopy(turn))
             try:

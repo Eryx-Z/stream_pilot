@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from functools import wraps
 
 from streampilot.agent import (
     JSON,
@@ -85,7 +86,7 @@ def _ready(step, steps, turn, call):
 
 @dataclass(frozen=True, slots=True)
 class _InvalidArguments(Receipt):
-    """Extra field only in the detached model snapshot of a malformed read."""
+    """Extra field only in the model input record of a malformed read."""
 
     argument_error: dict = field(kw_only=True)
 
@@ -93,7 +94,6 @@ class _InvalidArguments(Receipt):
 class _Feedback:
     def __init__(self, protocol, checks):
         self.protocol = protocol
-        self.supports_append = getattr(protocol, "supports_append", False)
         self.checks = checks
 
     def bind(self, model, tools, *, instructions, write):
@@ -113,6 +113,7 @@ class _Feedback:
                 )
             return r
 
+        @wraps(generate)
         def run(turn):
             return generate(replace(turn, receipts=tuple(map(explain, turn.receipts))))
 
