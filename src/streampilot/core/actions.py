@@ -90,10 +90,26 @@ def input_evidence(n: dict, bindings: dict[str, str]) -> dict:
     return snapshot
 
 
+def claim_write(j: Journal, run: dict, deadline: int) -> dict:
+    """A first claim needs exactly one node, including any retained reads."""
+    rows = j.db.execute(
+        """SELECT spec FROM nodes WHERE run_id=?1 AND plan_version=1
+           AND NOT EXISTS (SELECT 1 FROM permits WHERE run_id=?1) LIMIT 2""",
+        (run["run_id"],),
+    ).fetchall()
+    if run["epoch"] == run["plan_version"] == 1 and len(rows) == 1:
+        n = json.loads(rows[0][0])
+        if n["effect_class"] == "write" and effects.registered(n["operation"]):
+            return issue(j, run, n, deadline, dedicated=True)
+    raise CoordinatorError(
+        409, "WRITE_UNAVAILABLE", "需要独立且未使用的已授权写入", run
+    )
+
+
 def issue(
     j: Journal,
     run: dict,
-    node_id: str,
+    n: dict | None,
     deadline_ns: int | None,
     *,
     dedicated: bool = False,
@@ -102,7 +118,6 @@ def issue(
         type(deadline_ns) is not int or not 0 <= deadline_ns < 2**63
     ):
         raise CoordinatorError(422, "INVALID_INPUT", "截止时间应为非负纳秒整数", run)
-    n = node(j, run, node_id)
     if not active(j, run) or not n:
         raise CoordinatorError(409, "FROZEN", "当前计划未授权该动作", run)
     bindings = inputs(j, run)
@@ -125,14 +140,14 @@ def issue(
         if n.get("background"):
             permit["background"] = True
     if n["effect_class"] == "write":
-        if j.db.execute(
+        if dedicated:
+            permit["dedicated"] = True
+        elif j.db.execute(
             """SELECT 1 FROM permits WHERE run_id=?
                AND json_extract(envelope,'$.dedicated')=1 LIMIT 1""",
             (run["run_id"],),
         ).fetchone():
             raise CoordinatorError(409, "WRITE_UNAVAILABLE", "此写入已绑定会话", run)
-        if dedicated:
-            permit["dedicated"] = True
         op = n["operation"]
         if "contract" in op:
             permit["retry_after"] = effects.retry_after(j, run, op)
@@ -151,7 +166,7 @@ def issue(
         run,
         "action.ready",
         permit=permit,
-        node_id=node_id,
+        node_id=n["node_id"],
         action_id=permit["action_id"],
     )
     return permit

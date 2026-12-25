@@ -13,6 +13,21 @@ from streampilot.execution.operations import Readback
 from . import actions, conflicts, control, effects, plans, publication, results
 from .journal import CoordinatorError, Journal, digest, encode
 
+_METRIC_FIELDS = frozenset(
+    {"request_id", "call_id", "attempt_id", "completion_id", "artifact_digest"}
+    | {"node_id", "generation", "input_hash"}
+    | {"base_version", "through_rev", "request_epoch"}
+    | {"started_ns", "invoked_ns", "returned_ns", "first_token_ns", "completed_ns"}
+    | {"structured_ns", "delivered_ns", "delivery_wait_ns", "elapsed_ms", "queue_ms"}
+    | {"deadline_ns", "deadline_error", "run_timeout_phase", "retry_index"}
+    | {"strategy", "validation_errors", "fallback", "route", "route_reason", "upgrade"}
+    | {"reason_code", "error_code", "count"}
+    | {"provider", "model", "model_id", "revision"}
+    | {"prompt_hash", "wire_hash", "wire_sends", "wire_body_sha256"}
+    | {"reservation_id", "reserved_usd", "price_version", "cost", "cost_usd"}
+    | {"token_usage", "cached_tokens"}
+)
+
 
 class Coordinator:
     def __init__(
@@ -85,12 +100,13 @@ class Coordinator:
             run = j.run(run_id)
             if run_id in j.faults:
                 run["freeze_reason"] = "CONTROL_FAILED"
+            active = actions.active(j, run)
             verified = actions.bound(j, run)
             operations = effects.operations(j, run)
             return {
                 **run,
-                "dispatch_frozen": run["status"] != "RUNNING" or run_id in j.faults,
-                "bindings": verified if actions.active(j, run) else {},
+                "dispatch_frozen": not active,
+                "bindings": verified if active else {},
                 "verified_bindings": verified,
                 "conflicts": conflicts.pending(j, run),
                 "operations": operations,
@@ -100,8 +116,7 @@ class Coordinator:
             }
 
     def planning_snapshot(self, run_id: str) -> dict:
-        with self._j.edit(run_id) as (j, run):
-            return plans.request(j, run)
+        return self._j.apply(run_id, plans.request)
 
     def install(
         self,
@@ -112,16 +127,16 @@ class Coordinator:
         metadata: dict | None = None,
         retain_reads: bool = False,
     ) -> dict:
-        with self._j.edit(snapshot["run_id"]) as (j, run):
-            return plans.install(
-                j, run, snapshot, goal, nodes, metadata or {}, retain_reads
-            )
+        run_id = snapshot["run_id"]
+        return self._j.apply(
+            run_id, plans.install, snapshot, goal, nodes, metadata or {}, retain_reads
+        )
 
     def issue(
         self, run_id: str, node_id: str, *, deadline_ns: int | None = None
     ) -> dict:
         with self._j.edit(run_id) as (j, run):
-            return actions.issue(j, run, node_id, deadline_ns)
+            return actions.issue(j, run, actions.node(j, run, node_id), deadline_ns)
 
     def has_pending_writes(self) -> bool:
         """The final dispatch check also enforces this fence under the serial gate."""
@@ -136,9 +151,8 @@ class Coordinator:
             if run["plan_version"]:
                 # A concurrent replay of the same event may have won the race.
                 # It owns the original precondition and expiry. Never refresh them.
-                if run["plan_version"] == 1 and plans.current(j, run)[
-                    "goal_hash"
-                ] == digest(goal):
+                current = plans.current(j, run)
+                if run["plan_version"] == 1 and current["goal_hash"] == digest(goal):
                     return
                 raise CoordinatorError(
                     409, "OPERATION_CONFLICT", "写入已绑定其他目标", run
@@ -154,25 +168,7 @@ class Coordinator:
         """Bind a fresh dedicated write run to a single session, with no retry."""
         if type(ttl_ns) is not int or ttl_ns <= 0:
             raise ValueError("positive write lifetime required")
-        deadline = self._j.clock() + ttl_ns
-        with self._j.edit(run_id) as (j, run):
-            plan = plans.current(j, run)
-            nodes = plan["nodes"]
-            if (
-                run["epoch"] != 1
-                or run["plan_version"] != 1
-                or len(nodes) != 1
-                or plan["retained_reads"]
-                or nodes[0]["effect_class"] != "write"
-                or not effects.registered(nodes[0]["operation"])
-                or j.db.execute(
-                    "SELECT 1 FROM permits WHERE run_id=? LIMIT 1", (run_id,)
-                ).fetchone()
-            ):
-                raise CoordinatorError(
-                    409, "WRITE_UNAVAILABLE", "需要独立且未使用的已授权写入", run
-                )
-            return actions.issue(j, run, nodes[0]["node_id"], deadline, dedicated=True)
+        return self._j.apply(run_id, actions.claim_write, self._j.clock() + ttl_ns)
 
     def write_confirmed(self, permit: dict, attempt_id: str) -> bool:
         """Require an applied operation from this exact attempt and active epoch."""
@@ -205,8 +201,7 @@ class Coordinator:
         )
 
     def verified(self, run_id: str, attempt_id: str, result: object) -> dict:
-        with self._j.edit(run_id) as (j, run):
-            return results.verified(j, run, attempt_id, result)
+        return self._j.apply(run_id, results.verified, attempt_id, result)
 
     def complete(
         self,
@@ -216,12 +211,12 @@ class Coordinator:
         *,
         delivery_expired: bool = False,
     ) -> dict:
-        with self._j.edit(run_id) as (j, run):
-            return results.complete(j, run, attempt_id, result, delivery_expired)
+        return self._j.apply(
+            run_id, results.complete, attempt_id, result, delivery_expired
+        )
 
     def request_cancel(self, run_id: str, attempt_id: str) -> dict:
-        with self._j.edit(run_id) as (j, run):
-            return actions.cancel(j, run, attempt_id, "CANCELLING")
+        return self._j.apply(run_id, actions.cancel, attempt_id, "CANCELLING")
 
     def cancelled(
         self,
@@ -231,9 +226,8 @@ class Coordinator:
         timed_out: bool = False,
         timeout: actions.ReadTimeout | None = None,
     ) -> dict:
-        with self._j.edit(run_id) as (j, run):
-            status = "TIMED_OUT" if timed_out else "CANCELLED"
-            return actions.cancel(j, run, attempt_id, status, timeout)
+        status = "TIMED_OUT" if timed_out else "CANCELLED"
+        return self._j.apply(run_id, actions.cancel, attempt_id, status, timeout)
 
     def quiesce(
         self,
@@ -338,68 +332,16 @@ class Coordinator:
         )
 
     def fail(self, snapshot: dict, reason: str) -> dict:
-        with self._j.edit(snapshot["run_id"]) as (j, run):
-            return control.fail(j, run, snapshot, reason)
+        return self._j.apply(snapshot["run_id"], control.fail, snapshot, reason)
 
     def observe(self, snapshot: dict, observation: dict) -> dict:
         return control.observe(self._j, snapshot, observation)
 
     def record(self, run_id: str, event_type: str, **fields) -> dict:
         """Append sanitized metrics. No authority or business event is injectable."""
-        allowed = {
-            "request_id",
-            "call_id",
-            "attempt_id",
-            "completion_id",
-            "artifact_digest",
-            "first_token_ns",
-            "started_ns",
-            "invoked_ns",
-            "returned_ns",
-            "deadline_ns",
-            "deadline_error",
-            "run_timeout_phase",
-            "completed_ns",
-            "delivered_ns",
-            "structured_ns",
-            "delivery_wait_ns",
-            "base_version",
-            "through_rev",
-            "request_epoch",
-            "model",
-            "prompt_hash",
-            "wire_hash",
-            "wire_sends",
-            "wire_body_sha256",
-            "reservation_id",
-            "reserved_usd",
-            "strategy",
-            "validation_errors",
-            "fallback",
-            "route",
-            "route_reason",
-            "upgrade",
-            "provider",
-            "model_id",
-            "revision",
-            "token_usage",
-            "price_version",
-            "elapsed_ms",
-            "queue_ms",
-            "cached_tokens",
-            "retry_index",
-            "cost",
-            "cost_usd",
-            "error_code",
-            "node_id",
-            "generation",
-            "input_hash",
-            "reason_code",
-            "count",
-        }
         if (
             not event_type.startswith(("model.", "graph.", "budget.", "planner."))
-            or fields.keys() - allowed
+            or not fields.keys() <= _METRIC_FIELDS
         ):
             raise CoordinatorError(
                 422, "INVALID_METRIC", "无效的观测指标", {"run_id": run_id}

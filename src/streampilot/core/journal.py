@@ -225,6 +225,11 @@ class Journal:
         with self.gate(), self.transaction():
             yield self, self.run(run_id)
 
+    def apply(self, run_id: str, operation: Callable[..., dict], *args) -> dict:
+        """Give one synchronous operation the current run in a single transaction."""
+        with self.edit(run_id) as (_, run):
+            return operation(self, run, *args)
+
     def run(self, run_id: str) -> dict:
         row = self.db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if not row:
