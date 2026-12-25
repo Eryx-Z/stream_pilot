@@ -144,8 +144,7 @@ class AgentRuntime:
             await self._changed.wait()
 
     def _post(self, kind, rev, source, value=None):
-        if not self._closed:
-            self._queue.put_nowait((kind, rev, source, value))
+        self._queue.put_nowait((kind, rev, source, value))
 
     def _control(self):
         if (
@@ -226,12 +225,6 @@ class AgentRuntime:
         self._feedback = None
         self._reported.clear()
         self._user("user.revision" if replace else "user.amendment", message)
-        if (
-            self._write
-            and not self._settling
-            and self._write_error != "WRITE_WITHDRAWAL_FAILED"
-        ):
-            self._write_error = "WRITE_SUPERSEDED"
         self._withdraw()
         self._discard_pending("REVISION", previous)
         for task in self._running.values():
@@ -392,8 +385,7 @@ class AgentRuntime:
         while self._ready and len(self._running) < capacity:
             turn, work = self._ready.popleft()
             self._credits.release()
-            if self._current(turn.revision):
-                self._launch(turn, work)
+            self._launch(turn, work)
 
     def _infer(self):
         if self._state.input_seq is None:
@@ -485,7 +477,6 @@ class AgentRuntime:
             self._write = replace(self._write, residual=True)
         kind = terminal_kind(reason)
         self._discard_pending(reason, self._state.revision)
-        self._closed = True
         self._log(kind, detail=reason)
         return Result(
             kind.removeprefix("run.").upper(),
@@ -534,7 +525,7 @@ class AgentRuntime:
             lambda task: self._post("write.result", turn.revision, proposal.call_id)
         )
 
-    def _take_write_result(self) -> str | None:
+    def _take_write_result(self) -> None:
         outcome = (
             self._binding.uncertain(self._write)
             if self._settling.cancelled()
@@ -545,12 +536,8 @@ class AgentRuntime:
         self._log(
             "write.resolved", outcome.call_id, outcome.state, revision=outcome.revision
         )
-        if self._state.cancelled:
-            return "CANCELLED"
-        if outcome.revision != self._state.revision:
-            return "WRITE_SUPERSEDED"
         if outcome.state != "APPLIED" or outcome.residual:
-            return "WRITE_UNCONFIRMED"
+            self._write_error = self._write_error or "WRITE_UNCONFIRMED"
 
     async def _end_check(self):
         if self._settling:
@@ -601,13 +588,10 @@ class AgentRuntime:
         return self._terminal("FINISH_REJECTED")
 
     def _apply(self, kind, rev, source, value):
-        if self._state.cancelled and not self._settling:
-            return self._terminal("CANCELLED")
-        if source == "user":
-            return
         if kind == "write.result":
-            reason = self._take_write_result()
-            return self._terminal(reason) if reason else None
+            return self._take_write_result()
+        if source == "user" or self._state.cancelled:
+            return
         # Edits detach the old inference before any queued frame or EOF.
         if kind == "proposal":
             if source not in self._running:
@@ -691,8 +675,13 @@ class AgentRuntime:
         partial_at = None
         warm_from = offered = 0
         while self._loop.time() < self._deadline:
-            if self._write_error and not self._settling:
-                return self._terminal(self._write_error)
+            if not self._settling:
+                if self._state.cancelled:
+                    return self._terminal("CANCELLED")
+                if self._write and self._write.revision != self._state.revision:
+                    return self._terminal("WRITE_SUPERSEDED")
+                if self._write_error:
+                    return self._terminal(self._write_error)
             self._dispatch()
             wake_at = self._deadline
             idle = self._queue.empty() and not (
