@@ -1,33 +1,51 @@
 """The offline viewer consumes only validated, redacted Agent traces."""
 
 import json
-from pathlib import Path
 
 import pytest
 
+from streampilot.agent import Agent, ReadTool, dump_trace
 from streampilot.replay_view import render_agent
 
 
-def traces(dataset="explicit"):
-    path = Path(__file__).resolve().parents[1] / "reports" / "m3" / f"{dataset}.jsonl"
-    return [json.loads(line)["trace"] for line in path.read_text().splitlines()]
+async def edited_trace(control):
+    async def model(messages):
+        state = json.loads(messages[1]["content"])
+        if state["goal"] == "original" and not state["amendments"]:
+            yield '{"type":"TEXT","text":"Which?","question":true}'
+        elif not state["receipts"]:
+            yield '{"type":"TOOL_CALL","name":"read","arguments":{}}'
+        else:
+            yield '{"type":"TEXT","text":"ok"}\n{"type":"FINISH"}'
 
+    async def read(call):
+        return "ok"
 
-def test_projection_preserves_time_sources_and_call_ids():
-    runs = traces()
-    left, right = sorted(
-        runs[:2], key=lambda r: any(e["kind"] == "evidence.reused" for e in r["events"])
+    agent = Agent(
+        model,
+        {"read": ReadTool(read, lambda *_: True)},
+        verify=lambda t, s: s == t.receipts[0].value,
     )
+    async with agent.start("original", timeout=2) as session:
+        async for event in session.events():
+            if event.kind == "question":
+                getattr(session, control)("new")
+        result = await session.result()
+    assert result.text == "ok" and result.revision == 2
+    return dump_trace(result)
+
+
+async def test_projection_preserves_time_sources_and_call_ids():
+    left, right = await edited_trace("revise"), await edited_trace("amend")
     title = "</script><img src=x>"
-    html = render_agent(
-        {title: {"a": json.dumps(left), "b": json.dumps(right).encode()}}
-    )
+    html = render_agent({title: {"a": left, "b": right.encode()}})
     assert title not in html and "<script src" not in html and "<link" not in html
     payload = json.loads(
         html.split('id="records" type="application/json">')[1].split("</script>")[0]
     )
     assert payload[0]["name"] == title
     for original, rendered in zip((left, right), payload[0]["runs"], strict=True):
+        original = json.loads(original)
         assert rendered["events"] == original["events"]
         for span in rendered["spans"]:
             start = original["events"][span["start"] - 1]
@@ -38,11 +56,11 @@ def test_projection_preserves_time_sources_and_call_ids():
                 assert end["kind"] in ("tool.completed", "tool.discarded")
     assert [
         sum(s["lane"] == "tool" for s in run["spans"]) for run in payload[0]["runs"]
-    ] == [4, 3]
+    ] == [1, 1]
 
 
-def test_damaged_trace_and_empty_groups_are_rejected():
-    trace = traces("write-final")[0]
+async def test_damaged_trace_and_empty_groups_are_rejected():
+    trace = json.loads(await edited_trace("amend"))
     trace["events"].pop()
     for groups in ({}, {"a": {}}, {"a": {"b": json.dumps(trace)}}):
         with pytest.raises(ValueError):

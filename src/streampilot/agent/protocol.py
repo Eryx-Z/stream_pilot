@@ -48,12 +48,6 @@ class Incomplete:
 
 
 @dataclass(frozen=True, slots=True)
-class Pending:
-    call_id: str
-    call: ToolCall
-
-
-@dataclass(frozen=True, slots=True)
 class Receipt:
     call_id: str
     call: ToolCall
@@ -92,7 +86,6 @@ class Turn:
     input_seq: int
     messages: tuple[str, ...]
     receipts: tuple[Receipt, ...]
-    pending: tuple[Pending, ...]
     clarifications: tuple[Clarification, ...]
     amendments: tuple[str, ...] = ()
     write: WriteOutcome | None = None

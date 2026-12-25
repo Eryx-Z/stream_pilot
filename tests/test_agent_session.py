@@ -60,7 +60,7 @@ async def test_one_protocol_across_goals_and_same_name_reads():
     assert goal not in protocol and "field-7" not in protocol
     assert json.loads(first[1]["content"])["goal"] == goal
     snapshot = json.loads(second[1]["content"])
-    assert snapshot["goal"] == goal and not snapshot["pending"]
+    assert snapshot["goal"] == goal and "pending" not in snapshot
     assert {
         r["call"]["arguments"]["k"]: r["value"] for r in snapshot["receipts"]
     } == values

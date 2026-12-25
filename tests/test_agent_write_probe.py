@@ -67,24 +67,3 @@ async def test_replay_checks_the_resolution_against_the_journal(probe):
         resolution["detail"] = "APPLIED"
         with pytest.raises(ValueError):
             await probe.verify(case, row)
-
-
-@pytest.mark.parametrize("dataset", ["write", "write-final", "replace"])
-async def test_saved_write_trials_match_the_service_and_server(probe, dataset):
-    from verify_paired import check_timings
-
-    root = Path(__file__).resolve().parents[1] / "reports" / "m3"
-    static = dataset == "write"
-    rows = [
-        probe.load_object(line)
-        for line in (root / f"{dataset}.jsonl").read_bytes().splitlines()
-    ]
-    requests = [t["usage"] for row in rows for t in row["turns"]]
-    assert len(requests) == 9
-    check_timings(root / f"{dataset}-timing.log.gz", requests)
-    for case, row in zip(probe.CASES, rows, strict=True):
-        ok = await probe.verify(case, row, static=static, replace=dataset == "replace")
-        assert ok == (not static or case.name != "lost_ack")
-        if not ok:
-            assert row["trace"]["events"][-1]["detail"] == "WRITE_ALREADY_REQUESTED"
-            assert row["ledger"]["deliveries"] == row["ledger"]["commits"] == 1

@@ -5,11 +5,10 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import suppress
 from copy import deepcopy
 from dataclasses import replace
-from typing import Literal, Self
+from typing import Self
 
 from streampilot.execution.limits import Limits
 
-from ._append import AppendAdapter, PrefillStats
 from .jsonl import Chat, JsonlProtocol
 from .progress import TaskProgress
 from .protocol import (
@@ -41,39 +40,20 @@ class Agent[Model]:
         progress: Callable[[Turn], TaskProgress | None] | None = None,
         protocol: ModelProtocol[Model] | None = None,
         instructions: str = "",
-        context_mode: Literal["snapshot", "append"] = "snapshot",
-        async_prefill: bool = False,
         concurrency: int = 4,
         capacity: int = 8,
-        wake_on_partial: bool = False,
-        partial_grace_s: float = 0,
         limits: Limits | None = None,
     ):
         self._model = model
         self._tools = dict(tools)
         self._catalog = catalog(self._tools)
         self._protocol = JsonlProtocol() if protocol is None else protocol
-        if (
-            context_mode not in ("snapshot", "append")
-            or type(async_prefill) is not bool
-        ):
-            raise ValueError("invalid context_mode or async_prefill")
-        self._append = context_mode == "append"
-        self._prefill = async_prefill
-        if self._append and not getattr(self._protocol, "supports_append", False):
-            raise ValueError("append requires the JSONL chat protocol")
-        if async_prefill and not (self._append and isinstance(model, VllmChat)):
-            raise ValueError(
-                "async_prefill requires context_mode='append' and VllmChat"
-            )
         self._instructions = instructions
         self._options = {
             "verify": verify,
             "progress": progress,
             "concurrency": concurrency,
             "capacity": capacity,
-            "wake_on_partial": wake_on_partial,
-            "partial_grace_s": partial_grace_s,
             "limits": limits,
         }
 
@@ -86,30 +66,23 @@ class Agent[Model]:
         model = (
             replace(self._model) if isinstance(self._model, VllmChat) else self._model
         )
-        tools = deepcopy(self._catalog)
-        options = {
-            "instructions": self._instructions,
-            "write": None
+        return self._protocol.bind(
+            model,
+            deepcopy(self._catalog),
+            instructions=self._instructions,
+            write=None
             if write is None
             else {"name": write.name, "description": write.description},
-        }
-        if self._append:
-            return AppendAdapter(
-                model, self._protocol, tools, warm=self._prefill, **options
-            )
-        return self._protocol.bind(model, tools, **options)
+        )
 
     def start(
         self, message: str, *, timeout: float = 60, write: WriteTool | None = None
     ) -> "Session":
-        return self._start(AgentRuntime, message, timeout, write)
-
-    def _start(self, runtime_type, message, timeout, write, **overrides) -> "Session":
-        runtime = runtime_type(
+        runtime = AgentRuntime(
             self.adapter(write=write),
             self._tools,
             write=write,
-            **(self._options | overrides),
+            **self._options,
         )
         return Session(runtime, message, timeout)
 
@@ -135,11 +108,6 @@ class Session:
 
     def reply(self, question_seq: int, message: str) -> None:
         self._runtime.reply(question_seq, message)
-
-    @property
-    def prefill_stats(self) -> PrefillStats:
-        """Return a detached snapshot of this session's background activity."""
-        return self._runtime.prefill_stats
 
     def events(self) -> AsyncIterator[Event]:
         return self._runtime.listen()

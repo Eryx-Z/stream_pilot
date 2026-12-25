@@ -240,8 +240,10 @@ def v1_trace(frames):
     return json.dumps({"format": "streampilot.events.v1", "events": events})
 
 
-@pytest.mark.parametrize("decision", ["evidence.reused", "evidence.rejected"])
-def test_v1_evidence_is_an_input_but_only_reused_evidence_can_be_invalidated(decision):
+@pytest.mark.parametrize(
+    "kind", ["evidence.reused", "evidence.rejected", "evidence.invalidated"]
+)
+def test_v1_rejects_retired_evidence_events_even_after_a_successful_read(kind):
     frames = [
         ("user.message", "user", ""),
         ("inference.started", "m1", "1"),
@@ -250,32 +252,38 @@ def test_v1_evidence_is_an_input_but_only_reused_evidence_can_be_invalidated(dec
         ("tool.completed", "m1.t1", ""),
         ("inference.completed", "m1", ""),
         ("user.amendment", "user", ""),
-        (decision, "m1.t1", ""),
+        (kind, "m1.t1", ""),
+        ("run.blocked", "", "NO_PROGRESS"),
     ]
-    blocked = ("run.blocked", "", "NO_PROGRESS")
-    start = ("inference.started", "m2", "8")
-    failed = ("inference.failed", "m2", "")
-    replay_trace(v1_trace([*frames, start, failed, blocked]))
-    with pytest.raises(ValueError):
-        replay_trace(v1_trace([*frames, ("inference.started", "m2", "7"), blocked]))
+    with pytest.raises(ValueError, match=f"unknown event kind: {kind}"):
+        replay_trace(v1_trace(frames))
 
-    amendment = ("user.amendment", "user", "")
-    reuse = ("evidence.reused", "m1.t1", "")
-    with pytest.raises(ValueError):
-        replay_trace(v1_trace([*frames, reuse, blocked]))
-    with pytest.raises(ValueError):
-        replay_trace(v1_trace([*frames, amendment, amendment, reuse, blocked]))
-    invalidated = ("evidence.invalidated", "m1.t1", "")
-    if decision == "evidence.reused":
-        replay_trace(v1_trace([*frames, invalidated, blocked]))
-        replay_trace(v1_trace([*frames, amendment, reuse, blocked]))
-    else:
-        with pytest.raises(ValueError):
-            replay_trace(v1_trace([*frames, amendment, reuse, blocked]))
-        with pytest.raises(ValueError):
-            replay_trace(v1_trace([*frames, invalidated, blocked]))
-    with pytest.raises(ValueError):
-        replay_trace(v1_trace([*frames, invalidated, start, blocked]))
+
+@pytest.mark.parametrize("timer", [True, False])
+def test_v1_rejects_speculation_while_a_read_is_open(timer):
+    frames = [
+        ("user.message", "user", ""),
+        ("inference.started", "m1", "1"),
+        ("tool.proposed", "m1.t1", ""),
+        ("tool.proposed", "m1.t2", ""),
+        ("tool.started", "m1.t1", ""),
+        ("tool.started", "m1.t2", ""),
+        ("tool.completed", "m1.t1", ""),
+        ("inference.completed", "m1", ""),
+    ]
+    if timer:
+        frames += [("idle.start", "", "m1.t2,partial"), ("idle.end", "", "partial")]
+    frames += [
+        ("inference.started", "m2", "7"),
+        ("tool.completed", "m1.t2", ""),
+        ("inference.completed", "m2", ""),
+        ("run.blocked", "", "NO_PROGRESS"),
+    ]
+    with pytest.raises(
+        ValueError,
+        match="unknown tool worker" if timer else "invalid inference snapshot",
+    ):
+        replay_trace(v1_trace(frames))
 
 
 async def test_replay_rejects_calls_assigned_to_another_model():

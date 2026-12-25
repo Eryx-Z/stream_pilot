@@ -7,7 +7,7 @@ from functools import partial
 import pytest
 from test_providers import chat, packet, service
 
-from streampilot.agent import Agent, AgentRuntime, ReadTool, decode
+from streampilot.agent import Agent, AgentRuntime, ReadTool, VllmChat, decode
 from streampilot.agent.local import chat_text
 
 READ = '{"type":"TOOL_CALL","name":"test","arguments":{}}\n'
@@ -53,6 +53,33 @@ async def test_tool_handoff_before_the_http_response_ends():
         assert method == "POST /v1/chat/completions HTTP/1.1"
         assert body["stream"] and body["stream_options"] == {"include_usage": True}
         assert "response_format" not in body and "authorization" not in headers
+
+
+async def test_vllm_chat_uses_only_streaming_requests_with_a_session_local_cache_salt():
+    async def respond(writer, body):
+        state = json.loads(body["messages"][1]["content"])
+        for frame in chat(body, CLOSE if state["receipts"] else READ):
+            await packet(writer, frame)
+
+    async def read(call):
+        return "42"
+
+    async with service(respond) as (url, requests):
+        agent = Agent(
+            VllmChat(url),
+            {"test": ReadTool(read, lambda *_: True)},
+            verify=lambda turn, text: text == "ok" and turn.receipts[0].value == "42",
+        )
+        for _ in range(2):
+            assert (await agent.start("test", timeout=2).result()).text == "ok"
+
+    salts = []
+    for method, _, body in requests:
+        assert method == "POST /v1/chat/completions HTTP/1.1"
+        assert body["stream"]
+        salts.append(body["cache_salt"])
+    a, b, c, d = salts
+    assert a == b and c == d and a != c
 
 
 @pytest.mark.parametrize("bad", ["truncated", "native", "model", "usage", "length"])
@@ -107,7 +134,7 @@ async def test_revision_preempts_an_open_http_stream_and_its_read():
 
         def model(turn):
             requests_by_revision.append(turn.revision)
-            assert not turn.receipts and not turn.pending
+            assert not turn.receipts
             messages = [{"role": "user", "content": turn.messages[0]}]
             return decode(chat_text(messages, base_url=url))
 
@@ -136,7 +163,7 @@ async def test_revision_preempts_an_open_http_stream_and_its_read():
     ],
 )
 async def test_local_context_is_an_explicit_deployment_limit(total, limit, accepted):
-    from streampilot.execution.semantic import ProviderError
+    from streampilot.providers.telemetry import ProviderError
 
     async def respond(writer, body):
         frames = chat(body, CLOSE)

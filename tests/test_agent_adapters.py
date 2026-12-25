@@ -100,22 +100,20 @@ async def test_execution_preserves_key_order_inside_tool_arguments(protocol):
     assert result.reason == "VERIFIED"
 
 
-async def test_same_snapshots_dispatch_and_partial_wakeup_on_both_protocols():
+async def test_both_protocols_stream_concurrent_reads_then_send_the_same_snapshot():
     async def exercise(protocol):
         snapshots = []
         fast = asyncio.Event()
-        release = asyncio.Event()
+        slow = asyncio.Event()
 
         async def read(request):
             key = request.arguments["key"]
             if key == "slow":
-                await release.wait()
-            elif key == "fast":
-                fast.set()
-                return "next"
+                slow.set()
+                await fast.wait()
             else:
-                assert key == "next"
-                release.set()
+                await slow.wait()
+                fast.set()
             return key
 
         async def model(request):
@@ -125,11 +123,7 @@ async def test_same_snapshots_dispatch_and_partial_wakeup_on_both_protocols():
             )
             snapshots.append(content)
             state = json.loads(content)
-            if not state["receipts"]:
-                keys = ["slow", "fast"]
-            elif state["pending"]:
-                keys = [state["receipts"][0]["value"]]
-            else:
+            if state["receipts"]:
                 yield (
                     completed(message("ok"))
                     if native
@@ -137,7 +131,7 @@ async def test_same_snapshots_dispatch_and_partial_wakeup_on_both_protocols():
                 )
                 return
             items = []
-            for index, key in enumerate(keys):
+            for index, key in enumerate(("slow", "fast")):
                 arguments = {"key": key}
                 if native:
                     item = call("external_" + key, arguments=json.dumps(arguments))
@@ -155,24 +149,23 @@ async def test_same_snapshots_dispatch_and_partial_wakeup_on_both_protocols():
                         + "\n"
                     )
             # End each stream only once its dependent work has actually started.
-            await (fast if len(snapshots) == 1 else release).wait()
+            await fast.wait()
             if native:
                 yield completed(*items)
 
         agent = Agent(
             model,
             {"lookup": ReadTool(read, lambda *_: True)},
-            verify=lambda t, text: text == "ok" and len(t.receipts) == 3,
+            verify=lambda t, text: text == "ok" and len(t.receipts) == 2,
             protocol=protocol,
             concurrency=2,
-            wake_on_partial=True,
-            limits=Limits(max_requests=3),
+            limits=Limits(max_requests=2),
         )
         result = await agent.start("goal", timeout=2).result()
-        assert result.text == "ok" and len(snapshots) == 3
-        partial = json.loads(snapshots[1])
-        assert [p["call_id"] for p in partial["pending"]] == ["m1.t1"]
-        assert [r["call_id"] for r in partial["receipts"]] == ["m1.t2"]
+        assert result.text == "ok" and len(snapshots) == 2
+        state = json.loads(snapshots[1])
+        assert "pending" not in state
+        assert [r["call_id"] for r in state["receipts"]] == ["m1.t2", "m1.t1"]
         trace = [(e.kind, e.source, e.detail) for e in replay_trace(dump_trace(result))]
         return snapshots, result.receipts, trace
 
@@ -344,41 +337,6 @@ def test_finish_name_cannot_shadow_other_tools(other):
         Agent(None, tools, protocol=protocol, verify=lambda *_: True).adapter()
 
 
-async def test_explicit_finish_cannot_publish_while_a_read_is_pending():
-    release = asyncio.Event()
-    verified = []
-
-    async def read(request):
-        if request.arguments["key"] == "slow":
-            await release.wait()
-        return request.arguments["key"]
-
-    async def model(request):
-        state = json.loads(request["input"][0]["content"])
-        if not state["receipts"]:
-            yield completed(call(), call("b", arguments='{"key":"slow"}'))
-        elif state["pending"]:
-            yield completed(call(name="submit", arguments='{"text":"early"}'))
-            release.set()
-        else:
-            yield completed(call(name="submit", arguments='{"text":"ready"}'))
-
-    def verify(turn, text):
-        verified.append((text, len(turn.receipts)))
-        return True
-
-    worker = Agent(
-        model,
-        {"lookup": ReadTool(read, lambda *_: True)},
-        protocol=NativeProtocol(finish_tool="submit"),
-        verify=verify,
-        wake_on_partial=True,
-    )
-    result = await worker.start("goal", timeout=2).result()
-    assert result.text == "ready" and verified == [("ready", 2)]
-    assert any(e.kind == "finish.stale" for e in replay_trace(dump_trace(result)))
-
-
 def test_question_name_cannot_shadow_a_read():
     agent = Agent(
         None,
@@ -406,7 +364,7 @@ async def test_revise_closes_the_old_native_stream_and_drops_all_old_items():
             finally:
                 closed.set()
         else:
-            assert not state["pending"] and not state["receipts"]
+            assert not state["receipts"]
             yield completed(message("new answer"))
 
     agent = Agent(model, {}, protocol=NativeProtocol(), verify=lambda *_: True)

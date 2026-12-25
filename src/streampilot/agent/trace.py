@@ -5,7 +5,7 @@ from dataclasses import asdict, fields
 
 from streampilot._json import load_object
 
-from ._lifecycle import ARCHIVED_INPUTS, EDITS, Lifecycle, terminal_kind
+from ._lifecycle import EDITS, Lifecycle, terminal_kind
 from .protocol import RUN_ENDS, TOOL_OUTCOMES, USER_INPUTS, Event, Result
 
 _FORMAT = "streampilot.events.v1"
@@ -97,14 +97,6 @@ def _wakeups(event, active, question, calls, checking):
     if not required <= remaining:
         raise ValueError("missing wakeup source")
     remaining -= required
-    if "partial" in remaining:
-        remaining.remove("partial")
-        if required or not any(
-            calls.get(worker) == (event.revision, "tool.started")
-            for worker in remaining
-        ):
-            raise ValueError("partial wakeup needs a running read")
-        allowed.add("partial")
     if checking:
         allowed.add("write.result")
     if active:
@@ -127,12 +119,8 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
     phase = active = finish = None
     wakeups = set()
     calls = {}
-    # Current traces don't need a second index of completed reads.
-    evidence = {e.source: None for e in events if e.kind in ARCHIVED_INPUTS}
-    eligible = None
-    invalidated = False
     proposal = checking = resolved = None
-    write_required = withdrawal_failed = False
+    withdrawal_failed = False
     for i, event in enumerate(events):
         kind, source, revision = event.kind, event.source, event.revision
         if event.revision != state.event_revision(kind) and not (
@@ -150,27 +138,6 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 wakeups.add("cancel" if kind == "user.cancel" else kind)
             if kind in EDITS:
                 proposal = None
-                write_required = False
-                eligible = (
-                    state.revision
-                    if kind == "user.amendment" and not invalidated
-                    else None
-                )
-                invalidated = False
-        elif kind in ARCHIVED_INPUTS:
-            if (
-                active
-                or state.question
-                or state.cancelled
-                or evidence.get(source)
-                not in ((eligible, "tool.completed"), (eligible, "evidence.reused"))
-            ):
-                raise ValueError("evidence requires a previous successful read")
-            evidence[source] = revision, kind
-        elif kind == "evidence.invalidated":
-            if invalidated or evidence.get(source) != (revision, "evidence.reused"):
-                raise ValueError("unknown retained evidence")
-            invalidated = True
         elif kind == "inference.started":
             if (
                 source != state.next_inference
@@ -182,10 +149,9 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 or proposal
                 or checking
                 or (resolved and resolved != (revision, "APPLIED"))
-                or invalidated
+                or _pending(calls)
             ):
                 raise ValueError("invalid inference snapshot")
-            eligible = None
             active, finish = (revision, source), None
         elif kind in _INFERENCE_END:
             if active != (revision, source):
@@ -201,15 +167,14 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 prior.kind != "inference.completed"
                 or state.input_seq is not None
                 or proposal
+                or _pending(calls)
                 or (kind == "question" and finish)
                 or (kind != "run.completed" and source != prior.source)
             ):
                 raise ValueError("expected a fresh model response")
             if kind != "question" and (
                 finish != (revision, prior.source)
-                or invalidated
-                or _pending(calls)
-                or ((write_required or resolved) and resolved != (revision, "APPLIED"))
+                or (resolved and resolved != (revision, "APPLIED"))
                 or (kind == "run.completed" and withdrawal_failed)
                 or (kind == "finish.incomplete" and event.detail)
             ):
@@ -230,7 +195,6 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 if revision != 1 or resolved or state.call_index:
                     raise ValueError("invalid write proposal")
                 proposal = source
-                write_required = True
             else:
                 calls[source] = (revision, kind)
         elif kind in _PREVIOUS:
@@ -239,20 +203,16 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 raise ValueError("unmatched call event")
             if kind in _POSSIBLE_WORKERS:
                 calls[source] = (revision, kind)
-            elif kind == "tool.completed" and source in evidence:
-                evidence[source] = revision, kind
-        elif kind in ("write.stale", "write.checking"):
-            # The proposal is already bound to the first call of this stream.
-            fresh = state.input_seq is None and not _pending(calls)
+        elif kind == "write.checking":
             if (
                 proposal != source
                 or events[i - 1].kind != "inference.completed"
                 or state.cancelled
-                or fresh != (kind == "write.checking")
+                or state.input_seq is not None
+                or _pending(calls)
             ):
                 raise ValueError("write requires an exclusive clean stream")
-            if fresh:
-                checking = source
+            checking = source
             proposal = None
         elif kind == "write.resolved":
             if checking != source or revision != 1 or event.detail not in _WRITE_STATES:
@@ -261,8 +221,16 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             resolved = (revision, event.detail)
         elif kind == "write.withdrawal_failed":
             withdrawal_failed = True
-        elif kind != "finish.stale" and kind not in RUN_ENDS:
-            raise ValueError("unknown event kind")
+        elif kind == "finish.stale":
+            if (
+                events[i - 1].kind != "inference.completed"
+                or events[i - 1].source != source
+                or proposal
+                or (state.input_seq is None and not _pending(calls))
+            ):
+                raise ValueError("expected a stale model response")
+        elif kind not in RUN_ENDS:
+            raise ValueError(f"unknown event kind: {kind}")
         state.advance(event)
 
     if phase or _pending(calls):

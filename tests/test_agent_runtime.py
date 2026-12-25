@@ -341,7 +341,7 @@ async def test_decoder_rejects_invalid_frames_without_losing_prefix(wire):
 
 
 @pytest.mark.parametrize("deny", [True, False])
-async def test_partial_snapshot_includes_immediate_last_read_even_at_eos(deny):
+async def test_next_snapshot_includes_immediate_last_read_even_at_eos(deny):
     turns = []
 
     async def read(call):
@@ -361,18 +361,17 @@ async def test_partial_snapshot_includes_immediate_last_read_even_at_eos(deny):
     runtime = agent(
         model,
         read,
-        wake_on_partial=True,
         authorize=lambda _, call: not (deny and call.arguments),
     )
     result = await runtime.run("both", timeout=1)
     assert result.text == "ok"
-    assert len(turns) == 2 and not turns[1].pending
+    assert len(turns) == 2
     assert [r.error for r in turns[1].receipts] == [None, "DENIED" if deny else None]
     replay_trace(dump_trace(result))
 
 
 @pytest.mark.parametrize("limits", [Limits(max_requests=2), Limits(max_tools=2)])
-async def test_partial_turn_cannot_spend_last_request_or_exhausted_tool_budget(limits):
+async def test_reads_settle_before_the_next_inference(limits):
     release = asyncio.Event()
     turns = []
 
@@ -390,24 +389,20 @@ async def test_partial_turn_cannot_spend_last_request_or_exhausted_tool_budget(l
             yield Text("ok")
             yield Finish()
 
-    runtime = agent(model, read, wake_on_partial=True, limits=limits)
+    runtime = agent(model, read, limits=limits)
     job = asyncio.create_task(runtime.run("both", timeout=1))
     await seen(runtime, "tool.completed")
+    assert len(turns) == 1
     release.set()
     result = await job
     assert result.text == "ok"
     assert len(turns) == 2 and len(turns[1].receipts) == 2
+    replay_trace(dump_trace(result))
     assert "finish.stale" not in kinds(result)
 
 
-@pytest.mark.parametrize("seconds", [True, -1, float("nan"), float("inf"), "1"])
-def test_partial_grace_must_be_nonnegative_and_finite(seconds):
-    with pytest.raises(ValueError, match="grace"):
-        agent(None, partial_grace_s=seconds)
-
-
 @pytest.mark.parametrize("control", ["cancel", "revise", "deadline"])
-async def test_partial_grace_cannot_block_controls_or_extend_deadline(control):
+async def test_waiting_for_reads_still_accepts_controls_and_deadline(control):
     turns = []
 
     async def read(call):
@@ -424,15 +419,12 @@ async def test_partial_grace_cannot_block_controls_or_extend_deadline(control):
             yield Text("ok")
             yield Finish()
 
-    runtime = agent(model, read, wake_on_partial=True, partial_grace_s=1)
+    runtime = agent(model, read)
     task = asyncio.create_task(
         runtime.run("old", timeout=0.1 if control == "deadline" else 2)
     )
     await seen(runtime, "tool.completed")
     if control != "deadline":
-        async for event in runtime.listen():
-            if event.kind == "idle.start" and "partial" in event.detail.split(","):
-                break
         if control == "cancel":
             runtime.cancel()
         else:
@@ -446,68 +438,6 @@ async def test_partial_grace_cannot_block_controls_or_extend_deadline(control):
     )
     assert [t.revision for t in turns] == ([1, 2] if control == "revise" else [1])
     replay_trace(dump_trace(result))
-
-
-async def test_partial_results_can_unlock_another_turn_while_a_slow_read_runs():
-    release = asyncio.Event()
-    turns = []
-
-    async def read(call):
-        if call.arguments["id"] == "slow":
-            await release.wait()
-        elif call.arguments["id"] == "new":
-            release.set()
-        return call.arguments["id"]
-
-    async def model(turn):
-        turns.append(turn)
-        if not turn.receipts:
-            yield ToolCall("read", {"id": "slow"})
-            yield ToolCall("read", {"id": "first"})
-        elif turn.pending and len(turn.receipts) == 1:
-            assert turn.pending[0].call.arguments == {"id": "slow"}
-            assert turn.receipts[0].value == "first"
-            yield ToolCall("read", {"id": "new"})
-            await seen(runtime, "tool.completed", 3)
-        elif not turn.pending:
-            yield Text("ok")
-            yield Finish()
-
-    runtime = agent(model, read, wake_on_partial=True, concurrency=2)
-    result = await runtime.run("partial", timeout=1)
-    assert result.text == "ok"
-    assert len(turns) == 3 and len(result.receipts) == 3
-
-
-async def test_partial_response_cannot_finish_before_pending_read():
-    release = asyncio.Event()
-    approvals = []
-
-    async def read(call):
-        if not call.arguments:
-            await release.wait()
-        return 1
-
-    async def model(turn):
-        if not turn.receipts:
-            yield ToolCall("read")
-            yield ToolCall("read", {"b": 2})
-        else:
-            yield Text("too soon" if turn.pending else "ok")
-            yield Finish()
-
-    runtime = AgentRuntime(
-        model,
-        {"read": ReadTool(read, allow)},
-        wake_on_partial=True,
-        verify=lambda turn, text: not approvals.append(text),
-    )
-    job = asyncio.create_task(runtime.run("both", timeout=2))
-    await seen(runtime, "finish.stale")
-    assert not approvals
-    release.set()
-    result = await job
-    assert approvals == ["ok"] and result.text == "ok"
 
 
 async def test_revised_model_can_run_while_superseded_read_cleans_up():
@@ -526,7 +456,7 @@ async def test_revised_model_can_run_while_superseded_read_cleans_up():
         if turn.revision == 1:
             yield ToolCall("read")
         else:
-            assert not turn.pending and not turn.receipts
+            assert not turn.receipts
             replanned.set()
             await cleaned.wait()
             yield Text("ok")

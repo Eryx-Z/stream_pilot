@@ -9,7 +9,6 @@ from streampilot.agent.jsonl import JsonlProtocol
 from streampilot.agent.protocol import (
     Clarification,
     Finish,
-    Pending,
     ReadTool,
     Receipt,
     Text,
@@ -19,7 +18,7 @@ from streampilot.agent.protocol import (
 )
 from streampilot.agent.snapshot import catalog, snapshot
 
-INITIAL = Turn(1, "m1", 1, ("Ω",), (), (), ())
+INITIAL = Turn(1, "m1", 1, ("Ω",), (), ())
 
 
 def test_snapshot_includes_only_public_inputs_and_detaches_read_data():
@@ -30,7 +29,6 @@ def test_snapshot_includes_only_public_inputs_and_detaches_read_data():
         messages=("Ω", "edit", "reply"),
         amendments=("edit",),
         clarifications=(Clarification(9, "unit?", "reply"),),
-        pending=(Pending("b", ToolCall("wait")),),
         receipts=(Receipt("c", ToolCall("probe"), error="DENIED"), read),
     )
     data = snapshot(turn)
@@ -38,7 +36,6 @@ def test_snapshot_includes_only_public_inputs_and_detaches_read_data():
         "goal": "Ω",
         "amendments": ["edit"],
         "clarifications": [{"question": "unit?", "reply": "reply"}],
-        "pending": [{"call_id": "b", "call": {"name": "wait", "arguments": {}}}],
         "receipts": [
             {
                 "call_id": "c",
@@ -103,8 +100,7 @@ async def test_jsonl_rebuilds_prompt_for_available_confirmed_and_withdrawn_actio
     first, confirmed, revised = seen
     assert [m["role"] for m in first] == ["system", "user"]
     assert first[1]["content"] == (
-        '{"amendments": [], "clarifications": [], "goal": "Ω", '
-        '"pending": [], "receipts": []}'
+        '{"amendments": [], "clarifications": [], "goal": "Ω", "receipts": []}'
     )
     base = revised[0]["content"]
     assert base.endswith("\nTools\n[]\nApplication instructions\nKeep it short.")

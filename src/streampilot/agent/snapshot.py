@@ -49,7 +49,6 @@ def snapshot(turn: Turn) -> dict:
             }
             for q in turn.clarifications
         ],
-        "pending": [asdict(p) for p in turn.pending],
         "receipts": [asdict(r) for r in (*turn.previous_receipts, *turn.receipts)],
     }
     if turn.previous_receipts:

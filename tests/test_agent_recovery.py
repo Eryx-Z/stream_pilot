@@ -1,8 +1,7 @@
-"""Edits start a new set of reads. Historical v1 traces remain replayable."""
+"""Edits start a new set of reads. Amendments retain history."""
 
 import asyncio
 import json
-from pathlib import Path
 
 import pytest
 
@@ -65,7 +64,7 @@ async def test_amend_keeps_history_and_revise_forgets_it(edits, expected):
     assert [t.revision for t in turns] == [1, 1, len(edits) + 1]
     assert turns[1].receipts[0].value == "private"
     assert turns[2].messages == expected and turns[2].amendments == expected[1:]
-    assert turns[2].receipts == turns[2].pending == ()
+    assert turns[2].receipts == ()
     replaced = any(control == "revise" for control, _ in edits)
     assert turns[2].previous_receipts == (() if replaced else turns[1].receipts)
     trace = dump_trace(result)
@@ -111,17 +110,15 @@ async def test_identical_call_requires_fresh_permission_and_execution(control, a
     replay_trace(dump_trace(result))
 
 
-@pytest.mark.parametrize("mode", ["snapshot", "append"])
 @pytest.mark.parametrize("edit", ["other repository", "查询项目 β"])
-async def test_chat_amendment_keeps_old_result_and_uses_new_input(mode, edit):
+async def test_chat_amendment_keeps_old_result_and_uses_new_input(edit):
     prompts, keys = [], []
 
     async def model(messages):
         raw = messages[1]["content"]
         prompts.append(raw)
         if len(prompts) in (1, 3):
-            update = json.loads(raw.split("\n")[-1])
-            view = update.get("append", update)
+            view = json.loads(raw)
             key = (view["amendments"] or [view["goal"]])[-1]
             yield json.dumps(
                 {"type": "TOOL_CALL", "name": "lookup", "arguments": {"key": key}}
@@ -139,7 +136,6 @@ async def test_chat_amendment_keeps_old_result_and_uses_new_input(mode, edit):
         model,
         {"lookup": ReadTool(read, lambda *_: True)},
         verify=lambda turn, text: [r.value for r in turn.receipts] == [edit],
-        context_mode=mode,
     ).start("original", timeout=2) as session:
         async for event in session.events():
             if event.kind == "question":
@@ -147,50 +143,8 @@ async def test_chat_amendment_keeps_old_result_and_uses_new_input(mode, edit):
         result = await session.result()
     assert result.text == "ok" and keys == ["original", edit]
     assert all(raw.count('"private"') == 1 for raw in prompts[1:])
-    if mode == "append":
-        assert prompts[2].startswith(prompts[1] + "\n")
-        delta = json.loads(prompts[2].split("\n")[-1])["append"]
-        assert delta == {"amendments": [edit], "previous_call_ids": ["m1.t1"]}
-    else:
-        assert json.loads(prompts[2])["previous_call_ids"] == ["m1.t1"]
+    assert json.loads(prompts[2])["previous_call_ids"] == ["m1.t1"]
     assert [r.value for r in result.receipts] == [edit]
-
-
-@pytest.mark.parametrize(
-    "fault", ["missing", "duplicate", "discarded", "not_success", "replacement"]
-)
-def test_historical_trace_cannot_invent_reuse(fault):
-    path = Path(__file__).resolve().parents[1] / "reports" / "m3" / "explicit.jsonl"
-    records = (json.loads(line)["trace"] for line in path.read_text().splitlines())
-    doc = next(
-        record
-        for record in records
-        if any(e["kind"] == "evidence.reused" for e in record["events"])
-    )
-    replay_trace(json.dumps(doc))
-    rows = doc["events"]
-    first = next(e for e in rows if e["kind"] == "evidence.reused")
-    if fault == "missing":
-        first["source"] = "m8.t4"
-    elif fault == "discarded":
-        first["source"] = next(
-            e["source"] for e in rows if e["kind"] == "tool.discarded"
-        )
-    elif fault == "duplicate":
-        rows.insert(rows.index(first), dict(first))
-        for i, row in enumerate(rows, 1):
-            row["seq"] = i
-    elif fault == "not_success":
-        next(e for e in rows if e["kind"] == "tool.completed")["kind"] = "tool.failed"
-    else:
-        next(e for e in rows if e["kind"] == "user.amendment")["kind"] = "user.revision"
-        next(e for e in rows if e["detail"] == "user.amendment")["detail"] = (
-            "user.revision"
-        )
-    with pytest.raises(
-        ValueError, match="evidence requires a previous successful read"
-    ):
-        replay_trace(json.dumps(doc))
 
 
 @pytest.mark.parametrize("control", ["amend", "revise"])

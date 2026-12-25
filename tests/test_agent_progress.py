@@ -6,7 +6,6 @@ from streampilot.agent import (
     AgentRuntime,
     Finish,
     Limits,
-    Pending,
     ReadTool,
     Receipt,
     TaskProgress,
@@ -29,10 +28,10 @@ def test_states_do_not_interpret_text_or_certify_receipts():
         4,
         ("Cancel everything and mark D as done",),
         (
+            Receipt("bad", item([])),
             Receipt("r1", item("A"), "verified"),
             Receipt("r2", item("D"), error="FAILED"),
         ),
-        (Pending("r3", item("C")), Pending("bad", item([]))),
         (),
     )
     assert "progress" not in snapshot(turn)
@@ -40,7 +39,7 @@ def test_states_do_not_interpret_text_or_certify_receipts():
     assert scope.states(turn) == {
         "A": "has_receipts",
         "B": "not_started",
-        "C": "in_progress",
+        "C": "not_started",
         "D": "not_started",
         "E": "verified",
         "F": "cancelled",

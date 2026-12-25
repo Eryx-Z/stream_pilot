@@ -1,13 +1,47 @@
 """Inspect the saved Agent comparison with no browser network access."""
 
-from pathlib import Path
+import asyncio
 
 import pytest
+from test_agent_timeline import edited_trace
+from test_agent_trace import v1_trace
+
+from streampilot.replay_view import render_agent
 
 
-def test_offline_comparisons_and_narrow_event_details():
+def test_offline_comparisons_and_narrow_event_details(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
-    path = Path(__file__).resolve().parents[1] / "reports" / "m3" / "replay.html"
+    path = tmp_path / "replay.html"
+    writes = [
+        ("user.message", "user", ""),
+        ("inference.started", "m1", "1"),
+        ("write.proposed", "m1.t1", ""),
+        ("inference.completed", "m1", ""),
+        ("write.checking", "m1.t1", ""),
+    ]
+    confirmed = v1_trace(
+        [
+            *writes,
+            ("write.resolved", "m1.t1", "APPLIED"),
+            ("inference.started", "m2", "6"),
+            ("finish.proposed", "m2", ""),
+            ("inference.completed", "m2", ""),
+            ("run.completed", "", "VERIFIED"),
+        ]
+    )
+    unknown = v1_trace(
+        [
+            *writes,
+            ("write.resolved", "m1.t1", "UNKNOWN"),
+            ("run.blocked", "", "WRITE_UNCONFIRMED"),
+        ]
+    )
+    groups = {
+        "改口": {key: asyncio.run(edited_trace(key)) for key in ("amend", "revise")},
+        "写入": {"JSON 条件更新": confirmed},
+        "超时": {"写入": unknown},
+    }
+    path.write_text(render_agent(groups))
     errors, requests = [], []
     with playwright.sync_playwright() as api:
         browser = api.chromium.launch(headless=True, args=["--disable-gpu"])
@@ -20,10 +54,9 @@ def test_offline_comparisons_and_narrow_event_details():
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("request", lambda req: requests.append(req.url))
             page.goto(path.as_uri())
-            assert page.locator("#group option").count() == 43
+            assert page.locator("#group option").count() == 3
             assert page.locator("section").count() == 2
             assert page.locator("#edit").get_attribute("aria-pressed") == "true"
-            assert "已复用" in page.locator(".info").last.inner_text()
             page.click("#start")
             assert page.locator("#start").get_attribute("aria-pressed") == "true"
             page.click("#edit")
@@ -33,11 +66,10 @@ def test_offline_comparisons_and_narrow_event_details():
             assert "tool.completed" in first.locator(".inspector").inner_text()
             assert first.locator("tbody tr.active").count() == 2
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            page.select_option("#group", label="写入 · 提交后丢失回执")
-            assert page.locator("section").count() == 3
+            page.select_option("#group", label="写入")
+            assert page.locator("section").count() == 1
             assert "JSON 条件更新" in page.locator("section").last.inner_text()
             assert page.locator("#edit").is_disabled()
-            assert "WRITE_ALREADY_REQUESTED" in first.inner_text()
             assert "APPLIED" in first.inner_text()
             assert "VERIFIED" in page.locator("section").last.inner_text()
             page.click("#next")

@@ -11,7 +11,6 @@ from time import monotonic_ns
 
 from streampilot.execution.limits import Limits
 
-from ._append import AppendAdapter, PrefillStats
 from ._lifecycle import Lifecycle, terminal_kind
 from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
@@ -21,7 +20,6 @@ from .protocol import (
     Finish,
     Incomplete,
     ModelAdapter,
-    Pending,
     ReadTool,
     Receipt,
     Result,
@@ -35,12 +33,18 @@ from .protocol import (
 from .writes import Binding, WriteTool
 
 
+@dataclass(frozen=True, slots=True)
+class _Call:
+    call_id: str
+    call: ToolCall
+
+
 @dataclass
 class _Stream:
     turn: Turn
     deadline: float
     text: str = ""
-    terminal: Text | Finish | Pending | None = None
+    terminal: Text | Finish | _Call | None = None
     calls: set[tuple[str, str]] = field(default_factory=set)
 
 
@@ -65,14 +69,10 @@ class AgentRuntime:
         write: WriteTool | None = None,
         concurrency: int = 4,
         capacity: int = 8,
-        wake_on_partial: bool = False,
-        partial_grace_s: float = 0,
         limits: Limits | None = None,
     ):
         if any(type(i) is not int or i < 1 for i in (capacity, concurrency)):
             raise ValueError("positive capacity and concurrency required")
-        if not _finite(partial_grace_s) or partial_grace_s < 0:
-            raise ValueError("partial grace must be finite and nonnegative")
         self._model, self._verify, self._tools = model, verify, dict(tools)
         if not all(isinstance(tool, ReadTool) for tool in self._tools.values()):
             raise TypeError("only registered ReadTool adapters are supported")
@@ -80,10 +80,6 @@ class AgentRuntime:
             type(write) is not WriteTool or write.name in self._tools
         ):
             raise ValueError("a dedicated write needs a distinct name")
-        self._prefill_enabled = (
-            isinstance(model, AppendAdapter) and model.enabled and write is None
-        )
-        self._warming: asyncio.Task | None = None
         self._progress = progress
         self._read_keys: dict[str, ReadKey] = {}
         self._action = write
@@ -93,7 +89,6 @@ class AgentRuntime:
         self._handing_off = False
         self._write_error: str | None = None
         self._limits = limits if limits is not None else Limits()
-        self._partial_grace = partial_grace_s if wake_on_partial else None
         self._slots = concurrency
         # Proposals retain a credit until dispatched or discarded. Controls and
         # one completion per worker never compete for these credits.
@@ -110,8 +105,8 @@ class AgentRuntime:
         self._feedback: Incomplete | None = None
         self._reported: set[frozenset[str]] = set()
         self._active: _Stream | None = None
-        self._ready: deque[tuple[Turn, Pending]] = deque()
-        self._pending: dict[str, Pending] = {}
+        self._ready: deque[tuple[Turn, _Call]] = deque()
+        self._pending: dict[str, _Call] = {}
         self._running: dict[str, asyncio.Task] = {}
         self._retiring: set[asyncio.Task] = set()
         self._events: list[Event] = []
@@ -154,39 +149,8 @@ class AgentRuntime:
         ):
             raise RuntimeError("run is not active on this event loop")
 
-    @property
-    def prefill_stats(self) -> PrefillStats:
-        return replace(self._model.stats) if self._prefill_enabled else PrefillStats()
-
-    def _cancel_prefill(self):
-        if self._warming and not self._warming.cancelling():
-            self._warming.cancel()
-
-    def _offer_prefill(self, start, offered):
-        if (
-            not self._prefill_enabled
-            or len(self._receipts) <= offered
-            or self._state.requests >= self._limits.max_requests
-            or (self._warming and not self._warming.done())
-            or not any(
-                k in self._pending and not t.done() for k, t in self._running.items()
-            )
-        ):
-            return offered
-        self._warming = asyncio.create_task(self._prefill(self._state.revision, start))
-        return len(self._receipts)
-
-    async def _prefill(self, revision, start):
-        await asyncio.sleep(0)
-        if not self._current(revision) or not self._queue.empty() or self._active:
-            return
-        receipts = tuple(self._receipts[start:])
-        if receipts and all(r.error is None for r in receipts):
-            await self._model.warm(receipts)
-
     def _user(self, kind, message):
         self._messages.append(message)
-        self._cancel_prefill()
         self._log(kind, "user")
         # User input has already taken effect. Only wake a waiting driver.
         if kind != "user.message" and self._queue.empty():
@@ -241,7 +205,6 @@ class AgentRuntime:
 
     def cancel(self) -> None:
         self._control()
-        self._cancel_prefill()
         self._log("user.cancel", "user")
         self._withdraw()
         if self._settling:
@@ -315,7 +278,7 @@ class AgentRuntime:
             if hasattr(stream, "aclose"):
                 await stream.aclose()
 
-    async def _read(self, turn: Turn, work: Pending, deadline: float):
+    async def _read(self, turn: Turn, work: _Call, deadline: float):
         call = work.call
         tool = self._tools.get(call.name)
         if not self._check_turn(turn) or self._loop.time() >= deadline:
@@ -392,14 +355,12 @@ class AgentRuntime:
             return self._terminal("NO_PROGRESS")
         if self._state.requests >= self._limits.max_requests:
             return self._terminal("INFERENCE_LIMIT")
-        self._cancel_prefill()
         turn = Turn(
             self._state.revision,
             self._state.next_inference,
             self._state.input_seq,
             tuple(self._messages),
             tuple(self._receipts),
-            tuple(self._pending.values()),
             tuple(self._clarifications),
             tuple(self._amendments),
             self._write,
@@ -440,7 +401,7 @@ class AgentRuntime:
             return self._terminal("TOOL_LIMIT")
         stream.calls.add(key)
         source = self._state.next_call
-        proposal = Pending(source, frame)
+        proposal = _Call(source, frame)
         if self._action and frame.name == self._action.name:
             self._credits.release()
             if self._state.revision != 1:
@@ -500,7 +461,7 @@ class AgentRuntime:
         except (Exception, asyncio.CancelledError):  # noqa: BLE001
             return False
 
-    def _commit(self, stream, proposal: Pending):
+    def _commit(self, stream, proposal: _Call):
         """A write is the sole frame in a clean stream. Never run it as a read."""
         turn = stream.turn
         approved = self._decide(self._action.authorize, turn, proposal.call)
@@ -553,12 +514,9 @@ class AgentRuntime:
         if terminal is None:
             return None
         if self._state.input_seq is not None or self._pending:
-            if isinstance(terminal, Pending):
-                self._log("write.stale", terminal.call_id)
-            else:
-                self._log("finish.stale", turn.inference_id)
+            self._log("finish.stale", turn.inference_id)
             return
-        if isinstance(terminal, Pending):
+        if isinstance(terminal, _Call):
             return self._commit(stream, terminal)
         if not stream.text.strip():
             return self._terminal("EMPTY_TEXT")
@@ -630,24 +588,7 @@ class AgentRuntime:
             self._receipts.append(Receipt(source, work.call, value, error))
         self._log(kind, source, revision=revision)
 
-    async def _partial_delay(self) -> float | None:
-        # A pending snapshot can launch more reads, but can never commit a
-        # finish, question or write. Reserve one request for a settled snapshot.
-        if (
-            self._partial_grace is None
-            or self._state.requests + 1 >= self._limits.max_requests
-            or self._state.calls >= self._limits.max_tools
-        ):
-            return None
-        # Let reads dispatched at EOS enter their adapters. A synchronous
-        # denial/result may still be waiting for its done callback.
-        await asyncio.sleep(0)
-        workers = [t for k, t in self._running.items() if k in self._pending]
-        if not workers or any(t.done() for t in workers):
-            return None
-        return self._partial_grace
-
-    async def _wait(self, wake_at):
+    async def _wait(self):
         if not self._queue.empty():
             return self._queue.get_nowait()
         sources = list(self._running)
@@ -655,25 +596,20 @@ class AgentRuntime:
             sources.append(self._write.call_id)
         if self._state.question:
             sources.append(f"question:{self._state.question.seq}")
-        if wake_at < self._deadline:
-            sources.append("partial")
         phase = "park" if self._active else "idle"
         start = self._log(phase + ".start", detail=",".join(sources))
         reason = "cancelled"
         try:
-            async with asyncio.timeout_at(wake_at):
+            async with asyncio.timeout_at(self._deadline):
                 item = await self._queue.get()
             reason = item[0]
             return item
         except TimeoutError:
-            partial = wake_at < self._deadline and self._loop.time() < self._deadline
-            reason = "partial" if partial else "deadline"
+            reason = "deadline"
         finally:
             self._log(phase + ".end", detail=reason, revision=start.revision)
 
     async def _drive(self):
-        partial_at = None
-        warm_from = offered = 0
         while self._loop.time() < self._deadline:
             if not self._settling:
                 if self._state.cancelled:
@@ -683,33 +619,15 @@ class AgentRuntime:
                 if self._write_error:
                     return self._terminal(self._write_error)
             self._dispatch()
-            wake_at = self._deadline
-            idle = self._queue.empty() and not (
-                self._active or self._state.question or self._settling
-            )
-            if idle and self._pending and self._state.input_seq:
-                delay = await self._partial_delay()
-                if not self._queue.empty():
-                    continue
-                if delay is not None:
-                    # Further receipts do not restart the first eligible timer.
-                    partial_at = partial_at or self._loop.time() + delay
-                    wake_at = min(wake_at, partial_at)
-                if wake_at == self._deadline:
-                    offered = self._offer_prefill(warm_from, offered)
-            if idle and (
-                not self._pending or wake_at <= self._loop.time() < self._deadline
+            if self._queue.empty() and not (
+                self._active or self._pending or self._state.question or self._settling
             ):
-                partial_at = None
-                warm_from = offered = len(self._receipts)
                 result = self._infer()
             else:
-                item = await self._wait(wake_at)
-                if self._loop.time() >= self._deadline or (
-                    item is None and wake_at == self._deadline
-                ):
+                item = await self._wait()
+                if item is None or self._loop.time() >= self._deadline:
                     break
-                result = item and self._apply(*item)
+                result = self._apply(*item)
             if result:
                 return result
 
@@ -745,8 +663,6 @@ class AgentRuntime:
             self._closed = True
             self._changed.set()
             tasks = (*self._running.values(), *self._retiring)
-            if self._warming is not None:
-                tasks += (self._warming,)
             self._running.clear()
             if tasks:
                 for task in tasks:
