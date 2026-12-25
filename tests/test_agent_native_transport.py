@@ -11,8 +11,8 @@ from streampilot.providers.streaming import QWEN4, events
 from streampilot.providers.telemetry import ProviderError
 
 REQUEST = {
-    "instructions": "Read the snapshot.",
-    "input": [{"role": "user", "content": "Ω"}],
+    "instructions": "Read the context.",
+    "input": [{"role": "user", "content": '{"goal": "Ω"}'}],
     "tools": [{"type": "function", "name": "get"}],
     "parallel_tool_calls": True,
 }

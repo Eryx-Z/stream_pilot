@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from model_context import records
 
 from streampilot.agent import Agent, ReadTool, dump_trace
 from streampilot.replay_view import render_agent
@@ -10,10 +11,10 @@ from streampilot.replay_view import render_agent
 
 async def edited_trace(control):
     async def model(messages):
-        state = json.loads(messages[1]["content"])
-        if state["goal"] == "original" and not state["amendments"]:
+        lines = records(messages[1]["content"])
+        if lines == [{"goal": "original"}]:
             yield '{"type":"TEXT","text":"Which?","question":true}'
-        elif not state["receipts"]:
+        elif not any("receipt" in line for line in lines):
             yield '{"type":"TOOL_CALL","name":"read","arguments":{}}'
         else:
             yield '{"type":"TEXT","text":"ok"}\n{"type":"FINISH"}'

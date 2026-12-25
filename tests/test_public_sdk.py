@@ -1,11 +1,11 @@
 """Exercise the public SDK from a consumer's perspective, without a provider."""
 
-import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from model_context import receipts
 from test_agent_responses import call, completed, message
 
 import streampilot
@@ -177,8 +177,8 @@ async def test_keyword_read_preserves_native_declarations_and_json_values():
 
     async def responses(request):
         requests.append(request)
-        state = json.loads(request["input"][0]["content"])
-        yield completed(message("ok") if state["receipts"] else call())
+        reads = receipts(request["input"][0]["content"])
+        yield completed(message("ok") if reads else call())
 
     tool = read_tool(
         lookup,

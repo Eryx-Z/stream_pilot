@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 from model_context import records
-from streampilot.agent.context import AppendContext, catalog
 
+from streampilot.agent.context import AppendContext, catalog
 from streampilot.agent.jsonl import JsonlProtocol
 from streampilot.agent.protocol import (
     Clarification,

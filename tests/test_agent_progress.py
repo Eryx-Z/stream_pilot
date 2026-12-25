@@ -2,7 +2,6 @@
 
 import pytest
 from model_context import records
-from streampilot.agent.context import AppendContext
 
 from streampilot.agent import (
     AgentRuntime,
@@ -17,6 +16,7 @@ from streampilot.agent import (
     dump_trace,
     replay_trace,
 )
+from streampilot.agent.context import AppendContext
 
 
 def test_states_do_not_interpret_text_or_certify_receipts():

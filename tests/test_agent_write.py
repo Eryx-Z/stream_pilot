@@ -7,6 +7,7 @@ import time
 from dataclasses import replace
 
 import pytest
+from model_context import records
 from test_agent_responses import call, completed, done, message
 
 from streampilot.agent import (
@@ -124,7 +125,7 @@ async def test_native_write_requires_stream_confirmation_and_authorization(app, 
 
     assert result.text == "ok" and len(app.service.deliveries()) == 1
     assert requests[0]["tools"][0]["name"] == "apply" and not requests[1]["tools"]
-    assert json.loads(requests[1]["input"][0]["content"])["write"] == {
+    assert records(requests[1]["input"][0]["content"])[-1]["write"] == {
         "name": "apply",
         "state": "APPLIED",
         "call_id": "m1.t1",
@@ -166,8 +167,8 @@ async def test_chat_uses_sealed_operation_and_only_sanitized_confirmation(app):
     assert len(app.service.commits()) == len(app.service.deliveries()) == 1
     assert app.service.read("A")["value"] == [BODY]
     assert NAME in seen[0][0]["content"] and NAME not in seen[1][0]["content"]
-    assert "write" not in json.loads(seen[0][1]["content"])
-    assert json.loads(seen[1][1]["content"])["write"] == {
+    assert all("write" not in line for line in records(seen[0][1]["content"]))
+    assert records(seen[1][1]["content"])[-1]["write"] == {
         "name": NAME,
         "state": "APPLIED",
         "call_id": "m1.t1",

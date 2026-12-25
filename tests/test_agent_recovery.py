@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import pytest
+from model_context import records
 
 from streampilot.agent import (
     Agent,
@@ -118,8 +119,8 @@ async def test_chat_amendment_keeps_old_result_and_uses_new_input(edit):
         raw = messages[1]["content"]
         prompts.append(raw)
         if len(prompts) in (1, 3):
-            view = json.loads(raw)
-            key = (view["amendments"] or [view["goal"]])[-1]
+            latest = records(raw)[-1]
+            key = latest["amendment"] if "amendment" in latest else latest["goal"]
             yield json.dumps(
                 {"type": "TOOL_CALL", "name": "lookup", "arguments": {"key": key}}
             )
@@ -143,7 +144,10 @@ async def test_chat_amendment_keeps_old_result_and_uses_new_input(edit):
         result = await session.result()
     assert result.text == "ok" and keys == ["original", edit]
     assert all(raw.count('"private"') == 1 for raw in prompts[1:])
-    assert json.loads(prompts[2])["previous_call_ids"] == ["m1.t1"]
+    goal, read, amendment = records(prompts[2])
+    assert goal == {"goal": "original"}
+    assert read["receipt"]["call_id"] == "m1.t1"
+    assert amendment == {"amendment": edit}
     assert [r.value for r in result.receipts] == [edit]
 
 

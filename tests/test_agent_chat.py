@@ -5,6 +5,7 @@ import json
 from functools import partial
 
 import pytest
+from model_context import receipts, records
 from test_providers import chat, packet, service
 
 from streampilot.agent import Agent, AgentRuntime, ReadTool, VllmChat, decode
@@ -57,8 +58,8 @@ async def test_tool_handoff_before_the_http_response_ends():
 
 async def test_vllm_chat_uses_only_streaming_requests_with_a_session_local_cache_salt():
     async def respond(writer, body):
-        state = json.loads(body["messages"][1]["content"])
-        for frame in chat(body, CLOSE if state["receipts"] else READ):
+        reads = receipts(body["messages"][1]["content"])
+        for frame in chat(body, CLOSE if reads else READ):
             await packet(writer, frame)
 
     async def read(call):
@@ -235,9 +236,9 @@ async def test_chat_preserves_opaque_values_and_only_delivers_authorized_reads()
         return payload
 
     async def respond(writer, body):
-        state = json.loads(body["messages"][1]["content"])
-        assert state["goal"] == goal
-        if not state["receipts"]:
+        initial, *lines = records(body["messages"][1]["content"])
+        assert initial == {"goal": goal}
+        if not lines:
             answer = "\n".join(
                 json.dumps(
                     {"type": "TOOL_CALL", "name": name, "arguments": arg},
@@ -246,7 +247,7 @@ async def test_chat_preserves_opaque_values_and_only_delivers_authorized_reads()
                 for arg in ({"🗃": []}, args)
             )
         else:
-            by_id = {r["call_id"]: r for r in state["receipts"]}
+            by_id = {line["receipt"]["call_id"]: line["receipt"] for line in lines}
             assert by_id["m1.t1"]["error"] == "DENIED"
             assert (
                 by_id["m1.t2"]["value"] == payload and by_id["m1.t2"]["error"] is None

@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from model_context import records
 from test_agent_responses import call, completed, message
 from test_read_contracts import END, allow, proposal, schema, scripted
 
@@ -173,8 +174,8 @@ async def test_amendment_cannot_reference_previous_receipt():
     seen = []
 
     async def model(messages):
-        view = json.loads(messages[1]["content"])
-        if view["amendments"]:
+        view = records(messages[1]["content"])
+        if any("amendment" in line for line in view):
             seen.append(view)
             yield use()
         else:
@@ -194,9 +195,11 @@ async def test_amendment_cannot_reference_previous_receipt():
             session.amend("new")
             break
     result = await session.result()
-    (view,) = seen
-    assert view["previous_call_ids"] == ["m1.t1"]
-    assert view["receipts"][0]["value"] == [1]
+    ((goal, read, amendment),) = seen
+    assert goal == {"goal": "old"}
+    assert read["receipt"]["call_id"] == "m1.t1"
+    assert read["receipt"]["value"] == [1]
+    assert amendment == {"amendment": "new"}
     assert result.revision == 2
     assert result.reason == "INFERENCE_FAILED" and not result.receipts
 

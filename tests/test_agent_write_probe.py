@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from model_context import records
 
 
 @pytest.fixture
@@ -15,8 +16,7 @@ def probe(monkeypatch):
 def script(case):
     async def chat(messages, counts, **kwargs):
         counts.update(input_tokens=154, output_tokens=31, total_tokens=185)
-        snapshot = json.loads(messages[1]["content"])
-        if "write" in snapshot:
+        if any("write" in line for line in records(messages[1]["content"])):
             yield '{"type":"TEXT","text":"OK"}\n{"type":"FINISH"}'
         else:
             yield json.dumps({"type": "TOOL_CALL", "name": case.tool, "arguments": {}})

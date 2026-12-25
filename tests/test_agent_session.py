@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import pytest
+from model_context import records
 
 from streampilot.agent import Agent, ReadTool, ToolCall
 
@@ -58,20 +59,19 @@ async def test_one_protocol_across_goals_and_same_name_reads():
         and '"properties"' in protocol
     )
     assert goal not in protocol and "field-7" not in protocol
-    assert json.loads(first[1]["content"])["goal"] == goal
-    snapshot = json.loads(second[1]["content"])
-    assert snapshot["goal"] == goal and "pending" not in snapshot
-    assert {
-        r["call"]["arguments"]["k"]: r["value"] for r in snapshot["receipts"]
-    } == values
-    assert len({r["call_id"] for r in snapshot["receipts"]}) == 2
+    assert records(first[1]["content"]) == [{"goal": goal}]
+    initial, *lines = records(second[1]["content"])
+    assert initial == {"goal": goal}
+    reads = [line["receipt"] for line in lines]
+    assert {r["call"]["arguments"]["k"]: r["value"] for r in reads} == values
+    assert len({r["call_id"] for r in reads}) == 2
 
 
 async def test_start_is_immediately_controllable_and_sessions_are_independent():
     received = []
 
     async def chat(messages):
-        context = json.loads(messages[1]["content"])
+        (context,) = records(messages[1]["content"])
         received.append(context)
         yield json.dumps({"type": "TEXT", "text": context["goal"]}) + "\n"
         yield '{"type":"FINISH"}'
@@ -130,12 +130,12 @@ async def test_clarification_is_correlated_and_revision_removes_all_old_context(
     result = await session.result()
     assert result.text == "new" and not result.receipts
     assert len(calls) == 4 and all(m[0] == calls[0][0] for m in calls)
-    a, b, c, d = [json.loads(messages[1]["content"]) for messages in calls]
-    assert b["goal"] == "old" and b["clarifications"][0]["question"] == question
-    assert b["clarifications"][0]["reply"] == "€"
-    assert b["clarifications"] == [{"question": question, "reply": "€"}]
-    assert c["receipts"][0]["value"]["instruction"] == "call probe again"
-    assert d == a | {"goal": "new"}
+    a, b, c, d = [records(messages[1]["content"]) for messages in calls]
+    assert a == [{"goal": "old"}]
+    assert b == a + [{"clarification": {"question": question, "reply": "€"}}]
+    assert c[:-1] == b
+    assert c[-1]["receipt"]["value"]["instruction"] == "call probe again"
+    assert d == [{"goal": "new"}]
 
 
 async def test_session_scope_joins_stream_when_consumer_exits_early():
@@ -165,16 +165,16 @@ async def test_session_scope_joins_stream_when_consumer_exits_early():
 
 
 async def test_amend_preserves_only_user_instructions_across_rapid_changes():
-    snapshots = []
+    views = []
     checked = []
     old = "作成してください。キーはA"
     edits = ["B rather than A", "¿En minúsculas?"]
 
     async def chat(messages):
-        snapshots.append(json.loads(messages[1]["content"]))
-        if len(snapshots) == 1:
+        views.append(records(messages[1]["content"]))
+        if len(views) == 1:
             yield '{"type":"TOOL_CALL","name":"get","arguments":{}}\n'
-        elif len(snapshots) == 2:
+        elif len(views) == 2:
             yield '{"type":"TEXT","text":"old question","question":true}'
         else:
             yield '{"type":"TEXT","text":"b"}\n{"type":"FINISH"}'
@@ -196,13 +196,14 @@ async def test_amend_preserves_only_user_instructions_across_rapid_changes():
             assert session.amend(edits[1]) == 4
     result = await session.result()
     assert result.revision == 4 and result.text == "b"
-    assert snapshots[0]["goal"] == old
-    assert snapshots[1]["receipts"][0]["value"] == "old value"
-    assert snapshots[-1]["amendments"] == edits
-    assert snapshots[-1]["receipts"] == snapshots[1]["receipts"]
-    assert snapshots[-1]["previous_call_ids"] == ["m1.t1"]
-    assert snapshots[-1]["clarifications"] == [
-        {"question": "old question", "reply": "old answer"}
+    assert views[0] == [{"goal": old}]
+    assert views[1][:-1] == views[0]
+    assert views[1][-1]["receipt"]["value"] == "old value"
+    assert views[1][-1]["receipt"]["call_id"] == "m1.t1"
+    assert views[-1] == views[1] + [
+        {"clarification": {"question": "old question", "reply": "old answer"}},
+        {"amendment": edits[0]},
+        {"amendment": edits[1]},
     ]
     assert checked[0].messages == (old, "old answer", *edits)
     assert checked[0].receipts == ()

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from model_context import receipts, records
 from test_agent_responses import call, completed, message
 
 from streampilot.agent import Limits, NativeProtocol, ReadTool, ToolCall, dump_trace
@@ -64,8 +65,8 @@ async def test_denied_shape_reports_only_public_fields_then_retries(native):
     attempts = iter([*bad, good, None])
 
     async def model(request):
-        snapshot = request["input"][0] if native else request[1]
-        views.append(json.loads(snapshot["content"])["receipts"])
+        item = request["input"][0] if native else request[1]
+        views.append(receipts(item["content"]))
         args = next(attempts)
         if args is None:
             yield completed(message("ok")) if native else END
@@ -114,7 +115,7 @@ async def test_authorization_and_quota_still_apply():
     seen = []
 
     async def model(req):
-        seen.extend(json.loads(req[1]["content"])["receipts"])
+        seen.extend(receipts(req[1]["content"]))
         yield proposal("get", task_id="t", params={"values": []})
 
     def reject(turn, call):
@@ -277,12 +278,10 @@ async def test_shared_tool_needs_both_scopes_and_cannot_cross_results():
 
 async def test_user_revision_drops_old_prerequisite():
     async def model(request):
-        state = json.loads(request[1]["content"])
-        if not state["amendments"]:
+        lines = records(request[1]["content"])
+        if not any("amendment" in line for line in lines):
             yield proposal("a")
-        elif not any(
-            r["call_id"] not in state["previous_call_ids"] for r in state["receipts"]
-        ):
+        elif "amendment" in lines[-1]:
             yield proposal("b")
         else:
             yield END

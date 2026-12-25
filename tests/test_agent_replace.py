@@ -4,6 +4,7 @@ import json
 from dataclasses import replace
 
 import pytest
+from model_context import records
 
 from streampilot.agent import Agent, WriteTool, dump_trace, replay_trace
 from streampilot.core import Coordinator
@@ -76,7 +77,7 @@ async def test_replace_checks_only_the_registered_ledger_proof(store, case, stat
 
     async def chat(messages):
         seen.append(messages)
-        if "write" not in json.loads(messages[1]["content"]):
+        if not any("write" in line for line in records(messages[1]["content"])):
             yield '{"type":"TOOL_CALL","name":"ζ.04","arguments":{}}'
         else:
             yield '{"type":"TEXT","text":"OK"}\n{"type":"FINISH"}'
