@@ -259,10 +259,19 @@ def test_v1_evidence_is_an_input_but_only_reused_evidence_can_be_invalidated(dec
     with pytest.raises(ValueError):
         replay_trace(v1_trace([*frames, ("inference.started", "m2", "7"), blocked]))
 
+    amendment = ("user.amendment", "user", "")
+    reuse = ("evidence.reused", "m1.t1", "")
+    with pytest.raises(ValueError):
+        replay_trace(v1_trace([*frames, reuse, blocked]))
+    with pytest.raises(ValueError):
+        replay_trace(v1_trace([*frames, amendment, amendment, reuse, blocked]))
     invalidated = ("evidence.invalidated", "m1.t1", "")
     if decision == "evidence.reused":
         replay_trace(v1_trace([*frames, invalidated, blocked]))
+        replay_trace(v1_trace([*frames, amendment, reuse, blocked]))
     else:
+        with pytest.raises(ValueError):
+            replay_trace(v1_trace([*frames, amendment, reuse, blocked]))
         with pytest.raises(ValueError):
             replay_trace(v1_trace([*frames, invalidated, blocked]))
     with pytest.raises(ValueError):

@@ -5,7 +5,7 @@ from dataclasses import asdict, fields
 
 from streampilot._json import load_object
 
-from ._lifecycle import EDITS, Lifecycle, terminal_kind
+from ._lifecycle import ARCHIVED_INPUTS, EDITS, Lifecycle, terminal_kind
 from .protocol import RUN_ENDS, TOOL_OUTCOMES, USER_INPUTS, Event, Result
 
 _FORMAT = "streampilot.events.v1"
@@ -123,16 +123,17 @@ def _pending(calls):
 def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
     """Read a finished timeline. This does not grant authority or resume a run."""
     state = Lifecycle()
-    events = []
+    events = tuple(_read_events(raw))
     phase = active = finish = None
     wakeups = set()
     calls = {}
-    # Only archived v1 traces can carry read evidence across amendments.
-    available, candidates = {}, {}
+    # Current traces don't need a second index of completed reads.
+    evidence = {e.source: None for e in events if e.kind in ARCHIVED_INPUTS}
+    eligible = None
     invalidated = False
     proposal = checking = resolved = None
     write_required = withdrawal_failed = False
-    for event in _read_events(raw):
+    for i, event in enumerate(events):
         kind, source, revision = event.kind, event.source, event.revision
         if event.revision != state.event_revision(kind) and not (
             kind in _LATE and 1 <= event.revision < state.revision
@@ -150,20 +151,24 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             if kind in EDITS:
                 proposal = None
                 write_required = False
-                candidates = (
-                    available if kind == "user.amendment" and not invalidated else {}
+                eligible = (
+                    state.revision
+                    if kind == "user.amendment" and not invalidated
+                    else None
                 )
-                available = {}
                 invalidated = False
-        elif kind in ("evidence.reused", "evidence.rejected"):
-            if source not in candidates or active or state.question or state.cancelled:
+        elif kind in ARCHIVED_INPUTS:
+            if (
+                active
+                or state.question
+                or state.cancelled
+                or evidence.get(source)
+                not in ((eligible, "tool.completed"), (eligible, "evidence.reused"))
+            ):
                 raise ValueError("evidence requires a previous successful read")
-            del candidates[source]
-            if kind == "evidence.reused":
-                available[source] = kind
-            state.input_seq = event.seq
+            evidence[source] = revision, kind
         elif kind == "evidence.invalidated":
-            if invalidated or available.get(source) != "evidence.reused":
+            if invalidated or evidence.get(source) != (revision, "evidence.reused"):
                 raise ValueError("unknown retained evidence")
             invalidated = True
         elif kind == "inference.started":
@@ -180,7 +185,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 or invalidated
             ):
                 raise ValueError("invalid inference snapshot")
-            candidates.clear()
+            eligible = None
             active, finish = (revision, source), None
         elif kind in _INFERENCE_END:
             if active != (revision, source):
@@ -191,7 +196,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 raise ValueError("unmatched finish")
             finish = active
         elif kind in ("question", "finish.incomplete", "run.completed"):
-            prior = events[-1]
+            prior = events[i - 1]
             if (
                 prior.kind != "inference.completed"
                 or state.input_seq is not None
@@ -234,14 +239,14 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 raise ValueError("unmatched call event")
             if kind in _POSSIBLE_WORKERS:
                 calls[source] = (revision, kind)
-            elif kind == "tool.completed":
-                available[source] = kind
+            elif kind == "tool.completed" and source in evidence:
+                evidence[source] = revision, kind
         elif kind in ("write.stale", "write.checking"):
             # The proposal is already bound to the first call of this stream.
             fresh = state.input_seq is None and not _pending(calls)
             if (
                 proposal != source
-                or events[-1].kind != "inference.completed"
+                or events[i - 1].kind != "inference.completed"
                 or state.cancelled
                 or fresh != (kind == "write.checking")
             ):
@@ -259,7 +264,6 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
         elif kind != "finish.stale" and kind not in RUN_ENDS:
             raise ValueError("unknown event kind")
         state.advance(event)
-        events.append(event)
 
     if phase or _pending(calls):
         raise ValueError("unfinished timeline")
@@ -274,4 +278,4 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
         state.cancelled and terminal.kind != "run.cancelled"
     ):
         raise ValueError("invalid terminal reason")
-    return tuple(events)
+    return events

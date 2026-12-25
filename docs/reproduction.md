@@ -17,9 +17,11 @@
 
 ## 历史版本边界
 
-当前 SDK 已移除跨版本读取复用。涉及旧策略的 M3、AsyncTool 改口实验和可靠性检查中的旧复用场景使用 [独立归档](../eval/archived_sdk.py) 加载提交 `3de97f9` 的 Python 源码。该归档只用于历史评测，不进入安装的 wheel。旧报告中的复用数据不能用来说明当前 SDK 的行为。
+**读旧轨迹。** 当前 [回放器](event-runtime.md#导出与回放) 仍接受 `streampilot.events.v1`。只有旧轨迹里的 `evidence.reused` 和 `evidence.rejected` 会参与历史输入编号校验。一次补充指令只能引用上一版成功读取或已复用的记录，每条只能处理一次。`evidence.invalidated` 只能撤销本版已复用的证据。回放不会调用模型、工具或恢复写入权限。
 
-Prefix 和 Pi 的部分评测还依赖当时的源码哈希和函数行号。[历史复核脚本](../scripts/replay_pre_progress.sh)在临时目录恢复[拆分依赖前的锁文件和模块](../eval/pre-slim.tar.gz)，再按原清单校验。AsyncTool 的 completion 实验还会恢复[采集时的 Agent 和实验代码](../eval/completion.tar.gz)。`uv run --offline --frozen pytest -q tests/test_pi_adaptive.py` 会在临时目录中复算 Pi 的归档结果。
+**重跑旧策略。** 当前 SDK 已移除跨版本读取复用。涉及旧策略的 M3、AsyncTool 改口实验和可靠性检查中的旧复用场景使用 [独立归档](../eval/archived_sdk.py) 加载提交 `3de97f9` 的 Python 源码。该归档只用于历史评测，不进入安装的 wheel。旧报告中的复用数据不能用来说明当前 SDK 的行为。
+
+**核对旧报告。** Prefix 和 Pi 的部分评测还依赖当时的源码哈希和函数行号。[历史复核脚本](../scripts/replay_pre_progress.sh)在临时目录恢复[拆分依赖前的锁文件和模块](../eval/pre-slim.tar.gz)，再按原清单校验。AsyncTool 的 completion 实验还会恢复[采集时的 Agent 和实验代码](../eval/completion.tar.gz)。`uv run --offline --frozen pytest -q tests/test_pi_adaptive.py` 会在临时目录中复算 Pi 的归档结果。
 
 ## 流式读取与改口
 

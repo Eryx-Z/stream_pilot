@@ -5,7 +5,14 @@ from dataclasses import dataclass
 from .protocol import TOOL_OUTCOMES, USER_INPUTS, Event
 
 EDITS = {"user.revision", "user.amendment"}
-_INPUTS = USER_INPUTS | TOOL_OUTCOMES | {"finish.incomplete", "write.resolved"}
+# Archived v1 decisions also advanced the model snapshot. Only replay emits them here.
+ARCHIVED_INPUTS = {"evidence.reused", "evidence.rejected"}
+_INPUTS = (
+    USER_INPUTS
+    | TOOL_OUTCOMES
+    | ARCHIVED_INPUTS
+    | {"finish.incomplete", "write.resolved"}
+)
 
 
 def terminal_kind(reason: str) -> str:
