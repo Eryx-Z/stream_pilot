@@ -323,7 +323,7 @@ async def test_no_blind_retry_or_synthetic_success(app, fault):
     replay_trace(dump_trace(result))
 
 
-async def test_earlier_permission_cannot_beat_partial_read_disagreement(app):
+async def test_authorization_sees_all_reads_before_delivery(app):
     delayed = asyncio.Event()
     reads = []
     attempts = []
@@ -332,23 +332,20 @@ async def test_earlier_permission_cannot_beat_partial_read_disagreement(app):
         if call.name == "slow":
             await delayed.wait()
         reads.append(call.name)
+        delayed.set()
         return call.name == "fast"
 
     async def model(turn):
         if not turn.receipts:
             yield ToolCall("fast")
             yield ToolCall("slow")
-        elif turn.pending:
-            yield ToolCall(NAME)
-            delayed.set()
-            await asyncio.sleep(0.01)
         else:
-            yield Text("do not send")
-            yield Finish()
+            yield ToolCall(NAME)
 
     def approve(turn, call):
-        attempts.append(turn)
-        return True
+        values = {r.call.name: r.value for r in turn.receipts}
+        attempts.append(values)
+        return all(values.values())
 
     tool = ReadTool(read, lambda t, c: True)
     runtime = agent(
@@ -356,12 +353,11 @@ async def test_earlier_permission_cannot_beat_partial_read_disagreement(app):
         model,
         tools={"fast": tool, "slow": tool},
         verify=lambda t, s: True,
-        wake_on_partial=True,
     )
     result = await runtime.run("go", timeout=2)
-    assert reads == ["fast", "slow"] and not attempts
+    assert reads == ["fast", "slow"] and attempts == [{"fast": True, "slow": False}]
     assert result.status == "BLOCKED" and not app.service.deliveries()
-    assert "write.stale" in [e.kind for e in replay_trace(dump_trace(result))]
+    replay_trace(dump_trace(result))
     forged = json.loads(dump_trace(result))
     forged["events"][-1].update(kind="run.completed", detail="VERIFIED")
     with pytest.raises(ValueError):
@@ -559,8 +555,6 @@ async def test_dedicated_write_cannot_get_a_second_permit(app):
     c, run = app.coordinator, app.run_id
     c.claim_write(run, ttl_ns=1_000_000_000)
     with pytest.raises(CoordinatorError):
-        c.issue(run, "send")
-    with pytest.raises(CoordinatorError):
         c.claim_write(run, ttl_ns=1_000_000_000)
     assert not app.service.deliveries()
 
@@ -575,33 +569,9 @@ async def test_duplicate_after_success_does_not_send_again(app):
     replay_trace(dump_trace(result))
 
 
-@pytest.mark.parametrize(
-    "mode", ["legacy", "multi", "unregistered", "unscoped", "ordinary", "revised"]
-)
-def test_claim_only_accepts_a_fresh_dedicated_registered_operation(app, mode):
-    from test_coordinator import begin, node
-    from test_recovery import write
-
+def test_claim_rejects_revoked_authorization(app):
     c, run = app.coordinator, app.run_id
-    if mode == "legacy":
-        run = begin(c, write())
-    elif mode == "multi":
-        (op,) = ledger(app)["nodes"]
-        run = begin(c, op, node())
-    elif mode == "unregistered":
-        (op,) = ledger(app)["nodes"]
-        op["operation"]["contract"]["completion_validator"] = "unknown"
-        run = begin(c, op)
-    elif mode == "unscoped":
-        (op,) = ledger(app)["nodes"]
-        del op["operation"]["service_id"]
-        run = begin(c, op)
-    elif mode == "ordinary":
-        c.issue(run, "send")
-    else:
-        c.submit(
-            run, {"client_event_id": "revocation", "kind": "revise", "text": "other"}
-        )
+    c.submit(run, {"client_event_id": "revocation", "kind": "revise", "text": "other"})
     with pytest.raises(CoordinatorError) as error:
         c.claim_write(run, ttl_ns=5_000_000_000)
     assert error.value.code == "WRITE_UNAVAILABLE"
@@ -676,7 +646,7 @@ async def test_recovery_after_adapter_cannot_even_start(app, failure, monkeypatc
         raise RuntimeError
 
     c, run = app.coordinator, app.run_id
-    sent = c.dispatch(c.issue(run, "send"), app.handoff)
+    sent = c.dispatch(c.claim_write(run, ttl_ns=5_000_000_000), app.handoff)
     op = sent["operation_id"]
     if failure == "sync":
         event = c.reconcile(run, op, Broken())

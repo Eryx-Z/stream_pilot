@@ -1,4 +1,4 @@
-"""Durable control plane for a single host."""
+"""Durable single-use writes and receipt reconciliation."""
 
 from .coordinator import Coordinator
 from .journal import CoordinatorError

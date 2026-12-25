@@ -44,30 +44,6 @@ def _settled(j: Journal, run: dict, operation_id: str, reason: str) -> bool:
     )
 
 
-def invalidate(j: Journal, run: dict, versions: dict) -> None:
-    """Keep the blocking difference visible until a fresh readback replaces it."""
-    for item in pending(j, run):
-        version = versions.get(item["resource"])
-        if (
-            item["operation_id"]
-            and not item.get("stale")
-            and version is not None
-            and version != item["resource_version"]
-        ):
-            j.db.execute(
-                """UPDATE conflicts SET detail=json_set(detail,'$.stale',json('true'),
-                '$.choices',json('[]')) WHERE run_id=? AND conflict_id=?""",
-                (run["run_id"], item["conflict_id"]),
-            )
-            j.emit(
-                run,
-                "conflict.invalidated",
-                conflict_id=item["conflict_id"],
-                operation_id=item["operation_id"],
-                resource_version=version,
-            )
-
-
 def block(
     j: Journal,
     run: dict,
@@ -78,11 +54,9 @@ def block(
     before: object,
     current: object,
     proposed: object,
-    operation_id: str | None = None,
+    operation_id: str,
 ) -> dict:
-    choices = ["replan"]
-    if operation_id:
-        choices = ["keep_current"] if _settled(j, run, operation_id, reason) else []
+    choices = ["keep_current"] if _settled(j, run, operation_id, reason) else []
     detail = {
         "before": before,
         "current": current,
@@ -112,17 +86,16 @@ def block(
         :resource_version,:reason,:detail,NULL)""",
         {**header, "run_id": run["run_id"], "detail": encode(detail)},
     )
-    if run["status"] not in TERMINAL:
+    if run["status"] not in TERMINAL and run["status"] != "REVOKED":
         j.update(
             run,
             epoch=run["epoch"] + 1,
-            freeze_reason=reason,
-            status="PAUSED" if run["status"] == "PAUSED" else "WAITING_USER",
+            status="WAITING_USER",
         )
     return j.emit(run, "conflict.opened", **header, **detail)
 
 
-def resolve(j: Journal, run: dict, command: dict, observed: dict | None) -> None:
+def resolve(j: Journal, run: dict, command: dict) -> None:
     item = next(
         (c for c in pending(j, run) if c["conflict_id"] == command["conflict_id"]), None
     )
@@ -132,29 +105,20 @@ def resolve(j: Journal, run: dict, command: dict, observed: dict | None) -> None
         or item["resource_version"] != command["resource_version"]
     ):
         raise CoordinatorError(409, "STALE_CONFLICT", "冲突或资源版本已过期", run)
-    version = (observed or {}).get("resource_versions", {}).get(item["resource"])
-    if version is not None and version != item["resource_version"]:
-        raise CoordinatorError(409, "STALE_CONFLICT", "资源已变化，请重新核对", run)
-    if item["operation_id"] and not _settled(
-        j, run, item["operation_id"], item["reason"]
-    ):
+    if not item["operation_id"]:
+        raise CoordinatorError(409, "STALE_CONFLICT", "并非写入冲突", run)
+    if not _settled(j, run, item["operation_id"], item["reason"]):
         raise CoordinatorError(
             409, "RECONCILE_REQUIRED", "写入结果尚未确认，不能放弃跟踪", run
         )
     if command["decision"] not in item["choices"]:
         raise CoordinatorError(422, "INVALID_DECISION", "不支持此裁决", run)
     _close(j, run, item, command["decision"])
-    if item["operation_id"]:
-        j.db.execute(
-            """UPDATE operations SET state='ABANDONED',token=NULL
-            WHERE run_id=? AND operation_id=?""",
-            (run["run_id"], item["operation_id"]),
-        )
-        j.db.execute(
-            """UPDATE attempts SET status='ABANDONED'
-            WHERE attempt_id=(SELECT attempt_id FROM operations WHERE run_id=? AND operation_id=?)""",
-            (run["run_id"], item["operation_id"]),
-        )
+    j.db.execute(
+        """UPDATE operations SET state='ABANDONED',token=NULL
+        WHERE run_id=? AND operation_id=?""",
+        (run["run_id"], item["operation_id"]),
+    )
     j.emit(
         run,
         "conflict.resolved",

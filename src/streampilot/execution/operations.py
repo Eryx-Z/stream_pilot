@@ -121,12 +121,9 @@ class LocalService:
             }
 
     def _accepts(self, operation: dict) -> bool:
-        # Older synthetic operations predate the explicit ledger contract.
-        if "contract" not in operation:
-            return self._contract is REPLACE
         return operation.get(
             "service_id"
-        ) == self.service_id and self._contract.matches(operation["contract"])
+        ) == self.service_id and self._contract.matches(operation.get("contract"))
 
     def handoff(self, envelope: dict) -> None:
         if not self._accepts(envelope["operation"]):
@@ -239,6 +236,6 @@ def misrouted(handoff: object, operation: dict) -> bool:
 
 def observe(service: Readback, operation: dict) -> dict:
     """Preserve the older plain read API. Scoped adapters must return a source ID."""
-    if "contract" in operation and isinstance(service, LocalService):
+    if isinstance(service, LocalService):
         return service.snapshot(operation["target"])
     return service.read(operation["target"])

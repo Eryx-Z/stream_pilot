@@ -1,33 +1,15 @@
-"""Synchronous serialization points for async workers and control callers."""
+"""One application-authorized write per run, with durable reconciliation."""
 
-import sqlite3
+import json
 import time
 from collections.abc import Callable
-from contextlib import AbstractContextManager, suppress
-from copy import deepcopy
 from pathlib import Path
-from threading import Lock
 from typing import Self
 
 from streampilot.execution.operations import Readback
 
-from . import actions, conflicts, control, effects, plans, publication, results
-from .journal import CoordinatorError, Journal, digest, encode
-
-_METRIC_FIELDS = frozenset(
-    {"request_id", "call_id", "attempt_id", "completion_id", "artifact_digest"}
-    | {"node_id", "generation", "input_hash"}
-    | {"base_version", "through_rev", "request_epoch"}
-    | {"started_ns", "invoked_ns", "returned_ns", "first_token_ns", "completed_ns"}
-    | {"structured_ns", "delivered_ns", "delivery_wait_ns", "elapsed_ms", "queue_ms"}
-    | {"deadline_ns", "deadline_error", "run_timeout_phase", "retry_index"}
-    | {"strategy", "validation_errors", "fallback", "route", "route_reason", "upgrade"}
-    | {"reason_code", "error_code", "count"}
-    | {"provider", "model", "model_id", "revision"}
-    | {"prompt_hash", "wire_hash", "wire_sends", "wire_body_sha256"}
-    | {"reservation_id", "reserved_usd", "price_version", "cost", "cost_usd"}
-    | {"token_usage", "cached_tokens"}
-)
+from . import actions, conflicts, control, effects
+from .journal import Journal, encode
 
 
 class Coordinator:
@@ -39,7 +21,6 @@ class Coordinator:
         clock_id: str | None = None,
         checkpoint: Callable[[str], None] | None = None,
     ):
-        self._environment = Lock()
         self._j = Journal(Path(root), clock, clock_id, checkpoint, control.recover)
 
     def close(self) -> None:
@@ -51,112 +32,18 @@ class Coordinator:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    def prepare_serving(self) -> None:
-        """Only the HTTP server uses these auxiliary records."""
-        with self._j.gate() as j:
-            j.db.executescript("""
-                CREATE TABLE IF NOT EXISTS pending_attachments (
-                    run_id TEXT PRIMARY KEY REFERENCES runs,
-                    profile TEXT NOT NULL, replay_digest TEXT
-                );
-                CREATE TABLE IF NOT EXISTS control_times (
-                    run_id TEXT, seq INTEGER, clock_id TEXT NOT NULL,
-                    upper_ns INTEGER NOT NULL, PRIMARY KEY (run_id, seq),
-                    FOREIGN KEY (run_id, seq) REFERENCES events
-                );
-            """)
+    def register_write(self, request: dict, prepare: Callable[[str], dict]) -> str:
+        """Seal the first approval and preserve its precondition on replay."""
+        return control.register(self._j, request, prepare)
 
-    def pending_attachments(self) -> dict[str, control.Attachment]:
-        """A trial may reopen an HTTP directory. Never add tables to trial stores."""
-        with self._j.gate() as j:
-            if not j.db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_attachments'"
-            ).fetchone():
-                return {}
-            return {
-                run: control.Attachment(profile, replay)
-                for run, profile, replay in j.db.execute(
-                    "SELECT run_id,profile,replay_digest FROM pending_attachments"
-                )
-            }
-
-    def finish_attachment(self, run_id: str, attachment: control.Attachment) -> bool:
-        """Only an untouched creation can complete its first service binding."""
-        with self._j.gate() as j, j.transaction():
-            if run_id in j.faults or j.run(run_id)["status"] != "REPLANNING":
-                return False
-            deleted = j.db.execute(
-                """DELETE FROM pending_attachments
-                   WHERE run_id=? AND profile=? AND replay_digest IS ?
-                     AND NOT EXISTS (SELECT 1 FROM events WHERE run_id=?
-                         AND seq>1 AND type!='run.recovered')""",
-                (run_id, *attachment, run_id),
-            )
-            return deleted.rowcount == 1
-
-    def record_accept_upper(self, receipt: dict, upper_ns: int) -> None:
-        """A missing sample cannot undo a commit or prevent a confirmed stop."""
-        with self._j.gate(control=True) as j, suppress(sqlite3.Error, OSError):
-            j.db.execute(
-                """INSERT OR IGNORE INTO control_times
-                   SELECT run_id,seq,clock_id,:upper FROM events
-                   WHERE run_id=:run_id AND seq=:accepted_seq AND type='control.accepted'
-                     AND clock_id=:clock AND mono_ns<=:upper""",
-                {**receipt, "clock": j.clock_id, "upper": upper_ns},
-            )
-
-    def accept_times(self, run_id: str, after_seq: int) -> dict[int, int]:
-        with self._j.gate() as j:
-            return dict(
-                j.db.execute(
-                    """SELECT seq,upper_ns FROM control_times JOIN events
-                       USING(run_id,seq,clock_id) WHERE run_id=? AND seq>?""",
-                    (run_id, after_seq),
-                )
-            )
-
-    def receipt(self, run_id: str | None, command: dict) -> dict | None:
-        return control.receipt(self._j, run_id, control.validate(command, run_id))
-
-    def create(
-        self,
-        request: dict,
-        *,
-        observation: dict | None = None,
-        attachment: control.Attachment | None = None,
-    ) -> dict:
-        return self.prepare_create(request).register(
-            observation=observation, attachment=attachment
-        )
-
-    def prepare_create(self, request: dict) -> control.Creation:
-        return control.Creation(self._j, request)
-
-    def initial_text(self, run_id: str) -> str:
-        """The first instruction selects a continuation in a fixed replay."""
-        with self._j.gate() as j:
-            j.run(run_id)
-            return j.db.execute(
-                "SELECT text FROM revisions WHERE run_id=? AND revision=1", (run_id,)
-            ).fetchone()[0]
-
-    def submit(
-        self, run_id: str, command: dict, *, observation: dict | None = None
-    ) -> dict:
-        return self.submit_control(run_id, command, observation=observation).receipt
-
-    def submit_control(
-        self, run_id: str, command: dict, *, observation: dict | None = None
-    ) -> control.Acceptance:
-        t_in = self._j.clock()
-        request = control.validate(command, run_id)
-        return control.accept(self._j, run_id, request, observation, t_in)
+    def submit(self, run_id: str, command: dict) -> dict:
+        return control.submit(self._j, run_id, command)
 
     def events(self, run_id: str, after_seq: int = 0) -> list[dict]:
         return self._j.events(run_id, after_seq)
 
     def run_ids(self) -> list[str]:
-        """Local startup inventory. The public client can only address known runs."""
+        """Include legacy runs so a caller can locate pending writes."""
         with self._j.gate() as j:
             return [
                 row[0] for row in j.db.execute("SELECT run_id FROM runs ORDER BY rowid")
@@ -165,77 +52,34 @@ class Coordinator:
     def snapshot(self, run_id: str) -> dict:
         with self._j.gate() as j:
             run = j.run(run_id)
-            if run_id in j.faults:
-                run["freeze_reason"] = "CONTROL_FAILED"
-            active = actions.active(j, run)
-            verified = actions.bound(j, run)
+            row = j.db.execute(
+                "SELECT operation FROM write_authorizations WHERE run_id=?", (run_id,)
+            ).fetchone()
             operations = effects.operations(j, run)
             return {
-                **run,
-                "dispatch_frozen": not active,
-                "bindings": verified if active else {},
-                "verified_bindings": verified,
+                "run_id": run_id,
+                "status": run["status"],
+                "epoch": run["epoch"],
+                "seq": run["seq"],
+                "dispatch_frozen": not row or not actions.active(j, run),
+                "authorization": json.loads(row[0]) if row else None,
                 "conflicts": conflicts.pending(j, run),
                 "operations": operations,
-                "pending_writes": deepcopy(effects.pending(operations)),
-                "inflight": actions.inflight(j, run),
-                **plans.current(j, run),
+                "pending_writes": effects.pending(operations),
             }
-
-    def planning_snapshot(self, run_id: str) -> dict:
-        return self._j.apply(run_id, plans.request)
-
-    def install(
-        self,
-        snapshot: dict,
-        goal: dict,
-        nodes: list[dict],
-        *,
-        metadata: dict | None = None,
-        retain_reads: bool = False,
-    ) -> dict:
-        run_id = snapshot["run_id"]
-        return self._j.apply(
-            run_id, plans.install, snapshot, goal, nodes, metadata or {}, retain_reads
-        )
-
-    def issue(
-        self, run_id: str, node_id: str, *, deadline_ns: int | None = None
-    ) -> dict:
-        with self._j.edit(run_id) as (j, run):
-            return actions.issue(j, run, actions.node(j, run, node_id), deadline_ns)
 
     def has_pending_writes(self) -> bool:
         """The final dispatch check also enforces this fence under the serial gate."""
         with self._j.gate() as j:
             return effects.any_pending(j)
 
-    def install_initial_write(self, run_id: str, goal: dict, node: dict) -> None:
-        """Idempotently install the first write for the original control event."""
-        with self._j.edit(run_id) as (j, run):
-            if run["epoch"] != 1 or node.get("effect_class") != "write":
-                raise CoordinatorError(409, "WRITE_UNAVAILABLE", "写入授权已变更", run)
-            if run["plan_version"]:
-                # A concurrent replay of the same event may have won the race.
-                # It owns the original precondition and expiry. Never refresh them.
-                current = plans.current(j, run)
-                if run["plan_version"] == 1 and current["goal_hash"] == digest(goal):
-                    return
-                raise CoordinatorError(
-                    409, "OPERATION_CONFLICT", "写入已绑定其他目标", run
-                )
-            snapshot = plans.request(j, run)
-            if snapshot["revisions"][0]["text"] != encode(goal):
-                raise CoordinatorError(409, "OPERATION_CONFLICT", "授权目标不一致", run)
-            installed = plans.install(j, run, snapshot, goal, [node], {})
-            if installed["type"] != "plan.installed":
-                raise ValueError(installed["reason"])
-
     def claim_write(self, run_id: str, *, ttl_ns: int) -> dict:
         """Bind a fresh dedicated write run to a single session, with no retry."""
         if type(ttl_ns) is not int or ttl_ns <= 0:
             raise ValueError("positive write lifetime required")
-        return self._j.apply(run_id, actions.claim_write, self._j.clock() + ttl_ns)
+        deadline = self._j.clock() + ttl_ns
+        with self._j.edit(run_id) as (j, run):
+            return actions.claim_write(j, run, deadline)
 
     def write_confirmed(self, permit: dict, attempt_id: str) -> bool:
         """Require an applied operation from this exact attempt and active epoch."""
@@ -243,136 +87,17 @@ class Coordinator:
             run = j.run(permit["run_id"])
             return (
                 actions.active(j, run)
-                and run["epoch"] == permit["epoch"]
-                and run["plan_version"] == permit["plan_version"]
                 and j.db.execute(
-                    """SELECT 1 FROM operations o JOIN attempts a USING(attempt_id,run_id)
-                       WHERE o.run_id=:run_id AND o.operation_id=:operation_id
-                       AND o.attempt_id=:attempt_id AND a.action_id=:action_id
-                       AND o.state='APPLIED' AND o.confirmed_epoch=:epoch
-                       AND o.confirmed_commit IS NOT NULL""",
-                    {**permit, "attempt_id": attempt_id, "epoch": run["epoch"]},
+                    """SELECT 1 FROM operations JOIN write_authorizations USING(run_id)
+                   WHERE run_id=? AND permit=? AND attempt_id=? AND confirmed_epoch=?
+                   AND state='APPLIED' AND confirmed_commit IS NOT NULL""",
+                    (run["run_id"], encode(permit), attempt_id, run["epoch"]),
                 ).fetchone()
                 is not None
             )
 
-    def dispatch(
-        self,
-        permit: dict,
-        handoff: Callable[[dict], object],
-        *,
-        reservation_expired: bool = False,
-    ) -> dict:
-        return actions.dispatch(
-            self._j, permit, handoff, reservation_expired=reservation_expired
-        )
-
-    def verified(self, run_id: str, attempt_id: str, result: object) -> dict:
-        return self._j.apply(run_id, results.verified, attempt_id, result)
-
-    def complete(
-        self,
-        run_id: str,
-        attempt_id: str,
-        result: object,
-        *,
-        delivery_expired: bool = False,
-    ) -> dict:
-        return self._j.apply(
-            run_id, results.complete, attempt_id, result, delivery_expired
-        )
-
-    def request_cancel(self, run_id: str, attempt_id: str) -> dict:
-        return self._j.apply(run_id, actions.cancel, attempt_id, "CANCELLING")
-
-    def cancelled(
-        self,
-        run_id: str,
-        attempt_id: str,
-        *,
-        timed_out: bool = False,
-        timeout: actions.ReadTimeout | None = None,
-    ) -> dict:
-        status = "TIMED_OUT" if timed_out else "CANCELLED"
-        return self._j.apply(run_id, actions.cancel, attempt_id, status, timeout)
-
-    def quiesce(
-        self,
-        run_id: str,
-        *,
-        keys_released: bool,
-        inflight_models: tuple[tuple[str, str], ...] = (),
-    ) -> dict:
-        with self._j.edit(run_id) as (j, run):
-            if run["status"] != "STOPPED" or keys_released is not True:
-                raise CoordinatorError(
-                    409, "NOT_QUIESCENT", "尚未停止或按键尚未释放", run
-                )
-            pending = [
-                a["attempt_id"]
-                for a in actions.inflight(j, run)
-                if a["effect_class"] != "compute"
-            ]
-            pending.extend(dict.fromkeys(request for request, _ in inflight_models))
-            return j.emit(
-                run,
-                "control.quiesced",
-                inflight_external=pending,
-                inflight_models=[
-                    {"request_id": request, "call_id": call}
-                    for request, call in inflight_models
-                ],
-                keys_released=True,
-                t_quiesced=j.clock(),
-            )
-
-    def wait_for_user(
-        self, snapshot: dict, reason: str, *, question: str | None = None
-    ) -> dict:
-        with self._j.edit(snapshot["run_id"]) as (j, run):
-            valid, evidence = plans.check_request(j, run, snapshot, clarification=True)
-            if not valid:
-                return j.emit(run, "plan.rejected", reason="STALE_PLAN", **evidence)
-            return conflicts.block(
-                j,
-                run,
-                reason,
-                "goal",
-                str(run["accepted_rev"]),
-                before=snapshot["goal"],
-                current=snapshot["revisions"],
-                proposed=question,
-            )
-
-    def stage(
-        self,
-        permit: dict,
-        content: bytes,
-        provenance: dict,
-        *,
-        verify: Callable[[bytes], bool],
-    ) -> dict:
-        return publication.stage(self._j, permit, content, provenance, verify)
-
-    def environment_change(self) -> AbstractContextManager:
-        """Serialize a trusted source change and its observation with the final head CAS."""
-        return self._environment
-
-    def publish(self, permit: dict, draft: dict, *, final: bool = True) -> dict:
-        return publication.publish(self._j, permit, draft, final, self._environment)
-
-    def publications(self, run_id: str) -> list[dict]:
-        with self._j.gate() as j:
-            return publication.history(j, run_id)
-
-    def read_published(self, run_id: str, head_id: str) -> bytes:
-        return publication.verified(self._j, run_id, head_id)[0]
-
-    def artifact_root(self, run_id: str) -> Path:
-        """For the local observer only. The user API accepts published head IDs."""
-        with self._j.gate() as j:
-            j.run(run_id)
-            return publication.root(j, run_id)
+    def dispatch(self, permit: dict, handoff: Callable[[dict], object]) -> dict:
+        return actions.dispatch(self._j, permit, handoff)
 
     def reconcile(
         self,
@@ -397,21 +122,3 @@ class Coordinator:
         return await effects.reconcile_async(
             self._j, run_id, operation_id, service, signal_id=signal_id
         )
-
-    def fail(self, snapshot: dict, reason: str) -> dict:
-        return self._j.apply(snapshot["run_id"], control.fail, snapshot, reason)
-
-    def observe(self, snapshot: dict, observation: dict) -> dict:
-        return control.observe(self._j, snapshot, observation)
-
-    def record(self, run_id: str, event_type: str, **fields) -> dict:
-        """Append sanitized metrics. No authority or business event is injectable."""
-        if (
-            not event_type.startswith(("model.", "graph.", "budget.", "planner."))
-            or not fields.keys() <= _METRIC_FIELDS
-        ):
-            raise CoordinatorError(
-                422, "INVALID_METRIC", "无效的观测指标", {"run_id": run_id}
-            )
-        with self._j.edit(run_id) as (j, run):
-            return j.emit(run, event_type, **fields)

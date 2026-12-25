@@ -1,4 +1,4 @@
-"""A user-authorized send runs separately from its read-only source report."""
+"""Authorize a digest append to a local mailbox."""
 
 import re
 from dataclasses import asdict
@@ -65,7 +65,7 @@ def authorize(
         event_id,
         goal,
         fixture_id="delivery-switch-01",
-        node_id="send",
+        action="send",
         namespace="inbox",
         prepare=prepare,
     )

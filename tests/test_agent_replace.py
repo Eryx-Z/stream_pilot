@@ -124,7 +124,7 @@ def test_replace_is_bound_to_exact_input_version_and_payload(store):
         with pytest.raises(ValueError, match="OPERATION_CONFLICT"):
             authorize_replace(c, before, after, "edit-1")
     assert len(c.run_ids()) == 1
-    assert c.snapshot(run)["nodes"][0]["operation"]["body"] == [{"v": False}]
+    assert c.snapshot(run)["authorization"]["body"] == [{"v": False}]
 
 
 @pytest.mark.parametrize(
@@ -215,8 +215,8 @@ def test_simultaneous_authorizations_install_exactly_one_version(store):
     with ThreadPoolExecutor(6) as pool:
         (run,) = set(pool.map(register, range(6)))
     assert c.run_ids() == [run]
-    assert c.snapshot(run)["plan_version"] == 1
-    assert len([e for e in c.events(run) if e["type"] == "plan.installed"]) == 1
+    assert c.snapshot(run)["authorization"]["body"] is None
+    assert len([e for e in c.events(run) if e["type"] == "control.accepted"]) == 1
     assert not db.deliveries()
 
 

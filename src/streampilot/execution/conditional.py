@@ -5,7 +5,7 @@ from dataclasses import asdict
 from time import time_ns
 
 from streampilot._json import load_object
-from streampilot.core import Coordinator, CoordinatorError
+from streampilot.core import Coordinator
 from streampilot.core.journal import digest, encode
 
 from .contracts import REPLACE
@@ -44,7 +44,7 @@ def authorize_replace(
         event_id,
         goal,
         fixture_id=REPLACE.completion_validator,
-        node_id="replace",
+        action="replace",
         namespace="resource",
         prepare=lambda: change,
     )
@@ -56,47 +56,28 @@ def register(
     goal: dict,
     *,
     fixture_id: str,
-    node_id: str,
+    action: str,
     namespace: str,
     prepare: Callable[[], dict],
 ) -> str:
     """Install a sealed operation once. A replay must not recalculate its payload."""
+    # Keep the original command fingerprint so old approvals cannot be reused.
     request = {
         "client_event_id": event_id,
         "goal_text": encode(goal),
         "fixture_id": fixture_id,
         "policy": "patch_async",
     }
-    try:
-        prior = c.receipt(None, request)
-        if prior and c.snapshot(prior["run_id"])["plan_version"]:
-            return prior["run_id"]
-        if c.has_pending_writes():
-            raise ValueError("RECONCILE_REQUIRED")
-        change = prepare()
-        run = c.create(request)["run_id"]
-    except CoordinatorError as error:
-        if error.code == "IDEMPOTENCY_CONFLICT":
-            raise ValueError("OPERATION_CONFLICT") from error
-        raise
-    intent = digest([node_id, run, event_id])
-    op = {
-        **change,
-        "intent_id": intent,
-        "operation_id": digest([namespace, intent]),
-        "contract": goal["contract"],
-        "idempotent": goal["contract"]["supports_idempotency"],
-        "expires_ns": time_ns() + 180_000_000_000,
-    }
-    node = {
-        "node_id": node_id,
-        "generation": 1,
-        "input_hash": digest(op),
-        "effect_class": "write",
-        "operation": op,
-        "write_set": [op["target"]],
-        "read_set": {op["target"]: op["expected_etag"]},
-        "deps": [],
-    }
-    c.install_initial_write(run, goal, node)
-    return run
+
+    def seal(run: str) -> dict:
+        intent = digest([action, run, event_id])
+        return {
+            **prepare(),
+            "intent_id": intent,
+            "operation_id": digest([namespace, intent]),
+            "contract": goal["contract"],
+            "idempotent": goal["contract"]["supports_idempotency"],
+            "expires_ns": time_ns() + 180_000_000_000,
+        }
+
+    return c.register_write(request, seal)

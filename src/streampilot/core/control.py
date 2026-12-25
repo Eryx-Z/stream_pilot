@@ -1,503 +1,139 @@
-"""Control ingress, command receipts and crash recovery."""
+"""Atomic authorization, revocation and recovery for single-use writes."""
 
 import json
-import os
-import re
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
-from dataclasses import dataclass
-from typing import NamedTuple
+from collections.abc import Callable
 
-from . import actions, conflicts, effects, publication
+from . import conflicts, effects
 from .journal import TERMINAL, CoordinatorError, Journal, digest, encode, uid
 
-_FIELDS = {
-    "revise": {"text"},
-    "pause": set(),
-    "takeover": set(),
-    "stop": set(),
-    "resume": set(),
-    "resolve": {"conflict_id", "resource_version", "decision"},
-}
 
-
-class Attachment(NamedTuple):
-    profile: str
-    replay_digest: str | None
-
-
-class Acceptance(NamedTuple):
-    receipt: dict
-    upper_ns: int | None  # Only a newly registered command has a commit sample.
-    released: bool
-
-
-class ControlReleaseError(CoordinatorError):
-    """The commit survived, but its interlock must still block new dispatch."""
-
-    def __init__(self, run: dict, kind: str, committed: Acceptance | None):
-        retry = "请重新观察或停止" if kind == "observe" else "请重试原事件或停止"
-        super().__init__(503, "CONTROL_FAILED", f"故障冻结未解除，{retry}", run)
-        self.committed = committed
-
-
-def validate(command: dict, run_id: str | None) -> dict:
-    if not isinstance(command, dict):
-        raise CoordinatorError(422, "INVALID_INPUT", "控制事件必须是对象")
-    command = dict(command)
-    if run_id is None:
-        fields = {"client_event_id", "goal_text", "policy", "fixture_id"}
-        if "head_id" in command or "source_run_id" in command:
-            fields.update(("source_run_id", "head_id"))
-    else:
-        kind = command.get("kind")
-        if not isinstance(kind, str) or kind not in _FIELDS:
-            raise CoordinatorError(422, "INVALID_INPUT", "未知命令", {"run_id": run_id})
-        fields = {"client_event_id", "kind"} | _FIELDS[kind]
-    seq = command.get("observed_seq", 0)
-    if (
-        set(command) - ({"observed_seq"} if run_id is not None else set()) != fields
-        or type(seq) is not int
-        or seq < 0
-        or any(
-            not isinstance(command[k], str) or not command[k].strip() for k in fields
-        )
-    ):
-        raise CoordinatorError(
-            422, "INVALID_INPUT", "控制事件字段有误", {"run_id": run_id}
-        )
-    return command
-
-
-def observation(value: dict | None) -> dict:
-    result = {
-        "notes_etag": "0",
-        "user_notes": {},
-        "resource_versions": {},
-        "focus": None,
-    }
-    if value is None:
-        return result
-    if not isinstance(value, dict) or not isinstance(
-        value.get("resource_versions", {}), dict
-    ):
-        raise CoordinatorError(422, "INVALID_OBSERVATION", "资源快照无效")
-    result.update(value)
-    if (
-        not isinstance(result["notes_etag"], str)
-        or not result["notes_etag"]
-        or not isinstance(result["user_notes"], dict)
-        or any(
-            not isinstance(v, str) or not v
-            for v in result["resource_versions"].values()
-        )
-    ):
-        raise CoordinatorError(422, "INVALID_OBSERVATION", "资源版本或备注无效")
-    return result
-
-
-def _complete_observation(value: dict | None) -> bool:
-    return isinstance(value, dict) and observation(None).keys() <= value.keys()
-
-
-def _transition(
-    j: Journal, run: dict, kind: str, command: dict, observed: dict | None
-) -> str:
-    status = run["status"]
-    if status in TERMINAL:
-        action = "从已发布版本新建任务" if run["head_id"] else "用完整目标新建任务"
-        raise CoordinatorError(409, "TERMINAL", f"任务已终结，请{action}", run)
-    if kind == "stop":
-        return "STOPPED"
-    if kind in ("pause", "takeover"):
-        return "PAUSED"
-    if kind == "resume":
-        if status not in ("PAUSED", "WAITING_USER"):
-            raise CoordinatorError(
-                409, "STATE_CHANGED", "只能恢复暂停或等待中的任务", run
-            )
-        if conflicts.pending(j, run) or effects.any_pending(j, run):
-            raise CoordinatorError(409, "UNRESOLVED", "尚有冲突未裁决", run)
-        if not _complete_observation(observed):
-            raise CoordinatorError(
-                409,
-                "OBSERVATION_REQUIRED",
-                "恢复前必须重新观察焦点、备注及资源版本",
-                run,
-            )
-        j.update(run, observation=observation(observed))
-        return "REPLANNING"
-    if kind == "resolve":
-        conflicts.resolve(j, run, command, observed)
-        return status
-    if kind == "revise" and observed is not None:
-        j.update(run, observation=observation(observed))
-        conflicts.invalidate(j, run, run["observation"]["resource_versions"])
-    return status if status in ("PAUSED", "WAITING_USER") else "REPLANNING"
-
-
-def _prior(j: Journal, run_id: str | None, key: str, payload_hash: str) -> dict | None:
-    prior = j.db.execute(
-        """SELECT run_id,payload_hash,receipt FROM commands WHERE client_event_id=:key
+def _prior(j: Journal, command: dict, run_id: str | None = None) -> dict | None:
+    key = command.get("client_event_id")
+    if not isinstance(key, str) or not key.strip():
+        raise CoordinatorError(422, "INVALID_INPUT", "缺少控制事件 ID")
+    row = j.db.execute(
+        """SELECT payload_hash,receipt FROM commands WHERE client_event_id=:key
            AND (run_id=:run_id OR (:run_id IS NULL AND kind='create'))""",
         {"run_id": run_id, "key": key},
     ).fetchone()
-    if prior is None:
+    if not row:
         return None
-    if prior["payload_hash"] != payload_hash:
-        raise CoordinatorError(
-            409,
-            "IDEMPOTENCY_CONFLICT",
-            "命令 ID 已用于不同内容",
-            j.run(prior["run_id"]),
-        )
-    return json.loads(prior["receipt"])
+    if row["payload_hash"] != digest(command):
+        if run_id is None:
+            raise ValueError("OPERATION_CONFLICT")
+        raise CoordinatorError(409, "IDEMPOTENCY_CONFLICT", "命令 ID 已用于不同内容")
+    return json.loads(row["receipt"])
 
 
-def receipt(j: Journal, run_id: str | None, command: dict) -> dict | None:
-    """Read committed receipts even when no service is available to observe."""
-    payload_hash = digest(command)
-    with j.gate(control=True):
-        return _prior(j, run_id, command["client_event_id"], payload_hash)
-
-
-class Creation:
-    """Check source files off the event loop before synchronous registration."""
-
-    def __init__(self, j: Journal, command: dict):
-        self._j = j
-        self._command = command = validate(command, None)
-        self.source_goal_hash = None
-        if "head_id" in command and self.receipt() is None:
-            _, self.source_goal_hash = publication.verified(
-                j, command["source_run_id"], command["head_id"]
-            )
-
-    def receipt(self) -> dict | None:
-        return receipt(self._j, None, self._command)
-
-    def register(
-        self, *, observation: dict | None, attachment: Attachment | None
-    ) -> dict:
-        return accept(
-            self._j, None, self._command, observation, self._j.clock(), attachment
-        ).receipt
-
-
-def _accept(
-    j: Journal,
-    run_id: str | None,
-    command: dict,
-    kind: str,
-    payload_hash: str,
-    observed: dict | None,
-    t_in: int,
-    attachment: Attachment | None,
-) -> dict:
-    key = command["client_event_id"]
-    creation_fields = {}
-    if run_id is None:
-        if "head_id" in command:
-            creation_fields["source"], notes = publication.restart(j, command)
-            observed = {**observation(observed), **notes}
-        run_id = uid()
-        j.db.execute(
-            """INSERT INTO runs
-            (run_id,status,epoch,accepted_rev,observation,policy,fixture_id)
-            VALUES(:run_id,'REPLANNING',0,0,:observation,:policy,:fixture_id)""",
-            {**command, "run_id": run_id, "observation": encode(observation(observed))},
-        )
-        if attachment is not None:
-            marker = j.db.execute(
-                "INSERT INTO pending_attachments VALUES(?,?,?)",
-                (run_id, *attachment),
-            )
-            if marker.rowcount != 1:
-                raise sqlite3.IntegrityError("missing initial attachment")
-    run = j.run(run_id)
-    if run_id in j.faults and j.faults[run_id] != payload_hash and kind != "stop":
-        raise CoordinatorError(
-            503, "CONTROL_FAILED", "控制记录失败，请重试原事件或停止", run
-        )
-    status = _transition(j, run, kind, command, observed)
-    revision = run["accepted_rev"] + 1 if kind in ("create", "revise") else None
-    j.update(
-        run,
-        epoch=run["epoch"] + 1,
-        accepted_rev=revision or run["accepted_rev"],
-        freeze_reason=kind,
-        status=status,
-    )
-    summary = {k: run[k] for k in ("status", "accepted_rev", "applied_rev")}
-    summary["client_event_id"] = key
+def _record(j: Journal, run: dict, command: dict) -> dict:
+    key, kind = command["client_event_id"], command.get("kind", "create")
     event = j.emit(
-        run,
-        "control.accepted",
-        kind=kind,
-        freeze_reason=kind,
-        t_in=t_in,
-        **summary,
-        **creation_fields,
+        run, "control.accepted", kind=kind, client_event_id=key, status=run["status"]
     )
-    seq = event["seq"]
-    receipt = {k: event[k] for k in (*summary, "run_id", "epoch", "plan_version")}
-    receipt.update(dispatch_frozen=True, accepted_seq=seq)
-    payload = encode(command)
+    receipt = {k: event[k] for k in ("run_id", "status", "epoch", "client_event_id")}
+    receipt["accepted_seq"] = event["seq"]
     j.db.execute(
-        "INSERT INTO commands VALUES(?,?,?,?,?,?,?,?)",
-        (run_id, key, kind, payload_hash, seq, revision, payload, encode(receipt)),
+        "INSERT INTO commands VALUES(?,?,?,?,?,NULL,?,?)",
+        (
+            run["run_id"],
+            key,
+            kind,
+            digest(command),
+            event["seq"],
+            encode(command),
+            encode(receipt),
+        ),
     )
-    if revision:
-        text = command["goal_text" if kind == "create" else "text"]
-        j.db.execute(
-            "INSERT INTO revisions VALUES(?,?,?,?)", (run_id, revision, key, text)
-        )
-    if status == "STOPPED":
-        effects.record_residuals(j, run)
     j.checkpoint("control.before_commit")
-    # The control and any residuals share the last sample before COMMIT.
-    accepted = j.clock()
-    j.db.execute(
-        """UPDATE events SET mono_ns=:accepted, payload=CASE WHEN seq=:seq
-             THEN json_set(payload,'$.t_accept',:accepted,'$.queue_ms',:queue_ms)
-             ELSE payload END WHERE run_id=:run_id AND seq>=:seq""",
-        {**event, "accepted": accepted, "queue_ms": (accepted - t_in) / 1e6},
-    )
     return receipt
 
 
-def _fault_marker(
-    j: Journal, run_id: str, fingerprint: str, *, clear: bool = False
-) -> None:
-    # A failed transaction cannot reliably persist its own interlock in SQLite.
-    path = j.root / f".frozen-{run_id}-{fingerprint}"
-    if clear:
-        path.unlink(missing_ok=True)
-    else:
-        path.touch()
-    fd = os.open(j.root, os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+def register(j: Journal, request: dict, prepare: Callable[[str], dict]) -> str:
+    request = dict(request)
+    if request.keys() != {"goal_text", "client_event_id", "policy", "fixture_id"}:
+        raise CoordinatorError(422, "INVALID_INPUT", "授权事件字段有误")
+    with j.gate():
+        if prior := _prior(j, request):
+            return prior["run_id"]
+        if effects.any_pending(j):
+            raise ValueError("RECONCILE_REQUIRED")
+    # Resource reads may block. Recheck the event and the global fence at commit.
+    run_id = uid()
+    operation = encode(prepare(run_id))
+    with j.gate(), j.transaction():
+        if prior := _prior(j, request):
+            return prior["run_id"]
+        if effects.any_pending(j):
+            raise ValueError("RECONCILE_REQUIRED")
+        j.db.execute(
+            """INSERT INTO runs(run_id,status,epoch,accepted_rev,observation,policy,fixture_id)
+               VALUES(?,'RUNNING',1,1,'{}',?,?)""",
+            (run_id, request["policy"], request["fixture_id"]),
+        )
+        j.db.execute(
+            "INSERT INTO write_authorizations(run_id,operation) VALUES(?,?)",
+            (run_id, operation),
+        )
+        _record(j, j.run(run_id), request)
+        return run_id
 
 
-def _latch(j: Journal, run_id: str, fingerprint: str) -> dict:
-    # Both a rollback and a failed marker removal must preserve the first fault.
-    first = j.faults.setdefault(run_id, fingerprint)
-    with suppress(OSError):
-        _fault_marker(j, run_id, first)
-    with suppress(sqlite3.Error, CoordinatorError):
-        return j.run(run_id)
-    return {"run_id": run_id}
-
-
-@dataclass
-class _ControlWrite:
-    # Set only after the authority check has conclusively rejected an observation.
-    denied_at_seq: int | None = None
-    registered: dict | None = None
-    upper_ns: int | None = None
-    released: bool = False
-
-
-@contextmanager
-def _control_transaction(
-    j: Journal, run_id: str | None, kind: str, fingerprint: str
-) -> Iterator[_ControlWrite]:
-    """Latch a failed control before releasing the gate. Clear only after commit."""
-    write = _ControlWrite()
+def submit(j: Journal, run_id: str, command: dict) -> dict:
+    command = dict(command)
+    kind = command.get("kind")
+    fields = {
+        "stop": set(),
+        "revise": {"text"},
+        "resolve": {"decision", "resource_version", "conflict_id"},
+    }.get(kind)
+    if (
+        fields is None
+        or set(command) != {"kind", "client_event_id"} | fields
+        or any(
+            not isinstance(value, str) or not value.strip()
+            for value in command.values()
+        )
+    ):
+        raise CoordinatorError(422, "INVALID_INPUT", "控制事件字段有误")
     with j.gate(control=True):
         try:
             with j.transaction():
-                yield write
+                if prior := _prior(j, command, run_id):
+                    return prior
+                run = j.run(run_id)
+                if kind == "resolve":
+                    conflicts.resolve(j, run, command)
+                else:
+                    if run["status"] in TERMINAL:
+                        raise CoordinatorError(409, "TERMINAL", "任务已终结", run)
+                    j.update(
+                        run,
+                        epoch=run["epoch"] + 1,
+                        status="STOPPED" if kind == "stop" else "REVOKED",
+                    )
+                    effects.record_residuals(j, run)
+                return _record(j, run, command)
         except (sqlite3.Error, OSError) as exc:
-            if write.denied_at_seq is not None:
-                # Only an audit record was rolled back. Never replay rejected input.
-                raise CoordinatorError(
-                    503,
-                    "AUDIT_FAILED",
-                    "已拒绝过期观察，但拒绝日志写入失败",
-                    {"run_id": run_id, "seq": write.denied_at_seq},
-                ) from exc
-            context = {"run_id": run_id}
-            if run_id and re.fullmatch(r"[0-9a-f]{32}", run_id):
-                context = _latch(j, run_id, fingerprint)
-            message = (
-                "资源观察记录失败，请重新读取运行和资源快照"
-                if kind == "observe"
-                else "控制记录失败，请重试原事件"
-            )
-            raise CoordinatorError(503, "CONTROL_FAILED", message, context) from exc
-        if write.registered is not None:
-            write.upper_ns = j.clock()
-        failure = j.faults.get(run_id)
-        if failure is None or not (
-            failure == fingerprint
-            or kind == "stop"
-            or (kind == "observe" and failure.startswith("observe."))
-        ):
-            return
-        try:
-            _fault_marker(j, run_id, failure, clear=True)
-        except OSError as exc:
-            # unlink may have succeeded before the directory fsync failed.
-            context = _latch(j, run_id, failure)
-            committed = (
-                Acceptance(write.registered, write.upper_ns, False)
-                if write.registered is not None
-                else None
-            )
-            raise ControlReleaseError(context, kind, committed) from exc
-        del j.faults[run_id]
-        write.released = True
-
-
-def accept(
-    j: Journal,
-    run_id: str | None,
-    command: dict,
-    observed: dict | None,
-    t_in: int,
-    attachment: Attachment | None = None,
-) -> Acceptance:
-    kind = command.get("kind", "create")
-    payload_hash = digest(command)
-    with _control_transaction(j, run_id, kind, payload_hash) as write:
-        result = _prior(j, run_id, command["client_event_id"], payload_hash)
-        if result is None:
-            result = write.registered = _accept(
-                j, run_id, command, kind, payload_hash, observed, t_in, attachment
-            )
-    return Acceptance(result, write.upper_ns, write.released)
-
-
-def _invalidate(j: Journal, run: dict, reason: str, **fields) -> None:
-    status = "REPLANNING" if run["status"] == "RUNNING" else run["status"]
-    j.update(run, epoch=run["epoch"] + 1, status=status, freeze_reason=reason, **fields)
+            # Freeze before releasing the gate. A restart invalidates all permits.
+            j.faults.add(run_id)
+            raise CoordinatorError(
+                503, "CONTROL_FAILED", "控制记录失败，请重试原事件"
+            ) from exc
 
 
 def recover(j: Journal) -> None:
-    j.faults = {
-        p.name.split("-")[1]: p.name.split("-")[2] for p in j.root.glob(".frozen-*-*")
-    }
-    # A previous process cannot finish an in-flight lookup. Its committed
-    # reconcile.started event still consumes one check from the inbox budget.
+    """Never issue a new permit from an old plan, even for a single write node."""
     with j.transaction():
         j.db.execute("UPDATE operations SET token=NULL WHERE token IS NOT NULL")
-    # A clean stop has no workers to retire. Avoid reopening every historical run.
-    rows = j.db.execute(
-        """SELECT run_id,status FROM runs r WHERE status NOT IN (?,?,?)
-           OR (status='STOPPED' AND EXISTS (
-               SELECT 1 FROM attempts a WHERE a.run_id=r.run_id
-               AND a.effect_class!='write' AND a.status IN ('POSSIBLE','SENT','CANCELLING')
-           ))""",
-        tuple(TERMINAL),
-    ).fetchall()
-    for run_id, previous in rows:
-        with j.transaction():
+        j.db.execute("UPDATE operations SET state='UNKNOWN' WHERE state='POSSIBLE'")
+        # Only touch runs that own a write. Keep old report history intact.
+        rows = j.db.execute(
+            """SELECT run_id FROM runs WHERE status='RUNNING' AND run_id IN (
+                SELECT run_id FROM write_authorizations UNION SELECT run_id FROM operations
+            )"""
+        ).fetchall()
+        for (run_id,) in rows:
             run = j.run(run_id)
-            if previous == "STOPPED":
-                # The old local workers are gone, even if shutdown never recorded
-                # their cancellation. External writes still require reconciliation.
-                for attempt in actions.inflight(j, run):
-                    if attempt["effect_class"] != "write":
-                        actions.cancel(j, run, attempt["attempt_id"], "CANCELLED")
-                continue
-            _invalidate(j, run, "RECOVERY")
-            j.db.execute(
-                """UPDATE operations SET state='UNKNOWN' WHERE run_id=? AND state='POSSIBLE'""",
-                (run_id,),
-            )
-            j.db.execute(
-                """UPDATE attempts SET status='LOST' WHERE run_id=?
-                AND effect_class!='write' AND status IN ('POSSIBLE','SENT','CANCELLING')""",
-                (run_id,),
-            )
-            j.emit(run, "run.recovered", status=run["status"], previous_status=previous)
-
-
-def _current(j: Journal, run: dict, base: dict) -> bool:
-    if any(base.get(k) != run[k] for k in ("epoch", "plan_version")):
-        return False
-    if "action_id" in base:
-        issued = actions.issued(j, base)
-        if (
-            not issued
-            or base["previous_head"] != run["head_id"]
-            or actions.expired(j, base)
-        ):
-            return False
-        if issued["consumed"]:
-            return issued["status"] == "SENT"
-        return not actions.superseded(
-            base, actions.inputs(j, run), actions.inflight(j, run)
-        )
-    return all(
-        base.get(k) == run[k]
-        for k in ("status", "accepted_rev", "applied_rev", "head_id")
-    )
-
-
-def fail(j: Journal, run: dict, base: dict, reason: str) -> dict:
-    if (
-        run["status"] not in ("REPLANNING", "RUNNING")
-        or not _current(j, run, base)
-        or run["run_id"] in j.faults
-    ):
-        return j.emit(run, "failure.denied", reason="STALE_CONTEXT", failure=reason)
-    if not isinstance(reason, str) or not reason.strip():
-        raise CoordinatorError(422, "INVALID_INPUT", "失败原因不能为空", run)
-    j.update(run, status="FAILED", epoch=run["epoch"] + 1, freeze_reason=reason)
-    event = j.emit(
-        run,
-        "run.failed",
-        reason=reason,
-        pending_writes=effects.pending(effects.operations(j, run)),
-        conflicts=conflicts.pending(j, run),
-        action_id=base.get("action_id"),
-        request_id=base.get("request_id"),
-    )
-    effects.record_residuals(j, run)
-    return event
-
-
-def observe(j: Journal, base: dict, value: dict) -> dict:
-    updated = observation(value)
-    fingerprint = "observe." + digest(updated)
-    run_id = base["run_id"]
-    with _control_transaction(j, run_id, "observe", fingerprint) as write:
-        run = j.run(run_id)
-        failure = j.faults.get(run_id)
-        current = run["status"] not in TERMINAL and _current(j, run, base)
-        if failure:
-            if not failure.startswith("observe."):
-                raise CoordinatorError(
-                    503, "CONTROL_FAILED", "请先重试原命令或停止", run
-                )
-            if (
-                not current
-                or base.get("freeze_reason") != "CONTROL_FAILED"
-                or not _complete_observation(value)
-                or (failure != fingerprint and updated == run["observation"])
-            ):
-                raise CoordinatorError(
-                    503, "CONTROL_FAILED", "请重新读取运行和完整资源快照或停止", run
-                )
-        elif not current:
-            write.denied_at_seq = run["seq"]
-            return j.emit(run, "observation.denied", reason="STALE_OBSERVATION")
-        changed = updated != run["observation"]
-        if changed or failure:
-            _invalidate(j, run, "RESOURCE_CHANGED", observation=updated)
-        conflicts.invalidate(j, run, updated["resource_versions"])
-        return j.emit(
-            run,
-            "resource.observed",
-            changed=changed,
-            reconfirmed=bool(failure),
-            focus=updated["focus"],
-            resource_versions=updated["resource_versions"],
-            notes_etag=updated["notes_etag"],
-        )
+            j.update(run, epoch=run["epoch"] + 1, status="RECOVERED")
+            j.emit(run, "run.recovered", status=run["status"])

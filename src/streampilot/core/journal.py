@@ -30,16 +30,9 @@ class CoordinatorError(Exception):
         self.run_id = (run or {}).get("run_id")
         self.current_seq = (run or {}).get("seq", 0)
 
-    def as_dict(self) -> dict:
-        return {
-            "code": self.code,
-            "message": str(self),
-            "retryable": self.status_code == 503,
-            "run_id": self.run_id,
-            "current_seq": self.current_seq,
-        }
 
-
+# Preserve the existing runs/events/commands and write ledger on disk. Old
+# journals can impose extra NOT NULL columns and foreign keys on attempts.
 _SCHEMA = """
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
@@ -47,10 +40,9 @@ PRAGMA synchronous=FULL;
 
 CREATE TABLE IF NOT EXISTS runs (
   run_id TEXT PRIMARY KEY, status TEXT NOT NULL, epoch INTEGER NOT NULL,
-  accepted_rev INTEGER NOT NULL, applied_rev INTEGER NOT NULL DEFAULT 0,
-  plan_version INTEGER NOT NULL DEFAULT 0, head_id TEXT, seq INTEGER NOT NULL DEFAULT 0,
-  observation TEXT NOT NULL, freeze_reason TEXT, policy TEXT NOT NULL, fixture_id TEXT NOT NULL,
-  CHECK (applied_rev <= accepted_rev)
+  accepted_rev INTEGER NOT NULL,
+  plan_version INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL DEFAULT 0,
+  observation TEXT NOT NULL, policy TEXT NOT NULL, fixture_id TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS events (
   run_id TEXT REFERENCES runs, seq INTEGER, type TEXT NOT NULL, epoch INTEGER NOT NULL,
@@ -67,72 +59,17 @@ CREATE TABLE IF NOT EXISTS commands (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS creation_key
 ON commands(client_event_id) WHERE kind='create';
-CREATE TABLE IF NOT EXISTS revisions (
-  run_id TEXT REFERENCES runs, revision INTEGER, client_event_id TEXT NOT NULL, text TEXT NOT NULL,
-  PRIMARY KEY (run_id, revision),
-  FOREIGN KEY (run_id, client_event_id) REFERENCES commands
-);
-CREATE TABLE IF NOT EXISTS requests (
-  run_id TEXT REFERENCES runs, request_id TEXT, snapshot_hash TEXT NOT NULL,
-  PRIMARY KEY (run_id, request_id)
-);
-CREATE TABLE IF NOT EXISTS plans (
-  run_id TEXT REFERENCES runs, plan_version INTEGER, parent_version INTEGER NOT NULL,
-  through_rev INTEGER NOT NULL, goal TEXT NOT NULL, goal_hash TEXT NOT NULL,
-  graph_hash TEXT NOT NULL, metadata TEXT NOT NULL, request_id TEXT NOT NULL,
-  PRIMARY KEY (run_id, plan_version),
-  FOREIGN KEY (run_id, request_id) REFERENCES requests
-);
-CREATE TABLE IF NOT EXISTS nodes (
-  run_id TEXT, plan_version INTEGER, node_id TEXT, generation INTEGER NOT NULL,
-  input_hash TEXT NOT NULL, read_set TEXT NOT NULL, write_set TEXT NOT NULL, deps TEXT NOT NULL,
-  effect_class TEXT NOT NULL, spec TEXT NOT NULL,
-  PRIMARY KEY (run_id, plan_version, node_id),
-  FOREIGN KEY (run_id, plan_version) REFERENCES plans
-);
-CREATE TABLE IF NOT EXISTS permits (
-  action_id TEXT PRIMARY KEY, run_id TEXT, plan_version INTEGER, node_id TEXT,
-  envelope TEXT NOT NULL, consumed INTEGER NOT NULL DEFAULT 0,
-  FOREIGN KEY (run_id, plan_version, node_id) REFERENCES nodes
+CREATE TABLE IF NOT EXISTS write_authorizations (
+  run_id TEXT PRIMARY KEY REFERENCES runs, operation TEXT NOT NULL, permit TEXT
 );
 CREATE TABLE IF NOT EXISTS attempts (
-  attempt_id TEXT PRIMARY KEY, action_id TEXT UNIQUE REFERENCES permits,
-  run_id TEXT, plan_version INTEGER, node_id TEXT, generation INTEGER NOT NULL,
-  epoch INTEGER NOT NULL, status TEXT NOT NULL, deadline INTEGER, effect_class TEXT NOT NULL,
-  verified_digest TEXT, verification TEXT, completion_id TEXT, result_digest TEXT,
-  FOREIGN KEY (run_id, plan_version, node_id) REFERENCES nodes
+  attempt_id TEXT PRIMARY KEY, run_id TEXT REFERENCES runs, generation INTEGER NOT NULL,
+  epoch INTEGER NOT NULL, status TEXT NOT NULL, effect_class TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS pending_attempts ON attempts(run_id, status);
-CREATE TABLE IF NOT EXISTS artifacts (
-  artifact_id TEXT PRIMARY KEY, run_id TEXT REFERENCES runs, digest TEXT NOT NULL,
-  source_ids TEXT NOT NULL, producer TEXT REFERENCES attempts, inputs TEXT NOT NULL,
-  schema_version INTEGER NOT NULL, disposition TEXT NOT NULL, value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS bindings (
-  run_id TEXT, plan_version INTEGER, node_id TEXT, artifact_id TEXT REFERENCES artifacts,
-  PRIMARY KEY (run_id, plan_version, node_id),
-  FOREIGN KEY (run_id, plan_version, node_id) REFERENCES nodes
-);
-CREATE INDEX IF NOT EXISTS attempts_per_node ON attempts(run_id,node_id,status);
-CREATE INDEX IF NOT EXISTS artifact_producers ON artifacts(producer);
-CREATE INDEX IF NOT EXISTS bound_artifacts ON bindings(artifact_id);
 CREATE TABLE IF NOT EXISTS conflicts (
   run_id TEXT REFERENCES runs, conflict_id TEXT, resource TEXT NOT NULL,
   resource_version TEXT NOT NULL, reason TEXT NOT NULL, detail TEXT NOT NULL,
   resolution TEXT, PRIMARY KEY(run_id, conflict_id)
-);
-CREATE TABLE IF NOT EXISTS completions (
-  attempt_id TEXT REFERENCES attempts, result_digest TEXT, decision TEXT NOT NULL,
-  PRIMARY KEY(attempt_id, result_digest)
-);
-CREATE TABLE IF NOT EXISTS publications (
-  run_id TEXT, head_id TEXT, previous_head TEXT, plan_version INTEGER NOT NULL,
-  artifact_id TEXT UNIQUE REFERENCES artifacts, seq INTEGER NOT NULL,
-  through_rev INTEGER NOT NULL, permit_epoch INTEGER NOT NULL,
-  PRIMARY KEY (run_id, head_id),
-  FOREIGN KEY (run_id, previous_head) REFERENCES publications,
-  FOREIGN KEY (run_id, plan_version) REFERENCES plans,
-  FOREIGN KEY (run_id, seq) REFERENCES events
 );
 CREATE TABLE IF NOT EXISTS operations (
   run_id TEXT REFERENCES runs, operation_id TEXT, target TEXT NOT NULL,
@@ -166,7 +103,7 @@ class Journal:
         self._condition = threading.Condition()
         self._owner: int | None = None
         self._controls: list[object] = []
-        self.faults: dict[str, str] = {}
+        self.faults: set[str] = set()
         self.root.mkdir(parents=True, exist_ok=True)
         with ExitStack() as resources:
             lock = resources.enter_context((self.root / ".writer").open("a"))
@@ -225,24 +162,18 @@ class Journal:
         with self.gate(), self.transaction():
             yield self, self.run(run_id)
 
-    def apply(self, run_id: str, operation: Callable[..., dict], *args) -> dict:
-        """Give one synchronous operation the current run in a single transaction."""
-        with self.edit(run_id) as (_, run):
-            return operation(self, run, *args)
-
     def run(self, run_id: str) -> dict:
         row = self.db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if not row:
             raise CoordinatorError(404, "NOT_FOUND", "运行不存在", {"run_id": run_id})
-        return {**row, "observation": json.loads(row["observation"])}
+        return dict(row)
 
     def update(self, run: dict, **fields) -> None:
         # Only internal column names enter the SQL. All business values are bound.
         columns = ", ".join(f"{k}=?" for k in fields)
         self.db.execute(
             f"UPDATE runs SET {columns} WHERE run_id=?",
-            [encode(v) if isinstance(v, dict) else v for v in fields.values()]
-            + [run["run_id"]],
+            list(fields.values()) + [run["run_id"]],
         )
         run.update(fields)
 

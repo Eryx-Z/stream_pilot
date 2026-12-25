@@ -1,4 +1,4 @@
-"""A run shares quotas across revisions, fallback calls, and process restarts."""
+"""Request, tool and time limits for one Agent run."""
 
 import math
 from dataclasses import dataclass
@@ -21,20 +21,3 @@ class Limits:
             for v in (self.model_timeout_s, self.read_timeout_s)
         ):
             raise ValueError("模型和读取超时须为正数")
-
-
-class Budget:
-    def __init__(self, limits: Limits, events: list[dict], delivered: int):
-        self.limits = limits
-        self.requests = sum(e["type"] == "model.started" for e in events)
-        self.tools = max(
-            delivered, sum(e["type"] in {"tool.sent", "write.sent"} for e in events)
-        )
-
-    def remaining(self) -> dict:
-        return {
-            "max_requests": self.limits.max_requests,
-            "max_tools": self.limits.max_tools,
-            "remaining_requests": max(0, self.limits.max_requests - self.requests),
-            "remaining_tools": max(0, self.limits.max_tools - self.tools),
-        }

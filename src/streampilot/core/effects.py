@@ -1,4 +1,4 @@
-"""External writes: durable possible send, evidence-based reconciliation and bounded retry."""
+"""Verify ledger receipts and resource snapshots for a possible delivery."""
 
 import asyncio
 import json
@@ -32,14 +32,14 @@ def pending(operations: list[dict]) -> list[dict]:
     return [op for op in operations if op["state"] in _PENDING]
 
 
-def any_pending(j: Journal, run: dict | None = None) -> bool:
-    """Check the write fence without decoding historical receipts."""
-    row = j.db.execute(
-        """SELECT 1 FROM operations WHERE (?1 IS NULL OR run_id=?1)
-        AND state IN (?,?,?,?) LIMIT 1""",
-        ((run or {}).get("run_id"), *_PENDING),
-    ).fetchone()
-    return row is not None
+def any_pending(j: Journal) -> bool:
+    return (
+        j.db.execute(
+            "SELECT 1 FROM operations WHERE state IN (?,?,?,?) LIMIT 1",
+            _PENDING,
+        ).fetchone()
+        is not None
+    )
 
 
 def _record(j: Journal, run: dict, operation_id: str) -> sqlite3.Row | None:
@@ -50,109 +50,8 @@ def _record(j: Journal, run: dict, operation_id: str) -> sqlite3.Row | None:
     ).fetchone()
 
 
-def write_proofs(j: Journal, run: dict) -> Iterator[tuple[str, str | None, int | None]]:
-    """Yield every planned write, including those with no matching proof."""
-    rows = j.db.execute(
-        """SELECT n.node_id,n.spec,o.spec,o.body_hash,o.confirmed_epoch
-        FROM nodes n LEFT JOIN operations o ON n.run_id=o.run_id AND o.state='APPLIED'
-        AND json_extract(n.spec,'$.operation.operation_id')=o.operation_id
-        WHERE n.run_id=? AND n.plan_version=? AND n.effect_class='write'""",
-        (run["run_id"], run["plan_version"]),
-    )
-    for node, spec, original, body_hash, epoch in rows:
-        matches = original == encode(json.loads(spec)["operation"])
-        yield node, body_hash if matches else None, epoch
-
-
-def outstanding(j: Journal, run: dict) -> bool:
-    return any_pending(j, run) or any(
-        body is None for _, body, _ in write_proofs(j, run)
-    )
-
-
-def valid(n: dict) -> bool:
-    op = n.get("operation")
-    return (
-        isinstance(op, dict)
-        and {"body", "before"} <= op.keys()
-        and all(
-            isinstance(op.get(k), str) and op[k]
-            for k in ("operation_id", "target", "expected_etag")
-        )
-        and type(op.get("idempotent")) is bool
-        and n["write_set"] == [op["target"]]
-        and n["read_set"].get(op["target"]) == op["expected_etag"]
-    )
-
-
 def expired(op: dict) -> bool:
     return "contract" in op and time_ns() >= op["expires_ns"]
-
-
-def retry_after(j: Journal, run: dict, op: dict) -> str | None:
-    item = _record(j, run, op["operation_id"])
-    return item["attempt_id"] if item and item["state"] == "ABSENT" else None
-
-
-def _retry_unsafe(op: dict, sends: int) -> bool:
-    return not op["idempotent"] or sends >= 2
-
-
-def deny_reason(j: Journal, run: dict, permit: dict) -> str | None:
-    op = permit["operation"]
-    scoped = "contract" in op
-    if scoped and not registered(op):
-        contract = op["contract"]
-        if isinstance(contract, dict) and contract.get("supports_conditional_write"):
-            return "UNSUPPORTED_CONTRACT"
-        return "CONDITIONAL_WRITE_REQUIRED"
-    if expired(op):
-        return "DEADLINE"
-    item = _record(j, run, op["operation_id"])
-    if item:
-        if item["spec"] != encode(op):
-            return "OPERATION_CONFLICT"
-        state = item["state"]
-        if state in ("APPLIED", "RECHECK"):
-            return "ALREADY_APPLIED"
-        if state not in ("READY", "ABSENT"):
-            return "RECONCILE_REQUIRED"
-        if (
-            scoped
-            and state == "ABSENT"
-            and permit.get("retry_after") != item["attempt_id"]
-        ):
-            return "STALE_ATTEMPT"
-        if item["send_count"] and _retry_unsafe(op, item["send_count"]):
-            return "RETRY_UNSAFE"
-    return "PENDING_WRITE" if any_pending(j, None if scoped else run) else None
-
-
-def prepare(j: Journal, run: dict, envelope: dict) -> None:
-    op = envelope["operation"]
-    # A crash anywhere after this commit may have crossed the transport boundary.
-    j.db.execute(
-        """INSERT INTO operations
-        (run_id,operation_id,target,body_hash,expected_etag,state,spec,attempt_id,send_count)
-        VALUES(:run_id,:operation_id,:target,:body_hash,:expected_etag,'POSSIBLE',:spec,:attempt_id,1)
-        ON CONFLICT(run_id,operation_id) DO UPDATE SET state='POSSIBLE',send_count=send_count+1,
-        attempt_id=excluded.attempt_id,token=NULL""",
-        dict(
-            op,
-            run_id=run["run_id"],
-            body_hash=digest(op["body"]),
-            spec=encode(op),
-            attempt_id=envelope["attempt_id"],
-        ),
-    )
-
-
-def expire(j: Journal, run: dict, envelope: dict) -> None:
-    j.db.execute(
-        """UPDATE operations SET state=CASE WHEN send_count=1 THEN 'READY' ELSE 'ABSENT' END,
-        send_count=send_count-1 WHERE run_id=? AND operation_id=?""",
-        (run["run_id"], envelope["operation_id"]),
-    )
 
 
 def _identifier(value: object) -> str | None:
@@ -208,8 +107,7 @@ def _ledger(
         return "CONFLICT", "USER_EDIT"
     if state not in _SETTLED:
         return _UNKNOWN
-    unsafe = state == "ABSENT" and _retry_unsafe(op, op["send_count"])
-    return state, "RETRY_UNSAFE" if unsafe else None
+    return state, None
 
 
 @dataclass(frozen=True)
@@ -218,7 +116,6 @@ class Effect:
     reason: str | None
     secondary_failures: tuple[str, ...] = ()
     evidence_refs: tuple[str, ...] = ()
-    retry_eligible: bool = False
 
 
 def _validator(op: dict, *, readback: bool = False) -> Validator | None:
@@ -236,8 +133,15 @@ def _validator(op: dict, *, readback: bool = False) -> Validator | None:
     return validator_for(contract) if valid else None
 
 
-def registered(op: dict, *, readback: bool = False) -> bool:
-    return _validator(op, readback=readback) is not None
+def registered(op: dict) -> bool:
+    return (
+        {"before", "body"} <= op.keys()
+        and all(
+            _identifier(op.get(k)) for k in ("target", "operation_id", "expected_etag")
+        )
+        and type(op.get("idempotent")) is bool
+        and _validator(op) is not None
+    )
 
 
 def _same_service(op: dict, receipt: dict, observation: dict) -> bool:
@@ -248,27 +152,6 @@ def _same_service(op: dict, receipt: dict, observation: dict) -> bool:
         source
         and op.get("service_id", source) == source == observation.get("service_id")
     ) or all("service_id" not in record for record in (op, receipt, observation))
-
-
-def classify_effect(operation: dict, receipt: dict | str, observation: dict) -> Effect:
-    """Interpret trusted service readback only. A status flag alone never proves delivery."""
-    if isinstance(receipt, str):
-        try:
-            receipt = load_object(receipt)
-        except ValueError:
-            return Effect(*_UNKNOWN)
-    validate = _validator(operation, readback=True)
-    if (
-        not validate
-        or not isinstance(observation, dict)
-        or not isinstance(receipt, dict)
-        or not _same_service(operation, receipt, observation)
-        or not {"before", "body", "expected_etag", "target", "operation_id"}
-        <= operation.keys()
-    ):
-        return Effect(*_UNKNOWN)
-    op = dict(operation, body_hash=digest(operation["body"]))
-    return _classify(op, receipt, observation, validate)[0]
 
 
 def _classify(
@@ -294,7 +177,6 @@ def _classify(
         reason,
         check.secondary_failures,
         (digest(receipt), digest(observed)) if validate else (),
-        bool(validate) and state == "ABSENT" and reason is None and not expired(op),
     )
     return effect, before, after
 
@@ -404,6 +286,8 @@ def _begin_check(
             else:
                 denied = _check_signal(j, item, signal_id, run["epoch"])
             fields["signal_id"] = _identifier(signal_id) if denied else signal_id
+        elif item["state"] in _SETTLED or item["token"]:
+            denied = "ALREADY_CHECKED"
         if denied:
             return j.emit(run, "reconcile.discarded", reason=denied, **fields)
         token = uid()
@@ -423,7 +307,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
     observed_epoch = check.observed_epoch
     run_id, operation_id = key = op["run_id"], op["operation_id"]
     # Never retain a mismatched service's response in a receipt or a conflict.
-    if check.validate and not _same_service(op, receipt, observed):
+    if not _same_service(op, receipt, observed):
         receipt, observed = {}, {}
     if receipt.get("operation_id") != operation_id:
         receipt = {"operation_id": operation_id, "state": "UNKNOWN"}
@@ -436,7 +320,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
             effect = Effect(*_UNKNOWN)
         state, reason = effect.primary_effect, effect.reason
         # The service was read outside the gate. An intervening command makes
-        # these facts historical, even when the incoming plan keeps this write.
+        # these facts historical. A stop still records any confirmed commit.
         stale = observed_epoch != run["epoch"] and run["status"] not in TERMINAL
         current_state = "RECHECK" if stale else state
         # A user edit can block this operation while delivery is still pending.
@@ -477,21 +361,15 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
             )
         elif not stale:
             conflicts.clear_uncertainty(j, run, operation_id, state)
-        withdrawn = (bool(commit) or effect.retry_eligible) and record_residuals(
-            j, run, checked=op["spec"]
-        )
-        details = {}
-        if check.validate:
-            retry = not stale and run["status"] == "RUNNING" and not withdrawn
-            details = {
-                "secondary_failures": list(effect.secondary_failures),
-                "evidence_refs": list(effect.evidence_refs),
-                "retry_eligible": effect.retry_eligible and retry,
-            }
+        withdrawn = bool(commit) and run["status"] in ("STOPPED", "FAILED", "REVOKED")
+        if withdrawn:
+            record_residuals(j, run)
         return j.emit(
             run,
             "reconcile.completed",
-            **details,
+            secondary_failures=list(effect.secondary_failures),
+            evidence_refs=list(effect.evidence_refs),
+            retry_eligible=False,
             operation_id=operation_id,
             attempt_id=op["attempt_id"],
             reason=reason,
@@ -503,26 +381,15 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
             observed_epoch=observed_epoch,
             operation_state=current_state,
             resource_version=version,
-            residual=bool(commit) and withdrawn,
+            residual=withdrawn,
         )
 
 
-def record_residuals(j: Journal, run: dict, *, checked: str | None = None) -> bool:
-    """Record withdrawn commits and report whether the checked write was withdrawn."""
-    retained = set()
-    if run["status"] not in ("STOPPED", "FAILED"):
-        if run["applied_rev"] != run["accepted_rev"]:
-            return False
-        rows = j.db.execute(
-            """SELECT spec FROM nodes WHERE run_id=? AND plan_version=? AND effect_class='write'""",
-            (run["run_id"], run["plan_version"]),
-        )
-        retained = {encode(json.loads(row[0])["operation"]) for row in rows}
-    if checked in retained:
-        return False
+def record_residuals(j: Journal, run: dict) -> None:
+    """Record each withdrawn service commit once, including late confirmations."""
     items = j.db.execute(
         """SELECT o.operation_id,o.attempt_id,o.target,o.confirmed_commit AS server_commit_id,
-            a.epoch AS permit_epoch,o.spec FROM operations o
+            a.epoch AS permit_epoch FROM operations o
         JOIN attempts a USING(attempt_id) WHERE o.run_id=? AND o.confirmed_commit <> ''
         AND NOT EXISTS (
             SELECT 1 FROM residuals r WHERE o.run_id=r.run_id
@@ -531,23 +398,8 @@ def record_residuals(j: Journal, run: dict, *, checked: str | None = None) -> bo
         (run["run_id"],),
     ).fetchall()
     for row in items:
-        fields = dict(row)
-        if fields.pop("spec") in retained:
-            continue
-        event = j.emit(run, "effect.residual", residual=True, **fields)
+        event = j.emit(run, "effect.residual", residual=True, **row)
         j.db.execute(
             "INSERT INTO residuals VALUES(:run_id,:operation_id,:server_commit_id,:seq)",
             event,
         )
-    return checked is not None
-
-
-def recheck_required(j: Journal, run: dict) -> None:
-    # A prior success prevents resends, but cannot certify the current target.
-    j.db.execute(
-        """UPDATE operations SET state='RECHECK' WHERE run_id=:run_id
-        AND state='APPLIED' AND confirmed_epoch IS NOT :epoch
-        AND operation_id IN (SELECT json_extract(spec,'$.operation.operation_id')
-          FROM nodes WHERE run_id=:run_id AND plan_version=:plan_version AND effect_class='write')""",
-        run,
-    )
