@@ -1,11 +1,12 @@
 """Public read contracts, observed through actual Agent sessions."""
 
+import asyncio
 import json
 from pathlib import Path
 
 import pytest
 from model_context import receipts, records
-from test_agent_responses import call, completed, message
+from test_agent_responses import call, completed, done, message
 
 from streampilot.agent import Limits, NativeProtocol, ReadTool, ToolCall, dump_trace
 from streampilot.reads import Step, guarded_agent, json_result
@@ -109,6 +110,39 @@ async def test_denied_shape_reports_only_public_fields_then_retries(native):
         {"code": "additionalProperties", "path": ["params"]},
     ]
     assert "opaque private key" not in dump_trace(result)
+
+
+@pytest.mark.parametrize("native", [True, False])
+async def test_amend_before_next_inference_preserves_argument_error(native):
+    views = []
+
+    async def model(request):
+        item = request["input"][0] if native else request[1]
+        views.append(records(item["content"]))
+        if len(views) == 1:
+            yield done(call(arguments="{}")) if native else proposal("lookup")
+            await asyncio.Event().wait()  # Amendment interrupts this stream.
+        else:
+            yield completed(message("ok")) if native else END
+
+    agent = guarded_agent(
+        model,
+        {"lookup": ReadTool(None, allow, parameters=schema())},
+        protocol=NativeProtocol() if native else None,
+        verify=allow,
+    )
+    async with agent.start("fetch", timeout=2) as session:
+        async for event in session.events():
+            if event.kind == "tool.denied":
+                session.amend("include units")
+        result = await session.result()
+    assert result.text == "ok" and not result.receipts
+    _, denied, amendment = views[1]
+    assert amendment == {"amendment": "include units"}
+    assert denied["receipt"]["argument_error"] == {
+        "code": "required",
+        "path": ["task_id"],
+    }
 
 
 async def test_authorization_and_quota_still_apply():

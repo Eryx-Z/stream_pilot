@@ -1,7 +1,6 @@
 """Expand an explicit read reference once, before dispatch and authorization."""
 
 from copy import deepcopy
-from functools import wraps
 
 from streampilot.agent.protocol import ToolCall, checked
 
@@ -14,8 +13,7 @@ class References:
         "Never use a reference for a transformation."
     )
 
-    def __init__(self, protocol, steps):
-        self.protocol = protocol
+    def __init__(self, steps):
         self.links = []
         for step in steps.values():
             if step.into:
@@ -23,7 +21,7 @@ class References:
                     raise ValueError("reference destination overlaps a selector")
                 self.links.append((step, steps[step.after]))
 
-    def bind(self, model, tools, *, instructions, write):
+    def declare(self, tools):
         # Only the detached proposal catalog accepts a marker. The application
         # schema, authorization callback and executor see ordinary JSON values.
         schemas = {t["name"]: t["parameters"] for t in tools}
@@ -46,26 +44,18 @@ class References:
                         "additionalProperties": False,
                     },
                 ]
-        generate = self.protocol.bind(
-            model,
-            tools,
-            write=write,
-            instructions=instructions,
-        )
 
-        @wraps(generate)
-        async def run(turn):
-            stream = generate(deepcopy(turn))
-            try:
-                async for frame in stream:
-                    if type(frame) is ToolCall:
-                        frame = self.expand(checked(frame), turn.receipts)
-                    yield frame
-            finally:
-                if hasattr(stream, "aclose"):
-                    await stream.aclose()
-
-        return run
+    async def stream(self, generate, turn):
+        # Keep the evidence used for expansion separate from the model's view.
+        stream = generate(deepcopy(turn))
+        try:
+            async for frame in stream:
+                if type(frame) is ToolCall:
+                    frame = self.expand(checked(frame), turn.receipts)
+                yield frame
+        finally:
+            if hasattr(stream, "aclose"):
+                await stream.aclose()
 
     def expand(self, call, receipts):
         for dest, source in self.links:

@@ -1,12 +1,38 @@
 """Prefix invariants for the model-facing transcript."""
 
+import gc
+import weakref
 from dataclasses import replace
 
 import pytest
 from model_context import records
 
 from streampilot.agent import Clarification, Incomplete, Receipt, ToolCall, Turn
-from streampilot.agent.context import AppendContext
+from streampilot.agent.context import AppendContext, join_records
+
+
+def test_append_releases_receipt_values_after_serialization():
+    class Payload(list):
+        pass
+
+    context = AppendContext()
+    payload = Payload([42])
+    reference = weakref.ref(payload)
+    receipt = Receipt("m1.t1", ToolCall("lookup"), payload)
+    text = context.append(Turn(1, "m2", 2, ("goal",), (receipt,), ()))
+    del receipt, payload
+    gc.collect()
+    assert reference() is None
+    assert records(text)[-1]["receipt"]["value"] == [42]
+
+
+def test_join_records_counts_utf8_bytes_and_newlines(monkeypatch):
+    from streampilot.agent import context
+
+    monkeypatch.setattr(context, "_LIMIT", 4)
+    assert join_records(iter(["Ω", "x"])) == "Ω\nx"
+    with pytest.raises(ValueError):
+        join_records(["Ω", "Ω"])
 
 
 def test_accepted_receipts_survive_coalesced_edits_once_in_order():

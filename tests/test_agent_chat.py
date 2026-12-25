@@ -48,7 +48,13 @@ async def test_tool_handoff_before_the_http_response_ends():
     async with service(respond) as (url, requests):
         result = await build(url, read, recorded).run("test", timeout=2)
     assert result.text == "ok"
-    assert [c["total_tokens"] for c in recorded] == [168, 168]
+    expected = {
+        "input_tokens": 120,
+        "output_tokens": 48,
+        "cached_tokens": 2,
+        "total_tokens": 168,
+    }
+    assert recorded == [expected, expected]
     assert len(requests) == 2
     for method, headers, body in requests:
         assert method == "POST /v1/chat/completions HTTP/1.1"
@@ -83,9 +89,21 @@ async def test_vllm_chat_uses_only_streaming_requests_with_a_session_local_cache
     assert a == b and c == d and a != c
 
 
-@pytest.mark.parametrize("bad", ["truncated", "native", "model", "usage", "length"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "truncated",
+        "trailing",
+        "native",
+        "model",
+        "usage",
+        "duplicate",
+        "missing",
+        "length",
+    ],
+)
 async def test_no_terminal_frame_delivery_on_incomplete_http_stream(bad):
-    reads = []
+    reads, recorded = [], []
 
     async def read(call):
         reads.append(call)
@@ -95,27 +113,34 @@ async def test_no_terminal_frame_delivery_on_incomplete_http_stream(bad):
         frames = chat(body, READ.strip())
         if bad == "truncated":
             frames.pop()
+        if bad == "trailing":
+            frames.append("[DONE]")
         if bad == "native":
             frames[2]["choices"][0]["delta"]["tool_calls"] = []
         if bad == "model":
             frames[4]["model"] = "wrong"
         if bad == "usage":
             frames[5]["usage"]["total_tokens"] += 1
+        if bad == "duplicate":
+            frames.insert(5, frames[5])
+        if bad == "missing":
+            frames.pop(5)
         if bad == "length":
             frames[4]["choices"][0]["finish_reason"] = "length"
         for frame in frames:
             await packet(writer, frame)
 
     async with service(respond) as (url, _):
-        result = await build(url, read, []).run("test", timeout=2)
+        result = await build(url, read, recorded).run("test", timeout=2)
     assert result.reason == "INFERENCE_FAILED"
     assert not reads and result.text is None
+    assert recorded == [{}]
 
 
 async def test_revision_preempts_an_open_http_stream_and_its_read():
     entered, closed = asyncio.Event(), asyncio.Event()
     never = asyncio.Event()
-    requests_by_revision = []
+    requests_by_revision = {}
 
     async def read(call):
         entered.set()
@@ -134,10 +159,10 @@ async def test_revision_preempts_an_open_http_stream_and_its_read():
     async with service(respond) as (url, requests):
 
         def model(turn):
-            requests_by_revision.append(turn.revision)
+            counts = requests_by_revision[turn.revision] = {}
             assert not turn.receipts
             messages = [{"role": "user", "content": turn.messages[0]}]
-            return decode(chat_text(messages, base_url=url))
+            return decode(chat_text(messages, base_url=url, counts=counts))
 
         runtime = AgentRuntime(
             model,
@@ -150,7 +175,8 @@ async def test_revision_preempts_an_open_http_stream_and_its_read():
             runtime.revise("new")
             result = await job
     assert closed.is_set() and not result.receipts and result.text == "ok"
-    assert requests_by_revision == [1, 2] and len(requests) == 2
+    assert len(requests) == 2 and requests_by_revision[1] == {}
+    assert requests_by_revision[2]["total_tokens"] == 168
     assert any(e.kind == "inference.discarded" for e in result.events)
 
 

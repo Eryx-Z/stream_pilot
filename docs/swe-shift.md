@@ -78,7 +78,7 @@ uv run --frozen python -m streampilot benchmarks swe-shift report \
 `local` 使用原版参考代理。`streampilot` 通过同一套 [AgentFactory 接口](../packages/benchmarks/src/streampilot/swe_shift/agent.py) 扩展该代理，策略版本为 `streampilot-swe-shift-v2`。每步向 Qwen4 提交一次决策请求，执行器仍只接收一个动作。模型参数、动作预算、工具和上游评分相同。每种代理各自生成共享前缀，分叉前的提示模板相同。每对的两个分支从该对的同一份序列化历史和用量计数恢复。
 
 1. F11 两侧都能看到 `phase=post_trigger`。代理对两侧执行相同的复查规则，不能据此断定发生了变更。[策略](../packages/benchmarks/src/streampilot/swe_shift/review.py) 只读公开历史和当前观测。分支名、用例标识、参考动作和评分数据都不参与决策。
-2. [EvidencePlan](../src/streampilot/planning/online.py) 按依赖关系管理已确认的文件修改、证据读取、来源核对和工作区验证。进入新阶段时，旧证据和依赖它的验证失效，已确认的修改记录保留。再次修改代码后须重新验证。代理从公开 ID 选择查询和检查命令，提示模型处理过期、回放或版本不符的结果。外部状态变更后须重取证据。
+2. [EvidencePlan](../packages/benchmarks/src/streampilot/planning/online.py) 按依赖关系管理已确认的文件修改、证据读取、来源核对和工作区验证。进入新阶段时，旧证据和依赖它的验证失效，已确认的修改记录保留。再次修改代码后须重新验证。代理从公开 ID 选择查询和检查命令，提示模型处理过期、回放或版本不符的结果。外部状态变更后须重取证据。
 3. 仅当模型提议 `finish` 且还有明确、未尝试的公开读取时，代理将该动作换成一次 `query_state`。替换占用本轮预算。其余动作沿用模型决定，包括改代码、改变外部状态和执行测试。缺少新证据时，模型仍可能结束任务。
 4. 同名刷新接口的参数要求可能不同。试跑版 v1 只建议空参数读取。v2 先核对原请求和来源记录的 `request_id`，匹配且有 `requested.binding` 时才建议按默认格式刷新。若公开错误明确指出缺少 `request_id` 或 `binding`，可再用原绑定和新的请求 ID 读取一次。新 ID 可由历史重建。版本和证据代次用来核对返回值。每个阶段两种格式各最多强制尝试一次。若来源不明，交由模型决定。
 

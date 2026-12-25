@@ -1,7 +1,7 @@
 """Business-neutral proposals, accepted inputs and tool results."""
 
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
@@ -99,6 +99,17 @@ class ModelAdapter(Protocol):
     """A bound inference stream. Runtime alone decides how to act on proposals."""
 
     def __call__(self, turn: Turn, /) -> AsyncIterator[Proposal]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ObservedAdapter:
+    """Explicitly opt a bound model into one callback per idle read batch."""
+
+    generate: ModelAdapter
+    on_read_wait: Callable[[tuple[Receipt, ...]], Coroutine[None, None, None]]
+
+    def __call__(self, turn: Turn, /) -> AsyncIterator[Proposal]:
+        return self.generate(turn)
 
 
 class ModelProtocol[Model](Protocol):

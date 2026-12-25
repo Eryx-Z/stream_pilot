@@ -8,7 +8,7 @@ import httpcore
 
 from streampilot._json import load_object
 
-from .telemetry import ProviderError, Telemetry
+from .telemetry import ProviderError
 
 QWEN4 = "Qwen/Qwen4-35B-A3B"
 _MAX_LINE_BYTES = 65536
@@ -128,26 +128,24 @@ def valid_usage(counts: dict) -> bool:
 
 async def chat_deltas(
     response: httpcore.Response,
-    profile: dict,
-    telemetry: Telemetry,
+    request: dict,
+    measured: dict[str, int],
     *,
     context_tokens: int = 8192,
 ) -> AsyncIterator[str]:
     """Yield text as it arrives. Only normal exhaustion confirms stop, usage and DONE."""
     has_text = False
     stream_id = None
-    stopped = done = metered = False
-    failure = None
+    stopped = done = False
+    failure = counts = None
     async for event in events(response):
         if done:
             raise ProviderError("PROVIDER_ERROR")
         if event == b"[DONE]":
             done = True
-            if telemetry.stream_finished_ns is None:
-                telemetry.stream_finished_ns = telemetry.clock()
             continue
         frame = provider_json(event)
-        if frame.get("model") != profile["model"]:
+        if frame.get("model") != request["model"]:
             raise ProviderError("MODEL_MISMATCH")
         if stream_id is None:
             stream_id = frame.get("id")
@@ -161,18 +159,16 @@ async def chat_deltas(
             raise ProviderError("PROVIDER_ERROR")
         choices = frame.get("choices")
         if frame.get("usage") is not None:
-            if not stopped or metered or choices != []:
+            if not stopped or counts is not None or choices != []:
                 raise ProviderError("PROVIDER_ERROR")
             counts = usage(frame["usage"], chat=True)
             if not counts["input_tokens"] or (has_text and not counts["output_tokens"]):
                 raise ProviderError("USAGE_MISSING")
-            telemetry.usage(token_usage=counts)
             if (
-                counts["output_tokens"] > profile["max_output_tokens"]
+                counts["output_tokens"] > request["max_tokens"]
                 or counts["total_tokens"] > context_tokens
             ):
                 raise ProviderError("BUDGET_EXHAUSTED")
-            metered = True
             continue
         if (
             stopped
@@ -203,19 +199,15 @@ async def chat_deltas(
             if not isinstance(text, str):
                 raise ProviderError("PROVIDER_ERROR")
             if text:
-                telemetry.first_token()
                 has_text = True
                 yield text
         if choice.get("finish_reason") == "length" and not failure:
             failure = "OUTPUT_LIMIT"
         stopped = choice.get("finish_reason") is not None
-        if stopped:
-            telemetry.stream_finished_ns = telemetry.clock()
     if failure:
         raise ProviderError(failure)
     if not done or not stopped or not has_text:
         raise ProviderError("PROVIDER_ERROR")
-    if not metered:
+    if counts is None:
         raise ProviderError("USAGE_MISSING")
-    if not counts["input_tokens"] or not counts["output_tokens"]:
-        raise ProviderError("INCOMPLETE_RESPONSE")
+    measured.update(counts)

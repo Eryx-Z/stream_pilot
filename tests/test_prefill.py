@@ -2,16 +2,27 @@
 
 import asyncio
 import json
+from unittest.mock import Mock
 
 import pytest
 from model_context import records
 from test_providers import chat, packet, service
 
-from streampilot import Agent, JsonlProtocol, Limits, ReadTool, VllmChat
-from streampilot.agent import dump_trace, replay_trace
+from streampilot import (
+    Agent,
+    Finish,
+    JsonlProtocol,
+    Limits,
+    ProposalProtocol,
+    ReadTool,
+    Text,
+    ToolCall,
+    VllmChat,
+)
+from streampilot.agent import Receipt, Turn, context, dump_trace, replay_trace
 from streampilot.optimizations import prefill
 from streampilot.optimizations.prefill import AsyncPrefill
-from streampilot.reads import guarded_agent
+from streampilot.reads import Step, guarded_agent
 
 READ = '{"type":"TOOL_CALL","name":"fast","arguments":{}}\n'
 BATCH = READ + READ.replace("fast", "slow")
@@ -28,6 +39,30 @@ def tools(release, *, allow=True):
         "fast": ReadTool(read, lambda *_: allow),
         "slow": ReadTool(read, lambda *_: True),
     }
+
+
+async def test_plain_adapter_does_not_opt_in_by_exposing_an_attribute():
+    release = asyncio.Event()
+
+    async def propose(turn):
+        if not turn.receipts:
+            yield ToolCall("fast")
+            yield ToolCall("slow")
+        else:
+            yield Text("ok")
+            yield Finish()
+
+    model = Mock(side_effect=propose)
+    agent = Agent(
+        model, tools(release), protocol=ProposalProtocol(), verify=lambda *_: True
+    )
+    async with agent.start("go", timeout=2) as session:
+        async for event in session.events():
+            if event.kind == "tool.completed":
+                release.set()
+        result = await session.result()
+    assert result.text == "ok" and len(result.receipts) == 2
+    model.on_read_wait.assert_not_called()
 
 
 async def test_real_http_prefix_matches_next_request_and_output_is_ignored():
@@ -105,6 +140,28 @@ def fake_chat(monkeypatch, first=BATCH):
 
     monkeypatch.setattr(VllmChat, "__call__", stream)
     return prompts
+
+
+async def test_skip_preview_when_only_the_extra_probe_line_exceeds_limit(monkeypatch):
+    prompts = fake_chat(monkeypatch)
+    warm = Mock()
+    monkeypatch.setattr(prefill, "warm", warm)
+    protocol = AsyncPrefill()
+    adapter = protocol.bind(
+        VllmChat("http://127.0.0.1:9123/v1"), [], instructions="", write=None
+    )
+    turn = Turn(1, "m1", 1, ("查询",), (), ())
+    assert [call async for call in adapter(turn)] == [
+        ToolCall("fast"),
+        ToolCall("slow"),
+    ]
+    receipt = Receipt("m1.t1", ToolCall("fast"), "快")
+    prefix = prompts[0][1]["content"] + "\n" + context.receipt_line(receipt)
+    monkeypatch.setattr(context, "_LIMIT", len(prefix.encode()))
+
+    await adapter.on_read_wait((receipt,))
+    warm.assert_not_called()
+    assert protocol.stats.skipped == 1 and protocol.stats.failed == 0
 
 
 @pytest.mark.parametrize("action", ["finish", "cancel", "amend", "revise", "deadline"])
@@ -253,12 +310,16 @@ async def test_no_speculative_request_for_ineligible_reads(monkeypatch, case):
 async def test_multiple_batches_only_preheat_new_receipts(monkeypatch):
     previews, inputs = [], []
     release = asyncio.Event()
+    second = (
+        '{"type":"TOOL_CALL","name":"use","arguments":{"key":{"$ref":"m1.t1"}}}\n'
+        + READ.replace("fast", "slow")
+    )
 
     async def stream(model, messages, *, counts):
         inputs.append(messages[1]["content"])
         counts["input_tokens"] = 42
         release.clear()
-        yield BATCH if len(inputs) <= 2 else END
+        yield (BATCH, second, END)[len(inputs) - 1]
 
     async def warm(model, preview, probe, **options):
         previews.append(preview[1]["content"])
@@ -273,17 +334,20 @@ async def test_multiple_batches_only_preheat_new_receipts(monkeypatch):
             await release.wait()
         return call.name
 
-    agent = Agent(
+    agent = guarded_agent(
         VllmChat("http://127.0.0.1:9123/v1"),
         {
             name: ReadTool(read, lambda *_: True, allow_repeated=True)
-            for name in ("fast", "slow")
+            for name in ("fast", "slow", "use")
         },
+        steps={"a": Step("fast"), "b": Step("use", after="a", into=("key",))},
+        references=True,
         protocol=AsyncPrefill(),
         verify=lambda *_: True,
     )
     result = await agent.start("go", timeout=2).result()
     assert result.text == "ok" and len(previews) == 2
+    assert result.receipts[2].call == ToolCall("use", {"key": "fast"})
     for i, preview in enumerate(previews):
         assert preview.startswith(inputs[i] + "\n")
         assert inputs[i + 1].startswith(preview + "\n")

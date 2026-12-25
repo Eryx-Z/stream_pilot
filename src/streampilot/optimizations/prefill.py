@@ -3,9 +3,9 @@
 import asyncio
 from dataclasses import dataclass, field
 
-from streampilot.agent.context import _LIMIT, receipt_line
+from streampilot.agent.context import join_records, receipt_line
 from streampilot.agent.jsonl import JsonlProtocol
-from streampilot.agent.protocol import Receipt
+from streampilot.agent.protocol import ObservedAdapter, Receipt
 from streampilot.agent.vllm import VllmChat
 
 from ._vllm import warm
@@ -56,30 +56,30 @@ class AsyncPrefill:
             chat, tools, instructions=instructions, write=None
         )
 
-        async def on_read_wait(new: tuple[Receipt, ...]):
+        async def preheat(new: tuple[Receipt, ...]) -> int:
             if any(r.error is not None for r in new):
-                self.stats.skipped += 1
-                return
+                return 0
+            system, user = messages
+            # Check the longer probe once. Its extra line excludes the chat terminator.
             try:
-                system, user = messages
-                text = "\n".join([user["content"], *map(receipt_line, new)])
-                if len(text.encode()) > _LIMIT:
-                    self.stats.skipped += 1
-                    return
-                # Compare with one more record to exclude the chat terminator.
-                preview = [system, {"role": "user", "content": text}]
-                extension = [
-                    system,
-                    {"role": "user", "content": text + '\n{"receipt": {}}'},
-                ]
-                async with asyncio.timeout(30):
-                    size = await warm(
-                        model,
-                        preview,
-                        extension,
-                        block_tokens=self.block_tokens,
-                        floor=counts["input_tokens"],
-                    )
+                probe = join_records(
+                    [user["content"], *map(receipt_line, new), '{"receipt": {}}']
+                )
+            except ValueError:
+                return 0
+            prefix = probe.rpartition("\n")[0]
+            async with asyncio.timeout(30):
+                return await warm(
+                    model,
+                    [system, {"role": "user", "content": prefix}],
+                    [system, {"role": "user", "content": probe}],
+                    block_tokens=self.block_tokens,
+                    floor=counts["input_tokens"],
+                )
+
+        async def on_read_wait(new: tuple[Receipt, ...]):
+            try:
+                size = await preheat(new)
                 if size:
                     self.stats.completed += 1
                     self.stats.prompt_tokens += size
@@ -91,5 +91,4 @@ class AsyncPrefill:
             except Exception:  # noqa: BLE001 - Optional provider calls cannot fail the turn.
                 self.stats.failed += 1
 
-        generate.on_read_wait = on_read_wait
-        return generate
+        return ObservedAdapter(generate, on_read_wait)

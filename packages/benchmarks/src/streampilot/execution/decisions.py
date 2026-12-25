@@ -2,7 +2,7 @@
 
 from dataclasses import asdict, dataclass
 
-from streampilot.core.journal import digest
+from streampilot._json import digest
 from streampilot.planning.progress import Progress, Receipt, Snapshot, Ticket
 
 

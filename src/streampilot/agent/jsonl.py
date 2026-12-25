@@ -17,8 +17,7 @@ Use only listed tools and their exact names.
 Choose one response per turn:
 - For reads, emit one or more lines like {"type":"TOOL_CALL","name":"NAME","arguments":{}}.
   Emit all independent calls now. End the stream after calls. Do not predict results.
-  Use returned values for dependent calls on later turns. Do not repeat successful
-  calls unless the user requests samples and allow_repeated is true.
+  Use returned values for dependent calls on later turns.
 - If user input is missing, emit {"type":"TEXT","text":"your question","question":true}.
 - When the goal is satisfied, follow the user's exact answer format inside text.
   Do not add explanations when only a value was requested. Emit two lines:

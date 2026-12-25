@@ -70,12 +70,14 @@ from streampilot import Agent, VllmChat
 from streampilot.replay_view import render_agent
 
 assert "streampilot.optimizations" not in sys.modules
+from streampilot.agent.protocol import ObservedAdapter
 from streampilot.optimizations.prefill import AsyncPrefill
 agent = Agent(VllmChat("http://127.0.0.1:18086/v1"), {}, protocol=AsyncPrefill(), verify=lambda *_: True)
-assert callable(agent.adapter().on_read_wait)
+assert isinstance(agent.adapter(), ObservedAdapter)
 
 for package in ("openpyxl", "fastapi", "uvicorn", "streampilot.evaluation",
-                "streampilot.benchmarks", "streampilot.runtime", "streampilot.replay_view.projection"):
+                "streampilot.benchmarks", "streampilot.planning", "streampilot.execution.decisions",
+                "streampilot.runtime", "streampilot.replay_view.projection"):
     assert find_spec(package) is None, package
 PY
     "$python" -I -m streampilot --help >/dev/null
@@ -100,8 +102,16 @@ install_wheel web
 "$python" -I -c 'from streampilot.demo import create_app; create_app()'
 install_wheel benchmarks
 "$python" -I - <<'PY'
+import sys
 from importlib.util import find_spec
 from streampilot import benchmarks
+from streampilot.execution.decisions import decide
+from streampilot.execution.limits import Limits
+from streampilot.planning.online import EvidencePlan
+from streampilot.planning.progress import assess_all
+from streampilot.planning.requirements import derive_requirements
+
+assert "streampilot.core" not in sys.modules
 for package in ("openpyxl", "streampilot.evaluation", "streampilot.runtime"):
     assert find_spec(package) is None, package
 PY

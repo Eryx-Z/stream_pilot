@@ -14,7 +14,7 @@ _INSTRUCTIONS = (
     INPUT_RULES
     + """
 Call all independent functions together. Use receipts for dependent calls on later turns.
-Do not repeat successful calls. Never predict a result."""
+Never predict a result."""
 )
 
 _FINAL_MESSAGE = """

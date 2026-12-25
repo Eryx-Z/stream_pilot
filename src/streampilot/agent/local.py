@@ -3,7 +3,6 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import aclosing, asynccontextmanager
-from time import monotonic_ns
 from urllib.parse import urlsplit
 
 import httpcore
@@ -16,7 +15,7 @@ from streampilot.providers.streaming import (
     sse,
     usage,
 )
-from streampilot.providers.telemetry import ProviderError, Telemetry
+from streampilot.providers.telemetry import ProviderError
 
 
 @asynccontextmanager
@@ -64,16 +63,17 @@ async def chat_text(
         body["cache_salt"] = cache_salt
     if type(context_tokens) is not int or context_tokens <= body["max_tokens"]:
         raise ValueError("context_tokens must exceed the output allowance")
-    profile = {"model": model, "max_output_tokens": body["max_tokens"]}
-    telemetry = Telemetry(monotonic_ns)
-    async with _stream(url, body) as response:
-        async with aclosing(
-            chat_deltas(response, profile, telemetry, context_tokens=context_tokens)
-        ) as stream:
-            async for text in stream:
-                yield text
-        if counts is not None:
-            counts.update(telemetry.fields["token_usage"])
+    measured = {}
+    async with (
+        _stream(url, body) as response,
+        aclosing(
+            chat_deltas(response, body, measured, context_tokens=context_tokens)
+        ) as stream,
+    ):
+        async for text in stream:
+            yield text
+    if counts is not None:
+        counts.update(measured)
 
 
 def _response_body(request: dict, model: str) -> dict:

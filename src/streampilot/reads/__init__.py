@@ -4,7 +4,6 @@ import json
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
-from functools import wraps
 
 from streampilot.agent import (
     JSON,
@@ -17,10 +16,10 @@ from streampilot.agent import (
     ToolCall,
     Turn,
 )
-from streampilot.agent.protocol import freeze
+from streampilot.agent.protocol import ObservedAdapter, freeze
 
 from ._references import References
-from ._schema import compile_check
+from ._schema import Check, compile_check
 
 __all__ = ["Step", "guarded_agent", "json_result"]
 
@@ -91,12 +90,15 @@ class _InvalidArguments(Receipt):
     argument_error: dict = field(kw_only=True)
 
 
-class _Feedback:
-    def __init__(self, protocol, checks):
-        self.protocol = protocol
-        self.checks = checks
+@dataclass(frozen=True, slots=True)
+class _ReadProtocol:
+    protocol: ModelProtocol
+    checks: dict[str, Check]
+    refs: References | None
 
     def bind(self, model, tools, *, instructions, write):
+        if self.refs:
+            self.refs.declare(tools)
         generate = self.protocol.bind(
             model, tools, instructions=instructions, write=write
         )
@@ -113,10 +115,17 @@ class _Feedback:
                 )
             return r
 
-        @wraps(generate)
         def run(turn):
-            return generate(replace(turn, receipts=tuple(map(explain, turn.receipts))))
+            # An amendment can move a denial into history before the model sees it.
+            view = replace(
+                turn,
+                receipts=tuple(map(explain, turn.receipts)),
+                previous_receipts=tuple(map(explain, turn.previous_receipts)),
+            )
+            return self.refs.stream(generate, view) if self.refs else generate(view)
 
+        if isinstance(generate, ObservedAdapter):
+            return ObservedAdapter(run, generate.on_read_wait)
         return run
 
 
@@ -142,19 +151,21 @@ def guarded_agent[Model](
     if type(references) is not bool:
         raise TypeError("references must be a boolean")
     adapter = JsonlProtocol() if protocol is None else protocol
-    use_refs = references and any(s.into for s in steps.values())
+    refs = (
+        References(steps)
+        if references and any(s.into for s in steps.values())
+        else None
+    )
     # Prompt-free callbacks still get structural checks and receipt feedback.
     # Forward explicit application instructions so unsupported input fails loudly.
     if getattr(adapter, "supports_instructions", True):
         instructions = (
             instructions
-            + "\nFor a DENIED read with argument_error, correct the indicated "
+            + "\nFor a DENIED read with argument_error in the current revision, correct the indicated "
             "argument path using the tool schema and retry."
         ).strip()
-        if use_refs:
+        if refs:
             instructions += References.hint
-    if use_refs:
-        adapter = References(adapter, steps)
     checks = {}
 
     def protect(name, tool):
@@ -188,7 +199,7 @@ def guarded_agent[Model](
         model,
         {n: protect(n, t) for n, t in tools.items()},
         verify=complete,
-        protocol=_Feedback(adapter, checks),
+        protocol=_ReadProtocol(adapter, checks, refs),
         instructions=instructions,
         **options,
     )

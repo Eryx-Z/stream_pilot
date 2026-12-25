@@ -1,6 +1,6 @@
 # Qwen4 与 Qwen4 + StreamPilot 对照
 
-两套基准均由同一版 Qwen4 选动作，上游执行工具并评分。实验组接入 StreamPilot 的[在线证据计划](../src/streampilot/planning/online.py)，复用原规划器的[节点代次与依赖指纹](../src/streampilot/planning/_stamp.py)和协调器的[结果匹配规则](../src/streampilot/core/results.py)。每次重规划保留输入仍有效的节点。旧回执不能替换新一代结果。
+两套基准均由同一版 Qwen4 选动作，上游执行工具并评分。实验组使用基准扩展的[在线证据计划](../packages/benchmarks/src/streampilot/planning/online.py)。重规划时，只有参数、读取集和依赖都未变的节点才能保留已收到的回执或在途票据。旧票据无法提交到重新派发的节点。
 
 | 基准 | 基线 | StreamPilot 改动 | 主要比较 |
 |---|---|---|---|

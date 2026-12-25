@@ -20,6 +20,7 @@ from .protocol import (
     Finish,
     Incomplete,
     ModelAdapter,
+    ObservedAdapter,
     ReadTool,
     Receipt,
     Result,
@@ -615,7 +616,11 @@ class AgentRuntime:
     async def _drive(self):
         observer = None
         start = 0
-        observe = getattr(self._model, "on_read_wait", None)
+        observe = (
+            self._model.on_read_wait
+            if isinstance(self._model, ObservedAdapter)
+            else None
+        )
         while self._loop.time() < self._deadline:
             if not self._settling:
                 if self._state.cancelled:
