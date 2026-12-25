@@ -1,5 +1,7 @@
 # 离线运行回放
 
+> 历史文档。以下命令、接口和源码路径适用于[冻结版本](reproduction.md#历史版本边界) `f999e2a`。
+
 用浏览器直接打开 [三条回放](../reports/demo/replay.html)。HTML 内含页面、事件和已发布的 XLSX，无需服务或网络。可单独打开[第一条运行发布的工作簿](../reports/demo/report.xlsx)。
 
 ## 复查改口

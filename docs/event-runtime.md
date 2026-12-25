@@ -4,7 +4,7 @@
 
 [会话](../src/streampilot/agent/session.py) · [事件循环](../src/streampilot/agent/runtime.py) · [协议类型](../src/streampilot/agent/protocol.py) · [轨迹](../src/streampilot/agent/trace.py) · [只读实测](../reports/m2-agent/README.md) · [改口与写入实测](../reports/m3/README.md)
 
-通用应用使用核心包中的 `Agent` 和 `Session`。财报评测使用 [`streampilot.runtime.Runtime`](../packages/evaluation/src/streampilot/runtime.py)，由 `streampilot-evaluation` 提供。它按持久化日志恢复任务图、修订和写入状态。普通会话的事件循环与它共用预算默认值，但会话本身仍驻留在内存中。
+会话状态保存在内存中。持久化协调器只管理单次授权写入及其对账，见[写入恢复](runtime.md)。
 
 ## 先跑通一个例子
 
@@ -14,17 +14,16 @@
 uv run --frozen --no-dev python examples/quickstart.py
 ```
 
-从 `streampilot` 导入常用类型即可。旧版应用迁移时请移除 `ReadTool(reuse=...)`、`Evidence` 和 `Turn`、`Result` 上的 `retained` 字段访问。自定义协议的 `bind` 签名也要移除 `reuse` 参数。
+常用类型可直接从 `streampilot` 导入。旧版本的配置和回放边界见[迁移说明](reproduction.md#历史版本边界)。
 
 - `read_tool(fn, authorize=...)` 用获准的参数调用 `await fn(**call.arguments)`。用同步的 `authorize(turn, call)` 检查权限和参数。工具说明和参数声明由应用提供，SDK 不从函数名或注解推断它们。需要完整的 `ToolCall` 或去重策略时，直接用 `ReadTool`。
 - `Agent(model, tools, verify=...)` 将模型和工具注册在一起。应用的 `verify(turn, answer)` 决定答案是否满足当前目标。模型只提出完成请求。
 - `agent.start(goal)` 返回独立的 `Session`。在 `async with` 中读取事件、修改目标和等待结果。运行 `uv run --frozen --no-dev --extra web streampilot playground` 可在浏览器里操作[中途改口示例](../src/streampilot/demo/scenario.py)。
 
-要观察生成与工具执行的先后关系，再运行下面的旅行查询和图书目录回放。
+要观察生成与工具执行的先后关系，可以运行下面的旅行查询。
 
 ```bash
 uv run --frozen python eval/stream_01.py --timeline
-uv run --frozen python eval/agent_02.py --transfer --verify reports/m2-agent/transfer.jsonl --timeline
 uv run --frozen pytest -q tests/test_agent*.py tests/test_stream_probe.py
 ```
 
@@ -32,9 +31,7 @@ uv run --frozen pytest -q tests/test_agent*.py tests/test_stream_probe.py
 
 用 `--timeline` 查看相对启动时刻的毫秒数。找到第一轮 `m1` 的 `last.delta`，数一下此前有几条 `tool.started`。这能区分工具真正开始执行与仅收到模型提议。离线示例控制了事件顺序，不能据此估算加速比。可用同一条命令加 `--verify reports/p05-idle/stream-01.json` 查看[真实模型轨迹](../reports/p05-idle/README.md)。
 
-要比较不同调度方式，见 [M6 同协议架构评测](../reports/m6/README.md) 和 [eryx 共享推理服务实测](../reports/eryx-32/README.md)。其中 C 保留默认的 `wake_on_partial=False`，D 启用部分回执唤醒。D 可以在慢读取仍在执行时开始下一轮，也可能在没有独立工作时多发请求。A/B 提供独立的传统回合循环作对照。
-
-`agent_02.py` 通过 `Agent` 运行。它用归档的模型输出在本地重新执行模拟工具，逐轮核对输入摘要、调用和终态。加 `--transfer` 选择图书目录组。可在 `amend-zh` 中查看 `user.amendment`、`tool.discarded` 和第二版读取。
+历史调度实验见 [M6 同协议架构评测](../reports/m6/README.md)。当前 SDK 只保留流式并发读取，收齐本轮回执后再推理。
 
 ## 用聊天模型启动会话
 
@@ -93,7 +90,7 @@ asyncio.run(main())
 ```
 
 - **接入其他模型。** 提供 `model(messages) -> AsyncIterator[str]`，每个片段是解码后的文本。上面的 `chat_text` 处理 SSE，正常结束时校验模型标识、用量、停止原因和流结束标记。默认上下文上限为 8192，示例按实际部署改为 65536。该参数只检查返回用量，不会改变服务器配置。尚未接入原生 `delta.tool_calls`。
-- **每轮输入。** 系统消息包含协议、按注册顺序排列的工具声明和可选的受信任 `instructions`。用户消息默认是 JSON 快照，包含 `goal`、`amendments`、`clarifications`、`pending`、`receipts`。`pending` 包括排队和执行中的调用。只有 `tool.started` 代表工具已开始执行。主写入确认后加入 `write` 并移除可调用的写入声明。上轮草稿不会追加到上下文。
+- **每轮输入。** 系统消息包含协议、按注册顺序排列的工具声明和可选的受信任 `instructions`。用户消息默认是 JSON 快照，包含 `goal`、`amendments`、`clarifications`、`receipts`。只有 `tool.started` 代表工具已开始执行。主写入确认后加入 `write` 并移除可调用的写入声明。上轮草稿不会追加到上下文。
 - **应用的责任。** 名称、描述和 `parameters` 提供给模型。运行时检查帧结构和 JSON 边界。应用在 `authorize(turn, call)` 内验证参数、访问权限和前置证据，在 `verify(turn, text)` 内检查当前目标是否满足。工具回执里的 `error` 或 `*_status` 字段留在 `receipt.value` 内，框架不推断其含义。应用要自行处理这些字段。
 - **会话隔离。** 在运行中的 asyncio 循环调用 `start`。返回后即可发出控制请求，多个会话各有独立版本、队列、并发限制和预算。模型与工具回调由同一个 `Agent` 共享，需要自行处理跨会话状态。取消一个等待 `session.result()` 的协程不会取消会话。退出 `async with` 会取消尚未结束的会话并等它清理完毕。
 
@@ -194,7 +191,7 @@ def native_agent(tools, verify, model_name):
     return Agent(model, tools, protocol=NativeProtocol(), verify=verify)
 ```
 
-- 每轮使用 `instructions`、`input`、`tools` 和 `parallel_tool_calls`。工具按原名声明，名称和参数模式需符合所用服务的要求。模型只看到当前已接纳的状态。部分回执通过快照传入，不拼接未完成的原生工具历史。服务端的 `call_id` 用于本轮核对，跨轮回执使用 Runtime 分配的 `m1.t1` 等编号。
+- 每轮使用 `instructions`、`input`、`tools` 和 `parallel_tool_calls`。工具按原名声明，名称和参数模式需符合所用服务的要求。模型只看到当前已接纳的状态。服务端的 `call_id` 用于本轮核对，跨轮回执使用 Runtime 分配的 `m1.t1` 等编号。
 - 原生协议保留 `ask_user({"text": "…"})` 用于澄清，沿用 `session.reply`。有同名工具时改用 `NativeProtocol(question_tool="clarify")`，或传 `question_tool=None` 禁用澄清。
 - 默认用独立的终答消息表示完成。若要显式区分回答和完成意图，可选用 `NativeProtocol(finish_tool="finish")`。模型须单独调用 `finish({"text": "回答内容"})`，正文必须是非空字符串。此模式下纯文字不能结束任务，控制函数不能与读取、写入或澄清重名。应用无需注册同名工具。
 - 控制函数不执行外部操作。只有完成项与最终输出一致且流正常结束，适配器才发出 `Text` 和 `Finish`。Runtime 仍检查版本、在途工作、写入确认和 `verify(turn, text)`。正文格式由应用校验，完成意图本身不能证明任务正确。
@@ -206,7 +203,7 @@ def native_agent(tools, verify, model_name):
 
 自定义协议实现 [ModelProtocol.bind](../src/streampilot/agent/protocol.py)，每个会话绑定一次。绑定时收到模型、独立的工具声明副本、应用指令和可选写入声明，返回 `ModelAdapter`，即 `Turn -> AsyncIterator[Proposal]`。适配器属于受信任的应用代码，应通过 `snapshot(turn)` 选择可发给模型的字段，避免暴露写入日志标识。`agent.adapter()` 也可单独用于基线和离线复核。
 
-在项目根目录运行 `uv run --offline --frozen python eval/architecture_fixtures.py --compare-protocols` 可[核对四种调度策略](../reports/m6/README.md#用本机复核)。脚本用虚拟时钟固定模型和工具的返回时刻，结果不能用于估计真实模型速度或准确率。
+在项目根目录运行 `uv run --offline --frozen python eval/architecture_fixtures.py --compare-protocols` 可核对 A、B、C 三种调度策略。脚本用虚拟时钟固定模型和工具的返回时刻，结果不能用于估计真实模型速度或准确率。
 
 ## 直接接入结构化提议
 
@@ -297,78 +294,10 @@ flowchart LR
 
 - **换行封帧。** 最后一行也可由正常 EOS 封帧。拒绝重复字段、无效值、未知类型和超长行。中断的未封帧内容不会交付。已交付的读取保留轨迹。
 - **每个调用单独授权。** 每个完整调用获得运行内唯一的 `call_id`。名称须已注册。同步授权函数拿到本轮输入副本和调用参数，只有显式返回 `True` 才能进入工具。未授权、失败、超时分别产生 `DENIED`、`FAILED`、`TIMEOUT`。
-- **同轮重复默认阻塞。** 同名且参数相同的提议只有在工具设置 `allow_repeated=True` 后才可同轮重复，每次分别授权并分配 ID。独立采样可用此选项。跨轮重复由应用判断。若不允许再次读取，请在授权时检查 `turn.pending` 和 `turn.receipts` 中的调用，特别是启用部分唤醒时。
-- **每轮使用独立输入快照。** `Turn` 固定本轮的 `revision`、`inference_id`、`input_seq`、用户消息、澄清问答、回执和在途调用。模型生成时，运行时继续处理工具回执。默认等本批调用收齐再请求一次模型。设置 `wake_on_partial=True` 允许部分结果到达后先做判断。每次最多一轮模型推理。
-- **保留收尾预算。** 部分回执推理可以提出新读取，但不能直接提交答案、提问或写入。仅剩一次模型请求或工具次数已用尽时，等回执收齐再推理。刚派发的读取先获得执行机会。已完成但回调尚未入队的读取先交付回执，避免同步返回或拒绝多花一轮推理。
-- **可选的合并窗口。** `Agent` 和 `AgentRuntime` 都接受 `partial_grace_s`，单位为秒，默认 `0`。仅启用部分唤醒时生效。从第一次可以提前推理时计时，后续回执不延长窗口。全部回执到齐会立即结束合并。改口、取消和全局截止时间照常生效。若到期仍有慢读取，`idle.end` 记录 `partial`。延长窗口可能拖慢真正的依赖链，见[离线对照](../reports/eryx-32/README.md#修复后的离线检查)。
+- **同轮重复默认阻塞。** 同名且参数相同的提议只有在工具设置 `allow_repeated=True` 后才可同轮重复，每次分别授权并分配 ID。独立采样可用此选项。跨轮重复由应用判断。若不允许再次读取，请在授权时检查 `turn.receipts`。
+- **每轮使用独立输入快照。** `Turn` 固定本轮的版本、推理编号、输入序号、用户消息、澄清问答和回执。模型生成时仍可派发并行读取。收齐当前批次的结果后才开始下一轮推理。
 - **完成前先校验。** 文本先缓冲。`FINISH` 必须是最后一帧。正常 EOS 后，若版本已变、存在未完成的调用或本轮未看到最新回执，旧答案不能发布。只有 `verify(turn, text)` 显式通过才会返回 `COMPLETED`。无新输入、无工作、无有效完成或明确问题时返回 `BLOCKED / NO_PROGRESS`。
 - **调度器自动挂起。** 模型运行时调度器挂起记作 `park.start/end`。模型空闲、仍有工具或明确问题时记作 `idle.start/end`。起点记录唤醒源，终点记录原因。两者都用单调时钟，不产生额外模型请求。模型没有等待指令。
-
-## 自适应部分唤醒
-
-当慢检查和查询可以并行，而且查询结果能解锁另一次读取时，可以对单次会话使用 [`adaptive_start`](../src/streampilot/scheduling.py)。它接受普通 `Agent` 和 `guarded_agent` 返回的实例。下面将最短等待设为 200 毫秒，与[仓库对照实验](../reports/adaptive/README.md)一致。
-
-```python
-from streampilot.agent import Agent
-from streampilot.scheduling import adaptive_start
-
-agent = Agent(model, tools, verify=verify, partial_grace_s=0.2)
-async with adaptive_start(agent, "运行检查并查询指定符号的定义行") as session:
-    result = await session.result()
-```
-
-直接使用 `agent.start(...)` 仍遵循原来的 `wake_on_partial` 设置。`adaptive_start` 为本次会话打开部分唤醒，沿用原有模型、权限、并发限制、超时和请求预算。
-
-1. 上轮推理开始后至少有一次读取成功、仍有读取在途、尚有空闲读取槽位且没有排队的读取时，才考虑提前推理。只收到拒绝、失败或超时会继续等待。
-2. 等待秒数取 `partial_grace_s`（默认 0）和上轮推理开始至首个工具提议耗时中的较大值。从首次符合条件时计时。等待中收齐回执便立即推理，取消或改口也无需等窗口结束。
-3. 只要上次推理看到的在途读取还有一项未返回，就不再提前推理。这能避免反复尝试提交尚不能交付的答案，也可能推迟长依赖链的第三步。仍须为收齐回执保留一次请求。
-
-调度只使用事件时间、调用编号、完成状态和资源余量。它不读用户文本、工具参数或回执值，也不在不同会话间共享估计。首个提议耗时只能近似反映模型响应速度，无法预测在途工具还要运行多久。
-
-## 追加上下文与异步预热
-
-如果短查询占多数，保留默认的 `context_mode="snapshot", async_prefill=False`。如果长文档先到、另一个工具还要运行几秒，可以在等待时预先计算下一轮的部分输入。下面沿用应用提供的 `tools`、`verify` 和 `goal`，在异步函数里调用。
-
-```python
-from streampilot import Agent, VllmChat
-from streampilot.scheduling import adaptive_start
-
-agent = Agent(
-    VllmChat("http://127.0.0.1:18086/v1", block_tokens=2176),
-    tools,
-    verify=verify,
-    context_mode="append",
-    async_prefill=True,
-    partial_grace_s=0.2,
-)
-async with adaptive_start(agent, goal) as session:
-    result = await session.result()
-print(result.status, session.prefill_stats)
-```
-
-**仅启用 Append** 时，普通 JSONL 聊天回调也可以使用。第一轮发送完整快照，后面在同一条用户消息末尾逐行追加 JSON。每次仍发送完整消息。新增回执用 `append`，结束的在途调用用 `remove`，进度等字段用 `set` 替换或用 `clear` 清除。追加指令时保留已发送的前缀，追加指令、历史回执编号和本次变化。替换目标、系统指令改变或累计文本超过 4 MiB 时重新从当前快照开始。4 MiB 是序列化限制，应用仍需留意模型的上下文窗口。Native 和 Proposal 协议不支持此选项。
-
-**启用 Async Prefill** 需要 Append 与 `VllmChat`。请先在 vLLM 上启用自动前缀缓存（APC），支持 `/tokenize`、`/v1/completions`、`/v1/chat/completions` 和共用的 `cache_salt`。地址限回环端点或本机 SSH 转发。默认模型为 Qwen4-35B-A3B，上下文为 65,536。根据实际部署传入 `model`、`context_tokens` 和命中对齐长度 `block_tokens`。示例的 2,176 取自本次 GB10 实测。[项目启动脚本](../scripts/serve-dflash-gb10.sh)可用 `serve --apc` 或 `serve-offline --apc` 启用缓存。未启用 APC 时预热仍可能产生额外计算，但无法复用。
-
-- `agent.start` 和 `adaptive_start` 都支持。正式推理和部分唤醒优先。只读会话有新的成功回执且还有读取未结束时，运行时才会尝试预热。该批有错误回执或会话绑定写入时跳过。
-- 服务端对当前预览和带后续占位项的预览分词。只提交共同前缀中能覆盖新完整块的部分。预热请求生成的一个 token 直接丢弃，不产生工具调用、不占正式推理次数。每个会话使用不同的缓存隔离值。
-- 下一轮推理、改口或取消会停止客户端预热。预热失败不改变正式流程。`session.prefill_stats` 提供完成、跳过、取消、失败次数、完成预热的输入 token 数与累计耗时。已取消的请求仍可能消耗服务端算力。实际命中和计算量请查看服务端指标，参见[三组 SDK 实测](../reports/sdk-kv/README.md)。
-
-### 在本机过滤短输入
-
-已经有与服务端一致的分词器时，可以把同步计数函数传给 `VllmChat`。例如，应用的 `encode_chat` 返回包含系统消息、聊天模板和生成前缀的 token ID 序列。
-
-```python
-model = VllmChat(
-    "http://127.0.0.1:18086/v1",
-    block_tokens=2176,
-    local_token_count=lambda messages: len(encode_chat(messages)),
-)
-```
-
-把该模型传入上面的 `Agent`。若上一轮有 2,500 个输入 token，已经覆盖一个 2,176 token 块，预览至少要到 4,352 才值得再次请求服务端分词。过滤只影响预热。后续实际使用的 token ID 和可复用边界仍由服务端分词确认。未提供计数函数时直接请求服务端分词。
-
-计数函数须可在工作线程中并发调用，返回正整数。取消等待不会中断已在执行的同步计数。计数异常由预热任务记录，正式推理照常进行。模板不匹配可能错过预热机会。本次 [GB10 并发实验](../reports/sdk-concurrency/README.md)使用本地 Qwen4 分词器，SDK 不要求安装该依赖。
 
 ## 在运行中改口
 
@@ -396,7 +325,7 @@ async with agent.start("查大阪天气，只给摄氏温度。") as session:
 
 **历史和本轮分开。** `amend` 把已收到的回执放入 `turn.previous_receipts`。模型可以直接参考，也可以发起新读取。每次新读取都要授权。只有本版回执进入 `turn.receipts` 和 `result.receipts`，参与步骤检查、去重和参数引用。应用的 `verify` 可以自行判断是否采信历史。切换用户、权限范围或独立任务时，请使用 `revise` 或新会话。
 
-**模型输入。** JSONL 和 Native 把历史和本轮数据依次放入 `receipts`，用 `previous_call_ids` 标明历史条目。Append 模式只追加新内容，已发送的回执正文不会重复。快速连续的补充可以合并为一次推理。`turn.messages` 按收到的顺序保留目标、补充和回答。澄清记录中的 `after_amendments` 表示回答前已收到的补充条数，省略时为零。
+**模型输入。** JSONL 和 Native 把历史和本轮数据依次放入 `receipts`，用 `previous_call_ids` 标明历史条目。快速连续的补充可以合并为一次推理。`turn.messages` 按收到的顺序保留目标、补充和回答。澄清记录中的 `after_amendments` 表示回答前已收到的补充条数，省略时为零。
 
 **后台取消。** 两种修订都会立即递增版本、关闭未回答的问题，并取消旧推理和未完成的读取。运行时记录 `inference.discarded` 后即可启动新推理。旧流的迟到帧和异常不能提交调用或答案。工具要等实际退出后才释放并发名额。模型适配器应允许旧流清理和新流启动短暂重叠。会话退出时仍会等待后台任务清理完毕。写入对账沿用原有规则。
 
@@ -432,8 +361,8 @@ def build_runtime(model, records, verify):
 
 ```
 
-- `progress(turn)` 可按修订号返回不同清单，返回 `None` 时不展示。若 A 被撤销、B 有可用回执、C 尚未调用，可返回 `TaskProgress(("B", "C"), task_id, cancelled=("A",))`。任务映射函数须能处理尚未鉴权的在途提议，不相关的调用返回 `None`。
-- JSONL 和 Native 共享 `progress.revision` 与 `progress.tasks`。任务尚无成功回执时为 `not_started`，有成功回执时为 `has_receipts`，有在途提议时为 `in_progress`。错误仍在回执列表中。仅应用指定的 `verified` 和 `cancelled` 会覆盖这些状态。进度只展示给模型，最终交付仍须通过 `verify`。
+- `progress(turn)` 可按修订号返回不同清单，返回 `None` 时不展示。若 A 被撤销、B 有可用回执、C 尚未调用，可返回 `TaskProgress(("B", "C"), task_id, cancelled=("A",))`。
+- JSONL 和 Native 共享 `progress.revision` 与 `progress.tasks`。任务尚无成功回执时为 `not_started`，有成功回执时为 `has_receipts`。错误仍在回执列表中。仅应用指定的 `verified` 和 `cancelled` 会覆盖这些状态。进度只展示给模型，最终交付仍须通过 `verify`。
 - `deduplicate(turn, call)` 在授权后返回两个非空字符串，依次为任务 ID 和依赖版本。返回 `None` 允许本次执行。使用依赖版本稳定的只读工具。若权限、数据或输入环境有变，应用须更新版本或关闭去重。有意重复采样的工具设置 `allow_repeated=True`。
 - 只有模型已见、任务 ID、依赖版本、工具名和参数完全相同的成功回执才能拦截重读。比较时只忽略最外层参数名的顺序，保留嵌套对象、数组顺序和参数类型。实际调用仍使用原参数顺序。依赖顶层参数遍历顺序的工具请保持关闭。修订后去重记录清空。尚未返回的调用、失败、被撤销的回执和写入均不参与去重。
 - 命中时产生 `tool.duplicate` 和错误码 `DUPLICATE`，原始回执仍可见。重复提议消耗工具预算，不启动工具，不增加成功次数。同一模型流内的重复提议仍按原规则处理。
@@ -567,37 +496,6 @@ asyncio.run(main())
 
 本地服务将 `service_id` 持久化在数据库内。直连错库在交付前返回 `SERVICE_MISMATCH`。自定义交付函数抛异常时可能已提交，仍须对账。若包装读回适配器，`lookup` 返回原始服务回执，`read` 应转发 `store.snapshot(target)`，保留来源。单独的 `store.read(target)` 只返回业务值、键与版本。对账材料缺少或混用来源时，新操作保持未确认。仅旧操作及两份证据均未记录来源时，仍可按旧协议核验其他凭据，无法独立核实服务来源。复制整个数据库也会复制服务身份。
 
-## 只读监控
-
-[Runtime Monitor](../src/streampilot/agent/monitor.py) 是可选的事件订阅者。应用拥有会话，监控只拿到 `session.events()`。默认不会发起任何心跳请求，也不会发出通知。
-
-下面的函数适用于无需用户回答的任务，可直接使用前文的 `agent`。仅传 `agent, goal` 时使用规则。需要比较模型时，传入独立的 `heartbeat` 流式聊天函数，例如 `partial(chat_text, base_url="http://127.0.0.1:18083/v1", model="Qwen/Qwen3.5-2B")`。请为主模型与心跳模型分别分配服务容量。
-
-```python
-import asyncio
-from streampilot.agent.monitor import watch
-
-
-async def run_observed(agent, goal, heartbeat=None):
-    async with agent.start(goal) as session:
-        observer = asyncio.create_task(watch(session.events(), chat=heartbeat))
-        try:
-            result = await session.result()
-            check = await observer
-            if check is not None:
-                print(check.sample.revision, check.sample.seq, check.status)
-            return result
-        finally:
-            observer.cancel()
-            await asyncio.gather(observer, return_exceptions=True)
-```
-
-- `watch` 每 250 毫秒采样，只检查首个不确定窗口。每次订阅至多调用一次心跳模型。会话结束、取消、版本变化或相关事件更新使在途判断失效，返回 `None`。服务错误、格式错误或超过 2 秒返回 `UNKNOWN`。模型与工具仍按主任务自己的预算执行。
-- `check.sample.rule` 保留同一窗口的规则判断。传入模型时，`check.status` 取模型结果。`SUSPECTED_STALL` 仅供观察，不能证明失败。检查结果不会进入会话轨迹、主模型输入或唤醒队列。需要保存时，应用可单独记录版本、事件序号和状态。
-- 主动推理和等待工具时，静默满 2 秒、进入第 5 轮推理，或至少第 4 轮且最近三条读取回执均未成功，任一条件触发检查。规则只对最后一种情况报警。等待用户、写入对账、旧推理退出不触发模型。阈值用于[本次实验](../reports/m4/README.md)。
-- 模型只看阶段、静默毫秒数、推理轮数、在途数和最近八条读取状态。它看不到问题原文、工具名、参数、返回值和调用标识。正常遍历和反复读取同一条记录可能产生完全相同的摘要。当前建议仅用于观察，不建议据此自动取消或重试。
-- 离线分析使用 `RuntimeMonitor.observe(event)` 和 `sample(at_ns)`。对 `replay_trace` 的结果使用相对时间，先处理采样时刻及以前的事件。实时事件使用 `time.monotonic_ns()`。同一监控器只接收一个会话的完整有序事件流。
-
 ## 导出与回放
 
 ```python
@@ -607,7 +505,7 @@ for event in replay_trace(dump_trace(result)):
     print(event.at_ns / 1e6, event.revision, event.kind, event.source, event.detail)
 ```
 
-`dump_trace` 将运行产生的事件导出为 `streampilot.events.v1`，时间从第一条事件算起。保留版本、序号、调用 ID、挂起区间、唤醒原因、对账状态和终态。省略用户内容、工具名称、参数、返回值和模型文本。`replay_trace` 校验基本时序、问答配对、调用生命周期、写入顺序和完成所需的当前推理。它只读事件，不执行工具或恢复会话。轨迹本身不能证明内容真实或外部效果生效。
+`dump_trace` 将运行产生的事件导出为 `streampilot.events.v1`，时间从第一条事件算起。保留版本、序号、调用 ID、挂起区间、唤醒原因、对账状态和终态。省略用户内容、工具名称、参数、返回值和模型文本。`replay_trace` 校验基本时序、问答配对、调用生命周期、写入顺序和完成所需的当前推理。它只读事件，不执行工具或恢复会话。轨迹本身不能证明内容真实或外部效果生效。 含旧证据复用或部分唤醒的轨迹须用[冻结版本](reproduction.md#历史版本边界)复核。
 
 用 `render_agent` 生成[离线对比页](../reports/m3/replay.html)。传入按组名和标签组织的导出数据。页面保留这些标签，请使用可分享的名称。以下片段接在已有 `result` 的示例后。
 

@@ -1,5 +1,7 @@
 # GB10 上的 KV 前缀缓存能否匹配短请求
 
+> 历史文档。以下命令、接口和源码路径适用于[冻结版本](reproduction.md#历史版本边界) `f999e2a`。
+
 **现有 DFlash 配方先保留 2,176 token 的物理块与匹配粒度。** 参见[输入布局与缓存开关的实机对照](../reports/append-cache/README.md)和[原始调研](../reports/kv-cache/README.md)。[历史实验](../reports/prefix/README.md)开启缓存后，456 次请求共查询 295,576 个 token，命中为零。最长输入只有 718 个 token。[长输入对照](../reports/prefix/probe-on.jsonl)中，3,039 token 的请求后两次各命中 2,176 个 token。现有证据可以解释短请求零命中，尚未发现缓存失效。
 
 ## 2,176 从哪里来

@@ -1,5 +1,7 @@
 # 独立评测的证据契约
 
+> 历史文档。以下命令、接口和源码路径适用于[冻结版本](reproduction.md#历史版本边界) `f999e2a`。
+
 `streampilot.evaluation.oracle.evaluate(fixture, expected, observations, artifacts)`
 接收一个运行的公开合成数据、评测侧私有断言、独立观察记录列表和对象根目录
 （`pathlib.Path`）。它只读取这些输入。模型和参与策略不能访问私有断言、未来消息、

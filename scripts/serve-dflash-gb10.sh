@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run on the GB10 via ssh -T eryx 'bash -s -- check' < scripts/serve-dflash-gb10.sh
 # Replace check with serve for a foreground server, or serve-offline with cached
-# weights and image. Append --apc for the SDK prefill benchmark.
+# weights and image. Use --apc to enable server-side prefix caching.
 # Tunnel 127.0.0.1:18086 via SSH.
 # Upstream recipe: https://github.com/Djordje-Stojanovic/dgx-spark-inferencetune
 set -euo pipefail

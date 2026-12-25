@@ -18,11 +18,9 @@ uv run --frozen --no-dev python examples/quickstart.py
 | --- | --- |
 | Python SDK、本地模型接入、Agent 轨迹回放 | `python -m pip install .` |
 | 浏览器演示 `playground` | `python -m pip install '.[web]'` |
-| 财报实验、工作簿和离线复评 | `python -m pip install . ./packages/evaluation` |
 | AsyncTool、SWE-Shift 和 IB Shopping | `python -m pip install . ./packages/benchmarks` |
-| 全部功能，含控制 API `serve` | `python -m pip install '.[web]' ./packages/evaluation ./packages/benchmarks` |
 
-在 uv 工作区中，运行 `uv sync --locked --no-dev` 将环境同步为仅含 SDK 及其依赖。单独使用 `uv run --no-dev` 可能保留已安装的可选包。加上 `--extra reports` 可使用财报评测，加上 `--extra benchmarks` 可使用基准命令。两者可以独立安装。外部基准的上游环境仍需按[复核说明](docs/reproduction.md)准备。
+在 uv 工作区中，运行 `uv sync --locked --no-dev` 安装最小 SDK，按需加 `--extra web` 或 `--extra benchmarks`。历史实验、旧 API 和归档复核见[版本边界](docs/reproduction.md#历史版本边界)。
 
 ## 看一次中途改口
 
@@ -62,11 +60,11 @@ flowchart LR
 
 ## 适用范围
 
-- 在本地 vLLM 上并行读取长文档和运行慢工具时，可以启用 [Append 和 Async Prefill](docs/event-runtime.md#追加上下文与异步预热)，在等待期间提前计算已到达的回执。默认仍使用快照。[三组 SDK 实测](reports/sdk-kv/README.md)同时记录整题耗时与实际计算量。
+- 已授权的读取可与模型生成并行。每轮使用完整快照，当前批次的调用都有结果后才继续推理。用户改口和取消无需等待整批完成。
 - 会话运行在单进程 asyncio 事件循环中。模型和工具须支持协作式取消。仅注册受信任的回调。普通会话状态保存在内存中，[事件回放](docs/event-runtime.md#导出与回放)不能恢复执行。
-- [同一版本内的跨轮去重](docs/event-runtime.md#任务进度与跨轮去重)和[部分回执唤醒](docs/event-runtime.md#自适应部分唤醒)默认关闭。[单次授权写入](docs/event-runtime.md#单次授权写入)使用独立的持久化协调器，目前支持本地 JSON 条件更新和模拟收件箱。
+- [同一版本内的跨轮去重](docs/event-runtime.md#任务进度与跨轮去重)默认关闭。[单次授权写入](docs/event-runtime.md#单次授权写入)使用独立的持久化协调器，目前支持本地 JSON 条件更新和模拟收件箱。
 - 提前启动工具未必缩短整题耗时。[1,440 条会话的架构对照](reports/m6-full/README.md)未能证实整体提速。[AsyncTool 延迟组少用 27.1% 工具调用](reports/asynctool-v3.md)是专用策略 v3 的结果，不能外推到默认运行时。
 
 ## 验收
 
-在完整仓库中运行 `uv sync --locked` 安装开发依赖和三个可选组，再运行 `uv run --frozen pytest -q`。完整的 [CI 检查和独立安装验证](docs/reproduction.md#离线验收)还会在源码目录外测试 wheel。另见 [Pi SDK 接入](integrations/pi/README.md)、[评测数据与结论](reports/benchmark-overview.md)和[合成财报与写入回放](docs/reproduction.md#合成财报和写入)。
+运行 `uv sync --locked` 安装开发依赖和两个可选组，再运行 `uv run --frozen pytest -q`。另见[离线验收与独立安装验证](docs/reproduction.md#离线验收)、[Pi SDK 接入](integrations/pi/README.md)和[写入恢复](docs/runtime.md)。
