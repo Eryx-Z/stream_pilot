@@ -85,13 +85,10 @@ class Session:
         if isinstance(checkpoint, ReplayProgress):
             self.service.before_receipt = checkpoint.before_receipt
         self.budget, self.deadline, self.compatible = budget, deadline_ns, compatible
-        self.last_accepted = 0
         self.replan_deferred = False
-        self.command_ids: set[str] = set()
         self.installations: dict[int, dict] = {}
         self.values: dict[str, dict] = {}
         self.sent_background: set[tuple[str, int]] = set()
-        self.times = service.times()
         self.neutral = neutral is not None
         self.planning = Planning(
             core,
@@ -145,9 +142,8 @@ class Session:
         task.add_done_callback(finished)
 
     def accepted(self, receipt: dict, upper: int, *, revision: bool = False) -> None:
+        """Only newly committed controls reach the scheduler (Acceptance.upper_ns)."""
         seq = receipt["accepted_seq"]
-        if seq <= self.last_accepted:
-            return
         if revision and self.compatible and isinstance(self.planner, ReplayPlanner):
             # A missing binding after acceptance must prevent replay on recovery.
             rev = receipt["accepted_rev"]
@@ -155,12 +151,9 @@ class Session:
                 self.service.bind_replay(rev, self.planner.revision_digest(rev))
             except (sqlite3.Error, OSError):
                 self.compatible = False
-        self.last_accepted = seq
-        self.command_ids.add(receipt["client_event_id"])
         # A missing clock sample cannot undo or obstruct a committed command.
         with suppress(sqlite3.Error, OSError):
             self.service.accepted(seq, upper)
-            self.times[seq] = upper
         self.start()
 
     def observe(self, state: dict) -> dict:

@@ -259,8 +259,6 @@ class Runtime:
             raise self._unavailable(run)
         self.sessions[run] = session
         if recovery or initial is not None:
-            session.command_ids.update(e["client_event_id"] for e in controls)
-            session.last_accepted = max((e["seq"] for e in controls), default=0)
             state = self.core.snapshot(run)
             if state["status"] == "STOPPED" and not any(
                 e["type"] == "control.quiesced" for e in events
@@ -444,10 +442,7 @@ class Runtime:
             raise CoordinatorError(
                 422, "INVALID_INPUT", "环境变更只能与文字修订同时送达"
             )
-        if (
-            command is not None
-            and command.get("client_event_id") in session.command_ids
-        ):
+        if command is not None and self.core.receipt(run_id, command):
             return self._submit(run_id, command)
         session.service.edit(update)
         if command is not None:
@@ -479,14 +474,16 @@ class Runtime:
     async def events(self, run_id: str, after_seq: int = 0) -> list[dict]:
         self._startup()
         events = self.core.events(run_id, after_seq)
-        if session := self.sessions.get(run_id):
-            times = session.times
-        else:
-            try:
-                times = SourceService.saved_times(self.root / "services" / run_id)
-            except (OSError, sqlite3.Error):
-                # Missing ancillary timestamps never hide the durable event log.
-                times = {}
+        try:
+            session = self.sessions.get(run_id)
+            times = (
+                session.service.times()
+                if session
+                else SourceService.saved_times(self.root / "services" / run_id)
+            )
+        except (OSError, sqlite3.Error):
+            # Missing ancillary timestamps never hide the durable event log.
+            times = {}
         if self._http_run(run_id):
             times = {**times, **self.core.accept_times(run_id, after_seq)}
         for event in events:
