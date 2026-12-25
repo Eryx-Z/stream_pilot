@@ -8,12 +8,11 @@ from collections.abc import AsyncIterator, Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from time import monotonic_ns
-from typing import NamedTuple
 
 from streampilot.execution.limits import Limits
 
 from ._append import AppendAdapter, PrefillStats
-from ._lifecycle import EDITS, Lifecycle, terminal_kind
+from ._lifecycle import Lifecycle, terminal_kind
 from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
     TOOL_OUTCOMES,
@@ -43,16 +42,6 @@ class _Stream:
     text: str = ""
     terminal: Text | Finish | Pending | None = None
     calls: set[tuple[str, str]] = field(default_factory=set)
-
-
-class _Input(NamedTuple):
-    # The unique arrival number keeps the priority queue from comparing payloads.
-    priority: int
-    arrival: int
-    kind: str
-    revision: int
-    source: str
-    value: object
 
 
 def _finite(seconds):
@@ -109,8 +98,7 @@ class AgentRuntime:
         # Proposals retain a credit until dispatched or discarded. Controls and
         # one completion per worker never compete for these credits.
         self._credits = asyncio.Semaphore(capacity)
-        self._queue = asyncio.PriorityQueue[_Input]()
-        self._arrival = 0
+        self._queue = asyncio.Queue()
         self._loop = None
         self._closed = False
         self._state = Lifecycle()
@@ -157,10 +145,7 @@ class AgentRuntime:
 
     def _post(self, kind, rev, source, value=None):
         if not self._closed:
-            self._arrival += 1
-            self._queue.put_nowait(
-                _Input(int(source != "user"), self._arrival, kind, rev, source, value)
-            )
+            self._queue.put_nowait((kind, rev, source, value))
 
     def _control(self):
         if (
@@ -204,7 +189,9 @@ class AgentRuntime:
         self._messages.append(message)
         self._cancel_prefill()
         self._log(kind, "user")
-        self._post(kind, self._state.revision, "user")
+        # User input has already taken effect. Only wake a waiting driver.
+        if kind != "user.message" and self._queue.empty():
+            self._post(kind, self._state.revision, "user")
 
     @staticmethod
     def _message(text):
@@ -224,8 +211,6 @@ class AgentRuntime:
         self._control()
         self._message(message)
         previous = self._state.revision
-        if self._write_error == "WRITE_UNCONFIRMED":
-            self._write_error = None
         # Preserve accepted inputs in arrival order even if several edits
         # coalesce. History never counts as a read in the new revision.
         if replace:
@@ -241,8 +226,24 @@ class AgentRuntime:
         self._feedback = None
         self._reported.clear()
         self._user("user.revision" if replace else "user.amendment", message)
+        if (
+            self._write
+            and not self._settling
+            and self._write_error != "WRITE_WITHDRAWAL_FAILED"
+        ):
+            self._write_error = "WRITE_SUPERSEDED"
         self._withdraw()
         self._discard_pending("REVISION", previous)
+        for task in self._running.values():
+            task.cancel()
+        # Release the inference slot now. Reads count until the adapter exits.
+        if self._active:
+            turn = self._active.turn
+            self._active = None
+            task = self._running.pop(turn.inference_id)
+            self._retiring.add(task)
+            task.add_done_callback(self._retiring.discard)
+            self._log("inference.discarded", turn.inference_id, revision=turn.revision)
         return self._state.revision
 
     def cancel(self) -> None:
@@ -599,28 +600,11 @@ class AgentRuntime:
                 return None
         return self._terminal("FINISH_REJECTED")
 
-    def _apply_user(self, kind, revision):
-        if kind == "cancel":
-            return None if self._settling else self._terminal("CANCELLED")
-        if kind not in EDITS or revision != self._state.revision:
-            return
-        for task in self._running.values():
-            task.cancel()
-        # Release the inference slot now. Reads count until the adapter exits.
-        if self._active:
-            turn = self._active.turn
-            self._active = None
-            task = self._running.pop(turn.inference_id)
-            self._retiring.add(task)
-            task.add_done_callback(self._retiring.discard)
-            self._log("inference.discarded", turn.inference_id, revision=turn.revision)
-        if self._write and not self._settling:
-            return self._terminal("WRITE_SUPERSEDED")
-
-    def _apply(self, item: _Input):
-        _, _, kind, rev, source, value = item
+    def _apply(self, kind, rev, source, value):
+        if self._state.cancelled and not self._settling:
+            return self._terminal("CANCELLED")
         if source == "user":
-            return self._apply_user(kind, rev)
+            return
         if kind == "write.result":
             reason = self._take_write_result()
             return self._terminal(reason) if reason else None
@@ -695,7 +679,7 @@ class AgentRuntime:
         try:
             async with asyncio.timeout_at(wake_at):
                 item = await self._queue.get()
-            reason = item.kind
+            reason = item[0]
             return item
         except TimeoutError:
             partial = wake_at < self._deadline and self._loop.time() < self._deadline
@@ -736,7 +720,7 @@ class AgentRuntime:
                     item is None and wake_at == self._deadline
                 ):
                     break
-                result = item and self._apply(item)
+                result = item and self._apply(*item)
             if result:
                 return result
 
