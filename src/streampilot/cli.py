@@ -43,9 +43,7 @@ def _parser(selected: str | None = None) -> argparse.ArgumentParser:
         commands.add_parser("benchmarks", help="准备或运行 AsyncTool 与 SWE-Shift")
     else:
         _missing(commands, "benchmarks", "benchmarks")
-    integration = commands.add_parser(
-        "integration", help="E0 / E2 配对实验"
-    )
+    integration = commands.add_parser("integration", help="E0 / E2 配对实验")
     if selected == "integration":
         actions = integration.add_subparsers(dest="action", required=True)
         if _HAS_BENCHMARKS:

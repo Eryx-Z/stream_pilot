@@ -6,9 +6,9 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+from ._json import digest
 from .asynctool.compare import _load
 from .benchmarks import ROOT, verify_source
-from ._json import digest
 from .swe_shift.manifest import ARMS, FAMILIES, PILOT_ID, checked, read
 from .swe_shift.report import collect, model_context
 

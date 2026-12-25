@@ -1,4 +1,5 @@
 import pytest
+
 import streampilot
 from streampilot._identity import code_identity
 

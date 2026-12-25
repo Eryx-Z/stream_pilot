@@ -6,8 +6,8 @@ from copy import deepcopy
 from time import monotonic
 from types import SimpleNamespace
 
-from streampilot.core import Coordinator
 from streampilot._json import digest, encode
+from streampilot.core import Coordinator
 from streampilot.execution.inbox import Inbox, authorize
 from streampilot.planning.progress import Receipt
 from streampilot.planning.requirements import Goal, StepSpec, derive_requirements

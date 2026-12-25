@@ -11,8 +11,8 @@ from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
 
-from streampilot.benchmarks import ROOT, SOURCES, verify_source
 from streampilot._json import digest
+from streampilot.benchmarks import ROOT, SOURCES, verify_source
 
 from .__main__ import load_tasks, write
 from .agent import OPTIONS, Local, OutputLimit, _unique

@@ -5,8 +5,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from streampilot.benchmarks import SOURCES
 from streampilot._json import digest
+from streampilot.benchmarks import SOURCES
 
 from .agent import DONE, MODELS, OPTIONS, _unique
 from .policy import policy_of, verify_policy
