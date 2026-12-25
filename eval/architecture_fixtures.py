@@ -87,18 +87,20 @@ async def _exercise(name, policy, protocol):
 
     async def script_wire(messages):
         content = messages["input"][0]["content"] if native else messages[1]["content"]
-        state = json.loads(content)
-        available = {_key(r): r["value"] for r in state["receipts"] if not r["error"]}
+        entries = map(json.loads, content.split("\n"))
+        goal = next(entries)["goal"]
+        receipts = (e["receipt"] for e in entries if "receipt" in e)
+        available = {_key(r): r["value"] for r in receipts if not r["error"]}
         ready = [
             k
             for k in script.delays
             if k not in available and (k not in parent or parent[k] in available)
         ]
-        if state["goal"] == "old":
+        if goal == "old":
             ready = ["old"]
         turn = {
             "start_ms": _ms(),
-            # Compare the shared user snapshot across protocols.
+            # Compare the complete user input across protocols.
             "input": fingerprint(messages if protocol is None else content),
             "receipts": list(available),
             "proposals": ready,
@@ -226,7 +228,7 @@ def suite(cases):
 
 
 def compare_protocols():
-    """Compare snapshots, reads, timing, errors and recovery under one virtual clock."""
+    """Compare model inputs, reads, timing, errors and recovery under one virtual clock."""
     sessions = turns = 0
     for name in E0 | E3:
         for policy in POLICIES:

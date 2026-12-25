@@ -7,11 +7,13 @@ from collections import Counter
 from contextlib import aclosing
 from dataclasses import dataclass
 from hashlib import sha256
+from itertools import groupby
 from pathlib import Path
 
 from streampilot._json import load_object
 from streampilot.agent import Agent, Limits, ReadTool, dump_trace, replay_trace
 from streampilot.agent.local import chat_text, options
+from streampilot.agent.protocol import TOOL_OUTCOMES
 from streampilot.providers.streaming import QWEN4, valid_usage
 
 
@@ -289,6 +291,19 @@ async def record(case, names, transport, *, execute=run):
     }
 
 
+def _restore_arrival_order(content, receipt_order):
+    """Sort adjacent receipt lines without re-encoding any model input."""
+    entries = ((load_object(line), line) for line in content.split("\n"))
+    lines = []
+    for receipts, batch in groupby(entries, key=lambda item: "receipt" in item[0]):
+        if receipts:
+            batch = sorted(
+                batch, key=lambda item: receipt_order[item[0]["receipt"]["call_id"]]
+            )
+        lines.extend(line for _, line in batch)
+    return "\n".join(lines)
+
+
 async def check(case, names, row, *, execute=run):
     """Rebuild every model input. Use only the archived output and local fixture."""
     if (
@@ -302,32 +317,13 @@ async def check(case, names, row, *, execute=run):
     if len(row["turns"]) != sum(e.kind == "inference.started" for e in events):
         raise ValueError("model request count mismatch")
     seen = []
-    receipt_order = {
-        e.source: e.seq
-        for e in events
-        if e.kind in ("tool.completed", "tool.denied", "tool.failed", "tool.timeout")
-    }
+    receipt_order = {e.source: e.seq for e in events if e.kind in TOOL_OUTCOMES}
 
     async def replay(messages):
         turn = row["turns"][len(seen)]
-        # Restore the recorded arrival order, including failures and denials.
-        # Every value still comes from the fresh local execution.
-        context = load_object(messages[1]["content"])
-        if len(context["receipts"]) > 1:
-            ordered = sorted(
-                context["receipts"], key=lambda r: receipt_order[r["call_id"]]
-            )
-            if ordered != context["receipts"]:
-                # Only normalize the arrival order. Never mask a change in the
-                # model-facing serialization by re-encoding a different prompt.
-                if messages[1]["content"] != json.dumps(
-                    context, ensure_ascii=False, sort_keys=True
-                ):
-                    raise ValueError("model input mismatch")
-                context["receipts"] = ordered
-                messages[1]["content"] = json.dumps(
-                    context, ensure_ascii=False, sort_keys=True
-                )
+        messages[1]["content"] = _restore_arrival_order(
+            messages[1]["content"], receipt_order
+        )
         seen.append(fingerprint(messages))
         yield turn["output"]
         if not turn["eos"]:

@@ -71,10 +71,10 @@ async def replay(case, row):
     feedback = {}
 
     async def model(messages):
-        snapshot = json.loads(messages[1]["content"])
-        for r in snapshot["receipts"]:
-            if "argument_error" in r:
-                feedback[r["call_id"]] = r["argument_error"]
+        for entry in map(json.loads, messages[1]["content"].split("\n")):
+            if "receipt" in entry and "argument_error" in entry["receipt"]:
+                receipt = entry["receipt"]
+                feedback[receipt["call_id"]] = receipt["argument_error"]
         source = next(remaining)
         if proposals[source]:
             for call in proposals[source]:

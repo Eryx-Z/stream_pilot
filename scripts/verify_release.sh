@@ -121,7 +121,7 @@ assert (root / "demo" / "reports.json").is_file()
 from streampilot._identity import code_identity
 from importlib.util import find_spec
 assert code_identity()["origin"] == "installed"
-for name in ("api", "runtime", "evaluation", "agent.monitor", "agent._append", "scheduling", "core.publication"):
+for name in ("api", "runtime", "evaluation", "agent.monitor", "agent._append", "agent.snapshot", "scheduling", "core.publication"):
     assert find_spec(f"streampilot.{name}") is None
 for name in ("index.html", "mark.svg", "playground.css", "playground.js"):
     assert (root / "demo" / "static" / name).read_bytes(), name
