@@ -16,6 +16,7 @@ from ._append import AppendAdapter, PrefillStats
 from ._lifecycle import EDITS, Lifecycle, terminal_kind
 from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
+    TOOL_OUTCOMES,
     Clarification,
     Event,
     Finish,
@@ -324,13 +325,13 @@ class AgentRuntime:
         call = work.call
         tool = self._tools.get(call.name)
         if not self._check_turn(turn) or self._loop.time() >= deadline:
-            return
+            return "discarded", None
         if not tool or tool.authorize(deepcopy(turn), deepcopy(call)) is not True:
-            return Receipt(work.call_id, call, error="DENIED")
+            return "denied", None
         key = read_key(tool, turn, call)
         # No suspension between the final revision check and adapter entry.
         if not self._check_turn(turn) or self._loop.time() >= deadline:
-            return
+            return "discarded", None
         if key is not None:
             # Only suppress a result already visible to this inference. A pending,
             # rejected or failed call is never proof of a reusable result.
@@ -338,11 +339,11 @@ class AgentRuntime:
                 r.error is None and self._read_keys.get(r.call_id) == key
                 for r in turn.receipts
             ):
-                return Receipt(work.call_id, call, error="DUPLICATE")
+                return "duplicate", None
             self._read_keys[work.call_id] = key
         self._log("tool.started", work.call_id, call.name)
         value = await tool.execute(deepcopy(call))
-        return Receipt(work.call_id, call, json.loads(freeze(value)))
+        return "completed", json.loads(freeze(value))
 
     def _launch(self, turn, work=None):
         if work:
@@ -353,11 +354,11 @@ class AgentRuntime:
             deadline = self._active.deadline
 
         async def worker():
-            result = (
-                await self._read(turn, work, deadline)
-                if work
-                else await self._generate(turn)
-            )
+            if work:
+                result = await self._read(turn, work, deadline)
+            else:
+                await self._generate(turn)
+                result = "completed", None
             if self._loop.time() >= deadline:
                 raise TimeoutError
             return result
@@ -373,15 +374,10 @@ class AgentRuntime:
             # A task cancelled before entering its coroutine also frees its slot.
             timer.cancel()
             try:
-                value = task.result()
-                outcome = "discarded" if work and value is None else "completed"
-                if value and value.error:
-                    outcome = value.error.lower()
+                outcome, value = task.result()
             except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001
                 outcome = "timeout" if isinstance(error, TimeoutError) else "failed"
-                value = (
-                    Receipt(source, work.call, error=outcome.upper()) if work else None
-                )
+                value = None
             if source in self._running:
                 self._post(f"{kind}.{outcome}", turn.revision, source, value)
 
@@ -441,7 +437,6 @@ class AgentRuntime:
         else:
             self._log("finish.proposed", stream.turn.inference_id)
         stream.terminal = frame
-        return None
 
     def _propose_call(self, stream, frame):
         key = (frame.name, freeze(frame.arguments))
@@ -467,7 +462,6 @@ class AgentRuntime:
         self._pending[source] = proposal
         self._ready.append((stream.turn, proposal))
         self._log("tool.proposed", source, frame.name)
-        return None
 
     def _discard_pending(self, reason, revision):
         # Close each logical call exactly once. Physical workers still occupy
@@ -538,7 +532,6 @@ class AgentRuntime:
         self._settling.add_done_callback(
             lambda task: self._post("write.result", turn.revision, proposal.call_id)
         )
-        return None
 
     def _take_write_result(self) -> str | None:
         outcome = (
@@ -571,15 +564,14 @@ class AgentRuntime:
         turn, terminal = stream.turn, stream.terminal
         if terminal is None:
             return None
-        stale = self._state.input_seq is not None or self._pending
-        if isinstance(terminal, Pending):
-            if stale:
+        if self._state.input_seq is not None or self._pending:
+            if isinstance(terminal, Pending):
                 self._log("write.stale", terminal.call_id)
-                return
-            return self._commit(stream, terminal)
-        if stale:
-            self._log("finish.stale", turn.inference_id)
+            else:
+                self._log("finish.stale", turn.inference_id)
             return
+        if isinstance(terminal, Pending):
+            return self._commit(stream, terminal)
         if not stream.text.strip():
             return self._terminal("EMPTY_TEXT")
         if not self._check_turn(turn):
@@ -656,7 +648,7 @@ class AgentRuntime:
             return self._terminal(kind.upper().replace(".", "_"))
         self._apply_read(kind, source, rev, value)
 
-    def _apply_read(self, kind, source, revision, receipt):
+    def _apply_read(self, kind, source, revision, value):
         work = self._pending.pop(source, None)
         if work is None:
             if kind != "timeout":
@@ -664,9 +656,10 @@ class AgentRuntime:
             return
         if kind == "timeout":
             kind = "tool.timeout"
-            receipt = Receipt(source, work.call, error="TIMEOUT")
-        if receipt is not None:
-            self._receipts.append(receipt)
+        if kind in TOOL_OUTCOMES:
+            outcome = kind.removeprefix("tool.")
+            error = None if outcome == "completed" else outcome.upper()
+            self._receipts.append(Receipt(source, work.call, value, error))
         self._log(kind, source, revision=revision)
 
     async def _partial_delay(self) -> float | None:
@@ -718,28 +711,33 @@ class AgentRuntime:
                 return self._terminal(self._write_error)
             self._dispatch()
             wake_at = self._deadline
-            busy = self._active or self._state.question or self._settling
-            if not busy and self._queue.empty():
-                if self._pending and self._state.input_seq:
-                    delay = await self._partial_delay()
-                    if not self._queue.empty():
-                        continue
-                    if delay is not None:
-                        # Further receipts do not restart the first eligible timer.
-                        partial_at = partial_at or self._loop.time() + delay
-                        wake_at = min(wake_at, partial_at)
-                    if wake_at == self._deadline:
-                        offered = self._offer_prefill(warm_from, offered)
-                if not self._pending or wake_at <= self._loop.time():
-                    partial_at = None
-                    warm_from = offered = len(self._receipts)
-                    if result := self._infer():
-                        return result
+            idle = self._queue.empty() and not (
+                self._active or self._state.question or self._settling
+            )
+            if idle and self._pending and self._state.input_seq:
+                delay = await self._partial_delay()
+                if not self._queue.empty():
                     continue
-            item = await self._wait(wake_at)
-            if self._loop.time() >= self._deadline:
-                break
-            if item is not None and (result := self._apply(item)):
+                if delay is not None:
+                    # Further receipts do not restart the first eligible timer.
+                    partial_at = partial_at or self._loop.time() + delay
+                    wake_at = min(wake_at, partial_at)
+                if wake_at == self._deadline:
+                    offered = self._offer_prefill(warm_from, offered)
+            if idle and (
+                not self._pending or wake_at <= self._loop.time() < self._deadline
+            ):
+                partial_at = None
+                warm_from = offered = len(self._receipts)
+                result = self._infer()
+            else:
+                item = await self._wait(wake_at)
+                if self._loop.time() >= self._deadline or (
+                    item is None and wake_at == self._deadline
+                ):
+                    break
+                result = item and self._apply(item)
+            if result:
                 return result
 
     async def run(self, message: str, *, timeout: float = 60) -> Result:
