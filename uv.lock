@@ -6,7 +6,6 @@ requires-python = ">=3.12"
 members = [
     "streampilot",
     "streampilot-benchmarks",
-    "streampilot-evaluation",
 ]
 
 [[package]]
@@ -65,15 +64,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d8/53/6f443c9a4a8358a93a6792e2acffb9d9d5cb0a5cfd8802644b7b1c9a02e4/colorama-0.4.6.tar.gz", hash = "sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44", size = 27697, upload-time = "2022-10-25T02:36:22.414Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl", hash = "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6", size = 25335, upload-time = "2022-10-25T02:36:20.889Z" },
-]
-
-[[package]]
-name = "et-xmlfile"
-version = "2.0.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d3/38/af70d7ab1ae9d4da450eeec1fa3918940a5fafb9055e934af8d6eb0c2313/et_xmlfile-2.0.0.tar.gz", hash = "sha256:dab3f4764309081ce75662649be815c4c9081e88f0837825f90fd28317d4da54", size = 17234, upload-time = "2024-10-25T17:25:40.039Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl", hash = "sha256:7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa", size = 18059, upload-time = "2024-10-25T17:25:39.051Z" },
 ]
 
 [[package]]
@@ -152,18 +142,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/01/e1/2069291243c926a2ff1cd706c7f3eeb9b62144bf60f77c9fb9ff2fb26bd3/iniconfig-2.3.1.tar.gz", hash = "sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960", size = 21209, upload-time = "2026-10-06T22:48:38.076Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl", hash = "sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7", size = 7552, upload-time = "2026-10-06T22:48:36.959Z" },
-]
-
-[[package]]
-name = "openpyxl"
-version = "3.1.5"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "et-xmlfile" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/f9/88d94a75de065ea32619465d2f77b29a0469500e99012523b91cc4141cd1/openpyxl-3.1.5.tar.gz", hash = "sha256:cf0e3cf56142039133628b5acffe8ef0c12bc902d2aadd3e0fe5878dc08d1050", size = 186464, upload-time = "2024-06-28T14:03:44.161Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl", hash = "sha256:5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2", size = 250910, upload-time = "2024-06-28T14:03:41.161Z" },
 ]
 
 [[package]]
@@ -409,9 +387,6 @@ dependencies = [
 benchmarks = [
     { name = "streampilot-benchmarks" },
 ]
-reports = [
-    { name = "streampilot-evaluation" },
-]
 web = [
     { name = "fastapi" },
     { name = "uvicorn" },
@@ -423,7 +398,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
-    { name = "streampilot", extra = ["benchmarks", "reports", "web"] },
+    { name = "streampilot", extra = ["benchmarks", "web"] },
 ]
 
 [package.metadata]
@@ -432,10 +407,9 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.165,<1" },
     { name = "httpcore", extras = ["asyncio"], specifier = ">=1.0.9,<1.1" },
     { name = "streampilot-benchmarks", marker = "extra == 'benchmarks'", editable = "packages/benchmarks" },
-    { name = "streampilot-evaluation", marker = "extra == 'reports'", editable = "packages/evaluation" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.55,<1" },
 ]
-provides-extras = ["web", "reports", "benchmarks"]
+provides-extras = ["web", "benchmarks"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -443,7 +417,7 @@ dev = [
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "pytest-asyncio", specifier = ">=1,<2" },
     { name = "ruff", specifier = ">=0.11,<1" },
-    { name = "streampilot", extras = ["web", "reports", "benchmarks"], editable = "." },
+    { name = "streampilot", extras = ["web", "benchmarks"], editable = "." },
 ]
 
 [[package]]
@@ -456,21 +430,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "streampilot", editable = "." }]
-
-[[package]]
-name = "streampilot-evaluation"
-version = "1.0.0"
-source = { editable = "packages/evaluation" }
-dependencies = [
-    { name = "openpyxl" },
-    { name = "streampilot" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "openpyxl", specifier = ">=3.1.5,<4" },
-    { name = "streampilot", editable = "." },
-]
 
 [[package]]
 name = "typing-extensions"

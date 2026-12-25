@@ -91,9 +91,7 @@ function drawRun(run, left, right, aligned) {
   const after = changes.length ? reads.filter(s => s.start > changes[0].seq) : reads;
   el("span", info, "", lanes("inference").length + " 次推理");
   el("span", info, "", (changes.length ? "改口后 " : "") + after.length + " 次读取");
-  const states = {"evidence.reused":"已复用", "evidence.rejected":"未复用", "evidence.invalidated":"已失效"};
   for (const e of events) {
-    if (states[e.kind]) el(e.kind === "evidence.reused" ? "b" : "span", info, "", e.source + " " + states[e.kind]);
     if (e.kind === "write.resolved") el(e.detail === "APPLIED" ? "b" : "span", info, "", "对账 " + e.detail);
   }
   const chart = el("div", section, "timeline");

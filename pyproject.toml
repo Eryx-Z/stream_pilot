@@ -11,7 +11,6 @@ dependencies = [
 
 [project.optional-dependencies]
 web = ["fastapi>=0.165,<1", "uvicorn>=0.55,<1"]
-reports = ["streampilot-evaluation==1.0.0"]
 benchmarks = ["streampilot-benchmarks==1.0.0"]
 
 [project.scripts]
@@ -24,12 +23,12 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.sdist]
 only-include = [
     "src/streampilot", "examples/quickstart.py", "README.md",
-    "docs/event-runtime.md", "docs/images/playground.png", "configs/integration.toml",
+    "docs/event-runtime.md", "docs/images/playground.png",
 ]
 
 [dependency-groups]
 dev = [
-    "streampilot[web,reports,benchmarks]",
+    "streampilot[web,benchmarks]",
     "httpx>=0.29,<1",
     "pytest>=8.3,<10",
     "pytest-asyncio>=1,<2",
@@ -37,16 +36,15 @@ dev = [
 ]
 
 [tool.uv.workspace]
-members = ["packages/evaluation", "packages/benchmarks"]
+members = ["packages/benchmarks"]
 
 [tool.uv.sources]
 streampilot = { workspace = true }
-streampilot-evaluation = { workspace = true }
 streampilot-benchmarks = { workspace = true }
 
 [tool.ruff]
-src = ["src", "packages/evaluation/src", "packages/benchmarks/src"]
-namespace-packages = ["packages/benchmarks/src/streampilot", "packages/evaluation/src/streampilot"]
+src = ["src", "packages/benchmarks/src"]
+namespace-packages = ["packages/benchmarks/src/streampilot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -11,7 +11,7 @@ import pytest
 
 import streampilot
 from streampilot.core.journal import digest, encode
-from streampilot.providers.profiles import QWEN4
+from streampilot.providers.endpoints import QWEN4
 from streampilot.swe_shift import __main__ as cli
 from streampilot.swe_shift import manifest, worker
 from streampilot.swe_shift.manifest import ARMS, PILOT_ID, POSITIONS, read, selection

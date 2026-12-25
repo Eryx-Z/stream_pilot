@@ -8,11 +8,6 @@ from pathlib import Path
 from typing import NoReturn
 
 _HAS_BENCHMARKS = find_spec("streampilot.benchmarks") is not None
-_HAS_REPORTS = find_spec("streampilot.runtime") is not None
-if _HAS_REPORTS:
-    from .evaluation import cli as reports
-
-    provider = reports.provider
 
 
 class _Parser(argparse.ArgumentParser):
@@ -30,7 +25,7 @@ def _parser(selected: str | None = None) -> argparse.ArgumentParser:
         prog="streampilot"
         if Path(sys.argv[0]).stem == "streampilot"
         else "python -m streampilot",
-        description="StreamPilot · 异步 Agent 交互演示、实验与离线回放",
+        description="StreamPilot · 异步 Agent 交互演示与基准测试",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     playground = commands.add_parser(
@@ -49,7 +44,7 @@ def _parser(selected: str | None = None) -> argparse.ArgumentParser:
     else:
         _missing(commands, "benchmarks", "benchmarks")
     integration = commands.add_parser(
-        "integration", help="离线演示、P0 验收及 E0 / E2 配对实验"
+        "integration", help="E0 / E2 配对实验"
     )
     if selected == "integration":
         actions = integration.add_subparsers(dest="action", required=True)
@@ -59,26 +54,6 @@ def _parser(selected: str | None = None) -> argparse.ArgumentParser:
             paired.register(actions)
         else:
             _missing(actions, "benchmarks", "manifest", "evaluate", "compare")
-        if _HAS_REPORTS:
-            from .integration import register
-
-            register(actions)
-        else:
-            _missing(actions, "reports", "demo", "verify")
-    if _HAS_REPORTS:
-        reports.register(commands)
-    else:
-        _missing(
-            commands,
-            "reports",
-            "demo",
-            "manifest",
-            "evaluate",
-            "replay",
-            "view",
-            "report",
-        )
-        _missing(commands, "web,reports", "serve")
     return parser
 
 
@@ -129,24 +104,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "playground":
             asyncio.run(_playground(args.port))
         elif args.command == "integration":
-            if args.action in ("demo", "verify"):
-                from .integration import execute
-
-                return asyncio.run(execute(args))
             from .asynctool import paired
 
             return paired.execute(args)
-        else:
-            asyncio.run(reports.run(args))
     except ModuleNotFoundError as error:
         if error.name not in {"fastapi", "uvicorn"}:
             raise
         print("请安装 streampilot[web]", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        if args.command in ("serve", "playground"):
-            return 130
-        raise
+        return 130
     except (ValueError, OSError) as error:
         print(f"无法完成操作　{error}", file=sys.stderr)
         return 2
