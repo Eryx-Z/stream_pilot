@@ -668,3 +668,31 @@ def test_compute_permit_expires_at_commit_and_cannot_be_reused(tmp_path, receive
         c.submit(run, command("u2", "revise", text="保持汇总不变"))
         c.install(c.planning_snapshot(run), {}, [calc])
         assert ("mean" in c.snapshot(run)["bindings"]) is timely
+
+
+def test_prepared_creation_isolated_from_mutation_and_concurrent_replay(tmp_path):
+    with Coordinator(tmp_path) as c:
+        request = dict(CREATE)
+        prepared = c.prepare_create(request)
+        request["goal_text"] = "changed after validation"
+        assert prepared.receipt() is None
+        first = c.create(CREATE)
+        assert prepared.receipt() == first
+        assert prepared.register(observation=None, attachment=None) == first
+        assert len(c.events(first["run_id"])) == 1
+
+
+def test_restart_retires_stopped_reads_only_once(tmp_path):
+    with Coordinator(tmp_path) as c:
+        run = begin(c, node())
+        sent = c.dispatch(c.issue(run, "a"), lambda _: None)
+        c.submit(run, command("halt", "stop"))
+
+    with Coordinator(tmp_path) as c:
+        events = c.events(run)
+        assert events[-1]["type"] == "cancel.completed"
+        assert events[-1]["attempt_id"] == sent["attempt_id"]
+        assert c.snapshot(run)["inflight"] == []
+
+    with Coordinator(tmp_path) as c:
+        assert c.events(run) == events

@@ -51,7 +51,7 @@ class Coordinator:
         self.close()
 
     def receipt(self, run_id: str | None, command: dict) -> dict | None:
-        return control.receipt(self._j, run_id, command)
+        return control.receipt(self._j, run_id, control.validate(command, run_id))
 
     def create(
         self,
@@ -83,7 +83,9 @@ class Coordinator:
     def submit_control(
         self, run_id: str, command: dict, *, observation: dict | None = None
     ) -> control.Acceptance:
-        return control.accept(self._j, run_id, command, observation)
+        t_in = self._j.clock()
+        request = control.validate(command, run_id)
+        return control.accept(self._j, run_id, request, observation, t_in)
 
     def events(self, run_id: str, after_seq: int = 0) -> list[dict]:
         return self._j.events(run_id, after_seq)
