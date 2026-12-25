@@ -988,6 +988,11 @@ async def test_edits_preempt_queued_frames_and_eof(monkeypatch, when):
     result = await runtime.run("original", timeout=1)
     assert result.text == "ok"
     assert [turn.messages for turn in turns] == [("original",), ("replace", "append")]
+    assert [turn.inference_id for turn in turns] == ["m1", "m2"]
+    assert [result.events[t.input_seq - 1].kind for t in turns] == [
+        "user.message",
+        "user.amendment",
+    ]
     assert kinds(result).count("inference.discarded") == 1
     assert kinds(result).count("inference.completed") == 1
     replay_trace(dump_trace(result))
