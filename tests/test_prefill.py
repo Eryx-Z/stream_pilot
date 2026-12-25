@@ -1,0 +1,222 @@
+"""Observe background work from the same boundaries as a real chat session."""
+
+import asyncio
+import json
+
+import pytest
+from model_context import records
+from test_providers import chat, packet, service
+
+from streampilot import Agent, JsonlProtocol, ReadTool, VllmChat
+from streampilot.agent import dump_trace, replay_trace
+from streampilot.optimizations import prefill
+from streampilot.optimizations.prefill import AsyncPrefill
+from streampilot.reads import guarded_agent
+
+READ = '{"type":"TOOL_CALL","name":"fast","arguments":{}}\n'
+BATCH = READ + READ.replace("fast", "slow")
+END = '{"type":"TEXT","text":"ok"}\n{"type":"FINISH"}'
+
+
+def tools(release, *, allow=True):
+    async def read(call):
+        if call.name == "slow":
+            await release.wait()
+        return call.name
+
+    return {
+        "fast": ReadTool(read, lambda *_: allow),
+        "slow": ReadTool(read, lambda *_: True),
+    }
+
+
+async def test_real_http_prefix_matches_next_request_and_output_is_ignored():
+    protocol = AsyncPrefill(block_tokens=16)
+
+    async def respond(writer, body):
+        if body.get("stream"):
+            first = len(records(body["messages"][1]["content"])) == 1
+            for frame in chat(body, BATCH if first else END):
+                await packet(writer, frame)
+            return
+        if "messages" in body:
+            text = body["messages"][1]["content"]
+            ids = list(text.encode()) + [999]
+            reply = {"tokens": ids, "count": len(ids)}
+        else:
+            n = len(body["prompt"])
+            reply = {
+                "model": body["model"],
+                "choices": [{"text": READ}],
+                "usage": {
+                    "prompt_tokens": n,
+                    "completion_tokens": 1,
+                    "total_tokens": n + 1,
+                },
+            }
+        writer.write(json.dumps(reply).encode())
+        await writer.drain()
+
+    async with service(respond) as (url, requests):
+        release = asyncio.Event()
+        model = VllmChat(url)
+        declarations = tools(release)
+        # Enough bytes to span one more block than the mock's 120 input tokens.
+        goal = "find " + "Ω" * 80
+        for i in range(2):
+            release.clear()
+            agent = guarded_agent(
+                model, declarations, protocol=protocol, verify=lambda *_: True
+            )
+            async with agent.start(goal, timeout=3) as session:
+                async with asyncio.timeout(2):
+                    while protocol.stats.completed <= i:
+                        await asyncio.sleep(0.001)
+                assert len(requests) == 5 * i + 4
+                release.set()
+                result = await session.result()
+            assert result.text == "ok" and len(result.receipts) == 2
+            assert all(
+                "prefill" not in e.kind for e in replay_trace(dump_trace(result))
+            )
+            first, preview, probe, warm, last = [body for _, _, body in requests[-5:]]
+            assert first["cache_salt"] == warm["cache_salt"] == last["cache_salt"]
+            assert first["messages"][0] == preview["messages"][0] == last["messages"][0]
+            text = preview["messages"][1]["content"]
+            formal = last["messages"][1]["content"]
+            assert formal.startswith(text + "\n")
+            assert probe["messages"][1]["content"].startswith(text + "\n")
+            assert warm["prompt"] == list(
+                formal.encode()[: len(text.encode()) // 16 * 16]
+            )
+            assert len(warm["prompt"]) > 120
+        assert requests[0][2]["cache_salt"] != requests[5][2]["cache_salt"]
+        assert protocol.stats.prompt_tokens == len(warm["prompt"]) * 2
+
+
+def fake_chat(monkeypatch, first=BATCH):
+    prompts = []
+
+    async def stream(model, messages, *, counts=None):
+        prompts.append(messages)
+        if counts is not None:
+            counts["input_tokens"] = 24
+        yield first if len(prompts) == 1 else END
+
+    monkeypatch.setattr(VllmChat, "__call__", stream)
+    return prompts
+
+
+@pytest.mark.parametrize("action", ["finish", "cancel", "amend", "revise", "deadline"])
+async def test_pending_preview_is_cancelled_and_never_committed(monkeypatch, action):
+    prompts = fake_chat(monkeypatch)
+    started, stopped, release = (asyncio.Event() for _ in range(3))
+
+    async def hold(*args, **kwargs):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(prefill, "warm", hold)
+    protocol = AsyncPrefill()
+    agent = Agent(
+        VllmChat("http://127.0.0.1:9123/v1"),
+        tools(release),
+        protocol=protocol,
+        verify=lambda *_: True,
+    )
+    timeout = 0.2 if action == "deadline" else 2
+    async with agent.start("old", timeout=timeout) as session:
+        await asyncio.wait_for(started.wait(), 1)
+        if action == "finish":
+            release.set()
+        elif action == "cancel":
+            session.cancel()
+        elif action == "amend":
+            session.amend("edit")
+        elif action == "revise":
+            session.revise("old")
+        result = await session.result()
+    assert protocol.stats.cancelled == 1 and stopped.is_set()
+    if action in ("deadline", "cancel"):
+        assert len(prompts) == 1
+        assert result.reason == ("DEADLINE" if action == "deadline" else "CANCELLED")
+        return
+    assert len(prompts) == 2 and result.text == "ok"
+    lines = records(prompts[1][1]["content"])
+    if action == "revise":
+        assert lines == [{"goal": "old"}]
+    elif action == "amend":
+        assert len(lines) == 3 and lines[-1] == {"amendment": "edit"}
+        assert lines[1]["receipt"]["value"] == "fast" and not result.receipts
+    else:
+        assert [r["receipt"]["value"] for r in lines[1:]] == ["fast", "slow"]
+
+
+@pytest.mark.parametrize("outcome", ["failed", "skipped", "completed"])
+async def test_three_reads_get_one_preview_and_identical_formal_requests(
+    monkeypatch, outcome
+):
+    calls = []
+
+    async def run(protocol):
+        release, last = asyncio.Event(), asyncio.Event()
+        prompts = fake_chat(monkeypatch, BATCH + READ.replace("fast", "last"))
+
+        async def warm(model, preview, probe, **options):
+            calls.append(options)
+            release.set()
+            if outcome == "failed":
+                raise RuntimeError("optional service is down")
+            return 0 if outcome == "skipped" else 128
+
+        monkeypatch.setattr(prefill, "warm", warm)
+
+        async def tail(call):
+            await last.wait()
+            return "last"
+
+        t = tools(release)
+        t["last"] = ReadTool(tail, lambda *_: True)
+        agent = Agent(
+            VllmChat("http://127.0.0.1:9123/v1"),
+            t,
+            protocol=protocol,
+            verify=lambda *_: True,
+        )
+        async with agent.start("go", timeout=2) as session:
+            async for event in session.events():
+                if event.kind == "tool.completed":
+                    if event.source == "m1.t1" and isinstance(protocol, JsonlProtocol):
+                        release.set()
+                    if event.source == "m1.t2":
+                        last.set()
+            result = await session.result()
+        assert result.text == "ok"
+        return prompts, result.receipts
+
+    protocol = AsyncPrefill(block_tokens=32)
+    assert await run(protocol) == await run(JsonlProtocol())
+    assert calls == [{"block_tokens": 32, "floor": 24}]
+    assert getattr(protocol.stats, outcome) == 1
+
+
+@pytest.mark.parametrize("block", [0, -1, False, 1.5])
+def test_preflight_rejects_invalid_block_size(block):
+    with pytest.raises(ValueError):
+        AsyncPrefill(block_tokens=block)
+
+
+def test_protocol_requires_supported_backend_and_bypasses_dedicated_writes():
+    protocol = AsyncPrefill()
+    with pytest.raises(TypeError, match="VllmChat"):
+        protocol.bind(object(), [], instructions="", write=None)
+    bound = protocol.bind(
+        VllmChat("http://127.0.0.1:9123/v1"),
+        [],
+        instructions="",
+        write={"name": "send"},
+    )
+    assert not hasattr(bound, "on_read_wait")
