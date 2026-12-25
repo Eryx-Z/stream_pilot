@@ -86,56 +86,22 @@ await withPiSession({ signal }, async (run) => {
 });
 ```
 
-同一个会话按顺序接收请求。中止信号会传给生成流和提前读取。调用抛错后应关闭这个会话。`runPi` 单次调用在 C 组内也会跨多轮回复复用同一个进程。`policy` 给出所选模式，`fallback` 说明为何走原生路径。C 在收到完整的工具调用后调度读取。下一轮正式推理始终拿到完整回执。预热不会唤醒部分回执推理 D。
+同一个会话按顺序接收请求。中止信号会传给生成流和提前读取。调用抛错后应关闭这个会话。`runPi` 单次调用在 C 组内也会跨多轮回复复用同一个进程。`policy` 给出所选模式，`fallback` 说明为何走原生路径。C 在收到完整的工具调用后调度读取。下一轮正式推理始终拿到完整回执。
 
-## 混合工具与 Async Prefill
+## 混合工具
 
-[公开 BFCL 配对实验](../../reports/bfcl-pi/README.md)用同一个 Pi 循环比较 B 和 C。两组直接追加 Pi 的 `messages`，均可使用推理服务的前缀缓存。C 可选择打开以下功能。
+[公开 BFCL 配对实验](../../reports/bfcl-pi/README.md)用同一个 Pi 循环比较 B 和 C。两组直接追加 Pi 的 `messages`，均可使用推理服务的前缀缓存。C 可选择使用混合工具目录。
 
 ```ts
 const result = await runPi({
   ...request,
   context: { messages, tools: [snapshotRead, update] },
   reads: { tools: [snapshotRead], mixed: true, version: currentVersion, allow: mayRead },
-  prefill: { delayMs: 10, warm: warmAndDiscard },
 });
 messages.push(...result.messages);
 ```
 
 - `mixed` 默认为关。打开后，每条助手回复只有开头一段连续获准的纯读取可以提前执行。遇到写入、未授权、缺失结束事件或参数无效的工具就停止向前调度。写入及后续调用交给 Pi，仍采用 Pi 原有的并行规则。若写后读必须严格串行，请分轮调用或使用 Pi 的串行模式。宿主要保证提前读取所用的快照在回执交付前有效。
-- `prefill` 默认为关。助手回复确认后，如果已有连续的可信读取结果，且仍有其他工具没完成，就可以用这些结果预热下一轮前缀。首次检查默认延迟 10 ms，每条助手消息至多预热一次。有 `afterToolCall` 时跳过预热。工具全部完成、会话中止或下一轮开始时取消未完成的预热。
-- `warm(context, signal)` 接收独立副本，可能缺少末尾的工具结果。仅对允许这种输入且允许发送这些数据的服务启用。与正式请求共用模型、模板和会话缓存命名空间，响应必须丢弃。预热请求可能占用计算资源并产生费用。[本地 vLLM 示例](bench/bfcl.mjs)只生成一个 token，不处理任何工具调用。
-
-[Async Prefill 三维消融](../../reports/pi-prefill/README.md)固定 Pi 调度，单独切换预热。建议先在长回执先到、其他读取仍需数百毫秒的场景验证，同时测正式请求耗时和总计算量。
-
-## 按历史耗时与前缀长度决定是否预热
-
-通过 `prefill.adaptive` 显式启用。省略 `adaptive` 时继续使用原有计时器。省略整个 `prefill` 时关闭预热。对工具集合、延迟分布和缓存策略相同的任务，跨轮复用同一个实例。请按租户和后端隔离，避免混用不同环境的耗时。
-
-```ts
-import { AdaptivePrefill, runPi } from "./index.ts";
-
-const adaptive = new AdaptivePrefill({
-  blockSize: 2176, // 本次 vLLM 实验的对齐粒度，按实际服务设置
-  minRemainingMs: 500,
-  maxExtraFraction: 0.15,
-  estimate: estimatePreview,
-});
-
-await runPi({ ...options, prefill: { adaptive, warm: warmAndDiscard } });
-```
-
-宿主提供的 `estimatePreview(context, signal)` 需要按实际模型模板估算三个整数。它接收预热上下文的独立副本，可能包含工具返回的文件内容。仅使用获准处理这些内容的分词器，遵守取消信号。参见[本机双工具示例](bench/adaptive.mjs)，其中的 32 token 余量只针对该模板。
-
-| 字段 | 含义 |
-|---|---|
-| `inputTokens` | 整个预热输入的长度，含占位结果和生成提示 |
-| `stableTokens` | 正式请求中预计保持相同的连续前缀长度 |
-| `cachedTokens` | 不预热时已经能复用的完整块 token 数。独立冷启动为 0 |
-
-每个工具名保留最近 9 次成功完成的提前读取耗时。至少 3 次后，用中位数（偶数取较小的中间值）减去当前已运行时间。仅在仍有已启动的可信读取预计至少还要等 500 ms 时估算前缀。也可以用 `adaptive.record(name, ms)` 导入历史实测值。工具失败、未启动或取消的调用不会自动写入耗时记录。
-
-估算后重新检查权限、版本和剩余时间。预热输入末 token 之前的最后一处完整块边界必须落在稳定前缀里，并且超过已有缓存。边界之后要重算的部分最多占尚未缓存输入的 15%。这是单次预估值，撤销、淘汰和模板偏差可能使实际成本更高。估算失败或窗口已关闭时正常完成正式推理。参见[三组实测](../../reports/pi-adaptive/README.md)。
 
 ## 执行边界
 
