@@ -24,6 +24,14 @@ _PREVIOUS = {
     "tool.discarded": _OPEN,
     "tool.retired": _RETIRABLE,
 }
+_LATE = {
+    "write.resolved",
+    "tool.discarded",
+    "tool.retired",
+    "inference.discarded",
+    "park.end",
+    "idle.end",
+}
 _INFERENCE_END = {
     "inference.completed",
     "inference.discarded",
@@ -114,8 +122,8 @@ def _pending(calls):
 
 def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
     """Read a finished timeline. This does not grant authority or resume a run."""
-    events = tuple(_read_events(raw))
     state = Lifecycle()
+    events = []
     phase = active = finish = None
     wakeups = set()
     calls = {}
@@ -124,9 +132,19 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
     invalidated = False
     proposal = checking = resolved = None
     write_required = withdrawal_failed = False
-    for i, event in enumerate(events):
+    for event in _read_events(raw):
         kind, source, revision = event.kind, event.source, event.revision
+        if event.revision != state.event_revision(kind) and not (
+            kind in _LATE and 1 <= event.revision < state.revision
+        ):
+            raise ValueError("unexpected revision")
         if kind in USER_INPUTS or kind == "user.cancel":
+            if (
+                source != "user"
+                or state.cancelled
+                or (kind == "user.reply" and not state.question)
+            ):
+                raise ValueError("invalid user control")
             if phase:
                 wakeups.add("cancel" if kind == "user.cancel" else kind)
             if kind in EDITS:
@@ -150,7 +168,10 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             invalidated = True
         elif kind == "inference.started":
             if (
-                active
+                source != state.next_inference
+                or state.input_seq is None
+                or event.detail != str(state.input_seq)
+                or active
                 or state.question
                 or state.cancelled
                 or proposal
@@ -170,7 +191,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 raise ValueError("unmatched finish")
             finish = active
         elif kind in ("question", "finish.incomplete", "run.completed"):
-            prior = events[i - 1]
+            prior = events[-1]
             if (
                 prior.kind != "inference.completed"
                 or state.input_seq is not None
@@ -198,7 +219,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 raise ValueError("unpaired wakeup")
             phase = None
         elif kind in ("tool.proposed", "write.proposed"):
-            if not active or finish or proposal:
+            if not active or finish or proposal or source != state.next_call:
                 raise ValueError("invalid proposal")
             if kind == "write.proposed":
                 if revision != 1 or resolved or state.call_index:
@@ -220,7 +241,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             fresh = state.input_seq is None and not _pending(calls)
             if (
                 proposal != source
-                or events[i - 1].kind != "inference.completed"
+                or events[-1].kind != "inference.completed"
                 or state.cancelled
                 or fresh != (kind == "write.checking")
             ):
@@ -238,6 +259,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
         elif kind != "finish.stale" and kind not in RUN_ENDS:
             raise ValueError("unknown event kind")
         state.advance(event)
+        events.append(event)
 
     if phase or _pending(calls):
         raise ValueError("unfinished timeline")
@@ -252,4 +274,4 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
         state.cancelled and terminal.kind != "run.cancelled"
     ):
         raise ValueError("invalid terminal reason")
-    return events
+    return tuple(events)

@@ -6,14 +6,6 @@ from .protocol import TOOL_OUTCOMES, USER_INPUTS, Event
 
 EDITS = {"user.revision", "user.amendment"}
 _INPUTS = USER_INPUTS | TOOL_OUTCOMES | {"finish.incomplete", "write.resolved"}
-_LATE = {
-    "write.resolved",
-    "tool.discarded",
-    "tool.retired",
-    "inference.discarded",
-    "park.end",
-    "idle.end",
-}
 
 
 def terminal_kind(reason: str) -> str:
@@ -46,35 +38,18 @@ class Lifecycle:
     def advance(self, event: Event) -> None:
         """Consume an event in log order, before its queued work can run."""
         kind = event.kind
-        revision = self.event_revision(kind)
-        if event.revision != revision and not (
-            kind in _LATE and 1 <= event.revision < revision
-        ):
-            raise ValueError("unexpected revision")
-        if kind.startswith("user."):
-            if event.source != "user" or self.cancelled:
-                raise ValueError("invalid user control")
-            if kind == "user.reply" and not self.question:
-                raise ValueError("reply without an open question")
-            self.cancelled = kind == "user.cancel"
-            if not self.cancelled:
-                self.question = None
-            self.revision = revision
+        if kind in USER_INPUTS:
+            self.revision = event.revision
+            self.question = None
+        elif kind == "user.cancel":
+            self.cancelled = True
         elif kind == "question":
             self.question = event
         elif kind == "inference.started":
-            if (
-                event.source != self.next_inference
-                or self.input_seq is None
-                or event.detail != str(self.input_seq)
-            ):
-                raise ValueError("invalid inference snapshot")
             self.requests += 1
             self.call_index = 0
             self.input_seq = None
         elif kind in ("tool.proposed", "write.proposed"):
-            if event.source != self.next_call:
-                raise ValueError("invalid proposal")
             self.calls += 1
             self.call_index += 1
         if kind in _INPUTS:
