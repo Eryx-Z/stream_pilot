@@ -2,10 +2,11 @@
 
 import asyncio
 import json
+from dataclasses import asdict
 
 import pytest
 
-from streampilot.agent import Agent, ReadTool, dump_trace, replay_trace
+from streampilot.agent import Agent, Event, ReadTool, dump_trace, replay_trace
 
 
 async def example():
@@ -225,19 +226,47 @@ def test_replay_rejects_an_invented_write_or_silent_new_inference(fault):
         ("inference.completed", "m2", ""),
         ("run.completed", "", "VERIFIED"),
     ]
-    events = [
-        {
-            "seq": i,
-            "at_ns": i - 1,
-            "revision": 1,
-            "kind": kind,
-            "source": source,
-            "detail": detail,
-        }
-        for i, (kind, source, detail) in enumerate(frames, 1)
-    ]
     with pytest.raises(ValueError):
-        replay_trace(json.dumps({"format": "streampilot.events.v1", "events": events}))
+        replay_trace(v1_trace(frames))
+
+
+def v1_trace(frames):
+    events = []
+    revision = 1
+    for i, (kind, source, detail) in enumerate(frames, 1):
+        if kind in ("user.revision", "user.amendment"):
+            revision += 1
+        events.append(asdict(Event(i, i - 1, kind, revision, source, detail)))
+    return json.dumps({"format": "streampilot.events.v1", "events": events})
+
+
+@pytest.mark.parametrize("decision", ["evidence.reused", "evidence.rejected"])
+def test_v1_evidence_is_an_input_but_only_reused_evidence_can_be_invalidated(decision):
+    frames = [
+        ("user.message", "user", ""),
+        ("inference.started", "m1", "1"),
+        ("tool.proposed", "m1.t1", ""),
+        ("tool.started", "m1.t1", ""),
+        ("tool.completed", "m1.t1", ""),
+        ("inference.completed", "m1", ""),
+        ("user.amendment", "user", ""),
+        (decision, "m1.t1", ""),
+    ]
+    blocked = ("run.blocked", "", "NO_PROGRESS")
+    start = ("inference.started", "m2", "8")
+    failed = ("inference.failed", "m2", "")
+    replay_trace(v1_trace([*frames, start, failed, blocked]))
+    with pytest.raises(ValueError):
+        replay_trace(v1_trace([*frames, ("inference.started", "m2", "7"), blocked]))
+
+    invalidated = ("evidence.invalidated", "m1.t1", "")
+    if decision == "evidence.reused":
+        replay_trace(v1_trace([*frames, invalidated, blocked]))
+    else:
+        with pytest.raises(ValueError):
+            replay_trace(v1_trace([*frames, invalidated, blocked]))
+    with pytest.raises(ValueError):
+        replay_trace(v1_trace([*frames, invalidated, start, blocked]))
 
 
 async def test_replay_rejects_calls_assigned_to_another_model():
