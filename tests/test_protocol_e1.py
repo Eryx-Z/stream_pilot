@@ -5,6 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+from model_context import receipts
 from test_agent_responses import call, completed, message
 
 
@@ -64,7 +65,7 @@ async def test_rebuilds_all_inputs_and_rechecks_denials(pilot, arm):
 
     async def send(request, *, counts):
         raw = request[1] if arm == "JSONL" else request["input"][0]
-        step = len(json.loads(raw["content"])["receipts"])
+        step = len(receipts(raw["content"]))
         counts.update(input_tokens=10, output_tokens=5, total_tokens=15)
         if step < 2:
             args = {"task_id": "x"}

@@ -7,6 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
+from model_context import receipts
 
 
 @pytest.fixture
@@ -48,18 +49,18 @@ def scripted(case, model, fault=""):
     (param,) = tool.parameters["required"]
 
     async def send(request, *, counts):
-        context = json.loads(request["input"][0]["content"])
+        reads = receipts(request["input"][0]["content"])
         items = []
         if fault == "repeat":
             yield {
                 "type": "response.created",
                 "response": {
-                    "id": "resp-" + str(len(context["receipts"])),
+                    "id": "resp-" + str(len(reads)),
                     "model": model,
                     "status": "in_progress",
                 },
             }
-        if (not context["receipts"] and fault != "guess") or fault == "repeat":
+        if (not reads and fault != "guess") or fault == "repeat":
             for i, key in enumerate(case.records):
                 item = {
                     "type": "function_call",
@@ -97,7 +98,7 @@ def scripted(case, model, fault=""):
                 "output": items,
                 "model": model,
                 "usage": dict(counts),
-                "id": "resp-" + str(len(context["receipts"])),
+                "id": "resp-" + str(len(reads)),
             },
         }
 

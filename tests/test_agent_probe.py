@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from model_context import receipts, records
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ async def test_probe_does_not_switch_prompts_or_reward_a_negated_value(
     assert (result.status == "COMPLETED") == passes
     assert messages[0][0] == messages[1][0]
     assert "18" not in messages[0][0]["content"]
-    assert json.loads(messages[1][1]["content"])["receipts"][0]["value"] == 18
+    assert receipts(messages[1][1]["content"])[0]["value"] == 18
 
 
 async def test_changed_names_and_out_of_order_dependent_read(probe):
@@ -63,12 +64,23 @@ async def test_changed_names_and_out_of_order_dependent_read(probe):
                 assert result.text == "62" and len(result.receipts) == 2
 
 
+def test_replay_reorders_only_adjacent_receipts_and_preserves_wire_text(probe):
+    goal = '{"goal": "read"}'
+    first = '{"receipt":{"call_id":"a","value":"Ω\u2028λ"}}'
+    second = '{"receipt":{"call_id":"b","value":2}}'
+    amendment = '{"amendment": "new"}'
+    third = '{"receipt":{"call_id":"c","value":3}}'
+    text = f"{goal}\n{second}\n{first}\n{amendment}\n{third}"
+    restored = probe._restore_arrival_order(text, {"a": 1, "c": 2, "b": 3})
+    assert restored == f"{goal}\n{first}\n{second}\n{amendment}\n{third}"
+
+
 async def test_replay_checks_calls_prompt_and_verified_finish(probe):
     from copy import deepcopy
 
     async def text(messages, *, counts, **kwargs):
         counts.update(input_tokens=20, output_tokens=7, total_tokens=27)
-        if json.loads(messages[1]["content"])["receipts"]:
+        if receipts(messages[1]["content"]):
             yield '{"type":"TEXT","text":"18"}\n{"type":"FINISH"}'
         else:
             yield '{"type":"TOOL_CALL","name":"read_λ","arguments":{"probe":"P-71"}}'
@@ -140,12 +152,12 @@ async def test_interrupted_half_frame_stays_unsealed_in_replay(probe):
     case = next(c for c in probe.CASES if c.name == "amend-en")
 
     async def text(messages, *, counts, **_):
-        context = json.loads(messages[1]["content"])
-        if not context["amendments"]:
+        lines = records(messages[1]["content"])
+        if not any("amendment" in line for line in lines):
             yield '{"type":"TOOL_CALL","name":"read_λ","arguments":{"probe":"P-71"}}\n{"type"'
             await asyncio.Event().wait()
         counts.update(input_tokens=20, output_tokens=7, total_tokens=27)
-        if context["receipts"]:
+        if "receipt" in lines[-1]:
             yield '{"type":"TEXT","text":"37!"}\n{"type":"FINISH"}'
         else:
             yield '{"type":"TOOL_CALL","name":"read_λ","arguments":{"probe":"P-04"}}'

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from model_context import receipts
 
 
 @pytest.mark.parametrize("arm", ["base", "guard", "ref"])
@@ -17,7 +18,7 @@ async def test_references_replay_from_the_goal(monkeypatch, arm):
 
     async def scripted(messages, *, counts, **kwargs):
         counts.update(input_tokens=21, output_tokens=7, total_tokens=28)
-        step = len(json.loads(messages[1]["content"])["receipts"])
+        step = len(receipts(messages[1]["content"]))
         if step == 2:
             yield '{"type":"TEXT","text":"ALL COMPLETED"}\n{"type":"FINISH"}'
             return

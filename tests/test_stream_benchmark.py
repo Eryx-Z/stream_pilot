@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from model_context import receipts
 
 
 @pytest.fixture
@@ -298,7 +299,7 @@ async def test_wire_audit_ties_each_tool_to_a_sealed_line_and_matching_arguments
 
     async def transport(messages, **kwargs):
         kwargs["counts"].update(input_tokens=20, output_tokens=10, total_tokens=30)
-        if json.loads(messages[1]["content"])["receipts"]:
+        if receipts(messages[1]["content"]):
             yield '{"type":"TEXT","text":"ALL COMPLETED"}\n{"type":"FINISH"}'
             return
         for key in ("x", "y"):
@@ -541,10 +542,10 @@ async def test_fresh_reads_reproduce_the_upstream_receipt_even_after_a_retry(
 
     async def script(messages, *, counts, **kwargs):
         usage(counts)
-        state = json.loads(messages[1]["content"])
-        if not state["receipts"]:
+        reads = receipts(messages[1]["content"])
+        if not reads:
             yield call("x") + call("y")
-        elif len(state["receipts"]) == 2:
+        elif len(reads) == 2:
             yield call("x")
         else:
             yield END

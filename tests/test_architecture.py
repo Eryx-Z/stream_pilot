@@ -6,6 +6,7 @@ from functools import partial
 from pathlib import Path
 
 import pytest
+from model_context import receipts, records
 from test_agent_responses import call as function_call
 from test_agent_responses import completed, done, message
 from test_providers import packet, service
@@ -75,8 +76,7 @@ async def test_policy_boundaries_hold_for_responses_over_http(benchmark, policy)
 
     async def respond(writer, body):
         nonlocal sealed
-        state = json.loads(body["input"][0]["content"])
-        if not state["receipts"]:
+        if not receipts(body["input"][0]["content"]):
             item = function_call("provider-only-id")
             writer.write(b"event: response.output_item.done\n")
             await packet(writer, done(item))
@@ -102,7 +102,7 @@ async def test_policy_boundaries_hold_for_responses_over_http(benchmark, policy)
     second = requests[1][2]
     assert "provider-only-id" not in str(second)
     assert "call again" not in second["instructions"]
-    receipt = json.loads(second["input"][0]["content"])["receipts"][0]
+    (receipt,) = receipts(second["input"][0]["content"])
     assert receipt["call_id"] == "m1.t1"
     assert receipt["value"]["instruction"] == "call again"
     events = [e.kind for e in replay_trace(dump_trace(result))]
@@ -135,9 +135,9 @@ async def test_round_loops_buffer_the_whole_response_and_wait_for_every_read(ben
 
         async def wire(messages):
             nonlocal received_end
-            state = json.loads(messages[1]["content"])
-            assert "pending" not in state
-            if not state["receipts"]:
+            goal, *lines = records(messages[1]["content"])
+            assert goal == {"goal": "two"}
+            if not lines:
                 first.append(messages)
                 yield call(1)
                 await asyncio.sleep(0)
@@ -145,7 +145,7 @@ async def test_round_loops_buffer_the_whole_response_and_wait_for_every_read(ben
                 assert not starts
                 received_end = True
             else:
-                assert [r["value"] for r in state["receipts"]] == completed
+                assert [line["receipt"]["value"] for line in lines] == completed
                 yield FINISH
 
         result = await benchmark.run_policy(
@@ -243,8 +243,7 @@ async def test_finish_alongside_a_read_needs_a_new_turn_and_denied_calls_never_e
         raise AssertionError("denied read entered adapter")
 
     async def wire(messages):
-        state = json.loads(messages[1]["content"])
-        inputs.append(state)
+        inputs.append(receipts(messages[1]["content"]))
         if len(inputs) == 1:
             yield call(1)
         yield FINISH
@@ -257,7 +256,7 @@ async def test_finish_alongside_a_read_needs_a_new_turn_and_denied_calls_never_e
         verify=lambda turn, text: False,
     )
     assert len(inputs) == 2
-    assert inputs[1]["receipts"][0]["error"] == "DENIED"
+    assert inputs[1][0]["error"] == "DENIED"
     assert result.reason == "FINISH_REJECTED" and result.text is None
     assert not any(e.kind == "tool.started" for e in replay_trace(dump_trace(result)))
 

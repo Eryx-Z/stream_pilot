@@ -7,6 +7,7 @@ from itertools import batched
 from pathlib import Path
 
 import pytest
+from model_context import receipts
 
 
 @pytest.fixture
@@ -42,7 +43,7 @@ async def record(case, *, guess=False, copy_receipt=False):
 
     async def send(request, *, counts):
         counts.update(input_tokens=21, output_tokens=7, total_tokens=28)
-        step = len(json.loads(request[1]["content"])["receipts"])
+        step = len(receipts(request[1]["content"]))
         if step == 2:
             yield '{"type":"TEXT","text":"ALL COMPLETED"}\n{"type":"FINISH"}'
             return
