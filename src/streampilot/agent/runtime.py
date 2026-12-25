@@ -637,7 +637,7 @@ class AgentRuntime:
                 if self._state.requests >= self._limits.max_requests:
                     observe = None
             else:
-                if idle and observe and observer is None and len(self._receipts) > start:
+                if idle and observe and observer is None and self._state.input_seq:
                     receipts = deepcopy(tuple(self._receipts[start:]))
                     observer = asyncio.create_task(observe(receipts))
                     self._track_cleanup(observer)
