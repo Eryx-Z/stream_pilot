@@ -3,9 +3,10 @@
 import json
 import subprocess
 import sys
-import sysconfig
+from pathlib import Path
 from types import SimpleNamespace
 
+import httpcore
 import pytest
 
 from streampilot.cli import main
@@ -181,7 +182,7 @@ assert "openpyxl" not in sys.modules
                 "-SP",
                 "-c",
                 script,
-                sysconfig.get_path("purelib"),
+                Path(httpcore.__file__).resolve().parents[1],
                 manifest,
             ],
             cwd=tmp_path,
