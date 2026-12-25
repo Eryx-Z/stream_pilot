@@ -37,6 +37,7 @@ def claim_write(j: Journal, run: dict, deadline: int) -> dict:
         "action_id": uid(),
         "deadline_ns": deadline,
         "operation": op,
+        "input_hash": digest(op),
         "operation_id": op["operation_id"],
         "expected_etag": op["expected_etag"],
         "before_hash": digest(op["before"]),
