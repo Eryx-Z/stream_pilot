@@ -16,6 +16,7 @@ from streampilot.agent.protocol import (
     ToolCall,
     Turn,
     WriteOutcome,
+    decode,
 )
 
 INITIAL = Turn(1, "m1", 1, ("Ω",), (), ())
@@ -141,3 +142,39 @@ async def test_jsonl_closes_chat_when_consumer_stops_early():
     assert await anext(stream) == ToolCall("get")
     await stream.aclose()
     assert closed
+
+
+@pytest.mark.parametrize("close_fails", [False, True])
+async def test_unterminated_call_waits_for_clean_source_close(close_fails):
+    class Chat:
+        sent = False
+        closed = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if self.sent:
+                raise StopAsyncIteration
+            self.sent = True
+            return (
+                '{"type":"TOOL_CALL","name":"first","arguments":{}}\n'
+                '{"type":"TOOL_CALL","name":"last","arguments":{}}'
+            )
+
+        async def aclose(self):
+            self.closed = True
+            if close_fails:
+                raise RuntimeError("source failed to close")
+
+    source = Chat()
+    stream = decode(source)
+    assert await anext(stream) == ToolCall("first")
+    assert not source.closed
+    if close_fails:
+        with pytest.raises(RuntimeError, match="source failed to close"):
+            await anext(stream)
+    else:
+        assert await anext(stream) == ToolCall("last")
+    assert source.closed
+    assert [frame async for frame in stream] == []

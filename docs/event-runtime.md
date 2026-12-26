@@ -201,7 +201,7 @@ def verify(turn, text):
 
 | 协议 | 模型回调 | 可以提前派发读取的时刻 |
 | --- | --- | --- |
-| [JsonlProtocol](../src/streampilot/agent/jsonl.py) | `model(messages)` 逐段返回字符串 | 读到完整 JSON 行，或流正常结束后读到最后一行 |
+| [JsonlProtocol](../src/streampilot/agent/jsonl.py) | `model(messages)` 逐段返回字符串 | 读到换行符即可派发。无换行的末行要等流正常关闭 |
 | [NativeProtocol](../src/streampilot/agent/native.py) | `model(request)` 逐条返回 Responses 事件字典 | 收到参数完整的 `response.output_item.done`。只出现在最终数组中的调用等流正常关闭 |
 | [ProposalProtocol](../src/streampilot/sdk.py) | 可信的本地 `model(turn)` 直接返回结构化提议流 | 收到完整的 `ToolCall` |
 
@@ -229,7 +229,7 @@ def native_agent(tools, verify, model_name):
 - 原生协议保留 `ask_user({"text": "…"})` 用于澄清，沿用 `session.reply`。有同名工具时改用 `NativeProtocol(question_tool="clarify")`，或传 `question_tool=None` 禁用澄清。
 - 默认用独立的终答消息表示完成。若要显式区分回答和完成意图，可选用 `NativeProtocol(finish_tool="finish")`。模型须单独调用 `finish({"text": "回答内容"})`，正文必须是非空字符串。此模式下纯文字不能结束任务，控制函数不能与读取、写入或澄清重名。应用无需注册同名工具。
 - 控制函数不执行外部操作。只有完成项与最终输出一致且流正常结束，适配器才发出 `Text` 和 `Finish`。Runtime 仍检查版本、在途工作、写入确认和 `verify(turn, text)`。正文格式由应用校验，完成意图本身不能证明任务正确。
-- [事件解码](../src/streampilot/agent/responses.py)忽略参数片段，核对完成项和 `response.completed.response.output`。完整的空列表且此前没有输出项时，本轮没有提议。仍有在途读取时由 Runtime 等待回执，没有唤醒源时按 `NO_PROGRESS` 结束。断流、调用被改写或身份冲突会使本轮失败。
+- [事件解码](../src/streampilot/agent/responses.py)忽略参数片段，核对完成项和 `response.completed.response.output`。参数完成事件如带有函数名或调用 ID，必须与同一输出项一致。完整的空列表且此前没有输出项时，本轮没有提议。仍有在途读取时由 Runtime 等待回执，没有唤醒源时按 `NO_PROGRESS` 结束。断流、调用被改写或身份冲突会使本轮失败。
 - 一轮已注册的只读调用或一次显式完成调用前可有一条说明消息（未指定 `phase` 或标记为 `commentary`）。说明不进入回答或下一轮输入，也不触发 `Finish`。每个读取照常授权。单独的 `commentary` 不能结束任务。标记为 `final_answer` 的消息、澄清、写入和调用后的文字仍不能与其他提议混排。
 - 已启动的只读操作可能在流失败前执行。写入须等整条流正常结束、授权通过并经协调器交付。最终文本仍需通过 `verify`。`response_events` 还会核对模型名和用量。该接口处理 Responses 事件，Chat Completions 的 `delta.tool_calls` 暂不支持。
 - 两种协议都按模型提交的顺序复制工具参数，授权函数和执行器能看到嵌套对象的原始键序。重复调用判断和模型输入仍会对键排序。若顺序属于回执的数据含义，工具应返回数组等明确有序的结构。

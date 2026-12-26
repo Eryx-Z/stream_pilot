@@ -242,31 +242,26 @@ async def decode(
     chunks: AsyncIterator[str], *, max_chars: int = 8192
 ) -> AsyncIterator[Proposal]:
     """Decode newline-delimited JSON. Only a clean EOS seals an unterminated last line."""
+    pending = ""
     try:
-        async for frame in _frames(chunks, max_chars):
-            yield frame
+        async for chunk in chunks:
+            if not isinstance(chunk, str):
+                raise TypeError("expected decoded text")
+            start = 0
+            while start < len(chunk):
+                end = chunk.find("\n", start)
+                stop = len(chunk) if end < 0 else end
+                if len(pending) + stop - start > max_chars:
+                    raise ValueError("oversized frame")
+                pending += chunk[start:stop]
+                if end < 0:
+                    break
+                if pending.strip():
+                    yield _parse(pending)
+                pending = ""
+                start = end + 1
     finally:
         if hasattr(chunks, "aclose"):
             await chunks.aclose()
-
-
-async def _frames(chunks, max_chars):
-    pending = ""
-    async for chunk in chunks:
-        if not isinstance(chunk, str):
-            raise TypeError("expected decoded text")
-        start = 0
-        while start < len(chunk):
-            end = chunk.find("\n", start)
-            stop = len(chunk) if end < 0 else end
-            if len(pending) + stop - start > max_chars:
-                raise ValueError("oversized frame")
-            pending += chunk[start:stop]
-            if end < 0:
-                break
-            if pending.strip():
-                yield _parse(pending)
-            pending = ""
-            start = end + 1
     if pending.strip():
         yield _parse(pending)

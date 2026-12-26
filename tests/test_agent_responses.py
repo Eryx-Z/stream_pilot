@@ -42,7 +42,8 @@ async def events(*frames):
         yield frame
 
 
-async def test_only_a_complete_item_dispatches_a_call_without_waiting_for_eos():
+@pytest.mark.parametrize("identity", [{}, {"name": "lookup", "call_id": "a"}])
+async def test_only_a_complete_item_dispatches_a_call_without_waiting_for_eos(identity):
     stage = ""
 
     async def stream():
@@ -62,6 +63,7 @@ async def test_only_a_complete_item_dispatches_a_call_without_waiting_for_eos():
             "type": "response.function_call_arguments.done",
             "output_index": 0,
             "arguments": '{"key":"Ω"}',
+            **identity,
         }
         stage = "item"
         yield done(call())
@@ -481,7 +483,22 @@ async def test_a_custom_event_source_has_the_same_total_size_bound_as_the_wire()
         {"type": "response.output_item.added", "item": call(id="another")},
         {"type": "response.output_item.added", "item": call(call_id="another")},
         {"type": "response.output_item.added", "item": call(status="incomplete")},
+        {
+            "type": "response.output_item.added",
+            "item": call(id="another"),
+            "item_id": "fc_a",
+        },
         {"type": "response.function_call_arguments.done", "arguments": "{}"},
+        {
+            "type": "response.function_call_arguments.done",
+            "name": "another",
+            "arguments": call()["arguments"],
+        },
+        {
+            "type": "response.function_call_arguments.done",
+            "call_id": "another",
+            "arguments": call()["arguments"],
+        },
         {
             "type": "response.function_call_arguments.delta",
             "item_id": "another",

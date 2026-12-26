@@ -27,7 +27,11 @@ def _progress(event: dict) -> dict:
         case "response.function_call_arguments.delta":
             return {"type": "function_call"}
         case "response.function_call_arguments.done":
-            return {"type": "function_call", "arguments": event.get("arguments")}
+            item = {"type": "function_call", "arguments": event.get("arguments")}
+            for key in ("name", "call_id"):
+                if key in event:
+                    item[key] = event[key]
+            return item
         case "response.content_part.added" | "response.content_part.done":
             part = event.get("part")
             if isinstance(part, dict) and part.get("type") in (
@@ -144,8 +148,11 @@ class _Output:
 
     def progress(self, event):
         item = _progress(event)
-        if "item_id" in event:
-            item["id"] = event["item_id"]
+        if (
+            "item_id" in event
+            and item.setdefault("id", event["item_id"]) != event["item_id"]
+        ):
+            raise ValueError("output item changed")
         slot = self._observe(event.get("output_index"), item)
         if "done" in slot:
             raise ValueError("progress after completed item")
