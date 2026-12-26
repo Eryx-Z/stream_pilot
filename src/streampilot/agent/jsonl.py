@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator, Callable
 
+from ._write_policy import offered_write
 from .context import INPUT_RULES, AppendContext
 from .protocol import ModelAdapter, Proposal, Turn, decode, freeze
 
@@ -45,12 +46,12 @@ class JsonlProtocol:
 
         def generate(turn: Turn) -> AsyncIterator[Proposal]:
             system = base
-            if write is not None and turn.revision == 1 and turn.write is None:
+            if (action := offered_write(turn, write)) is not None:
                 system += (
                     "\nThis goal requires one pre-approved action. When ready, propose "
                     "only this one TOOL_CALL with empty arguments, then end the stream. "
                     "Never repeat it. Use the confirmed write record to report "
-                    "the result.\nAction\n" + freeze(write)
+                    "the result.\nAction\n" + freeze(action)
                 )
             if turn.write:
                 system += (

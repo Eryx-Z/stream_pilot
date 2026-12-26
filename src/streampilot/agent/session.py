@@ -22,7 +22,7 @@ from .protocol import (
     Turn,
 )
 from .runtime import AgentRuntime
-from .writes import WriteTool
+from .writes import WriteTool, validate_write
 
 __all__ = ["Agent", "Chat", "Session"]
 
@@ -58,10 +58,7 @@ class Agent[Model]:
 
     def adapter(self, *, write: WriteTool | None = None) -> ModelAdapter:
         """Bind a fresh stream adapter, also usable by an offline replay or baseline."""
-        if write is not None and (
-            type(write) is not WriteTool or write.name in self._tools
-        ):
-            raise ValueError("a dedicated write needs a distinct name")
+        validate_write(write, self._tools)
         model = self._model
         if isinstance(model, SessionModel):
             model = model.for_session()

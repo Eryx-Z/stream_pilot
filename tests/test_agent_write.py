@@ -118,6 +118,33 @@ async def test_explicit_finish_neither_shadows_nor_bypasses_required_write(app):
     assert not app.service.deliveries() and not ledger(app)["operations"]
 
 
+@pytest.mark.parametrize("native", [False, True], ids=["jsonl", "responses"])
+async def test_edit_hides_the_write_and_rejects_an_unsolicited_call(app, native):
+    requests = []
+
+    async def model(request):
+        requests.append(request)
+        if native:
+            yield completed(call(name="apply", arguments="{}"))
+        else:
+            yield '{"type":"TOOL_CALL","name":"apply","arguments":{}}'
+
+    protocol = NativeProtocol(question_tool=None) if native else None
+    worker = Agent(model, {}, protocol=protocol, verify=allowed)
+    async with worker.start("go", write=replace(app, name="apply")) as session:
+        session.amend("read only")
+        result = await session.result()
+
+    (request,) = requests
+    if native:
+        assert not request["tools"]
+    else:
+        assert app.description not in request[0]["content"]
+    assert result.reason == "WRITE_REVOKED" and result.write is None
+    assert not app.service.deliveries() and not ledger(app)["operations"]
+    replay_trace(dump_trace(result))
+
+
 @pytest.mark.parametrize(
     "ending",
     ["clean", "truncated", "changed", "namespace", "trailing", "denied", "preface"],

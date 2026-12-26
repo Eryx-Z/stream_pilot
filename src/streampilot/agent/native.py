@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Callable
 from copy import deepcopy
 from dataclasses import dataclass
 
+from ._write_policy import offered_write
 from .context import INPUT_RULES, AppendContext
 from .protocol import ModelAdapter, Proposal, ToolCall, Turn, checked, freeze
 from .responses import decode_responses
@@ -106,16 +107,16 @@ class NativeProtocol:
         def generate(turn: Turn) -> AsyncIterator[Proposal]:
             system = base
             available = deepcopy(functions)
-            if write is not None and turn.revision == 1 and turn.write is None:
+            if (action := offered_write(turn, write)) is not None:
                 system += (
                     "\nThis goal requires one pre-approved action. When ready, call "
-                    + freeze(write["name"])
+                    + freeze(action["name"])
                     + " alone with empty arguments."
                 )
                 available.append(
                     _function(
-                        write["name"],
-                        write["description"],
+                        action["name"],
+                        action["description"],
                         {
                             "type": "object",
                             "properties": {},

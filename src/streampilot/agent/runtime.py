@@ -31,7 +31,7 @@ from .protocol import (
     detach,
     freeze,
 )
-from .writes import Binding, WriteTool
+from .writes import Binding, WriteTool, validate_write
 
 
 @dataclass(slots=True)
@@ -77,10 +77,7 @@ class AgentRuntime:
         self._model, self._verify, self._tools = model, verify, dict(tools)
         if not all(isinstance(tool, ReadTool) for tool in self._tools.values()):
             raise TypeError("only registered ReadTool adapters are supported")
-        if write is not None and (
-            type(write) is not WriteTool or write.name in self._tools
-        ):
-            raise ValueError("a dedicated write needs a distinct name")
+        validate_write(write, self._tools)
         self._progress = progress
         self._action = write
         self._binding: Binding | None = None
@@ -320,12 +317,13 @@ class AgentRuntime:
         proposal = _Call(source, frame)
         if self._binding and frame.name == self._binding.tool.name:
             self._credits.release()
-            if self._state.revision != 1:
-                return self._terminal("WRITE_REVOKED")
-            if self._binding.outcome:
-                return self._terminal("WRITE_ALREADY_REQUESTED")
-            if self._state.call_index or frame.arguments or stream.text:
-                return self._terminal("INVALID_WRITE")
+            reason = self._binding.proposal_error(
+                self._state.revision,
+                frame,
+                first=not (self._state.call_index or stream.text),
+            )
+            if reason:
+                return self._terminal(reason)
             stream.terminal = proposal
             self._events.record("write.proposed", source)
             return None
@@ -403,7 +401,7 @@ class AgentRuntime:
         return self._finish(turn, stream.text)
 
     def _finish(self, turn, text):
-        if self._binding and turn.revision == 1 and not self._binding.outcome:
+        if self._binding and self._binding.required(turn.revision):
             return self._terminal("WRITE_REQUIRED")
         verdict = self._decide(self._verify, turn, text)
         if not self._check_turn(turn):
@@ -531,7 +529,9 @@ class AgentRuntime:
         self._loop = asyncio.get_running_loop()
         self._deadline = self._loop.time() + timeout
         if self._action:
-            self._binding = Binding(self._action, timeout, self._events)
+            self._binding = Binding(
+                self._action, timeout, self._events, self._state.revision
+            )
         self._history.edit(message, replace=True)
         self._user("user.message")
 

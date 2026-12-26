@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ._callbacks import require_sync
+from ._write_policy import write_rejection
 from .protocol import ToolCall, Turn, WriteOutcome, checked, freeze
 
 if TYPE_CHECKING:
@@ -40,13 +41,21 @@ class WriteTool:
         require_sync(self.service.read, "service.read callback")
 
 
+def validate_write(write: WriteTool | None, read_names: Collection[str]) -> None:
+    if write is not None and (type(write) is not WriteTool or write.name in read_names):
+        raise ValueError("a dedicated write needs a distinct name")
+
+
 class Binding:
     """Only the event loop hands off and withdraws. Readback runs off the loop."""
 
-    def __init__(self, tool: WriteTool, timeout: float, events: EventLog):
+    def __init__(
+        self, tool: WriteTool, timeout: float, events: EventLog, revision: int
+    ):
         # Scale with integers so a finite timeout cannot overflow to infinity.
         numerator, denominator = timeout.as_integer_ratio()
         self.tool = tool
+        self._revision = revision
         self.permit = tool.coordinator.claim_write(
             tool.run_id, ttl_ns=numerator * 1_000_000_000 // denominator
         )
@@ -56,6 +65,19 @@ class Binding:
         self.handing_off = False
         self.outcome: WriteOutcome | None = None
         self.error: str | None = None
+
+    def proposal_error(
+        self, revision: int, call: ToolCall, *, first: bool
+    ) -> str | None:
+        if reason := write_rejection(revision, self.outcome):
+            return reason
+        if not first or call.arguments:
+            return "INVALID_WRITE"
+        return None
+
+    def required(self, revision: int) -> bool:
+        """A still-available sealed action must precede the final answer."""
+        return write_rejection(revision, self.outcome) is None
 
     @property
     def checking_id(self) -> str | None:
@@ -168,7 +190,12 @@ class Binding:
             attempt = None
             state = "UNKNOWN"
         return WriteOutcome(
-            1, call_id, self.tool.name, self.permit["operation_id"], attempt, state
+            self._revision,
+            call_id,
+            self.tool.name,
+            self.permit["operation_id"],
+            attempt,
+            state,
         )
 
     async def _reconcile(self, outcome: WriteOutcome) -> WriteOutcome:
