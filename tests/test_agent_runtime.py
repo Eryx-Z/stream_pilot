@@ -591,6 +591,54 @@ async def test_decoder_closes_the_underlying_stream_on_rejection():
     assert result.reason == "INFERENCE_FAILED" and closed.is_set()
 
 
+async def test_snapshot_cost_cannot_start_an_expired_inference(
+    monkeypatch, advance_loop
+):
+    from streampilot.agent._history import Snapshot
+
+    original = Snapshot.view
+    started = []
+
+    def slow_view(snapshot, **kwargs):
+        advance_loop(2)
+        return original(snapshot, **kwargs)
+
+    async def model(turn):
+        started.append(turn)
+        yield Text("late")
+
+    monkeypatch.setattr(Snapshot, "view", slow_view)
+    result = await agent(model, limits=Limits(model_timeout_s=1)).run("test")
+    assert result.reason == "INFERENCE_TIMEOUT"
+    assert not started
+
+
+async def test_timely_model_eof_keeps_dispatched_reads_on_their_own_budget(
+    advance_loop,
+):
+    async def model(turn):
+        if not turn.receipts:
+            for i in range(5):
+                yield ToolCall("read", {"i": i})
+        else:
+            yield Text("ok")
+            yield Finish()
+
+    async def read(call):
+        i = call.arguments["i"]
+        if i == 0:
+            # The model is done, but the owner has not consumed its EOF yet.
+            advance_loop(2)
+        return i
+
+    runtime = agent(model, read, concurrency=4, limits=Limits(model_timeout_s=1))
+    result = await runtime.run("test")
+    assert result.text == "ok"
+    assert sorted(r.value for r in result.receipts) == list(range(5))
+    assert "tool.discarded" not in kinds(result)
+    replay_trace(dump_trace(result))
+
+
 async def test_waiting_call_discarded_if_inference_expires_before_it_can_start():
     release = asyncio.Event()
     calls = []

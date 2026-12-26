@@ -164,6 +164,41 @@ async def test_skip_preview_when_only_the_extra_probe_line_exceeds_limit(monkeyp
     assert protocol.stats.skipped == 1 and protocol.stats.failed == 0
 
 
+@pytest.mark.parametrize("action", ["cancel", "amend", "revise", "deadline"])
+async def test_queued_preview_cannot_start_after_control_or_deadline(
+    monkeypatch, action, advance_loop, task_factory
+):
+    fake_chat(monkeypatch)
+    calls = []
+
+    async def warm(*args, **kwargs):
+        calls.append(args)
+        return 128
+
+    monkeypatch.setattr(prefill, "warm", warm)
+    agent = Agent(
+        VllmChat("http://127.0.0.1:9123/v1"),
+        tools(asyncio.Event()),
+        protocol=AsyncPrefill(),
+        verify=lambda *_: True,
+    )
+    async with agent.start("old", timeout=2) as session:
+        async for event in session.events():
+            if event.kind == "tool.completed":
+                # The listener is ready just before the preview's first tick.
+                if action == "deadline":
+                    advance_loop(3)
+                elif action == "cancel":
+                    session.cancel()
+                else:
+                    getattr(session, action)("new")
+        result = await session.result()
+    assert result.reason == {"deadline": "DEADLINE", "cancel": "CANCELLED"}.get(
+        action, "VERIFIED"
+    )
+    assert not calls
+
+
 @pytest.mark.parametrize("action", ["finish", "cancel", "amend", "revise", "deadline"])
 async def test_pending_preview_is_cancelled_and_never_committed(monkeypatch, action):
     prompts = fake_chat(monkeypatch)

@@ -103,6 +103,7 @@ class AgentRuntime:
         self._pending: dict[str, _Call] = {}
         self._running: dict[str, asyncio.Task] = {}
         self._retiring: set[asyncio.Task] = set()
+        self._observer_task: asyncio.Task | None = None
         self._events: list[Event] = []
         self._changed = asyncio.Event()
 
@@ -169,6 +170,7 @@ class AgentRuntime:
         previous = self._state.revision
         self._history.edit(message, replace=replace)
         self._user("user.revision" if replace else "user.amendment")
+        self._cancel_observer()
         self._withdraw()
         self._discard_pending("REVISION", previous)
         for task in self._running.values():
@@ -186,9 +188,15 @@ class AgentRuntime:
         self._retiring.add(task)
         task.add_done_callback(self._retiring.discard)
 
+    def _cancel_observer(self):
+        if self._observer_task is not None:
+            self._observer_task.cancel()
+            self._observer_task = None
+
     def cancel(self) -> None:
         self._control()
         self._log("user.cancel", "user")
+        self._cancel_observer()
         self._withdraw()
         if self._settling:
             self._settling.cancel()
@@ -216,14 +224,19 @@ class AgentRuntime:
         )
 
     def _valid(self, turn):
+        if self._write_error or not self._current(turn.revision):
+            return False
+        stream = self._active
+        if not stream or stream.turn is not turn or self._loop.time() < stream.deadline:
+            return True
+        # A model that exited on time may still have its EOF queued behind
+        # dispatched reads. Those reads keep their own deadlines.
+        task = self._running.get(turn.inference_id)
         return (
-            not self._write_error
-            and self._current(turn.revision)
-            and (
-                not self._active
-                or self._active.turn is not turn
-                or self._loop.time() < self._active.deadline
-            )
+            task is not None
+            and task.done()
+            and not task.cancelled()
+            and task.exception() is None
         )
 
     def _check_turn(self, turn: Snapshot) -> bool:
@@ -241,8 +254,8 @@ class AgentRuntime:
             scope = self._progress(turn.view())
             if scope is not None:
                 view = replace(view, progress=scope.states(turn.view()))
-            if not self._check_turn(turn):
-                return
+        if not self._check_turn(turn):
+            return
         stream = self._model(view)
         try:
             async for proposal in stream:
@@ -288,6 +301,10 @@ class AgentRuntime:
             deadline = self._active.deadline
 
         async def worker():
+            # Eager task factories can enter here before create_task returns.
+            # Controls invoked by callbacks must see a registered worker.
+            if source not in self._running:
+                await asyncio.sleep(0)
             if work:
                 result = await self._read(turn, work, deadline)
             else:
@@ -576,14 +593,17 @@ class AgentRuntime:
         finally:
             self._log(phase + ".end", detail=reason, revision=start.revision)
 
+    async def _observe(self, model: ObservedAdapter, revision: int, start: int):
+        # As with workers, register the task before an eager callback can run.
+        if self._observer_task is None:
+            await asyncio.sleep(0)
+        receipts = self._history.batch(start)
+        if self._current(revision):
+            await model.on_read_wait(receipts)
+
     async def _drive(self):
-        observer = None
         start = 0
-        observe = (
-            self._model.on_read_wait
-            if isinstance(self._model, ObservedAdapter)
-            else None
-        )
+        observer = self._model if isinstance(self._model, ObservedAdapter) else None
         while self._loop.time() < self._deadline:
             if not self._settling:
                 if self._state.cancelled:
@@ -597,18 +617,22 @@ class AgentRuntime:
                 self._active or self._state.question or self._settling
             )
             if idle and not self._pending:
-                if observer is not None:
-                    observer.cancel()
-                    observer = None
+                self._cancel_observer()
                 start = self._history.count
                 result = self._infer()
                 if self._state.requests >= self._limits.max_requests:
-                    observe = None
+                    observer = None
             else:
-                if idle and observe and observer is None and self._state.input_seq:
-                    receipts = self._history.batch(start)
-                    observer = asyncio.create_task(observe(receipts))
-                    self._track_cleanup(observer)
+                if (
+                    idle
+                    and observer is not None
+                    and self._observer_task is None
+                    and self._state.input_seq
+                ):
+                    self._observer_task = asyncio.create_task(
+                        self._observe(observer, self._state.revision, start)
+                    )
+                    self._track_cleanup(self._observer_task)
                 item = await self._wait()
                 if item is None or self._loop.time() >= self._deadline:
                     break

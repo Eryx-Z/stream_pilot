@@ -67,6 +67,20 @@ async def test_one_protocol_across_goals_and_same_name_reads():
     assert len({r["call_id"] for r in reads}) == 2
 
 
+async def test_start_allows_immediate_cancellation(task_factory):
+    calls = []
+
+    async def chat(messages):
+        calls.append(messages)
+        yield '{"type":"TOOL_CALL","name":"get","arguments":{}}'
+
+    session = Agent(chat, {}, verify=lambda *_: False).start("old")
+    session.cancel()
+    result = await session.result()
+    assert result.status == "CANCELLED"
+    assert not calls
+
+
 async def test_start_is_immediately_controllable_and_sessions_are_independent():
     received = []
 
