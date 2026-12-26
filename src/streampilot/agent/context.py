@@ -91,6 +91,15 @@ class AppendContext:
         self._text = ""
         self._cursor = _Cursor()
 
+    def preview(self, receipts: tuple[Receipt, ...]) -> tuple[str, str]:
+        """Render a possible prefix and extension without advancing history."""
+        # The extra line rules out tokens that depend on the chat terminator.
+        # Enforce the byte limit once, on the longer of the two inputs.
+        probe = join_records(
+            [self._text, *map(receipt_line, receipts), '{"receipt": {}}']
+        )
+        return probe.rpartition("\n")[0], probe
+
     def append(self, turn: Turn) -> str:
         last = self._cursor
         current = _Cursor(

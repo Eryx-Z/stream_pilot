@@ -142,6 +142,36 @@ def fake_chat(monkeypatch, first=BATCH):
     return prompts
 
 
+async def test_preview_survives_a_backend_consuming_the_prompt_in_place(monkeypatch):
+    previews = []
+
+    async def chat(model, messages, *, counts):
+        # A backend may consume or rewrite its request in place.
+        messages.clear()
+        counts["input_tokens"] = 24
+        yield BATCH
+
+    async def warm(model, preview, probe, **options):
+        previews.append(preview)
+        return 128
+
+    monkeypatch.setattr(VllmChat, "__call__", chat)
+    monkeypatch.setattr(prefill, "warm", warm)
+    adapter = AsyncPrefill().bind(
+        VllmChat("http://127.0.0.1:9123/v1"), [], instructions="Read only", write=None
+    )
+    turn = Turn(1, "m1", 1, ("go",), (), ())
+    assert [call async for call in adapter(turn)] == [
+        ToolCall("fast"),
+        ToolCall("slow"),
+    ]
+    await adapter.on_read_wait((Receipt("m1.t1", ToolCall("fast"), "ok"),))
+    assert len(previews) == 1
+    system, user = previews[0]
+    assert system["content"].endswith("Read only")
+    assert records(user["content"])[1]["receipt"]["value"] == "ok"
+
+
 async def test_skip_preview_when_only_the_extra_probe_line_exceeds_limit(monkeypatch):
     prompts = fake_chat(monkeypatch)
     warm = Mock()

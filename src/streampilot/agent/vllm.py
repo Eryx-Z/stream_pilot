@@ -29,12 +29,16 @@ class VllmChat(SessionModel):
         """Give chat and prefill a shared salt unique to this binding."""
         return replace(self)
 
+    def cache_options(self) -> dict[str, str]:
+        """Provider parameters shared by all requests in this cache namespace."""
+        return {"cache_salt": self._salt}
+
     def __call__(self, messages, *, counts: dict[str, int] | None = None):
         return chat_text(
             messages,
             base_url=self.base_url,
             model=self.model,
             context_tokens=self.context_tokens,
-            cache_salt=self._salt,
             counts=counts,
+            **self.cache_options(),
         )

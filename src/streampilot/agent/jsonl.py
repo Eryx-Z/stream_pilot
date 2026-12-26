@@ -4,9 +4,10 @@ from collections.abc import AsyncIterator, Callable
 
 from ._write_policy import offered_write
 from .context import INPUT_RULES, AppendContext
-from .protocol import ModelAdapter, Proposal, Turn, decode, freeze
+from .protocol import Proposal, Receipt, Turn, decode, freeze
 
-type Chat = Callable[[list[dict[str, str]]], AsyncIterator[str]]
+type Messages = list[dict[str, str]]
+type Chat = Callable[[Messages], AsyncIterator[str]]
 
 _PROTOCOL = (
     """Output only newline-delimited JSON, one object per line. No Markdown.
@@ -27,6 +28,45 @@ Choose one response per turn:
 )
 
 
+class _BoundChat:
+    """Own the formal input history. A preview never reads back a model request."""
+
+    def __init__(self, model: Chat, base: str, write: dict[str, str] | None):
+        self._model = model
+        self._base = base
+        self._write = write
+        self._context = AppendContext()
+        self._system = base
+
+    def _messages(self, text: str) -> Messages:
+        return [
+            {"role": "system", "content": self._system},
+            {"role": "user", "content": text},
+        ]
+
+    def __call__(self, turn: Turn) -> AsyncIterator[Proposal]:
+        system = self._base
+        if (action := offered_write(turn, self._write)) is not None:
+            system += (
+                "\nThis goal requires one pre-approved action. When ready, propose "
+                "only this one TOOL_CALL with empty arguments, then end the stream. "
+                "Never repeat it. Use the confirmed write record to report "
+                "the result.\nAction\n" + freeze(action)
+            )
+        if turn.write:
+            system += (
+                "\nThe write record is a confirmed primary action. It has "
+                "already been applied and is no longer callable. Secondary failures "
+                "do not undo it. Use the result to answer the user."
+            )
+        self._system = system
+        return decode(self._model(self._messages(self._context.append(turn))))
+
+    def preview(self, receipts: tuple[Receipt, ...]) -> tuple[Messages, Messages]:
+        prefix, probe = self._context.preview(receipts)
+        return self._messages(prefix), self._messages(probe)
+
+
 class JsonlProtocol:
     """Append public inputs to a session-local chat prompt."""
 
@@ -37,35 +77,8 @@ class JsonlProtocol:
         *,
         instructions: str,
         write: dict[str, str] | None,
-    ) -> ModelAdapter:
+    ) -> _BoundChat:
         base = _PROTOCOL + "\nTools\n" + freeze(tools)
         if instructions:
             base += "\nApplication instructions\n" + instructions
-
-        context = AppendContext()
-
-        def generate(turn: Turn) -> AsyncIterator[Proposal]:
-            system = base
-            if (action := offered_write(turn, write)) is not None:
-                system += (
-                    "\nThis goal requires one pre-approved action. When ready, propose "
-                    "only this one TOOL_CALL with empty arguments, then end the stream. "
-                    "Never repeat it. Use the confirmed write record to report "
-                    "the result.\nAction\n" + freeze(action)
-                )
-            if turn.write:
-                system += (
-                    "\nThe write record is a confirmed primary action. It has "
-                    "already been applied and is no longer callable. Secondary failures "
-                    "do not undo it. Use the result to answer the user."
-                )
-            messages = [
-                {"role": "system", "content": system},
-                {
-                    "role": "user",
-                    "content": context.append(turn),
-                },
-            ]
-            return decode(model(messages))
-
-        return generate
+        return _BoundChat(model, base, write)

@@ -3,7 +3,6 @@
 import asyncio
 from dataclasses import dataclass, field
 
-from streampilot.agent.context import join_records, receipt_line
 from streampilot.agent.jsonl import JsonlProtocol
 from streampilot.agent.protocol import ObservedAdapter, Receipt
 from streampilot.agent.vllm import VllmChat
@@ -41,38 +40,26 @@ class AsyncPrefill:
                 model, tools, instructions=instructions, write=write
             )
 
-        # Each binding owns its own salt, prompt and usage counters. The normal
-        # JSONL adapter remains the only writer of the formal input history.
-        messages = []
         counts = {}
 
         def chat(prompt):
-            nonlocal messages
-            messages = prompt
             counts.clear()
             return model(prompt, counts=counts)
 
-        generate = JsonlProtocol().bind(
-            chat, tools, instructions=instructions, write=None
-        )
+        bound = JsonlProtocol().bind(chat, tools, instructions=instructions, write=None)
 
         async def preheat(new: tuple[Receipt, ...]) -> int:
             if any(r.error is not None for r in new):
                 return 0
-            system, user = messages
-            # Check the longer probe once. Its extra line excludes the chat terminator.
             try:
-                probe = join_records(
-                    [user["content"], *map(receipt_line, new), '{"receipt": {}}']
-                )
+                preview, probe = bound.preview(new)
             except ValueError:
                 return 0
-            prefix = probe.rpartition("\n")[0]
             async with asyncio.timeout(30):
                 return await warm(
                     model,
-                    [system, {"role": "user", "content": prefix}],
-                    [system, {"role": "user", "content": probe}],
+                    preview,
+                    probe,
                     block_tokens=self.block_tokens,
                     floor=counts["input_tokens"],
                 )
@@ -91,4 +78,4 @@ class AsyncPrefill:
             except Exception:  # noqa: BLE001 - Optional provider calls cannot fail the turn.
                 self.stats.failed += 1
 
-        return ObservedAdapter(generate, on_read_wait)
+        return ObservedAdapter(bound, on_read_wait)

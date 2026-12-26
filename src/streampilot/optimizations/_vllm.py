@@ -64,7 +64,7 @@ async def warm(
         temperature=chat["temperature"],
         seed=chat["seed"],
         max_tokens=1,
-        cache_salt=model._salt,
+        **model.cache_options(),
     )
     if data.get("model") != model.model:
         raise ProviderError("MODEL_MISMATCH")

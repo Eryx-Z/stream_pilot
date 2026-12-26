@@ -76,7 +76,7 @@ async def test_warm_only_stable_blocks_in_chat_namespace(
         "max_tokens": 1,
         "seed": options()["seed"],
         "temperature": options()["temperature"],
-        "cache_salt": model._salt,
+        "cache_salt": model.cache_options()["cache_salt"],
     }
 
 
