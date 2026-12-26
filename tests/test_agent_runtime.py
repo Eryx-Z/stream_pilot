@@ -470,6 +470,54 @@ async def test_revised_model_can_run_while_superseded_read_cleans_up():
     assert result.text == "ok" and not result.receipts
 
 
+async def test_edit_releases_proposal_credit_but_keeps_the_read_slot(task_factory):
+    release = asyncio.Event()
+
+    async def stall_until_cancelled():
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await release.wait()
+
+    async def read(call):
+        if call.arguments["key"] == "old":
+            await stall_until_cancelled()
+        return call.arguments["key"]
+
+    async def model(turn):
+        if turn.revision == 1:
+            yield ToolCall("read", {"key": "old"})
+            await seen(runtime, "tool.started")
+            yield ToolCall("read", {"key": "queued"})
+            await stall_until_cancelled()
+        elif not turn.receipts:
+            yield ToolCall("read", {"key": "new"})
+            # Both old workers must still be cleaning up when this is accepted.
+            await seen(runtime, "tool.proposed", 3)
+            release.set()
+        else:
+            yield Text("ok")
+            yield Finish()
+
+    runtime = agent(model, read, concurrency=1, capacity=1)
+    job = asyncio.create_task(runtime.run("old", timeout=2))
+    await seen(runtime, "tool.proposed", 2)
+    runtime.revise("new")
+    result = await job
+    assert result.text == "ok" and [r.value for r in result.receipts] == ["new"]
+    assert [
+        (e.kind, e.source)
+        for e in replay_trace(dump_trace(result))
+        if e.kind in {"tool.started", "tool.discarded", "tool.retired"}
+    ] == [
+        ("tool.started", "m1.t1"),
+        ("tool.discarded", "m1.t1"),
+        ("tool.discarded", "m1.t2"),
+        ("tool.retired", "m1.t1"),
+        ("tool.started", "m2.t1"),
+    ]
+
+
 async def test_a_timed_out_model_cannot_submit_from_its_cancellation_handler():
     calls = []
 

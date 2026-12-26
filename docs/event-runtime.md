@@ -2,7 +2,7 @@
 
 `Agent` 把流式模型、[模型协议](#切换模型协议)、只读工具和完成校验组合成可复用的入口。每次 `start` 启动一个独立的 `Session`。会话使用 `AgentRuntime` 调度推理、读取和用户输入。模型按回执决定后续调用，无需预建任务图。应用可以给单次会话绑定[一次已授权的写入](#单次授权写入)。
 
-[会话](../src/streampilot/agent/session.py) · [事件循环](../src/streampilot/agent/runtime.py) · [协议类型](../src/streampilot/agent/protocol.py) · [轨迹](../src/streampilot/agent/trace.py) · [只读实测](../reports/m2-agent/README.md) · [改口与写入实测](../reports/m3/README.md)
+[内部结构](#运行时内部结构) · [会话](../src/streampilot/agent/session.py) · [事件循环](../src/streampilot/agent/runtime.py) · [协议类型](../src/streampilot/agent/protocol.py) · [轨迹](../src/streampilot/agent/trace.py) · [只读实测](../reports/m2-agent/README.md) · [改口与写入实测](../reports/m3/README.md)
 
 会话状态保存在内存中。持久化协调器只管理单次授权写入及其对账，见[写入恢复](runtime.md)。
 
@@ -553,6 +553,33 @@ with open("agent-timeline.html", "x", encoding="utf-8") as page:
 ```
 
 需要核对模型实际输入和返回内容时，用[合成评测归档](../reports/m2-agent/README.md)中的逐轮记录。其内容比事件导出更详细，包含模型输出。
+
+## 运行时内部结构
+
+每个会话只有一个 [`AgentRuntime`](../src/streampilot/agent/runtime.py) 消费通知队列。它决定哪些提议仍有效、何时开始下一轮推理，以及能否发布答案。用户修订和取消在调用时就生效。
+
+```mermaid
+flowchart LR
+    S[Session] -->|输入与控制| R[AgentRuntime]
+    R <-->|回执与快照| H[History]
+    R -->|派发与取消| W[Workers]
+    W -->|提议、超时、退出| Q[通知队列]
+    Q --> R
+    R -->|授权后交付| B[Binding]
+    B -->|对账结束| Q
+    R --> E[EventLog]
+    B --> E
+    E -->|推进状态| L[Lifecycle]
+    E -->|通知订阅者| S
+```
+
+| 要改的行为 | 代码入口与约束 |
+|---|---|
+| 排队与并发 | 运行时用 `capacity` 限制未分发的提议。[`Workers`](../src/streampilot/agent/_workers.py) 用 `concurrency` 限制实际执行的读取。修订后可立即开始新推理。旧读取退出后才能复用它的名额。 |
+| 下一轮模型看见的内容 | [`History`](../src/streampilot/agent/_history.py) 保存消息和回执，为每轮推理创建快照。模型、授权和校验各自读取独立视图。 |
+| 写入和对账 | [`Binding`](../src/streampilot/agent/writes.py) 管理单次许可。修订会撤销许可并保留已启动的对账。取消会停止等待。对账结果始终归属发起写入的版本。 |
+| 新增事件 | [`EventLog`](../src/streampilot/agent/_lifecycle.py) 先推进 `Lifecycle`，再追加事件、唤醒订阅者。[回放](../src/streampilot/agent/trace.py) 复用相同的状态转换规则。修改时同时检查实时轨迹和导出轨迹。 |
+| 本地模型请求 | Chat、Responses 和 vLLM 预热共用 [HTTP 传输层](../src/streampilot/providers/transport.py)。[流式解码](../src/streampilot/providers/streaming.py) 单独处理 SSE 边界和计量。离线提议和回放无需加载 HTTP 客户端。 |
 
 ## 实现边界
 

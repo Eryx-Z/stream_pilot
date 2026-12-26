@@ -85,6 +85,25 @@ async def test_large_finite_write_timeout_can_be_converted_to_nanoseconds(app):
     assert result.text == "ok" and len(app.service.deliveries()) == 1
 
 
+async def test_handoff_rejects_reentrant_control_until_delivery_returns(
+    app, task_factory
+):
+    def send(envelope):
+        with pytest.raises(RuntimeError):
+            runtime.amend("change while handing off")
+        with pytest.raises(RuntimeError):
+            runtime.cancel()
+        return app.handoff(envelope)
+
+    runtime = agent(replace(app, handoff=send))
+    result = await runtime.run("go", timeout=2)
+    assert result.text == "ok" and result.revision == 1
+    assert result.write.state == "APPLIED" and len(app.service.deliveries()) == 1
+    assert [
+        e.kind for e in replay_trace(dump_trace(result)) if e.kind.startswith("write.")
+    ] == ["write.proposed", "write.checking", "write.resolved"]
+
+
 async def test_explicit_finish_neither_shadows_nor_bypasses_required_write(app):
     async def model(request):
         yield completed(call(name="submit", arguments='{"text":"ok"}'))

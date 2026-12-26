@@ -14,6 +14,8 @@ if TYPE_CHECKING:
     from streampilot.core import Coordinator
     from streampilot.execution.operations import Readback
 
+    from ._lifecycle import EventLog
+
 
 @dataclass(frozen=True, slots=True)
 class WriteTool:
@@ -41,13 +43,106 @@ class WriteTool:
 class Binding:
     """Only the event loop hands off and withdraws. Readback runs off the loop."""
 
-    def __init__(self, tool: WriteTool, ttl_ns: int):
+    def __init__(self, tool: WriteTool, timeout: float, events: EventLog):
+        # Scale with integers so a finite timeout cannot overflow to infinity.
+        numerator, denominator = timeout.as_integer_ratio()
         self.tool = tool
-        self.permit = tool.coordinator.claim_write(tool.run_id, ttl_ns=ttl_ns)
-        self.withdrawn = False
+        self.permit = tool.coordinator.claim_write(
+            tool.run_id, ttl_ns=numerator * 1_000_000_000 // denominator
+        )
+        self._events = events
+        self._check: asyncio.Task[WriteOutcome] | None = None
+        self._withdrawn = False
+        self.handing_off = False
+        self.outcome: WriteOutcome | None = None
+        self.error: str | None = None
 
-    def withdraw(self) -> bool:
-        if self.withdrawn:
+    @property
+    def checking_id(self) -> str | None:
+        """The owner must wait for this call even after an edit."""
+        if self._check is None:
+            return None
+        assert self.outcome is not None
+        return self.outcome.call_id
+
+    def block_reason(self, revision: int) -> str | None:
+        if self.outcome and self.outcome.revision != revision:
+            return "WRITE_SUPERSEDED"
+        return self.error
+
+    def withdraw(self, *, cancel_check: bool = False) -> None:
+        """Edits revoke the permit but keep readback. Cancellation stops both."""
+        if not self._withdraw():
+            self.error = "WRITE_WITHDRAWAL_FAILED"
+            self._events.record("write.withdrawal_failed")
+        if cancel_check and self._check is not None:
+            self._check.cancel()
+
+    def dispatch(self, call_id: str, notify: Callable[[], None]) -> bool:
+        """Hand off synchronously, then start one independently cancellable check."""
+        self.handing_off = True
+        try:
+            self.outcome = self._dispatch(call_id)
+        finally:
+            self.handing_off = False
+        if self.outcome is None:
+            return False
+        self._events.record("write.checking", call_id)
+        self._check = asyncio.create_task(self._reconcile(self.outcome))
+        self._check.add_done_callback(lambda _: notify())
+        return True
+
+    def resolve(self) -> None:
+        """Record the real outcome against the revision that made the request."""
+        assert self._check is not None and self.outcome is not None
+        outcome = (
+            self._uncertain(self.outcome)
+            if self._check.cancelled()
+            else self._check.result()
+        )
+        self._check = None
+        self.outcome = outcome
+        self._events.record(
+            "write.resolved", outcome.call_id, outcome.state, revision=outcome.revision
+        )
+        if outcome.state != "APPLIED" or outcome.residual:
+            self.error = self.error or "WRITE_UNCONFIRMED"
+
+    async def close_check(self) -> None:
+        if self._check is not None:
+            self.withdraw(cancel_check=True)
+            try:
+                await asyncio.gather(self._check, return_exceptions=True)
+            finally:
+                self.resolve()
+
+    def finish(self, reason: str) -> str:
+        """A failed withdrawal blocks publication. Never hide a possible effect."""
+        if self.outcome is None or reason in ("CANCELLED", "DEADLINE"):
+            self.withdraw()
+        if self.error == "WRITE_WITHDRAWAL_FAILED" and reason != "CANCELLED":
+            reason = self.error
+        if reason != "VERIFIED" and self.outcome and self._residual(self.outcome):
+            self.outcome = replace(self.outcome, residual=True)
+        return reason
+
+    def check_current(self, outcome: WriteOutcome) -> None:
+        try:
+            confirmed = (
+                not self._withdrawn
+                and not outcome.residual
+                and outcome.state == "APPLIED"
+                and self.tool.coordinator.write_confirmed(
+                    self.permit, outcome.attempt_id
+                )
+            )
+        except Exception:  # noqa: BLE001
+            confirmed = False
+        if not confirmed:
+            self.error = "WRITE_UNCONFIRMED"
+
+    def _withdraw(self) -> bool:
+        if self._withdrawn:
             return True
         c, run = self.tool.coordinator, self.tool.run_id
         try:
@@ -58,10 +153,10 @@ class Binding:
                     return False
             except Exception:  # noqa: BLE001
                 return False
-        self.withdrawn = True
+        self._withdrawn = True
         return True
 
-    def dispatch(self, call_id: str) -> WriteOutcome | None:
+    def _dispatch(self, call_id: str) -> WriteOutcome | None:
         try:
             event = self.tool.coordinator.dispatch(self.permit, self.tool.handoff)
             if event["type"] != "write.sent":
@@ -76,7 +171,7 @@ class Binding:
             1, call_id, self.tool.name, self.permit["operation_id"], attempt, state
         )
 
-    async def reconcile(self, outcome: WriteOutcome) -> WriteOutcome:
+    async def _reconcile(self, outcome: WriteOutcome) -> WriteOutcome:
         try:
             event = await self.tool.coordinator.reconcile_async(
                 self.tool.run_id,
@@ -96,10 +191,10 @@ class Binding:
                     residual=event["residual"],
                 )
         except Exception:  # noqa: BLE001 - no local error can certify an external effect
-            return self.uncertain(outcome)
-        return self.uncertain(outcome)
+            return self._uncertain(outcome)
+        return self._uncertain(outcome)
 
-    def uncertain(self, outcome: WriteOutcome) -> WriteOutcome:
+    def _uncertain(self, outcome: WriteOutcome) -> WriteOutcome:
         """Recover the durable attempt ID even after a lost ack and cancelled lookup."""
         try:
             operations = self.tool.coordinator.snapshot(self.tool.run_id)["operations"]
@@ -114,9 +209,9 @@ class Binding:
                 return replace(outcome, state=op["state"], attempt_id=op["attempt_id"])
         return replace(outcome, state="UNKNOWN")
 
-    def residual(self, outcome: WriteOutcome) -> bool:
+    def _residual(self, outcome: WriteOutcome) -> bool:
         """A local or external stop can withdraw an already confirmed effect."""
-        if outcome.residual or (self.withdrawn and outcome.state == "APPLIED"):
+        if outcome.residual or (self._withdrawn and outcome.state == "APPLIED"):
             return True
         try:
             return any(
@@ -124,19 +219,6 @@ class Binding:
                 and event["operation_id"] == outcome.operation_id
                 and event["attempt_id"] == outcome.attempt_id
                 for event in self.tool.coordinator.events(self.tool.run_id)
-            )
-        except Exception:  # noqa: BLE001
-            return False
-
-    def current(self, outcome: WriteOutcome) -> bool:
-        try:
-            return (
-                not self.withdrawn
-                and not outcome.residual
-                and outcome.state == "APPLIED"
-                and self.tool.coordinator.write_confirmed(
-                    self.permit, outcome.attempt_id
-                )
             )
         except Exception:  # noqa: BLE001
             return False
