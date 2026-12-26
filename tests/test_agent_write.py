@@ -69,6 +69,22 @@ def ledger(app):
     return app.coordinator.snapshot(app.run_id)
 
 
+@pytest.mark.parametrize("field", ["authorize", "handoff"])
+def test_write_rejects_async_callable_objects_before_permit_claim(app, field):
+    class AsyncCallback:
+        async def __call__(self, *_):
+            return True
+
+    with pytest.raises(TypeError, match=f"synchronous {field}"):
+        replace(app, **{field: AsyncCallback()})
+    assert not ledger(app)["operations"] and not app.service.deliveries()
+
+
+async def test_large_finite_write_timeout_can_be_converted_to_nanoseconds(app):
+    result = await agent(app).run("go", timeout=1e300)
+    assert result.text == "ok" and len(app.service.deliveries()) == 1
+
+
 async def test_explicit_finish_neither_shadows_nor_bypasses_required_write(app):
     async def model(request):
         yield completed(call(name="submit", arguments='{"text":"ok"}'))

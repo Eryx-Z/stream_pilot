@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import inspect
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from ._callbacks import require_sync
 from .protocol import ToolCall, Turn, WriteOutcome, checked, freeze
 
 if TYPE_CHECKING:
@@ -32,16 +32,10 @@ class WriteTool:
         if not isinstance(self.description, str) or not self.description.strip():
             raise ValueError("a write must describe the approved action")
         freeze(self.description)
-        if not all(
-            callable(f) and not inspect.iscoroutinefunction(f)
-            for f in (
-                self.authorize,
-                self.handoff,
-                self.service.lookup,
-                self.service.read,
-            )
-        ):
-            raise TypeError("synchronous write callbacks required")
+        require_sync(self.authorize, "authorize callback")
+        require_sync(self.handoff, "handoff callback")
+        require_sync(self.service.lookup, "service.lookup callback")
+        require_sync(self.service.read, "service.read callback")
 
 
 class Binding:

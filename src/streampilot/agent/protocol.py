@@ -8,6 +8,8 @@ from typing import Literal, Protocol, Self
 
 from streampilot._json import load_object
 
+from ._callbacks import require_sync
+
 type JSON = None | bool | int | float | str | list[JSON] | dict[str, JSON]
 
 
@@ -149,6 +151,11 @@ class ReadTool:
     deduplicate: Callable[[Turn, ToolCall], tuple[str, str] | None] | None = field(
         default=None, kw_only=True
     )
+
+    def __post_init__(self):
+        require_sync(self.authorize, "authorizer")
+        if self.deduplicate is not None:
+            require_sync(self.deduplicate, "deduplicate callback")
 
 
 # Only these outcomes deliver a receipt. Discard and retirement are cleanup.

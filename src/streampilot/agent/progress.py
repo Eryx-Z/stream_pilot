@@ -4,6 +4,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 
+from ._callbacks import require_sync
 from .protocol import ReadTool, ToolCall, Turn, freeze
 
 
@@ -15,6 +16,9 @@ class TaskProgress:
     task_id: Callable[[ToolCall], str | None]
     cancelled: tuple[str, ...] = ()
     verified: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        require_sync(self.task_id, "task_id callback")
 
     def states(self, turn: Turn) -> dict[str, str]:
         ids = self.active + self.cancelled

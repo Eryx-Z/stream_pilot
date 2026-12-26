@@ -2,7 +2,9 @@
 
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from model_context import receipts
@@ -13,6 +15,7 @@ from streampilot import (
     Agent,
     Finish,
     Incomplete,
+    Limits,
     NativeProtocol,
     ProposalProtocol,
     ReadTool,
@@ -31,6 +34,28 @@ def test_public_names_are_discoverable_and_keep_the_existing_types():
     assert not hasattr(streampilot, "no_such_entry")
 
 
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        True,
+        None,
+        "5",
+        0,
+        -1,
+        float("inf"),
+        float("nan"),
+        pytest.param(10**400, id="overflow"),
+    ],
+)
+def test_all_timeouts_require_positive_finite_numbers(invalid):
+    with pytest.raises(ValueError):
+        Limits(read_timeout_s=invalid)
+    with pytest.raises(ValueError):
+        Limits(model_timeout_s=invalid)
+    with pytest.raises(ValueError):
+        Agent(None, {}, verify=lambda *_: True).start("test", timeout=invalid)
+
+
 def test_access_and_completion_rules_are_required():
     async def lookup(*, key):
         return key
@@ -46,6 +71,65 @@ def test_access_and_completion_rules_are_required():
         read_tool(lookup, authorize=async_authorize)
     with pytest.raises(TypeError, match="verify"):
         Agent(lookup, {})
+
+
+class AsyncCheck:
+    async def __call__(self, *_):
+        return True
+
+
+def test_synchronous_callback_proxies_are_supported():
+    def check(turn, call):
+        return True
+
+    for proxy in (Mock, MagicMock):
+        ReadTool(None, proxy(spec=check, return_value=True))
+    with pytest.raises(TypeError, match="synchronous authorizer"):
+        ReadTool(None, AsyncMock())
+
+
+def test_read_callbacks_are_checked_before_wrapping_or_dispatch():
+    async def lookup(*_):
+        return "ok"
+
+    async def keys(*_):
+        yield "job", "v1"
+
+    with pytest.raises(TypeError, match="synchronous authorizer"):
+        read_tool(lookup, authorize=AsyncCheck())
+    with pytest.raises(TypeError, match="synchronous authorizer"):
+        ReadTool(lookup, partial(AsyncCheck()))
+    with pytest.raises(TypeError, match="synchronous deduplicate"):
+        ReadTool(lookup, lambda *_: True, deduplicate=keys)
+
+
+@pytest.mark.parametrize("build", [Agent, guarded_agent])
+async def test_invalid_verifier_or_progress_fails_before_session_launch(build):
+    async def model(turn):
+        yield Finish()
+
+    with pytest.raises(TypeError, match="synchronous verify"):
+        build(model, {}, verify=AsyncCheck()).start("goal")
+    with pytest.raises(TypeError, match="synchronous progress"):
+        build(model, {}, verify=lambda *_: True, progress=AsyncCheck()).start("goal")
+
+
+async def test_offline_adapter_does_not_require_a_session_verifier():
+    async def model(turn):
+        yield Finish()
+
+    app = Agent(model, {}, verify=None, protocol=ProposalProtocol())
+    assert app.adapter() is model
+    with pytest.raises(TypeError, match="synchronous verify"):
+        app.start("goal")
+
+
+async def test_read_function_can_be_a_synchronous_awaitable_factory():
+    async def lookup(key):
+        return key
+
+    tool = read_tool(lambda key: lookup(key), authorize=lambda *_: True)
+    assert await tool.execute(ToolCall("lookup", {"key": "ok"})) == "ok"
 
 
 @pytest.mark.parametrize("build", [Agent, guarded_agent])

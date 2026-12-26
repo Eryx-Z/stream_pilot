@@ -1,7 +1,6 @@
 """Small adapters for application code that already runs in the event loop."""
 
 from collections.abc import Awaitable, Callable
-from inspect import iscoroutinefunction
 
 from .agent import JSON, ModelAdapter, ReadTool, ToolCall, Turn
 
@@ -21,8 +20,6 @@ def read_tool(
     """
     if not callable(function):
         raise TypeError("expected a read function")
-    if not callable(authorize) or iscoroutinefunction(authorize):
-        raise TypeError("expected a synchronous authorizer")
 
     async def execute(call: ToolCall) -> JSON:
         return await function(**call.arguments)

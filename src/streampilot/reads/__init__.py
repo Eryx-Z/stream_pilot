@@ -16,6 +16,7 @@ from streampilot.agent import (
     ToolCall,
     Turn,
 )
+from streampilot.agent._callbacks import require_sync
 from streampilot.agent.protocol import ObservedAdapter, freeze
 
 from ._references import References
@@ -142,6 +143,7 @@ def guarded_agent[Model](
     **options,
 ) -> Agent[Model]:
     """Add structural gates before authorization and final application verification."""
+    require_sync(verify, "verify callback")
     steps = deepcopy(dict(steps or {}))
     _validate_steps(tools, steps)
     if type(retry_missing) is not bool:

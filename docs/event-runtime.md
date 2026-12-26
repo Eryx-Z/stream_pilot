@@ -557,7 +557,7 @@ with open("agent-timeline.html", "x", encoding="utf-8") as page:
 ## 实现边界
 
 - 单进程、单 asyncio 事件循环。纯框架只用标准库。模型和工具要支持协作式取消，耗时工作需异步执行。同步阻塞代码会拖延控制和时限检查。
-- 默认最多 4 个并发读取、8 个未分发提议、12 次推理、40 次调用提议。单次推理 30 秒，读取 15 秒，整个运行 60 秒。通过 `concurrency`、`capacity` 和 `Limits` 调整并发、队列和单次预算。总时限由 `agent.start(..., timeout=...)` 或 `runtime.run(..., timeout=...)` 指定。修订共享同一份预算。超时会先交付一次逻辑结果，物理任务退出才释放槽位。
-- 只注册受信任的回调。`ReadTool` 限于读取和本地计算。框架不会沙箱化 Python 函数。`authorize`、`verify` 和交付临界区内的 `handoff` 须同步且短暂。线程中的对账调用应设物理 I/O 超时，取消等待不能强制中断线程。迟到的线程结果无法自行改写协调器账本。
+- 默认最多 4 个并发读取、8 个未分发提议、12 次推理、40 次调用提议。单次推理 30 秒，每次读取 15 秒，整个运行 60 秒。通过 `concurrency`、`capacity` 和 `Limits` 调整并发、队列和单次预算。总时限由 `agent.start(..., timeout=...)` 或 `runtime.run(..., timeout=...)` 指定。超时参数须为正的有限整数或浮点数。修订共享同一份预算。
+- 只注册受信任的回调。`ReadTool` 限于读取和本地计算。框架不会沙箱化 Python 函数。`authorize`、`verify`、`progress`、`task_id`、`deduplicate` 和交付临界区内的 `handoff` 须同步且短暂。将 `async def` 函数传入这些位置时，SDK 在注册对应回调或启动会话时抛出 `TypeError`。普通同步函数也不能返回协程。线程中的对账调用应设物理 I/O 超时，取消等待不能强制中断线程。迟到的线程结果无法自行改写协调器账本。
 - 指令、推理、读取和事件保存在内存。写入和对账使用独立的持久化协调器。[本地契约](../src/streampilot/execution/contracts.py)仅包括 JSON 条件更新 `resource.replaced.v1` 和模拟收件箱 `inbox.sent.v1`。尚不支持自动恢复整个会话或任意外部写入。
 - 原始 `result.events` 包含工具名和澄清问题，`result.receipts` 包含参数和数据，`result.write` 包含操作和尝试标识。请按应用规则处理敏感内容。

@@ -19,6 +19,14 @@ from streampilot.agent import (
 from streampilot.agent.context import AppendContext
 
 
+def test_task_id_must_be_synchronous():
+    async def identify(call):
+        return "A"
+
+    with pytest.raises(TypeError, match="synchronous task_id"):
+        TaskProgress(("A",), identify)
+
+
 def test_states_do_not_interpret_text_or_certify_receipts():
     def item(key):
         return ToolCall("fetch", {"id": key})

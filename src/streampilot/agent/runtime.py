@@ -2,15 +2,15 @@
 
 import asyncio
 import json
-import math
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from time import monotonic_ns
 
-from streampilot.execution.limits import Limits
+from streampilot.execution.limits import Limits, valid_timeout
 
+from ._callbacks import require_sync
 from ._history import History, Snapshot
 from ._lifecycle import Lifecycle, terminal_kind
 from .progress import ReadKey, TaskProgress, read_key
@@ -50,10 +50,6 @@ class _Stream:
     calls: set[tuple[str, str]] = field(default_factory=set)
 
 
-def _finite(seconds):
-    return type(seconds) in (int, float) and math.isfinite(seconds)
-
-
 class AgentRuntime:
     """One goal with revisions. Invoke controls on the same asyncio event loop.
 
@@ -75,6 +71,9 @@ class AgentRuntime:
     ):
         if any(type(i) is not int or i < 1 for i in (capacity, concurrency)):
             raise ValueError("positive capacity and concurrency required")
+        require_sync(verify, "verify callback")
+        if progress is not None:
+            require_sync(progress, "progress callback")
         self._model, self._verify, self._tools = model, verify, dict(tools)
         if not all(isinstance(tool, ReadTool) for tool in self._tools.values()):
             raise TypeError("only registered ReadTool adapters are supported")
@@ -626,13 +625,17 @@ class AgentRuntime:
         # Session.start must accept controls before the first event loop tick.
         if self._loop is not None:
             raise RuntimeError("create a new AgentRuntime for a new run")
-        if not _finite(timeout) or timeout <= 0:
+        if not valid_timeout(timeout):
             raise ValueError("positive finite deadline required")
         self._message(message)
         self._loop = asyncio.get_running_loop()
         self._deadline = self._loop.time() + timeout
         if self._action:
-            self._binding = Binding(self._action, int(timeout * 1e9))
+            # Scale with integers so a finite timeout cannot overflow to infinity.
+            numerator, denominator = timeout.as_integer_ratio()
+            self._binding = Binding(
+                self._action, numerator * 1_000_000_000 // denominator
+            )
         self._history.edit(message, replace=True)
         self._user("user.message")
 
