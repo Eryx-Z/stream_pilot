@@ -39,11 +39,13 @@ class TaskProgress:
 type ReadKey = tuple[str, str, str, str]
 
 
-def read_key(tool: ReadTool, turn: Turn, call: ToolCall) -> ReadKey | None:
+def read_key(
+    tool: ReadTool, view: Callable[[], Turn], call: ToolCall
+) -> ReadKey | None:
     """Capture the dependency stamp at dispatch, never recompute it for an old read."""
     if tool.deduplicate is None or tool.allow_repeated:
         return None
-    scope = tool.deduplicate(deepcopy(turn), deepcopy(call))
+    scope = tool.deduplicate(view(), deepcopy(call))
     if scope is None:
         return None
     if (

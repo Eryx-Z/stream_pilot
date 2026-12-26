@@ -11,11 +11,11 @@ from time import monotonic_ns
 
 from streampilot.execution.limits import Limits
 
+from ._history import History, Snapshot
 from ._lifecycle import Lifecycle, terminal_kind
 from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
     TOOL_OUTCOMES,
-    Clarification,
     Event,
     Finish,
     Incomplete,
@@ -34,15 +34,16 @@ from .protocol import (
 from .writes import Binding, WriteTool
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class _Call:
     call_id: str
     call: ToolCall
+    key: ReadKey | None = None
 
 
 @dataclass
 class _Stream:
-    turn: Turn
+    turn: Snapshot
     deadline: float
     text: str = ""
     terminal: Text | Finish | _Call | None = None
@@ -82,7 +83,6 @@ class AgentRuntime:
         ):
             raise ValueError("a dedicated write needs a distinct name")
         self._progress = progress
-        self._read_keys: dict[str, ReadKey] = {}
         self._action = write
         self._binding: Binding | None = None
         self._write: WriteOutcome | None = None
@@ -98,15 +98,9 @@ class AgentRuntime:
         self._loop = None
         self._closed = False
         self._state = Lifecycle()
-        self._messages: list[str] = []
-        self._amendments: list[str] = []
-        self._previous_receipts: list[Receipt] = []
-        self._clarifications = []
-        self._receipts: list[Receipt] = []
-        self._feedback: Incomplete | None = None
-        self._reported: set[frozenset[str]] = set()
+        self._history = History()
         self._active: _Stream | None = None
-        self._ready: deque[tuple[Turn, _Call]] = deque()
+        self._ready: deque[tuple[Snapshot, _Call]] = deque()
         self._pending: dict[str, _Call] = {}
         self._running: dict[str, asyncio.Task] = {}
         self._retiring: set[asyncio.Task] = set()
@@ -150,8 +144,7 @@ class AgentRuntime:
         ):
             raise RuntimeError("run is not active on this event loop")
 
-    def _user(self, kind, message):
-        self._messages.append(message)
+    def _user(self, kind):
         self._log(kind, "user")
         # User input has already taken effect. Only wake a waiting driver.
         if kind != "user.message" and self._queue.empty():
@@ -175,21 +168,8 @@ class AgentRuntime:
         self._control()
         self._message(message)
         previous = self._state.revision
-        # Preserve accepted inputs in arrival order even if several edits
-        # coalesce. History never counts as a read in the new revision.
-        if replace:
-            self._messages.clear()
-            self._amendments.clear()
-            self._clarifications.clear()
-            self._previous_receipts.clear()
-        else:
-            self._amendments.append(message)
-            self._previous_receipts.extend(self._receipts)
-        self._receipts.clear()
-        self._read_keys.clear()
-        self._feedback = None
-        self._reported.clear()
-        self._user("user.revision" if replace else "user.amendment", message)
+        self._history.edit(message, replace=replace)
+        self._user("user.revision" if replace else "user.amendment")
         self._withdraw()
         self._discard_pending("REVISION", previous)
         for task in self._running.values():
@@ -225,10 +205,8 @@ class AgentRuntime:
         ):
             raise ValueError("question is no longer open")
         self._message(message)
-        self._clarifications.append(
-            Clarification(question.seq, question.detail, message, len(self._amendments))
-        )
-        self._user("user.reply", message)
+        self._history.reply(question, message)
+        self._user("user.reply")
 
     def _current(self, revision):
         return (
@@ -249,7 +227,7 @@ class AgentRuntime:
             )
         )
 
-    def _check_turn(self, turn: Turn) -> bool:
+    def _check_turn(self, turn: Snapshot) -> bool:
         if turn.write and self._valid(turn) and not self._binding.current(turn.write):
             self._write_error = "WRITE_UNCONFIRMED"
         # Journal access can consume the rest of the deadline.
@@ -259,12 +237,11 @@ class AgentRuntime:
         if not self._check_turn(turn):
             return
         # Model-only metadata must never feed back into authorization or verification.
-        view = replace(deepcopy(turn), incomplete=self._feedback)
-        self._feedback = None
+        view = turn.view(incomplete=self._history.take_feedback())
         if self._progress is not None:
-            scope = self._progress(deepcopy(turn))
+            scope = self._progress(turn.view())
             if scope is not None:
-                view = replace(view, progress=scope.states(deepcopy(turn)))
+                view = replace(view, progress=scope.states(turn.view()))
             if not self._check_turn(turn):
                 return
         stream = self._model(view)
@@ -282,28 +259,25 @@ class AgentRuntime:
             if hasattr(stream, "aclose"):
                 await stream.aclose()
 
-    async def _read(self, turn: Turn, work: _Call, deadline: float):
+    async def _read(self, turn: Snapshot, work: _Call, deadline: float):
         call = work.call
         tool = self._tools.get(call.name)
         if not self._check_turn(turn) or self._loop.time() >= deadline:
             return "discarded", None
-        if not tool or tool.authorize(deepcopy(turn), deepcopy(call)) is not True:
+        if not tool or tool.authorize(turn.view(), deepcopy(call)) is not True:
             return "denied", None
-        key = read_key(tool, turn, call)
+        key = read_key(tool, turn.view, call)
+        # Only successes visible at inference start may suppress a new read.
+        duplicate = key is not None and key in turn.read_keys
+        request = None if duplicate else deepcopy(call)
         # No suspension between the final revision check and adapter entry.
         if not self._check_turn(turn) or self._loop.time() >= deadline:
             return "discarded", None
-        if key is not None:
-            # Only suppress a result already visible to this inference. A pending,
-            # rejected or failed call is never proof of a reusable result.
-            if any(
-                r.error is None and self._read_keys.get(r.call_id) == key
-                for r in turn.receipts
-            ):
-                return "duplicate", None
-            self._read_keys[work.call_id] = key
+        if request is None:
+            return "duplicate", None
+        work.key = key
         self._log("tool.started", work.call_id, call.name)
-        value = await tool.execute(deepcopy(call))
+        value = await tool.execute(request)
         return "completed", json.loads(freeze(value))
 
     def _launch(self, turn, work=None):
@@ -359,16 +333,11 @@ class AgentRuntime:
             return self._terminal("NO_PROGRESS")
         if self._state.requests >= self._limits.max_requests:
             return self._terminal("INFERENCE_LIMIT")
-        turn = Turn(
+        turn = self._history.snapshot(
             self._state.revision,
             self._state.next_inference,
             self._state.input_seq,
-            tuple(self._messages),
-            tuple(self._receipts),
-            tuple(self._clarifications),
-            tuple(self._amendments),
             self._write,
-            previous_receipts=tuple(self._previous_receipts),
         )
         if not self._check_turn(turn):
             return
@@ -448,7 +417,7 @@ class AgentRuntime:
             reason,
             self._state.revision,
             text,
-            tuple(self._receipts),
+            self._history.final_receipts(),
             tuple(self._events),
             self._write,
         )
@@ -461,7 +430,7 @@ class AgentRuntime:
     @staticmethod
     def _decide(check, turn, candidate):
         try:
-            return check(deepcopy(turn), deepcopy(candidate))
+            return check(turn.view(), deepcopy(candidate))
         except (Exception, asyncio.CancelledError):  # noqa: BLE001
             return False
 
@@ -539,14 +508,9 @@ class AgentRuntime:
             return None
         if verdict is True:
             return self._terminal("VERIFIED", text)
-        if type(verdict) is Incomplete:
-            # A rejected draft never becomes a user message or a successful read.
-            missing = frozenset(verdict.missing)
-            if missing not in self._reported:
-                self._reported.add(missing)
-                self._feedback = verdict
-                self._log("finish.incomplete", turn.inference_id)
-                return None
+        if type(verdict) is Incomplete and self._history.report(verdict):
+            self._log("finish.incomplete", turn.inference_id)
+            return None
         return self._terminal("FINISH_REJECTED")
 
     def _apply(self, kind, rev, source, value):
@@ -589,7 +553,7 @@ class AgentRuntime:
         if kind in TOOL_OUTCOMES:
             outcome = kind.removeprefix("tool.")
             error = None if outcome == "completed" else outcome.upper()
-            self._receipts.append(Receipt(source, work.call, value, error))
+            self._history.accept(Receipt(source, work.call, value, error), work.key)
         self._log(kind, source, revision=revision)
 
     async def _wait(self):
@@ -637,13 +601,13 @@ class AgentRuntime:
                 if observer is not None:
                     observer.cancel()
                     observer = None
-                start = len(self._receipts)
+                start = self._history.count
                 result = self._infer()
                 if self._state.requests >= self._limits.max_requests:
                     observe = None
             else:
                 if idle and observe and observer is None and self._state.input_seq:
-                    receipts = deepcopy(tuple(self._receipts[start:]))
+                    receipts = self._history.batch(start)
                     observer = asyncio.create_task(observe(receipts))
                     self._track_cleanup(observer)
                 item = await self._wait()
@@ -669,7 +633,8 @@ class AgentRuntime:
         self._deadline = self._loop.time() + timeout
         if self._action:
             self._binding = Binding(self._action, int(timeout * 1e9))
-        self._user("user.message", message)
+        self._history.edit(message, replace=True)
+        self._user("user.message")
 
     async def _serve(self) -> Result:
         try:

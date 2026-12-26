@@ -83,6 +83,7 @@ async def test_progress_cannot_authorize_finish_or_mutate_input():
     ("mode", "error"),
     [
         ("same", "DUPLICATE"),
+        ("unhashable_label", "DUPLICATE"),
         ("reordered_keys", "DUPLICATE"),
         ("reordered_list", None),
         ("nested_order", None),
@@ -107,6 +108,12 @@ async def test_read_identity_and_permission(mode, error):
         return 42
 
     def key(turn, call):
+        if mode == "unhashable_label":
+
+            class Label(str):
+                __hash__ = None
+
+            return Label("A"), "1"
         if turn.receipts:
             if mode == "new_task":
                 return "B", "1"

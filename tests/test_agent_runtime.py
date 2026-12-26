@@ -550,6 +550,33 @@ async def test_answer_to_an_explicit_question_preserves_the_question():
     assert (pair.seq, pair.question, pair.reply) == (question.seq, "Choose A?", "yes")
 
 
+async def test_model_cannot_edit_the_verifiers_messages_or_clarifications():
+    class Message(str):
+        pass
+
+    goal = Message("start")
+    goal.tags = []
+
+    async def model(turn):
+        turn.messages[0].tags.append("model")
+        if not turn.clarifications:
+            yield Text("Choose A?", question=True)
+        else:
+            object.__setattr__(turn.clarifications[0], "reply", "no")
+            yield Text("ok")
+            yield Finish()
+
+    def check(turn, text):
+        return not turn.messages[0].tags and turn.clarifications[0].reply == "yes"
+
+    runtime = AgentRuntime(model, {}, verify=check)
+    job = asyncio.create_task(runtime.run(goal, timeout=1))
+    question = await seen(runtime, "question")
+    runtime.reply(question.seq, "yes")
+    assert (await job).text == "ok"
+    assert not goal.tags
+
+
 async def test_decoder_closes_the_underlying_stream_on_rejection():
     closed = asyncio.Event()
 
@@ -929,3 +956,97 @@ async def test_edits_preempt_queued_frames_and_eof(monkeypatch, when):
     assert kinds(result).count("inference.discarded") == 1
     assert kinds(result).count("inference.completed") == 1
     replay_trace(dump_trace(result))
+
+
+async def test_historical_and_current_receipts_are_private_in_every_callback():
+    """Nested containers remain mutable without changing evidence for a later caller."""
+    value = {"rows": [[1, True, None, "λ"], {"fields": [2.0]}], "empty": {}}
+    arguments = {"items": [{"b": [], "a": [0]}]}
+    observed = []
+
+    def inspect(turn, who):
+        if not turn.previous_receipts:
+            return
+        (previous,) = turn.previous_receipts
+        assert previous.value == value
+        assert previous.call.arguments == arguments
+        assert list(previous.call.arguments["items"][0]) == ["b", "a"]
+        previous.call.arguments["items"][0]["b"].append(who)
+        previous.value["rows"][0].clear()
+        previous.value["rows"][1]["fields"].append(who)
+        previous.value["empty"]["new"] = who
+        for receipt in turn.receipts:
+            assert receipt.value == value
+            assert receipt.call.arguments == arguments
+            receipt.value["rows"].clear()
+            receipt.call.arguments.clear()
+        observed.append(who)
+
+    async def model(turn):
+        inspect(turn, "model")
+        if not turn.receipts:
+            yield ToolCall("load", arguments)
+        elif turn.revision == 1:
+            runtime.amend("refresh")
+        elif len(turn.receipts) == 1:
+            yield ToolCall("use", arguments)
+        else:
+            yield Text("ok")
+            yield Finish()
+
+    def authorize(turn, call):
+        inspect(turn, "authorize")
+        call.arguments["items"].clear()
+        return True
+
+    def deduplicate(turn, call):
+        inspect(turn, "deduplicate")
+        assert call.arguments == arguments
+        call.arguments.clear()
+        return ("task", "v1")
+
+    async def execute(call):
+        assert call.arguments == arguments
+        return value
+
+    def verify(turn, text):
+        inspect(turn, "verify")
+        return True
+
+    tool = ReadTool(execute, authorize, deduplicate=deduplicate)
+    runtime = AgentRuntime(model, {"load": tool, "use": tool}, verify=verify)
+    result = await runtime.run("test")
+    assert result.text == "ok" and len(result.receipts) == 2
+    assert observed == ["model", "authorize", "deduplicate"] * 2 + ["model", "verify"]
+    assert all(
+        r.value == value and r.call.arguments == arguments for r in result.receipts
+    )
+    result.receipts[0].value["rows"].clear()
+    assert result.receipts[1].value["rows"] == [[1, True, None, "λ"], {"fields": [2.0]}]
+
+
+async def test_deep_json_receipt_cannot_overflow_the_session_driver():
+    async def read(call):
+        value = 0
+        for _ in range(1100):
+            value = [value]
+        return value
+
+    async def model(turn):
+        if not turn.receipts:
+            yield ToolCall("read")
+        else:
+            yield Text("ok")
+            yield Finish()
+
+    result = await agent(model, read).run("nested arrays")
+    assert result.reason == "VERIFIED"
+    (receipt,) = result.receipts
+    # Some Python JSON implementations reject this depth during validation.
+    if receipt.error is None:
+        value = receipt.value
+        for _ in range(1100):
+            (value,) = value
+        assert value == 0
+    else:
+        assert receipt.error == "FAILED"
