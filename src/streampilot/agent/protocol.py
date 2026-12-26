@@ -1,9 +1,10 @@
 """Business-neutral proposals, accepted inputs and tool results."""
 
 import json
+from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Literal, Protocol, Self
 
 from streampilot._json import load_object
 
@@ -93,6 +94,16 @@ class Turn:
     incomplete: Incomplete | None = None
     # Earlier revisions of this goal, never current read or authorization records.
     previous_receipts: tuple[Receipt, ...] = ()
+
+
+class SessionModel(ABC):
+    """Opt a stateful backend into one fresh model per Agent binding."""
+
+    __slots__ = ()
+
+    @abstractmethod
+    def for_session(self) -> Self:
+        """Return a fresh model with the same configuration for all turns in a session."""
 
 
 class ModelAdapter(Protocol):

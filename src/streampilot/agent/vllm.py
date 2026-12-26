@@ -1,15 +1,17 @@
 """Local vLLM chat with a new cache namespace per bound Agent session."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Self
 from uuid import uuid4
 
 from streampilot.providers.streaming import QWEN4, loopback
 
 from .local import chat_text, options
+from .protocol import SessionModel
 
 
 @dataclass(frozen=True)
-class VllmChat:
+class VllmChat(SessionModel):
     base_url: str
     model: str = QWEN4
     context_tokens: int = 65536
@@ -22,6 +24,10 @@ class VllmChat:
             or self.context_tokens <= options()["max_tokens"]
         ):
             raise ValueError("insufficient context_tokens")
+
+    def for_session(self) -> Self:
+        """Give chat and prefill a shared salt unique to this binding."""
+        return replace(self)
 
     def __call__(self, messages, *, counts: dict[str, int] | None = None):
         return chat_text(

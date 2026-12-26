@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+from unittest.mock import Mock
 
 import pytest
 from model_context import receipts, records
 from test_agent_responses import call, completed, done, message
 
+from streampilot import ProposalProtocol
 from streampilot.agent import (
     Agent,
     Finish,
@@ -15,11 +17,59 @@ from streampilot.agent import (
     ModelAdapter,
     NativeProtocol,
     ReadTool,
+    SessionModel,
     Text,
     ToolCall,
     dump_trace,
     replay_trace,
 )
+from streampilot.reads import guarded_agent
+
+
+async def test_session_model_binds_once_per_adapter_and_keeps_state_between_turns():
+    bindings = []
+
+    class StatefulModel(SessionModel):
+        def __init__(self):
+            self.goals = []
+
+        def for_session(self):
+            model = StatefulModel()
+            bindings.append(model.goals)
+            return model
+
+        async def __call__(self, turn):
+            self.goals.append(turn.messages[0])
+            if not turn.receipts:
+                yield ToolCall("read")
+            else:
+                yield Text(self.goals[0])
+                yield Finish()
+
+    async def read(call):
+        return 42
+
+    template = StatefulModel()
+    agent = guarded_agent(
+        template,
+        {"read": ReadTool(read, lambda *_: True)},
+        protocol=ProposalProtocol(),
+        verify=lambda turn, text: text == turn.messages[0],
+    )
+    assert not bindings
+    agent.adapter()  # A standalone binding for offline use.
+    first, second = agent.start("one"), agent.start("two")
+    results = await asyncio.gather(first.result(), second.result())
+    assert [r.text for r in results] == ["one", "two"]
+    assert bindings == [[], ["one", "one"], ["two", "two"]]
+    assert template.goals == []
+
+
+def test_plain_model_with_a_for_session_attribute_is_shared():
+    model = Mock()
+    agent = Agent(model, {}, protocol=ProposalProtocol(), verify=lambda *_: True)
+    assert agent.adapter() is agent.adapter() is model
+    model.for_session.assert_not_called()
 
 
 async def test_adapter_receives_only_declarations_and_binds_once_per_session():

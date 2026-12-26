@@ -92,7 +92,8 @@ asyncio.run(main())
 - **接入其他模型。** 提供 `model(messages) -> AsyncIterator[str]`，每个片段是解码后的文本。上面的 `chat_text` 处理 SSE，校验模型标识、用量、停止原因和流结束标记。只有完整读完并正常关闭响应后，才会更新传入的 `counts`。默认上下文上限为 8192，示例按实际部署改为 65536。该参数只检查返回用量，不会改变服务器配置。尚未接入原生 `delta.tool_calls`。
 - **每轮输入。** 系统消息包含协议、按注册顺序排列的工具声明和可选的受信任 `instructions`。用户消息使用 Append，每行一条 JSON 记录，首行给出 `goal`。只有 `tool.started` 代表工具已开始执行。主写入确认后加入 `write` 并移除可调用的写入声明。上轮草稿不会追加到上下文。
 - **应用的责任。** 名称、描述和 `parameters` 提供给模型。运行时检查帧结构和 JSON 边界。应用在 `authorize(turn, call)` 内验证参数、访问权限和前置证据，在 `verify(turn, text)` 内检查当前目标是否满足。工具回执里的 `error` 或 `*_status` 字段留在 `receipt.value` 内，框架不推断其含义。应用要自行处理这些字段。
-- **会话隔离。** 在运行中的 asyncio 循环调用 `start`。返回后即可发出控制请求，多个会话各有独立版本、队列、并发限制和预算。模型与工具回调由同一个 `Agent` 共享，需要自行处理跨会话状态。取消一个等待 `session.result()` 的协程不会取消会话。退出 `async with` 会取消尚未结束的会话并等它清理完毕。
+- **会话隔离。** 在运行中的 asyncio 循环调用 `start`。返回后即可发出控制请求，多个会话各有独立版本、队列、并发限制和预算。同一个 `Agent` 默认共享模型和工具回调。取消一个等待 `session.result()` 的协程不会取消会话。退出 `async with` 会取消尚未结束的会话并等它清理完毕。
+- **独立模型状态。** 需要按会话保存状态的模型可继承 `streampilot.agent.SessionModel`，实现同步方法 `for_session()`，返回配置相同、状态独立的新实例。每次 `agent.start(...)` 或单独调用 `agent.adapter()` 时，`Agent` 都会在绑定协议前调用一次该方法。同一会话的多轮推理沿用该实例。[`VllmChat`](../src/streampilot/agent/vllm.py) 通过这个接口为每个会话生成独立的缓存标识，正式推理与预热共用该标识。
 
 ## 追加输入
 

@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import suppress
 from copy import deepcopy
-from dataclasses import replace
 from typing import Self
 
 from streampilot.execution.limits import Limits
@@ -19,10 +18,10 @@ from .protocol import (
     ModelProtocol,
     ReadTool,
     Result,
+    SessionModel,
     Turn,
 )
 from .runtime import AgentRuntime
-from .vllm import VllmChat
 from .writes import WriteTool
 
 __all__ = ["Agent", "Chat", "Session"]
@@ -63,9 +62,9 @@ class Agent[Model]:
             type(write) is not WriteTool or write.name in self._tools
         ):
             raise ValueError("a dedicated write needs a distinct name")
-        model = (
-            replace(self._model) if isinstance(self._model, VllmChat) else self._model
-        )
+        model = self._model
+        if isinstance(model, SessionModel):
+            model = model.for_session()
         return self._protocol.bind(
             model,
             deepcopy(self._catalog),
