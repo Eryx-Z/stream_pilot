@@ -556,7 +556,7 @@ with open("agent-timeline.html", "x", encoding="utf-8") as page:
 
 ## 运行时内部结构
 
-每个会话只有一个 [`AgentRuntime`](../src/streampilot/agent/runtime.py) 消费通知队列。它决定哪些提议仍有效、何时开始下一轮推理，以及能否发布答案。用户修订和取消在调用时就生效。
+每个会话只有一个 [`AgentRuntime`](../src/streampilot/agent/runtime.py) 消费通知队列。它决定哪些提议仍有效、何时开始下一轮推理，以及能否发布答案。[`Session`](../src/streampilot/agent/session.py) 把初始化和任务启动一起交给运行时。`Agent.start()` 返回时就可以修订或取消，无需先让出事件循环。
 
 ```mermaid
 flowchart LR
@@ -575,11 +575,19 @@ flowchart LR
 
 | 要改的行为 | 代码入口与约束 |
 |---|---|
-| 排队与并发 | 运行时用 `capacity` 限制未分发的提议。[`Workers`](../src/streampilot/agent/_workers.py) 用 `concurrency` 限制实际执行的读取。修订后可立即开始新推理。旧读取退出后才能复用它的名额。 |
+| 排队与并发 | 运行时用 `capacity` 限制未分发的提议。[`Workers`](../src/streampilot/agent/_workers.py) 用 `concurrency` 限制实际执行的读取。收到 `WorkerTimeout` 可以记录超时，只有收到 `WorkerExit` 才能复用读取名额。修订后可立即开始新推理。 |
 | 下一轮模型看见的内容 | [`History`](../src/streampilot/agent/_history.py) 保存消息和回执，为每轮推理创建快照。模型、授权和校验各自读取独立视图。 |
+| 写入资格 | JSONL、Responses 和运行时使用同一套[写入规则](../src/streampilot/agent/_write_policy.py)。运行时根据当前版本和交付记录独立检查每次提议。是否展示工具不构成授权。 |
 | 写入和对账 | [`Binding`](../src/streampilot/agent/writes.py) 管理单次许可。修订会撤销许可并保留已启动的对账。取消会停止等待。对账结果始终归属发起写入的版本。 |
-| 新增事件 | [`EventLog`](../src/streampilot/agent/_lifecycle.py) 先推进 `Lifecycle`，再追加事件、唤醒订阅者。[回放](../src/streampilot/agent/trace.py) 复用相同的状态转换规则。修改时同时检查实时轨迹和导出轨迹。 |
+| 新增事件 | [`EventLog`](../src/streampilot/agent/_lifecycle.py) 先推进 `Lifecycle`，再追加事件、唤醒订阅者。[回放](../src/streampilot/agent/trace.py) 复用状态转换规则，独立校验事件顺序和写入版本。 |
 | 本地模型请求 | Chat、Responses 和 vLLM 预热共用 [HTTP 传输层](../src/streampilot/providers/transport.py)。[流式解码](../src/streampilot/providers/streaming.py) 单独处理 SSE 边界和计量。离线提议和回放无需加载 HTTP 客户端。 |
+| 预热输入 | [JSONL 绑定](../src/streampilot/agent/jsonl.py) 从正式历史渲染独立预览，不推进历史。[`VllmChat`](../src/streampilot/agent/vllm.py) 为聊天和预热提供同一会话的缓存参数。 |
+
+### 依赖方向
+
+[协调器](../src/streampilot/core/coordinator.py) 使用 `execution` 的操作契约。条件替换和收件箱追加通过 [`WriteRegistrar`](../src/streampilot/execution/conditional.py) 登记授权，只要求调用方提供 `register_write`。`execution` 可以单独导入，无需加载协调器。
+
+修改包间依赖后，运行 `uv run --frozen pytest -q tests/test_module_dependencies.py`。[依赖测试](../tests/test_module_dependencies.py) 检查五个包的静态导入，包括函数内部的导入。它跳过仅供类型检查的分支，不追踪动态导入。
 
 ## 实现边界
 
