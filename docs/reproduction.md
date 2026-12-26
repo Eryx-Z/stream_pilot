@@ -30,7 +30,7 @@ uv sync --locked
 
 **回放与恢复。** 普通 `streampilot.events.v1` 轨迹仍可读取。含 `evidence.*`、部分唤醒或在途读取期间启动下一轮推理的旧轨迹会被拒绝。请在冻结版复核，保留原始文件。旧库的未决写入仍可[对账](runtime.md)，旧计划无法取得新授权。
 
-**评测接口。** `streampilot.planning` 和 `streampilot.execution.decisions` 已迁至基准扩展。运行 [progress_01.py](../eval/progress_01.py) 或直接使用这些模块时，请[安装基准扩展](#按需安装)，导入路径不变。核心 SDK 仍提供 `streampilot.Limits` 和 `streampilot.agent.TaskProgress`。
+**评测接口。** `streampilot.planning`、`streampilot.execution.decisions` 和 `streampilot.adapters` 已迁至基准扩展。运行 [progress_01.py](../eval/progress_01.py)、复核 [Async-RBench](async-rbench.md#离线复核) 或直接使用这些模块时，请[安装基准扩展](#按需安装)，导入路径不变。核心 SDK 仍提供 `streampilot.Limits` 和 `streampilot.agent.TaskProgress`。
 
 AsyncTool 和 SWE-Shift 使用的 `EvidencePlan.install(steps)` 不再返回变更原因。适配器自行检查回执内容，调用 `accept(ticket)` 只确认对应步骤已经收到回执。已过期、重复或来自其他计划的票据仍会被拒绝。
 

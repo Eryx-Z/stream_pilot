@@ -8,7 +8,7 @@ proof=reports/public_validation
 for dir in "$proof" "$proof/docker" "$proof/bridge"; do
     (cd "$dir" && sha256sum --quiet --check SHA256SUMS)
 done
-sha256sum --quiet --check "$proof/bridge/sources.sha256"
+(cd packages/benchmarks && sha256sum --quiet --check "../../$proof/bridge/sources.sha256")
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -56,7 +56,7 @@ with tarfile.open(sys.argv[1]) as archive:
         files[PurePosixPath(*path.parts[1:]).as_posix()] = member
     assert "docs/images/playground.png" in files
     assert "src/streampilot/sdk.py" in files
-    assert not any(name.startswith(("packages/", "reports/", "eval/", "tests/", "integrations/", "scripts/")) for name in files)
+    assert not any(name.startswith(("packages/", "reports/", "eval/", "tests/", "integrations/", "scripts/", "src/streampilot/adapters/")) for name in files)
     sys.stdout.buffer.write(archive.extractfile(files["examples/quickstart.py"]).read())
 PY
 # Exercise the SDK and CLI before installing any optional dependencies.
@@ -76,7 +76,7 @@ agent = Agent(VllmChat("http://127.0.0.1:18086/v1"), {}, protocol=AsyncPrefill()
 assert isinstance(agent.adapter(), ObservedAdapter)
 
 for package in ("openpyxl", "fastapi", "uvicorn", "streampilot.evaluation",
-                "streampilot.benchmarks", "streampilot.planning", "streampilot.execution.decisions",
+                "streampilot.benchmarks", "streampilot.adapters", "streampilot.planning", "streampilot.execution.decisions",
                 "streampilot.runtime", "streampilot.replay_view.projection"):
     assert find_spec(package) is None, package
 PY
@@ -105,6 +105,7 @@ install_wheel benchmarks
 import sys
 from importlib.util import find_spec
 from streampilot import benchmarks
+from streampilot.adapters import async_rbench, async_rbench_audit
 from streampilot.execution.decisions import decide
 from streampilot.execution.limits import Limits
 from streampilot.planning.online import EvidencePlan
@@ -112,6 +113,8 @@ from streampilot.planning.progress import assess_all
 from streampilot.planning.requirements import derive_requirements
 
 assert "streampilot.core" not in sys.modules
+assert "async_rbench" not in sys.modules
+assert find_spec("streampilot.adapters._upstream_probe") is not None
 for package in ("openpyxl", "streampilot.evaluation", "streampilot.runtime"):
     assert find_spec(package) is None, package
 PY

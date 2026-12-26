@@ -1,7 +1,7 @@
 [project]
 name = "streampilot-benchmarks"
 version = "1.0.0"
-description = "Optional AsyncTool, SWE-Shift and IB Shopping benchmarks for StreamPilot"
+description = "Optional Async-RBench, AsyncTool, SWE-Shift and IB Shopping integrations for StreamPilot"
 requires-python = ">=3.12"
 dependencies = ["streampilot==1.0.0"]
 

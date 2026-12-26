@@ -31,20 +31,6 @@ def test_public_names_are_discoverable_and_keep_the_existing_types():
     assert not hasattr(streampilot, "no_such_entry")
 
 
-def test_adapters_can_be_installed_without_the_agent_package(tmp_path):
-    # Mirror the two paths mounted by scripts/validate_upstream.sh.
-    package = tmp_path / "streampilot"
-    package.mkdir()
-    source = Path(streampilot.__file__).parent
-    for name in ("__init__.py", "adapters"):
-        (package / name).symlink_to(source / name)
-    subprocess.run(
-        [sys.executable, "-BES", "-c", "import streampilot.adapters"],
-        cwd=tmp_path,
-        check=True,
-    )
-
-
 def test_access_and_completion_rules_are_required():
     async def lookup(*, key):
         return key

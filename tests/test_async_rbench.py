@@ -15,6 +15,21 @@ ADAPTER = "streampilot.adapters.async_rbench"
 AUDITOR = "streampilot.adapters.async_rbench_audit"
 
 
+def test_adapters_can_be_installed_without_the_agent_package(tmp_path):
+    # Mirror the two paths mounted by scripts/validate_upstream.sh.
+    import streampilot.adapters
+
+    package = tmp_path / "streampilot"
+    package.mkdir()
+    (package / "__init__.py").symlink_to(streampilot.__file__)
+    (package / "adapters").symlink_to(Path(streampilot.adapters.__file__).parent)
+    subprocess.run(
+        [sys.executable, "-BES", "-c", f"import {ADAPTER}, {AUDITOR}"],
+        cwd=tmp_path,
+        check=True,
+    )
+
+
 def episode():
     return {
         "type": "episode_started",
@@ -549,9 +564,15 @@ def test_no_presentation_if_backend_does_not_start(monkeypatch):
 
 
 def test_offline_public_evidence():
-    root = Path(__file__).resolve().parents[1] / "reports/public_validation"
-    for folder in (root, root / "bridge", root / "docker"):
-        for line in (folder / "SHA256SUMS").read_text().splitlines():
+    repo = Path(__file__).resolve().parents[1]
+    root = repo / "reports/public_validation"
+    for folder, manifest in (
+        (root, root / "SHA256SUMS"),
+        (root / "bridge", root / "bridge/SHA256SUMS"),
+        (root / "docker", root / "docker/SHA256SUMS"),
+        (repo / "packages/benchmarks", root / "bridge/sources.sha256"),
+    ):
+        for line in manifest.read_text().splitlines():
             expected, relative = line.split(maxsplit=1)
             assert (
                 hashlib.sha256((folder / relative).read_bytes()).hexdigest() == expected
