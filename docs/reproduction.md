@@ -56,6 +56,7 @@ uv run --frozen pytest -q tests/test_agent_session.py tests/test_agent_runtime.p
 | [逐会话隔离的延迟复测](../reports/final-benchmark/reproduce.md)，从 CSV 重算 712 对 | `python3 eval/asynctool_native_report.py --root reports/final-benchmark/isolated --delayed-only` |
 | [通用 SDK 与原生并行调用](../reports/final-benchmark/sdk-plan.md)，从 CSV 重算 240 条会话 | `python3 eval/sdk_native_report.py` |
 | [写入故障与会话隔离](../eval/reliability_matrix.py)，14 个写入场景和 10 个会话场景 | `uv run --offline --frozen python eval/reliability_matrix.py` |
+| [双会话改口延迟、读取吞吐量与内存峰值](session-latency.md)，使用本地模拟工具 | `uv run --offline --frozen python eval/session_latency.py --runs 9` |
 
 应用可以通过 [`guarded_agent`](event-runtime.md#按声明检查只读调用) 指定必做步骤和依赖，按需启用 `retry_missing=True` 和 [`references=True`](event-runtime.md#引用完整回执值)。这些检查只能核对已声明的条件。应用仍要验证转换结果和业务状态。
 

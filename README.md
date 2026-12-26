@@ -68,4 +68,4 @@ flowchart LR
 
 ## 验收
 
-运行 `uv sync --locked` 安装开发依赖和两个可选组，再运行 `uv run --frozen pytest -q`。另见[离线验收与独立安装验证](docs/reproduction.md#离线验收)、[Pi SDK 接入](integrations/pi/README.md)和[写入恢复](docs/runtime.md)。
+运行 `uv sync --locked` 安装开发依赖和两个可选组，再运行 `uv run --frozen pytest -q`。用[双会话延迟基准](docs/session-latency.md)检查大量回执对改口响应、读取吞吐量和内存的影响。另见[离线验收与独立安装验证](docs/reproduction.md#离线验收)、[Pi SDK 接入](integrations/pi/README.md)和[写入恢复](docs/runtime.md)。
