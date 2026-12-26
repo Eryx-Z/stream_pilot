@@ -3,9 +3,7 @@
 import re
 from dataclasses import asdict
 
-from streampilot.core import Coordinator
-
-from .conditional import register
+from .conditional import WriteRegistrar, register
 from .contracts import INBOX
 from .contracts import InboxContract as Contract
 from .operations import LocalService
@@ -26,7 +24,7 @@ class Inbox(LocalService):
 
 
 def authorize(
-    c: Coordinator,
+    c: WriteRegistrar,
     box: Inbox,
     workbook: str,
     event_id: str,

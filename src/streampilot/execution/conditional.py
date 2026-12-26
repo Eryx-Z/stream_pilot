@@ -3,16 +3,21 @@
 from collections.abc import Callable
 from dataclasses import asdict
 from time import time_ns
+from typing import Protocol
 
-from streampilot._json import load_object
-from streampilot.core import Coordinator
-from streampilot.core.journal import digest, encode
+from streampilot._json import digest, encode, load_object
 
 from .contracts import REPLACE
 
 
+class WriteRegistrar(Protocol):
+    """Prepare the operation once and return the original run ID on replay."""
+
+    def register_write(self, request: dict, prepare: Callable[[str], dict]) -> str: ...
+
+
 def authorize_replace(
-    c: Coordinator, snapshot: dict, value: object, event_id: str
+    c: WriteRegistrar, snapshot: dict, value: object, event_id: str
 ) -> str:
     """Seal one conditional JSON replacement. Never refresh a stale authorization."""
     if (
@@ -51,7 +56,7 @@ def authorize_replace(
 
 
 def register(
-    c: Coordinator,
+    c: WriteRegistrar,
     event_id: str,
     goal: dict,
     *,
