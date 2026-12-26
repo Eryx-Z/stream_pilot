@@ -1,14 +1,10 @@
 """Bounded SSE decoding, independent of task planning and billing."""
 
-import asyncio
 import re
 from collections.abc import AsyncIterator
 
-import httpcore
-
-from streampilot._json import load_object
-
 from .telemetry import ProviderError
+from .transport import Response, content, provider_json
 
 QWEN4 = "Qwen/Qwen4-35B-A3B"
 _MAX_LINE_BYTES = 65536
@@ -30,25 +26,14 @@ def loopback(base: str) -> str:
     return base
 
 
-async def content(response: httpcore.Response) -> AsyncIterator[bytes]:
-    size = 0
-    async for chunk in response.aiter_stream():
-        size += len(chunk)
-        if size > 4 * 1024 * 1024:
-            raise ProviderError("PROVIDER_ERROR")
-        yield chunk
-        # A perpetually readable socket must not defeat task deadlines or user control.
-        await asyncio.sleep(0)
-
-
-async def events(response: httpcore.Response) -> AsyncIterator[bytes]:
+async def events(response: Response) -> AsyncIterator[bytes]:
     """Chat streams accept data and comments only."""
     async for _, data in sse(response, named=False):
         yield data
 
 
 async def sse(
-    response: httpcore.Response, *, named: bool
+    response: Response, *, named: bool
 ) -> AsyncIterator[tuple[bytes | None, bytes]]:
     """Line endings can cross reads. Decode UTF-8 only after a complete SSE event."""
     pending = b""
@@ -79,13 +64,6 @@ async def sse(
             raise ProviderError("PROVIDER_ERROR")
     if pending or data or name is not None:
         raise ProviderError("PROVIDER_ERROR")
-
-
-def provider_json(data: bytes) -> dict:
-    try:
-        return load_object(data)
-    except (ValueError, TypeError, RecursionError, OverflowError):
-        raise ProviderError("PROVIDER_ERROR") from None
 
 
 def usage(raw: dict, *, chat: bool) -> dict:
@@ -127,7 +105,7 @@ def valid_usage(counts: dict) -> bool:
 
 
 async def chat_deltas(
-    response: httpcore.Response,
+    response: Response,
     request: dict,
     measured: dict[str, int],
     *,

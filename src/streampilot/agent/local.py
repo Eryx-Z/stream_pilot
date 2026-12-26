@@ -1,38 +1,11 @@
 """Optional chat and Responses streams for a loopback endpoint or an SSH tunnel."""
 
-import json
 from collections.abc import AsyncIterator
-from contextlib import aclosing, asynccontextmanager
-from urllib.parse import urlsplit
+from contextlib import aclosing
 
-import httpcore
-
-from streampilot.providers.streaming import (
-    QWEN4,
-    chat_deltas,
-    loopback,
-    provider_json,
-    sse,
-    usage,
-)
+from streampilot.providers.streaming import QWEN4, chat_deltas, loopback, sse, usage
 from streampilot.providers.telemetry import ProviderError
-
-
-@asynccontextmanager
-async def _stream(url: str, body: dict) -> AsyncIterator[httpcore.Response]:
-    async with (
-        httpcore.AsyncConnectionPool(retries=0) as pool,
-        pool.stream(
-            "POST",
-            url,
-            # Keep the required brackets around IPv6 loopback addresses.
-            headers={"Content-Type": "application/json", "Host": urlsplit(url).netloc},
-            content=json.dumps(body, allow_nan=False).encode(),
-        ) as response,
-    ):
-        if response.status != 200:
-            raise ProviderError("PROVIDER_ERROR")
-        yield response
+from streampilot.providers.transport import post_stream, provider_json
 
 
 def options() -> dict:
@@ -65,7 +38,7 @@ async def chat_text(
         raise ValueError("context_tokens must exceed the output allowance")
     measured = {}
     async with (
-        _stream(url, body) as response,
+        post_stream(url, body) as response,
         aclosing(
             chat_deltas(response, body, measured, context_tokens=context_tokens)
         ) as stream,
@@ -134,7 +107,7 @@ async def response_events(
     measured = None
     done = False
     async with (
-        _stream(url, body) as response,
+        post_stream(url, body) as response,
         aclosing(sse(response, named=True)) as stream,
     ):
         types = [

@@ -1,21 +1,14 @@
 """Warm the session's vLLM prefix cache without exposing output to the agent."""
 
-from streampilot.agent.local import _stream, options
+from streampilot.agent.local import options
 from streampilot.agent.vllm import VllmChat
-from streampilot.providers.streaming import content, provider_json, usage
+from streampilot.providers.streaming import usage
 from streampilot.providers.telemetry import ProviderError
-
-
-async def _post(url: str, **body) -> dict:
-    async with _stream(url, body) as response:
-        data = provider_json(b"".join([part async for part in content(response)]))
-    if data.get("error") is not None:
-        raise ProviderError("PROVIDER_ERROR")
-    return data
+from streampilot.providers.transport import post_json
 
 
 async def _tokenize(model: VllmChat, messages: list[dict[str, str]]) -> list[int]:
-    data = await _post(
+    data = await post_json(
         model.base_url.removesuffix("/v1") + "/tokenize",
         model=model.model,
         messages=messages,
@@ -63,7 +56,7 @@ async def warm(
 
     # vLLM requires one sample. Check accounting and discard all choices.
     chat = options()
-    data = await _post(
+    data = await post_json(
         model.base_url + "/completions",
         model=model.model,
         prompt=ids[:end],

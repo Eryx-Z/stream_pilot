@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import subprocess
+import sys
 from functools import partial
 
 import pytest
@@ -208,10 +210,30 @@ async def test_local_context_is_an_explicit_deployment_limit(total, limit, accep
                 _ = [s async for s in stream]
 
 
-def test_importing_local_chat_does_not_require_a_planner_or_benchmark():
-    import subprocess
-    import sys
+def test_local_proposals_and_trace_replay_do_not_load_the_http_client():
+    probe = """
+import asyncio
+import sys
+from streampilot import Agent, Finish, ProposalProtocol, Text
+from streampilot.agent import dump_trace, replay_trace
 
+async def model(turn):
+    yield Text("ok")
+    yield Finish()
+
+async def run():
+    agent = Agent(model, {}, protocol=ProposalProtocol(), verify=lambda _, text: text == "ok")
+    async with agent.start("test") as session:
+        result = await session.result()
+    assert replay_trace(dump_trace(result))[-1].kind == "run.completed"
+
+asyncio.run(run())
+assert "httpcore" not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", probe], check=True)
+
+
+def test_importing_local_chat_does_not_require_a_planner_or_benchmark():
     # Run in a fresh interpreter, even if the surrounding tests use financial fixtures.
     probe = """
 import sys
