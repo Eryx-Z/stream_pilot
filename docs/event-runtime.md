@@ -105,7 +105,7 @@ asyncio.run(main())
 {"amendment": "改查 B"}
 ```
 
-脚本模型按 `content.split("\n")` 逐行解析。新问答追加 `clarification`，进度变化追加 `progress`，值为 `null` 时清除进度。只有位于末行的 `finish_feedback` 要求本轮补做。用 `revise` 开始新目标会清空整个历史，即使新目标与旧目标同名。用户消息上限为 4 MiB，超限会终止推理，不自动截掉历史。模型自身的上下文窗口仍然适用。
+脚本模型按 `content.split("\n")` 逐行解析。新问答追加 `clarification`，进度变化追加 `progress`，值为 `null` 时清除进度。只有位于末行的 `finish_feedback` 要求本轮补做。用 `revise` 开始新目标会清空整个历史，即使新目标与旧目标同名。单条用户输入、单次工具参数和单个工具返回值各自的 JSON 编码上限为 64 KiB。追加后的整段用户消息上限为 4 MiB，超限会终止推理，不自动截掉历史。模型自身的上下文窗口仍然适用。
 
 ## 异步预热
 

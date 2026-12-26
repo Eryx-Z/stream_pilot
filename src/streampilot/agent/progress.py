@@ -1,11 +1,10 @@
 """Explicit application task IDs, independent of goal and result text."""
 
 from collections.abc import Callable
-from copy import deepcopy
 from dataclasses import dataclass
 
 from ._callbacks import require_sync
-from .protocol import ReadTool, ToolCall, Turn, freeze
+from .protocol import ToolCall, Turn, freeze
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,13 +42,8 @@ class TaskProgress:
 type ReadKey = tuple[str, str, str, str]
 
 
-def read_key(
-    tool: ReadTool, view: Callable[[], Turn], call: ToolCall
-) -> ReadKey | None:
+def read_key(call: ToolCall, scope: tuple[str, str] | None) -> ReadKey | None:
     """Capture the dependency stamp at dispatch, never recompute it for an old read."""
-    if tool.deduplicate is None or tool.allow_repeated:
-        return None
-    scope = tool.deduplicate(view(), deepcopy(call))
     if scope is None:
         return None
     if (

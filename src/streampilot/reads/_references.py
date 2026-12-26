@@ -1,8 +1,6 @@
 """Expand an explicit read reference once, before dispatch and authorization."""
 
-from copy import deepcopy
-
-from streampilot.agent.protocol import ToolCall, checked
+from streampilot.agent.protocol import Receipt, ToolCall, checked, detach
 
 
 class References:
@@ -20,6 +18,7 @@ class References:
                 if step.into[0] in step.match:
                     raise ValueError("reference destination overlaps a selector")
                 self.links.append((step, steps[step.after]))
+        self.sources = {source.tool for _, source in self.links}
 
     def declare(self, tools):
         # Only the detached proposal catalog accepts a marker. The application
@@ -46,12 +45,18 @@ class References:
                 ]
 
     async def stream(self, generate, turn):
-        # Keep the evidence used for expansion separate from the model's view.
-        stream = generate(deepcopy(turn))
+        # The model already owns a private turn. Isolate only the successful
+        # sources that may be referenced, leaving historical receipts alone.
+        sources = tuple(
+            Receipt(r.call_id, checked(r.call), detach(r.value, sort_keys=False))
+            for r in turn.receipts
+            if r.error is None and r.call.name in self.sources
+        )
+        stream = generate(turn)
         try:
             async for frame in stream:
                 if type(frame) is ToolCall:
-                    frame = self.expand(checked(frame), turn.receipts)
+                    frame = self.expand(checked(frame), sources)
                 yield frame
         finally:
             if hasattr(stream, "aclose"):
@@ -71,11 +76,7 @@ class References:
             if not isinstance(value, dict) or value.keys() != {"$ref"}:
                 return call
             for receipt in receipts:
-                if (
-                    receipt.call_id == value["$ref"]
-                    and receipt.error is None
-                    and source.matches(receipt.call)
-                ):
+                if receipt.call_id == value["$ref"] and source.matches(receipt.call):
                     parent[key] = receipt.value
                     return call
             raise ValueError("unavailable prerequisite reference")

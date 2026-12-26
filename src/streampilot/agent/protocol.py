@@ -203,6 +203,12 @@ def freeze(value: JSON, *, size: int = 65536, sort_keys: bool = True) -> str:
     return data
 
 
+def detach[T: JSON](value: T, *, sort_keys: bool = True) -> T:
+    """Keep the validated tree private, even from a nested object's __eq__."""
+    # An application's equality method can retain the object used by freeze.
+    return json.loads(freeze(value, sort_keys=sort_keys))
+
+
 def checked(frame: Proposal) -> Proposal:
     if type(frame) is ToolCall:
         if (
@@ -214,7 +220,7 @@ def checked(frame: Proposal) -> Proposal:
             freeze(frame.name)
             # A tool may iterate its input. Sorting for duplicate detection must
             # never change the detached data sent to the authorizer and executor.
-            arguments = json.loads(freeze(frame.arguments, sort_keys=False))
+            arguments = detach(frame.arguments, sort_keys=False)
             return ToolCall(frame.name, arguments)
     elif type(frame) is Text:
         if isinstance(frame.text, str) and frame.text and type(frame.question) is bool:

@@ -1,10 +1,18 @@
 """Append public inputs once, in order, for both streaming protocols."""
 
-import json
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, fields
 
-from .protocol import ReadTool, Receipt, ToolCall, Turn, WriteOutcome, checked, freeze
+from .protocol import (
+    ReadTool,
+    Receipt,
+    ToolCall,
+    Turn,
+    WriteOutcome,
+    checked,
+    detach,
+    freeze,
+)
 
 
 def catalog(tools: Mapping[str, ReadTool]) -> list[dict]:
@@ -29,7 +37,7 @@ def catalog(tools: Mapping[str, ReadTool]) -> list[dict]:
                 "allow_repeated": tool.allow_repeated,
             }
         )
-    return json.loads(freeze(declarations))
+    return detach(declarations)
 
 
 INPUT_RULES = """Read the input as a sequence of JSON lines starting with the goal.
@@ -49,7 +57,11 @@ def record(**fields) -> str:
 
 
 def receipt_line(receipt: Receipt) -> str:
-    return record(receipt=asdict(receipt))
+    # Only the envelope and call are dataclasses. Keep extensions such as
+    # argument_error without recursively copying the already private JSON.
+    row = {f.name: getattr(receipt, f.name) for f in fields(receipt)}
+    row["call"] = {"name": receipt.call.name, "arguments": receipt.call.arguments}
+    return record(receipt=row)
 
 
 def join_records(lines: Iterable[str]) -> str:

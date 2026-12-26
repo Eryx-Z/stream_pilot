@@ -67,6 +67,46 @@ async def test_one_protocol_across_goals_and_same_name_reads():
     assert len({r["call_id"] for r in reads}) == 2
 
 
+@pytest.mark.parametrize("deep_arguments", [False, True])
+async def test_nested_json_survives_dispatch_and_the_next_chat_request(deep_arguments):
+    nested = 42
+    for _ in range(600):
+        nested = [nested]
+    arguments = {"key": nested} if deep_arguments else {}
+    prompts = []
+
+    async def chat(messages):
+        prompts.append(records(messages[1]["content"]))
+        if len(prompts) == 1:
+            yield json.dumps(
+                {"type": "TOOL_CALL", "name": "get", "arguments": arguments}
+            )
+        else:
+            yield '{"type":"TEXT","text":"ok"}\n{"type":"FINISH"}'
+
+    def authorize(turn, call):
+        if deep_arguments:
+            call.arguments["key"].clear()
+        return True
+
+    def identity(turn, call):
+        assert call.arguments == arguments
+        call.arguments.clear()
+        return "get", "v1"
+
+    async def read(call):
+        assert call.arguments == arguments
+        return nested
+
+    tool = ReadTool(read, authorize, deduplicate=identity)
+    app = Agent(chat, {"get": tool}, verify=lambda turn, _: not turn.receipts[0].error)
+    result = await app.start("test").result()
+    assert result.text == "ok"
+    receipt = prompts[1][-1]["receipt"]
+    assert receipt["call"]["arguments"] == arguments
+    assert receipt["value"] == nested
+
+
 async def test_start_allows_immediate_cancellation(task_factory):
     calls = []
 

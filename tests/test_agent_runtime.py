@@ -877,6 +877,30 @@ async def test_adapters_cannot_edit_one_anothers_evidence():
     assert receipt.value == {"x": [0, 2]} and receipt.call.arguments == {"x": [0]}
 
 
+async def test_validation_does_not_expose_evidence_to_custom_equality():
+    class Values(list):
+        def __eq__(self, other):
+            self.compared = other
+            return super().__eq__(other)
+
+    values = Values([1])
+
+    async def read(call):
+        return {"items": values}
+
+    async def model(turn):
+        if not turn.receipts:
+            yield ToolCall("read")
+        else:
+            values.compared.clear()
+            yield Text("ok")
+            yield Finish()
+
+    result = await agent(model, read).run("test")
+    assert result.text == "ok"
+    assert result.receipts[0].value == {"items": [1]}
+
+
 async def test_unknown_unauthorized_and_failed_reads_are_correlated():
     starts = []
 

@@ -49,16 +49,21 @@ def _capture[T: JSON](value: T) -> Callable[[], T]:
     return copy
 
 
+def capture_call(call: ToolCall) -> Callable[[], ToolCall]:
+    """Produce isolated calls for authorization, deduplication and execution."""
+    arguments = _capture(call.arguments)
+    return lambda: ToolCall(deepcopy(call.name), arguments())
+
+
 class _Entry:
     def __init__(self, receipt: Receipt):
         self.receipt = receipt
-        self._arguments = _capture(receipt.call.arguments)
+        self._call = capture_call(receipt.call)
         self._value = _capture(receipt.value)
 
     def view(self) -> Receipt:
         receipt = self.receipt
-        call = ToolCall(deepcopy(receipt.call.name), self._arguments())
-        return Receipt(receipt.call_id, call, self._value(), receipt.error)
+        return Receipt(receipt.call_id, self._call(), self._value(), receipt.error)
 
 
 @dataclass(frozen=True, slots=True)

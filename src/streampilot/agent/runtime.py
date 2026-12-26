@@ -1,7 +1,6 @@
 """Single-loop, single-run agent. Only the owner consumes proposals and commits answers."""
 
 import asyncio
-import json
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Mapping
 from copy import deepcopy
@@ -11,7 +10,7 @@ from time import monotonic_ns
 from streampilot.execution.limits import Limits, valid_timeout
 
 from ._callbacks import require_sync
-from ._history import History, Snapshot
+from ._history import History, Snapshot, capture_call
 from ._lifecycle import Lifecycle, terminal_kind
 from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
@@ -29,6 +28,7 @@ from .protocol import (
     Turn,
     WriteOutcome,
     checked,
+    detach,
     freeze,
 )
 from .writes import Binding, WriteTool
@@ -276,12 +276,17 @@ class AgentRuntime:
         tool = self._tools.get(call.name)
         if not self._check_turn(turn) or self._loop.time() >= deadline:
             return "discarded", None
-        if not tool or tool.authorize(turn.view(), deepcopy(call)) is not True:
+        if not tool:
             return "denied", None
-        key = read_key(tool, turn.view, call)
+        copy_call = capture_call(call)
+        if tool.authorize(turn.view(), copy_call()) is not True:
+            return "denied", None
+        key = None
+        if tool.deduplicate is not None and not tool.allow_repeated:
+            key = read_key(call, tool.deduplicate(turn.view(), copy_call()))
         # Only successes visible at inference start may suppress a new read.
         duplicate = key is not None and key in turn.read_keys
-        request = None if duplicate else deepcopy(call)
+        request = None if duplicate else copy_call()
         # No suspension between the final revision check and adapter entry.
         if not self._check_turn(turn) or self._loop.time() >= deadline:
             return "discarded", None
@@ -290,7 +295,7 @@ class AgentRuntime:
         work.key = key
         self._log("tool.started", work.call_id, call.name)
         value = await tool.execute(request)
-        return "completed", json.loads(freeze(value))
+        return "completed", detach(value)
 
     def _launch(self, turn, work=None):
         if work:

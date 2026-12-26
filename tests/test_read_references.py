@@ -7,7 +7,14 @@ from model_context import records
 from test_agent_responses import call, completed, message
 from test_read_contracts import END, allow, proposal, schema, scripted
 
-from streampilot.agent import NativeProtocol, ReadTool, ToolCall
+from streampilot import (
+    Finish,
+    NativeProtocol,
+    ProposalProtocol,
+    ReadTool,
+    Text,
+    ToolCall,
+)
 from streampilot.agent.protocol import freeze
 from streampilot.reads import Step, guarded_agent
 
@@ -119,6 +126,44 @@ async def test_only_the_declared_path_expands_once(value):
     result, calls = await chain(value, LOAD, proposal("use", **args(REF), other=REF))
     assert result.reason == "VERIFIED"
     assert freeze(calls) == freeze([{**args(value), "other": REF}])
+
+
+async def test_reference_is_private_even_when_model_edits_a_deep_receipt():
+    value = 1
+    for _ in range(600):
+        value = [value]
+    delivered = []
+
+    async def model(turn):
+        if not turn.receipts:
+            yield ToolCall("load", {"task_id": "t"})
+        elif len(turn.receipts) == 1:
+            source = turn.receipts[0]
+            source.value.clear()
+            source.call.arguments.clear()
+            yield ToolCall("use", args(REF))
+        else:
+            yield Text("ok")
+            yield Finish()
+
+    async def read(call):
+        if call.name == "load":
+            return value
+        delivered.append(call.arguments)
+        return "done"
+
+    tool = ReadTool(read, allow)
+    agent = guarded_agent(
+        model,
+        {"load": tool, "use": tool},
+        steps=STEPS,
+        references=True,
+        protocol=ProposalProtocol(),
+        verify=allow,
+    )
+    result = await agent.start("test").result()
+    assert result.text == "ok"
+    assert delivered == [args(value)]
 
 
 @pytest.mark.parametrize("value", [REF, {"$ref": "m4.t1", "version": 1}, [REF]])
