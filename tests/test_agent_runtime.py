@@ -186,10 +186,10 @@ async def test_t08_duplicate_callback_never_buys_an_inference(monkeypatch):
     runtime = agent(model, read)
     post = runtime._post
 
-    def duplicate(kind, *args, **kwargs):
-        post(kind, *args, **kwargs)
-        if kind == "tool.completed":
-            post(kind, *args, **kwargs)
+    def duplicate(notice):
+        post(notice)
+        if notice.kind == "tool.completed":
+            post(notice)
 
     monkeypatch.setattr(runtime, "_post", duplicate)
     result = await runtime.run("once")
@@ -807,7 +807,7 @@ async def test_timeout_observed_even_if_adapter_cleanup_fails_or_takes_time(
         assert kinds(result).count("inference.timeout") == 1
 
 
-async def test_tool_timeout_signals_before_the_physical_slot_is_released():
+async def test_tool_timeout_signals_before_the_physical_slot_is_released(task_factory):
     releasing, clean = asyncio.Event(), asyncio.Event()
     started = []
 
@@ -1058,9 +1058,9 @@ async def test_edits_preempt_queued_frames_and_eof(monkeypatch, when):
     runtime = agent(model, capacity=1)
     post = runtime._post
 
-    def revise_before_owner(kind, revision, source, value=None):
-        post(kind, revision, source, value)
-        if source == "m1" and kind == when:
+    def revise_before_owner(notice):
+        post(notice)
+        if notice.kind == when and notice.source == "m1":
             runtime.revise("replace")
             runtime.amend("append")
 

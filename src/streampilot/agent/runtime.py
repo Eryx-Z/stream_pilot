@@ -12,7 +12,7 @@ from streampilot.execution.limits import Limits, valid_timeout
 from ._callbacks import require_sync
 from ._history import History, Snapshot, capture_call
 from ._lifecycle import EventLog, Lifecycle, terminal_kind
-from ._workers import Workers
+from ._workers import ProposalReady, WorkerExit, WorkerNotice, Workers, WorkerTimeout
 from .progress import ReadKey, TaskProgress, read_key
 from .protocol import (
     TOOL_OUTCOMES,
@@ -32,6 +32,16 @@ from .protocol import (
     freeze,
 )
 from .writes import Binding, WriteTool, validate_write
+
+
+@dataclass(frozen=True, slots=True)
+class _Wakeup:
+    """User control or write readback. The state is already held by the owner."""
+
+    kind: str
+
+
+type _Notice = WorkerNotice | _Wakeup
 
 
 @dataclass(slots=True)
@@ -86,7 +96,7 @@ class AgentRuntime:
         # Proposals retain a credit until dispatched or discarded. Controls and
         # one completion per worker never compete for these credits.
         self._credits = asyncio.Semaphore(capacity)
-        self._queue = asyncio.Queue()
+        self._queue: asyncio.Queue[_Notice] = asyncio.Queue()
         self._loop = None
         self._state = Lifecycle()
         self._history = History()
@@ -100,8 +110,8 @@ class AgentRuntime:
         async for event in self._events.listen():
             yield event
 
-    def _post(self, kind, rev, source, value=None):
-        self._queue.put_nowait((kind, rev, source, value))
+    def _post(self, notice: _Notice) -> None:
+        self._queue.put_nowait(notice)
 
     def _control(self):
         if (
@@ -115,7 +125,7 @@ class AgentRuntime:
         self._events.record(kind, "user")
         # User input has already taken effect. Only wake a waiting driver.
         if kind != "user.message" and self._queue.empty():
-            self._post(kind, self._state.revision, "user")
+            self._post(_Wakeup(kind))
 
     @staticmethod
     def _message(text):
@@ -156,7 +166,7 @@ class AgentRuntime:
         self._workers.cancel_observer()
         if self._binding:
             self._binding.withdraw(cancel_check=True)
-        self._post("cancel", self._state.revision, "user")
+        self._post(_Wakeup("cancel"))
 
     def reply(self, question_seq: int, message: str) -> None:
         self._control()
@@ -216,7 +226,7 @@ class AgentRuntime:
                 if not self._valid(turn):
                     self._credits.release()
                     break
-                self._post("proposal", turn.revision, turn.inference_id, frame)
+                self._post(ProposalReady(turn.revision, turn.inference_id, frame))
         finally:
             if hasattr(stream, "aclose"):
                 await stream.aclose()
@@ -378,7 +388,7 @@ class AgentRuntime:
             return self._terminal("WRITE_DENIED")
         if self._loop.time() >= stream.deadline:
             return self._terminal("INFERENCE_TIMEOUT")
-        notify = partial(self._post, "write.result", turn.revision, proposal.call_id)
+        notify = partial(self._post, _Wakeup("write.result"))
         if not self._binding.dispatch(proposal.call_id, notify):
             return self._terminal("WRITE_DENIED")
 
@@ -413,48 +423,55 @@ class AgentRuntime:
             return None
         return self._terminal("FINISH_REJECTED")
 
-    def _apply(self, kind, rev, source, value):
-        if kind == "write.result":
-            self._binding.resolve()
+    def _apply(self, notice: _Notice):
+        if isinstance(notice, _Wakeup):
+            if notice.kind == "write.result":
+                self._binding.resolve()
             return
-        if source == "user" or self._state.cancelled:
+        if self._state.cancelled:
             return
-        if not self._workers.accept(kind, source):
-            if kind == "proposal":
+        if not self._workers.accept(notice):
+            if isinstance(notice, ProposalReady):
                 self._credits.release()
             return
-        if kind == "proposal":
+        if isinstance(notice, ProposalReady):
             if self._loop.time() < self._active.deadline:
-                return self._propose(value)
+                return self._propose(notice.frame)
             # A late suffix invalidates even an already queued clean EOF.
             self._credits.release()
-            kind = "timeout"
+            notice = WorkerTimeout(notice.revision, notice.source)
         stream = self._active
-        if stream and stream.turn.inference_id == source:
+        if stream and stream.turn.inference_id == notice.source:
             self._active = None
-            if kind == "timeout":
-                kind = "inference.timeout"
-            self._events.record(kind, source)
+            kind = (
+                "inference.timeout"
+                if isinstance(notice, WorkerTimeout)
+                else notice.kind
+            )
+            self._events.record(kind, notice.source)
             if kind == "inference.completed":
                 return self._eos(stream)
             return self._terminal(kind.upper().replace(".", "_"))
-        self._apply_read(kind, source, rev, value)
+        self._apply_read(notice)
 
-    def _apply_read(self, kind, source, revision, value):
+    def _apply_read(self, notice: WorkerTimeout | WorkerExit):
+        source, revision = notice.source, notice.revision
         work = self._pending.pop(source, None)
         if work is None:
-            if kind != "timeout":
+            if isinstance(notice, WorkerExit):
                 self._events.record("tool.retired", source, revision=revision)
             return
-        if kind == "timeout":
-            kind = "tool.timeout"
+        if isinstance(notice, WorkerTimeout):
+            kind, value = "tool.timeout", None
+        else:
+            kind, value = notice.kind, notice.value
         if kind in TOOL_OUTCOMES:
             outcome = kind.removeprefix("tool.")
             error = None if outcome == "completed" else outcome.upper()
             self._history.accept(Receipt(source, work.call, value, error), work.key)
         self._events.record(kind, source, revision=revision)
 
-    async def _wait(self):
+    async def _wait(self) -> _Notice | None:
         if not self._queue.empty():
             return self._queue.get_nowait()
         sources = self._workers.sources()
@@ -468,7 +485,7 @@ class AgentRuntime:
         try:
             async with asyncio.timeout_at(self._deadline):
                 item = await self._queue.get()
-            reason = item[0]
+            reason = item.kind
             return item
         except TimeoutError:
             reason = "deadline"
@@ -510,7 +527,7 @@ class AgentRuntime:
                 item = await self._wait()
                 if item is None or self._loop.time() >= self._deadline:
                     break
-                result = self._apply(*item)
+                result = self._apply(item)
             if result:
                 return result
 

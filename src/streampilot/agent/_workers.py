@@ -6,11 +6,42 @@ timeout long before the adapter exits and its physical slot can be reused.
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Literal
 
-from .protocol import JSON
+from .protocol import JSON, Proposal
 
 type _Result = tuple[str, JSON]
+
+
+@dataclass(frozen=True, slots=True)
+class ProposalReady:
+    revision: int
+    source: str
+    frame: Proposal
+    kind = "proposal"
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerTimeout:
+    """The deadline elapsed. The adapter may still be running."""
+
+    revision: int
+    source: str
+    kind = "timeout"
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerExit:
+    """The task has exited, even if its outcome is itself a timeout."""
+
+    revision: int
+    source: str
+    kind: str
+    value: JSON
+
+
+type WorkerNotice = ProposalReady | WorkerTimeout | WorkerExit
 
 
 class Workers:
@@ -47,7 +78,7 @@ class Workers:
         revision: int,
         deadline: float,
         run: Callable[[], Awaitable[_Result | None]],
-        post: Callable[[str, int, str, JSON], None],
+        post: Callable[[WorkerNotice], None],
     ) -> None:
         loop = asyncio.get_running_loop()
 
@@ -63,7 +94,7 @@ class Workers:
         def expire():
             if not task.done() and source in self._running:
                 # Cleanup can block, raise, or even swallow cancellation.
-                post("timeout", revision, source, None)
+                post(WorkerTimeout(revision, source))
                 task.cancel()
 
         def ended(task):
@@ -74,7 +105,7 @@ class Workers:
                 outcome = "timeout" if isinstance(error, TimeoutError) else "failed"
                 value = None
             if source in self._running:
-                post(f"{kind}.{outcome}", revision, source, value)
+                post(WorkerExit(revision, source, f"{kind}.{outcome}", value))
 
         if kind == "inference":
             self._inference = source
@@ -83,11 +114,12 @@ class Workers:
         timer = loop.call_at(deadline, expire)
         task.add_done_callback(ended)
 
-    def accept(self, kind: str, source: str) -> bool:
+    def accept(self, notice: WorkerNotice) -> bool:
         """Ignore detached or duplicate messages. Only exit releases a slot."""
+        source = notice.source
         if source not in self._running:
             return False
-        if kind not in ("proposal", "timeout"):
+        if isinstance(notice, WorkerExit):
             del self._running[source]
             if source == self._inference:
                 self._inference = None
