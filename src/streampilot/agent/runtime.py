@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -533,11 +533,10 @@ class AgentRuntime:
 
     async def run(self, message: str, *, timeout: float = 60) -> Result:
         """Run once. Park only with a live source and a finite wall deadline."""
-        self._begin(message, timeout)
-        return await self._serve()
+        return await self._prepare(message, timeout)
 
-    def _begin(self, message: str, timeout: float) -> None:
-        # Session.start must accept controls before the first event loop tick.
+    def _prepare(self, message: str, timeout: float) -> Coroutine[None, None, Result]:
+        # Arm controls and claim the permit before a Session can be returned.
         if self._loop is not None:
             raise RuntimeError("create a new AgentRuntime for a new run")
         if not valid_timeout(timeout):
@@ -551,6 +550,7 @@ class AgentRuntime:
             )
         self._history.edit(message, replace=True)
         self._user("user.message")
+        return self._serve()
 
     async def _serve(self) -> Result:
         try:
@@ -566,3 +566,11 @@ class AgentRuntime:
         finally:
             self._events.close()
             await self._workers.aclose()
+
+
+def _start_session_task(
+    runtime: AgentRuntime, message: str, timeout: float
+) -> asyncio.Task[Result]:
+    # Only Session owns the task. Cancelling it before its first tick would
+    # bypass cleanup, so callers cancel through the session's controls.
+    return asyncio.create_task(runtime._prepare(message, timeout))

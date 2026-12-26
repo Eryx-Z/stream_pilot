@@ -121,7 +121,9 @@ async def test_start_allows_immediate_cancellation(task_factory):
     assert not calls
 
 
-async def test_start_is_immediately_controllable_and_sessions_are_independent():
+async def test_start_is_immediately_controllable_and_sessions_are_independent(
+    task_factory,
+):
     received = []
 
     async def chat(messages):
@@ -192,7 +194,7 @@ async def test_clarification_is_correlated_and_revision_removes_all_old_context(
     assert d == [{"goal": "new"}]
 
 
-async def test_session_scope_joins_stream_when_consumer_exits_early():
+async def test_session_scope_joins_stream_when_consumer_exits_early(task_factory):
     opened, closed = asyncio.Event(), asyncio.Event()
 
     async def chat(messages):

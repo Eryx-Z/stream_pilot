@@ -17,6 +17,7 @@ from streampilot.agent import (
     Limits,
     NativeProtocol,
     ReadTool,
+    Session,
     Text,
     ToolCall,
     WriteTool,
@@ -83,6 +84,20 @@ def test_write_rejects_async_callable_objects_before_permit_claim(app, field):
 async def test_large_finite_write_timeout_can_be_converted_to_nanoseconds(app):
     result = await agent(app).run("go", timeout=1e300)
     assert result.text == "ok" and len(app.service.deliveries()) == 1
+
+
+async def test_immediate_session_cancel_closes_trace_and_withdraws_permit(
+    app, task_factory
+):
+    session = Session(agent(app), "go", timeout=2)
+    session.cancel()
+    async with asyncio.timeout(2):
+        result = await session.result()
+        events = [event async for event in session.events()]
+    assert result.reason == "CANCELLED" and result.write is None
+    assert tuple(events) == result.events and events[-1].kind == "run.cancelled"
+    assert ledger(app)["status"] == "STOPPED" and not app.service.deliveries()
+    replay_trace(dump_trace(result))
 
 
 async def test_handoff_rejects_reentrant_control_until_delivery_returns(

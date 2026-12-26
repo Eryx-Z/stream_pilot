@@ -21,7 +21,7 @@ from .protocol import (
     SessionModel,
     Turn,
 )
-from .runtime import AgentRuntime
+from .runtime import AgentRuntime, _start_session_task
 from .writes import WriteTool, validate_write
 
 __all__ = ["Agent", "Chat", "Session"]
@@ -88,8 +88,7 @@ class Session:
 
     def __init__(self, runtime: AgentRuntime, message: str, timeout: float):
         self._runtime = runtime
-        runtime._begin(message, timeout)
-        self._task = asyncio.create_task(runtime._serve())
+        self._task = _start_session_task(runtime, message, timeout)
 
     def revise(self, message: str) -> int:
         """Replace the entire goal. History restarts with this message."""
