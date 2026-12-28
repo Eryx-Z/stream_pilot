@@ -1,0 +1,17 @@
+{
+  "id": "response-identity",
+  "prompt": "decode_responses() can dispatch a tool when stream events disagree on its identity. A response.function_call_arguments.done event may include name and call_id. If present, they must agree with the other events for that output slot. Likewise an item_id and an embedded item.id must agree when supplied together. Raise ValueError before dispatch for these mismatches. Preserve valid streams with optional fields omitted and emit a completed function call exactly once.",
+  "before": "750a69bf75065bb9632dde853b9f01262b953717",
+  "after": "771059f6b90a189842b984cd7694bc7a5951ab37",
+  "files": {
+    "streampilot/agent/responses.py": "src/streampilot/agent/responses.py",
+    "streampilot/agent/protocol.py": "src/streampilot/agent/protocol.py",
+    "streampilot/agent/_callbacks.py": "src/streampilot/agent/_callbacks.py",
+    "streampilot/_json.py": "src/streampilot/_json.py"
+  },
+  "writable": [
+    "streampilot/agent/responses.py"
+  ],
+  "tests": "import unittest\nfrom streampilot.agent.protocol import ToolCall\nfrom streampilot.agent.responses import decode_responses\n\n\nasync def sequence(extra=None, added_id='i1', with_added=True):\n    call = dict(type='function_call', id='i1', call_id='q1',\n                name='load', arguments='{\"key\":42}')\n    if with_added:\n        yield dict(type='response.output_item.added', output_index=0,\n                   item_id='i1', item=call | dict(arguments='', id=added_id))\n    yield dict(type='response.function_call_arguments.done', output_index=0,\n               arguments=call['arguments'], **(extra or {}))\n    yield dict(type='response.output_item.done', output_index=0, item=call)\n    yield dict(type='response.completed', response=dict(status='completed', output=[call]))\n\n\nclass Identity(unittest.IsolatedAsyncioTestCase):\n    async def test_consistent_and_optional(self):\n        for extra in ({}, {'name': 'load'}, {'call_id': 'q1'}, {'name': 'load', 'call_id': 'q1'}):\n            proposals = [p async for p in decode_responses(sequence(extra))]\n            self.assertEqual(proposals, [ToolCall('load', {'key': 42})])\n\n    async def test_arguments_conflict(self):\n        for extra in ({'call_id': 'q2'}, {'name': 'delete'}, {'call_id': ''}):\n            for with_added in (True, False):\n                with self.subTest(extra=extra, with_added=with_added):\n                    with self.assertRaises(ValueError):\n                        await anext(decode_responses(sequence(extra, with_added=with_added)))\n\n    async def test_added_output_conflict(self):\n        with self.assertRaises(ValueError):\n            await anext(decode_responses(sequence(added_id='different')))\n",
+  "origin": "Responses identity validation portion of 771059f. Tests use the event stream decoder and require changing only responses.py."
+}

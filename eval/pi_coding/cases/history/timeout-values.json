@@ -1,0 +1,14 @@
+{
+  "id": "timeout-values",
+  "prompt": "Limits accepts True as a timeout, and other malformed timeouts leak TypeError or OverflowError. Both timeout fields should accept only positive finite built-in integers and floats no larger than the largest finite float. Reject every other value with ValueError. Keep the existing request and tool count rules and default settings.",
+  "before": "2cc69ffa12ef862a0ce6e3991f96bc5536e34901",
+  "after": "750a69bf75065bb9632dde853b9f01262b953717",
+  "files": {
+    "streampilot/execution/limits.py": "src/streampilot/execution/limits.py"
+  },
+  "writable": [
+    "streampilot/execution/limits.py"
+  ],
+  "tests": "import sys\nimport unittest\nfrom decimal import Decimal\nfrom streampilot.execution.limits import Limits\n\n\nclass TimeoutValues(unittest.TestCase):\n    def test_invalid_timeouts(self):\n        bad = [True, False, None, 0, -0.5, '2', Decimal('1'), float('nan'),\n               float('inf'), -float('inf'), int(sys.float_info.max) + 1, 10**400]\n        for field in ('model_timeout_s', 'read_timeout_s'):\n            for value in bad:\n                with self.subTest(field=field, value=value):\n                    with self.assertRaises(ValueError):\n                        Limits(**{field: value})\n\n    def test_valid_durations(self):\n        for value in (1, 0.125, 5e-324, 10**100, int(sys.float_info.max), sys.float_info.max):\n            opts = Limits(model_timeout_s=value, read_timeout_s=value)\n            self.assertEqual(opts.model_timeout_s, value)\n            self.assertEqual(opts.read_timeout_s, value)\n\n    def test_defaults_and_budgets(self):\n        self.assertEqual(Limits(), Limits(12, 40, 30, 15))\n        self.assertEqual(Limits(0, 0).max_tools, 0)\n        for field in ('max_requests', 'max_tools'):\n            for value in (False, 1.0, -1):\n                with self.assertRaises(ValueError):\n                    Limits(**{field: value})\n",
+  "origin": "StreamPilot SDK timeout validation in 750a69b. This task covers the Limits constructor only."
+}

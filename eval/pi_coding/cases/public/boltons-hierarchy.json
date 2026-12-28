@@ -1,0 +1,19 @@
+{
+  "id": "boltons-hierarchy",
+  "prompt": "Our object inspector misses instances of derived classes. gcutils.get_all(Base) should include live instances of Base and its indirect subclasses exactly once, including diamonds. With include_subtypes=False keep the exact-type behavior. The associated typeutils.get_all_subclasses must also enumerate descendants when its argument is a metaclass. Keep the existing type error for invalid inputs.",
+  "before": "2061906940c5630f459c22fb18d1165113361fa7",
+  "after": "f898d8f81aa85a3a7c3b187b5d45b329bc471a72",
+  "repo": "https://github.com/mahmoud/boltons",
+  "files": {
+    "gcutils.py": "boltons/gcutils.py",
+    "typeutils.py": "boltons/typeutils.py",
+    "upstream_test_gcutils.py": "tests/test_gcutils.py",
+    "upstream_test_typeutils.py": "tests/test_typeutils.py"
+  },
+  "writable": [
+    "gcutils.py",
+    "typeutils.py"
+  ],
+  "tests": "import unittest\nfrom gcutils import get_all\nfrom typeutils import get_all_subclasses\n\n\nclass Inspection(unittest.TestCase):\n    def test_instances(self):\n        class Root: pass\n        class Left(Root): pass\n        class Right(Root): pass\n        class Child(Left, Right): pass\n        refs = [Root(), Left(), Right(), Child(), Child()]\n        self.assertCountEqual(get_all(Root), refs)\n        self.assertCountEqual(get_all(Left), [refs[1], *refs[3:]])\n        self.assertCountEqual(get_all(Root, include_subtypes=False), refs[:1])\n        self.assertCountEqual(get_all_subclasses(Root), [Left, Right, Child])\n\n    def test_metaclasses(self):\n        class Top(type): pass\n        class Middle(Top): pass\n        class Bottom(Middle): pass\n        class Record(metaclass=Bottom): pass\n        class Schema(metaclass=Top): pass\n        self.assertCountEqual(get_all_subclasses(Top), [Middle, Bottom])\n        self.assertCountEqual(get_all(Top), [Record, Schema])\n        self.assertCountEqual(get_all(Top, False), [Schema])\n\n    def test_reject_values(self):\n        for query in (get_all, get_all_subclasses):\n            with self.subTest(query=query), self.assertRaises(TypeError):\n                query('not a type')\n",
+  "origin": "boltons gcutils and typeutils subset of the October 2026 fixes, subtype discovery and metaclasses (#560, #505)."
+}

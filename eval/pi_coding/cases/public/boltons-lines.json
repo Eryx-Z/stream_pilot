@@ -1,0 +1,16 @@
+{
+  "id": "boltons-lines",
+  "prompt": "Reading a JSONL log backwards can merge multiple lines into a single record if it begins with a blank line. reverse_iter_lines also crashes on io.StringIO. Preserve all empty lines, including a final empty line after a newline. Return text for text streams and for bytes with an explicit encoding, and bytes for raw binary input. Keep reading in blocks. With preseek=False, return only the lines from the prefix ending at the starting cursor. An empty stream has no lines.",
+  "before": "d885f05e98bc327230cbc95f4ac676ee73668b89",
+  "after": "e604f5a3e114d43fe72cdaf6ccc9741bbc7a56f3",
+  "repo": "https://github.com/mahmoud/boltons",
+  "files": {
+    "jsonutils.py": "boltons/jsonutils.py",
+    "upstream_test_jsonutils.py": "tests/test_jsonutils.py"
+  },
+  "writable": [
+    "jsonutils.py"
+  ],
+  "tests": "import unittest\nfrom io import BytesIO, StringIO\n\nfrom jsonutils import JSONLIterator, reverse_iter_lines\n\n\nclass ReverseLines(unittest.TestCase):\n    def test_binary(self):\n        for text in ('\\na\\nb', '\\n\\nx\\n', 'x\\n', 'a\\n\\nb', 'x', '', '\\n'):\n            for size in (1, 3, 512):\n                raw = text.encode('ascii')\n                expected = raw.split(b'\\n')[::-1] if raw else []\n                with self.subTest(text=text, size=size):\n                    self.assertEqual(list(reverse_iter_lines(BytesIO(raw), size)), expected)\n\n    def test_unicode(self):\n        text = '\\n\u732b\\nlog \u00e9\\n'\n        for stream in (StringIO(text), BytesIO(text.encode('utf8'))):\n            self.assertEqual(list(reverse_iter_lines(stream, 2, encoding='utf8')),\n                             ['', 'log \u00e9', '\u732b', ''])\n        self.assertEqual(list(reverse_iter_lines(StringIO('pen\\npage'))), ['page', 'pen'])\n\n    def test_partial(self):\n        stream = BytesIO(b'zero\\none\\ntwo')\n        stream.seek(8)\n        self.assertEqual(list(reverse_iter_lines(stream, 2, preseek=False)), [b'one', b'zero'])\n\n    def test_jsonl(self):\n        stream = StringIO('\\n{\"ok\":1}\\n\\n{\"ok\":2}\\n')\n        self.assertEqual(list(JSONLIterator(stream, reverse=True)), [{'ok': 2}, {'ok': 1}])\n",
+  "origin": "boltons jsonutils subset, blank boundaries and reverse iteration over text streams (#488, #536)."
+}

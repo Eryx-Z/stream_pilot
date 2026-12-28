@@ -1,0 +1,16 @@
+{
+  "id": "jsonl-closure",
+  "prompt": "decode() can emit an unterminated final JSONL proposal even though the input stream subsequently fails to close. A trailing line without a newline is valid only after clean exhaustion and successful optional aclose(). Newline-terminated frames must keep streaming immediately. Preserve frame limits, error propagation, chunk boundaries, and source cleanup on early consumer exit.",
+  "before": "750a69bf75065bb9632dde853b9f01262b953717",
+  "after": "771059f6b90a189842b984cd7694bc7a5951ab37",
+  "files": {
+    "streampilot/agent/protocol.py": "src/streampilot/agent/protocol.py",
+    "streampilot/agent/_callbacks.py": "src/streampilot/agent/_callbacks.py",
+    "streampilot/_json.py": "src/streampilot/_json.py"
+  },
+  "writable": [
+    "streampilot/agent/protocol.py"
+  ],
+  "tests": "import unittest\nfrom streampilot.agent.protocol import decode, Text, Finish\n\n\nclass Feed:\n    def __init__(self, chunks, fail=False):\n        self.parts = iter(chunks)\n        self.fail = fail\n        self.closed = 0\n        self.consumed = 0\n\n    def __aiter__(self):\n        return self\n\n    async def __anext__(self):\n        part = next(self.parts, None)\n        if part is None:\n            raise StopAsyncIteration\n        self.consumed += 1\n        return part\n\n    async def aclose(self):\n        self.closed += 1\n        if self.fail:\n            raise OSError('incomplete transport')\n\n\nclass JSONLClosure(unittest.IsolatedAsyncioTestCase):\n    async def test_close_failure_hides_only_unterminated_proposal(self):\n        feed = Feed(['{\"type\":\"TEXT\",\"text\":\"ok\"}\\n{\"type\":', '\"FINISH\"}'], fail=True)\n        out = decode(feed)\n        self.assertEqual(await anext(out), Text('ok'))\n        self.assertEqual(feed.consumed, 1)\n        emitted = []\n        with self.assertRaises(OSError):\n            async for proposal in out:\n                emitted.append(proposal)\n        self.assertEqual(emitted, [])\n        self.assertEqual(feed.closed, 1)\n\n    async def test_clean_close_precedes_trailing_delivery(self):\n        feed = Feed([' \\n{\"type\":\"FIN', 'ISH\"}'])\n        out = decode(feed)\n        self.assertEqual(await anext(out), Finish())\n        self.assertEqual(feed.closed, 1)\n        self.assertEqual([x async for x in out], [])\n        self.assertEqual(feed.closed, 1)\n\n    async def test_early_exit(self):\n        feed = Feed(['{\"type\":\"FINISH\"}\\n', 'bad'])\n        out = decode(feed)\n        self.assertEqual(await anext(out), Finish())\n        self.assertEqual(feed.closed, 0)\n        await out.aclose()\n        self.assertEqual((feed.consumed, feed.closed), (1, 1))\n\n    async def test_limit_across_chunks(self):\n        feed = Feed(['{\"type\":', '\"FINISH\"}'])\n        with self.assertRaises(ValueError):\n            await anext(decode(feed, max_chars=16))\n        self.assertEqual(feed.closed, 1)\n",
+  "origin": "JSONL decoder portion of 771059f. The separate Responses task is based on the same parent revision."
+}

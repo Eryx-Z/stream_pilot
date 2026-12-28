@@ -1,0 +1,16 @@
+{
+  "id": "boltons-bits",
+  "prompt": "Bits can end up with a negative width when constructed from zero or when shifting right past the end. Reject explicit negative lengths with ValueError. Shifting every bit away (or further) should produce the same empty bit string as Bits(''). Preserve normal fixed-width operations, including leading zeroes, and the error on negative shifts.",
+  "before": "f387b64c4b7c4267ea94bcfcd229923ab2f598ea",
+  "after": "59bd0fbc60352f5fe1ca96b758f363fb67729a66",
+  "repo": "https://github.com/mahmoud/boltons",
+  "files": {
+    "mathutils.py": "boltons/mathutils.py",
+    "upstream_test_mathutils.py": "tests/test_mathutils.py"
+  },
+  "writable": [
+    "mathutils.py"
+  ],
+  "tests": "import unittest\nfrom mathutils import Bits\n\n\nclass BitWidth(unittest.TestCase):\n    def test_bad_width(self):\n        for size in (-1, -3, -17):\n            with self.subTest(size=size), self.assertRaises(ValueError):\n                Bits(0, size)\n        with self.assertRaises(ValueError):\n            Bits(4, 2)\n\n    def test_exhausted(self):\n        for text in ('', '0', '0001', '101001'):\n            for extra in (0, 1, 15):\n                with self.subTest(text=text, extra=extra):\n                    value = Bits(text) >> (len(text) + extra)\n                    self.assertEqual(value, Bits(''))\n                    self.assertEqual(len(value), 0)\n                    self.assertEqual(value.as_bytes(), b'')\n\n    def test_unchanged(self):\n        n = Bits('00110')\n        self.assertEqual((n >> 2).as_bin(), '001')\n        self.assertEqual((n << 2).as_bin(), '0011000')\n        self.assertEqual(n >> 0, n)\n        self.assertEqual(len(Bits(0, 0)), 0)\n        with self.assertRaises(ValueError):\n            n >> -1\n",
+  "origin": "boltons mathutils, negative width and overshifts (#604, #495)."
+}

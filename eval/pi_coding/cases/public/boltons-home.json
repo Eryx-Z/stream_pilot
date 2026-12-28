@@ -1,0 +1,16 @@
+{
+  "id": "boltons-home",
+  "prompt": "On POSIX, shrinkuser fails to abbreviate descendants when the home directory is / or is reported with extra trailing separators. Handle those home paths, exact home matches and a custom replacement such as $HOME. Continue to normalize inputs and leave sibling directories that merely share a prefix alone.",
+  "before": "2ecf547be07e4458fa6b22129d208402392317c9",
+  "after": "922e7b2bfae226efa569b4441abbe7a0fb3d47de",
+  "repo": "https://github.com/mahmoud/boltons",
+  "files": {
+    "pathutils.py": "boltons/pathutils.py",
+    "upstream_test_pathutils.py": "tests/test_pathutils.py"
+  },
+  "writable": [
+    "pathutils.py"
+  ],
+  "tests": "import unittest\nfrom unittest.mock import patch\n\nfrom pathutils import shrinkuser\n\n\nclass HomePaths(unittest.TestCase):\n    def test_root(self):\n        with patch('pathutils.expanduser', return_value='/'):\n            self.assertEqual(shrinkuser('/'), '~')\n            self.assertEqual(shrinkuser('/etc/init.d/worker'), '~/etc/init.d/worker')\n            self.assertEqual(shrinkuser('/opt/../var/log', '$HOME'), '$HOME/var/log')\n            self.assertEqual(shrinkuser('project/main.py'), 'project/main.py')\n\n    def test_trailing(self):\n        with patch('pathutils.expanduser', return_value='/srv/developer//'):\n            self.assertEqual(shrinkuser('/srv/developer/', 'mine'), 'mine')\n            self.assertEqual(shrinkuser('/srv/developer/./a/b'), '~/a/b')\n            self.assertEqual(shrinkuser('/srv/developer2/doc'), '/srv/developer2/doc')\n\n    def test_boundaries(self):\n        with patch('pathutils.expanduser', return_value='/users/ab'):\n            self.assertEqual(shrinkuser('/users/ab/tmp'), '~/tmp')\n            self.assertEqual(shrinkuser('/users/ab/../abc'), '/users/abc')\n            self.assertEqual(shrinkuser('/users/ab'), '~')\n",
+  "origin": "boltons pathutils subset of the October 2026 fixes, root home handling."
+}

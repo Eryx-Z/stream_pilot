@@ -1,0 +1,14 @@
+{
+  "id": "conditional-write",
+  "prompt": "LocalService applies a conditional update even when the expected before-image contains the number 1 and the resource contains true. A matching etag alone is insufficient. Require matching JSON values under the same canonical representation the commit ledger uses, including nested values and number representations. Mismatches must record CONFLICT without a commit or resource change. Preserve idempotent retries and key-order independence.",
+  "before": "c54f86fa7963e0e09b6378061d0bc5f9df356896",
+  "after": "de1579681b654d6992057b214654267be84a8d76",
+  "files": {
+    "streampilot/execution/operations.py": "src/streampilot/execution/operations.py"
+  },
+  "writable": [
+    "streampilot/execution/operations.py"
+  ],
+  "tests": "import unittest\nfrom streampilot.execution.operations import LocalService\n\n\ndef request(before, attempt='a', etag='1'):\n    return dict(operation_id='op', attempt_id=attempt, operation=dict(\n        target='draft', operation_id='op', idempotent=True,\n        expected_etag=etag, before=before, body={'ok': True}))\n\n\nclass CompareAndSet(unittest.TestCase):\n    def rejected(self, value, before, etag='1'):\n        with LocalService(':memory:') as service:\n            service.seed('draft', value)\n            initial = service.read('draft')\n            service.send(request(before, etag=etag))\n            self.assertEqual(service.deliveries()[0]['state'], 'CONFLICT')\n            self.assertEqual(service.commits(), [])\n            self.assertEqual(service.read('draft'), initial)\n            self.assertEqual(service.lookup('op')['state'], 'ABSENT')\n\n    def test_distinct_json_representations(self):\n        for actual, expected in [(True, 1), (0, False), (2, 2.0),\n                                 ({'a': [0, {'x': True}]}, {'a': [0, {'x': 1}]})]:\n            with self.subTest(actual=actual, expected=expected):\n                self.rejected(actual, expected)\n\n    def test_stale_etag(self):\n        self.rejected('old', 'old', etag='2')\n\n    def test_reordered_keys_and_retry(self):\n        with LocalService(':memory:') as service:\n            service.seed('draft', {'outer': {'z': 4, 'a': False}})\n            for attempt in ('first', 'repeat'):\n                service.send(request({'outer': {'a': False, 'z': 4}}, attempt))\n            self.assertEqual([x['state'] for x in service.deliveries()],\n                             ['APPLIED', 'DUPLICATE'])\n            self.assertEqual(len(service.commits()), 1)\n            self.assertEqual(service.read('draft')['etag'], '2')\n            self.assertEqual(service.read('draft')['value'], {'ok': True})\n",
+  "origin": "StreamPilot local service comparison in de15796, exercised through the public in-memory SQLite service."
+}

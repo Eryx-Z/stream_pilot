@@ -1,0 +1,16 @@
+{
+  "id": "boltons-names",
+  "prompt": "Code generating schemas with namedtuple and namedlist sometimes gets IndexError instead of a normal validation error for an empty name. Both factories should raise ValueError for an empty type name or an empty field name. With rename=True an empty field should still be automatically renamed by position, but an empty type name remains invalid. Preserve valid declarations and other name checks.",
+  "before": "9decba3e5736f61180eec274420ced0e572e30e6",
+  "after": "970051b66474ac37383c5d990c169c794e20eb88",
+  "repo": "https://github.com/mahmoud/boltons",
+  "files": {
+    "namedutils.py": "boltons/namedutils.py",
+    "upstream_test_namedutils.py": "tests/test_namedutils.py"
+  },
+  "writable": [
+    "namedutils.py"
+  ],
+  "tests": "import unittest\nfrom namedutils import namedlist, namedtuple\n\n\nclass SchemaNames(unittest.TestCase):\n    def test_reject(self):\n        for factory in (namedlist, namedtuple):\n            for typename, fields, rename in (\n                    ('', ['amount'], True), ('', ['value'], False),\n                    ('Row', ['code', ''], False), ('Row', ['', 'text'], False),\n                    ('Row', ['class'], False), ('Row', ['key', 'key'], False)):\n                with self.subTest(factory=factory, args=(typename, fields, rename)):\n                    with self.assertRaises(ValueError):\n                        factory(typename, fields, rename=rename)\n\n    def test_rename(self):\n        for factory in (namedlist, namedtuple):\n            row = factory('Item', ['name', '', ''], rename=True)('desk', 19, 3)\n            self.assertEqual((row.name, row._1, row._2), ('desk', 19, 3))\n\n    def test_valid(self):\n        for factory in (namedlist, namedtuple):\n            row = factory('Car', 'year, seats')(2011, 7)\n            self.assertEqual((row.year, row.seats), (2011, 7))\n",
+  "origin": "boltons namedutils, consistent validation of empty field and type names (#462)."
+}

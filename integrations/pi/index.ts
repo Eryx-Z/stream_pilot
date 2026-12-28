@@ -19,6 +19,8 @@ export interface ReadPolicy {
   tools: readonly Tool[];
   /** Opt in to read prefixes in catalogs that also contain native, unregistered tools. */
   mixed?: boolean;
+  /** Opt in to replacing a mixed catalog's snapshot on delivery of Pi's turn_end. */
+  turnScoped?: boolean;
   version: () => string;
   allow: (tool: Tool, validatedArgs: unknown) => boolean;
 }
@@ -49,7 +51,9 @@ function fallbackReason({ config, context, reads }: PiOptions): string | undefin
   if (
     !tools.length ||
     !tools.some((t) => reads?.tools.includes(t)) ||
-    tools.some((t) => (!reads?.mixed && !reads?.tools.includes(t)) || t.prepareArguments) ||
+    // Only prefix reads bypass Pi's normal argument preparation. Native edits
+    // behind the barrier keep their original compatibility shim and validation.
+    tools.some((t) => (reads?.tools.includes(t) ? t.prepareArguments : !reads?.mixed)) ||
     new Set(tools.map((t) => t.name)).size !== tools.length
   )
     return "untrusted-catalog";
@@ -144,6 +148,7 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
     tool,
     read: reads.tools.includes(tool),
     execute: tool.execute,
+    prepare: tool.prepareArguments,
     name: tool.name,
   }));
   const catalog = new Map(registered.map(({ tool, name }) => [name, tool]));
@@ -151,13 +156,13 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
     if (
       context.tools?.length !== registered.length ||
       registered.some(
-        ({ tool, execute, name, read }, i) =>
+        ({ tool, execute, prepare, name, read }, i) =>
           context.tools?.[i] !== tool ||
           read !== reads.tools.includes(tool) ||
           tool.name !== name ||
           tool.execute !== execute ||
           tool.executionMode === "sequential" ||
-          tool.prepareArguments,
+          tool.prepareArguments !== prepare,
       )
     )
       throw new Error("Pi tool catalog changed");
@@ -228,6 +233,12 @@ async function execute(options: PiOptions, resident?: Scheduler): Promise<PiRun>
         event.message.role === "toolResult"
       )
         confirm(entries.get(event.message.toolCallId));
+      if (event.type === "turn_end" && reads.mixed && reads.turnScoped) {
+        // All receipts have been delivered. A mixed-tool host may publish its
+        // writes as a new snapshot in turn_end, before the next request.
+        entries.forEach(confirm);
+        entries.clear();
+      }
       await emit(event);
       if (!batch) return;
       if (event.type === "message_update") {

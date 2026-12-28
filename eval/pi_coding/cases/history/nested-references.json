@@ -1,0 +1,16 @@
+{
+  "id": "nested-references",
+  "prompt": "References.bind sometimes drops one of the allowed $ref destinations when several read steps use the same tool. Disjoint selectors can target a whole object or a field inside that object, at arbitrary depth. In the proposal schema every declared destination must allow exactly its literal schema or the existing $ref marker, independent of declaration and hash order. Keep unrelated fields and unknown paths unchanged.",
+  "before": "c57c4c875249124d50652407eb76bd64fd620e5a",
+  "after": "b23128b7ef60afd4ca97758bc13bfa6c66a00103",
+  "files": {
+    "streampilot/reads/_references.py": "src/streampilot/reads/_references.py",
+    "streampilot/agent/protocol.py": "src/streampilot/agent/protocol.py",
+    "streampilot/_json.py": "src/streampilot/_json.py"
+  },
+  "writable": [
+    "streampilot/reads/_references.py"
+  ],
+  "tests": "import unittest\nfrom types import SimpleNamespace\nfrom streampilot.reads._references import References\n\n\nclass Catalog:\n    def bind(self, model, tools, **kwargs):\n        self.schema = tools[0]['parameters']\n\n\ndef bind(tool, paths):\n    steps = {'source': SimpleNamespace(into=None)}\n    for index, path in enumerate(paths):\n        steps[str(index)] = SimpleNamespace(\n            into=path, tool=tool, match={'mode': str(index)}, after='source')\n    params = {'properties': {\n        'id': {'type': 'integer'},\n        'data': {'properties': {'items': {'properties': {'label': {'type': 'string'}}}}}\n    }}\n    catalog = Catalog()\n    References(catalog, steps).bind(None, [{'name': tool, 'parameters': params}],\n                                   instructions='', reuse=None, write=None)\n    return catalog.schema['properties']\n\n\nclass SharedSchema(unittest.TestCase):\n    def literal(self, field):\n        self.assertEqual(len(field['anyOf']), 2)\n        literal, marker = field['anyOf']\n        self.assertEqual(marker, {'type': 'object', 'properties': {'$ref': {'type': 'string'}},\n                                  'required': ['$ref'], 'additionalProperties': False})\n        return literal\n\n    def test_shared_destinations(self):\n        paths = [('data',), ('data', 'items'), ('data', 'items', 'label'), ('data',)]\n        # Vary tool names as well as declaration order to exercise different set orders.\n        for i in range(32):\n            fields = bind(f'load{i}', paths if i % 2 else reversed(paths))\n            data = self.literal(fields['data'])\n            items = self.literal(data['properties']['items'])\n            label = self.literal(items['properties']['label'])\n            self.assertEqual(label, {'type': 'string'})\n            self.assertEqual(fields['id'], {'type': 'integer'})\n\n    def test_nested_only(self):\n        fields = bind('read', [('data', 'items'), ('missing', 'name')])\n        self.assertEqual(set(fields), {'id', 'data'})\n        self.assertNotIn('anyOf', fields['data'])\n        items = self.literal(fields['data']['properties']['items'])\n        self.assertEqual(items, {'properties': {'label': {'type': 'string'}}})\n",
+  "origin": "Shared parameter schemas from b23128b. Tests exercise binding directly with lightweight step records and a detached proposal catalog."
+}

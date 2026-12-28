@@ -1,0 +1,16 @@
+{
+  "id": "boltons-slices",
+  "prompt": "BarrelList slicing disagrees with list when the step is negative or a bound lies beyond either end of the sequence. Make both slice access and iter_slice follow Python list slicing for omitted bounds, clipping, and step direction, including across internal list boundaries. Slicing must still produce a BarrelList and a zero step must raise ValueError.",
+  "before": "967864f89791509f9eb36b22b4579d36b72a6df2",
+  "after": "448b1db11afdde8edaf7c2c280a5b38f0d8672a7",
+  "repo": "https://github.com/mahmoud/boltons",
+  "files": {
+    "listutils.py": "boltons/listutils.py",
+    "upstream_test_listutils.py": "tests/test_listutils.py"
+  },
+  "writable": [
+    "listutils.py"
+  ],
+  "tests": "import unittest\nfrom listutils import BarrelList\n\n\nclass Slicing(unittest.TestCase):\n    def test_bounds(self):\n        for n in (0, 1, 12):\n            values = list(range(n))\n            seq = BarrelList(values)\n            for args in ((None, None, -1), (-50, 7, None), (6, -99, -2),\n                         (100, -11, -3), (-3, None, -1), (6, 8, -1),\n                         (-2, -8, 1), (1, 99, 2), (None, -1, None)):\n                with self.subTest(n=n, args=args):\n                    selection = slice(*args)\n                    self.assertIsInstance(seq[selection], BarrelList)\n                    self.assertEqual(list(seq[selection]), values[selection])\n                    self.assertEqual(list(seq.iter_slice(*args)), values[selection])\n\n    def test_across_barrels(self):\n        seq = BarrelList()\n        seq.lists = [[3, 5], [7, 11, 13], [17]]\n        self.assertEqual(list(seq[::-2]), [17, 11, 5])\n        self.assertEqual(list(seq[4:0:-1]), [13, 11, 7, 5])\n        self.assertEqual(list(seq), [3, 5, 7, 11, 13, 17])\n\n    def test_invalid_step(self):\n        with self.assertRaises(ValueError):\n            BarrelList(range(5))[::0]\n",
+  "origin": "boltons listutils, normalization of reverse steps and out-of-range slice bounds."
+}
