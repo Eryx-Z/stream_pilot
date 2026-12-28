@@ -184,6 +184,23 @@ def saving(diffs):
     }
 
 
+def switch_changes(group):
+    """Within-task percentage point change. One call offers no next-action choice."""
+    return {
+        i: 100
+        * (y["switches"] / y["opportunities"] - x["switches"] / x["opportunities"])
+        for i, (x, y) in group.items()
+        if x["opportunities"] and y["opportunities"]
+    }
+
+
+def points(values):
+    if not values:
+        return {"n": 0}
+    estimates = saving(values)
+    return {"n": len(values), "mean_pp": estimates.pop("mean_saved"), **estimates}
+
+
 def totals(rows):
     out = {k: sum(r[k] for r in rows) for k in (*BINARY, *COUNTS)}
     seconds = [r["elapsed"] for r in rows]
@@ -231,6 +248,7 @@ def summary(path):
         pairs = list(group.values())
         result[str(d)] = {
             "all": compare(pairs),
+            "switch_change_pp": points(list(switch_changes(group).values())),
             "both_pass": compare(
                 [(a, b) for a, b in pairs if a["acc_final"] and b["acc_final"]],
                 brief=True,
@@ -245,6 +263,10 @@ def summary(path):
             ),
         }
     if len(groups) == 2:
+        delayed, instant = switch_changes(groups[1]), switch_changes(groups[0])
+        result["switch_interaction_pp"] = points(
+            [delayed[i] - instant[i] for i in sorted(delayed.keys() & instant.keys())]
+        )
         common = sorted(groups[1].keys() & groups[0].keys())
         for k in ("calls", "repeats", "turns"):
             changes = []

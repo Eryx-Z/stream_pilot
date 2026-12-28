@@ -2,6 +2,8 @@
 
 可以固定延迟，比较同一模型使用上游提示和使用 StreamPilot 调度时的表现。也可以固定策略，观察工具晚一轮返回的影响。两种策略共用 [AsyncTool 固定版本](https://github.com/StoKou/repo-asynctool/tree/0177f26aa05a6a2c887d4e68382b235ca97ddce0) 的任务、工具列表、模拟执行器、延迟机制和评分器。
 
+**以原生 Pi 为基线**时，见 [48 题即时与延迟对照](../reports/pi-asynctool-20261228/README.md)和[复现步骤](../reports/pi-asynctool-20261228/reproduce.md)。两组均由 Pi 管理函数调用和历史。Python 运行模拟器和评分器，实验组额外启用 v3 的调度提示和重复提交检查。工具按有效调用次数推进时钟，适合测回执在途时的决策。要测真实等待时间能否与生成重叠，另看 [Pi 慢读取实验](../reports/pi-native-20261228/README.md#只读任务的受控对照)。
+
 ## 准备和离线对照
 
 在项目根目录执行。准备命令下载固定源码，用独立的 Python 3.12 环境安装上游锁定的依赖，生成 `runs/benchmarks/files-10.json`。默认子集含 5 个双任务样本和 5 个三任务样本，共 25 个文件系统子任务。每次运行使用新目录。

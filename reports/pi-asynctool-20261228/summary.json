@@ -1,0 +1,411 @@
+{
+  "0": {
+    "all": {
+      "n": 48,
+      "baseline": {
+        "acc_final": 21,
+        "false_finish": 22,
+        "finished_pass": 21,
+        "finish": 43,
+        "invalid_finish": 0,
+        "invalid": 5,
+        "coerced": 0,
+        "subtask_count": 127,
+        "subtasks_passed": 86,
+        "turns": 379,
+        "calls": 331,
+        "returned": 331,
+        "repeats": 8,
+        "rep_writes": 0,
+        "blocked": 0,
+        "switches": 74,
+        "opportunities": 284,
+        "input_tokens": 906952,
+        "output_tokens": 19630,
+        "tokens": 926582,
+        "switch_rate": 0.2605633802816901,
+        "mean": 64.06511303262414,
+        "p50": 60.791202886000974,
+        "stops": {
+          "all_completed": 43,
+          "invalid_action": 5
+        }
+      },
+      "streampilot": {
+        "acc_final": 24,
+        "false_finish": 19,
+        "finished_pass": 24,
+        "finish": 43,
+        "invalid_finish": 0,
+        "invalid": 5,
+        "coerced": 0,
+        "subtask_count": 127,
+        "subtasks_passed": 91,
+        "turns": 373,
+        "calls": 325,
+        "returned": 325,
+        "repeats": 8,
+        "rep_writes": 0,
+        "blocked": 0,
+        "switches": 160,
+        "opportunities": 277,
+        "input_tokens": 938837,
+        "output_tokens": 19362,
+        "tokens": 958199,
+        "switch_rate": 0.5776173285198556,
+        "mean": 58.98925458322992,
+        "p50": 54.899553465496865,
+        "stops": {
+          "all_completed": 43,
+          "invalid_action": 5
+        }
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 4,
+          "only_baseline": 1,
+          "delta_pp": 6.25,
+          "p": 0.375,
+          "both": 20,
+          "neither": 23
+        },
+        "false_finish": {
+          "only_pilot": 1,
+          "only_baseline": 4,
+          "delta_pp": -6.25,
+          "p": 0.375,
+          "both": 18,
+          "neither": 25
+        },
+        "finished_pass": {
+          "only_pilot": 4,
+          "only_baseline": 1,
+          "delta_pp": 6.25,
+          "p": 0.375,
+          "both": 20,
+          "neither": 23
+        }
+      },
+      "paired": {
+        "elapsed": {
+          "mean_saved": 5.075858449394218,
+          "lower": -0.7057981006482805,
+          "upper": 11.089564058352456
+        },
+        "calls": {
+          "mean_saved": 0.125,
+          "lower": -0.4583333333333333,
+          "upper": 0.7083333333333334
+        },
+        "repeats": {
+          "mean_saved": 0.0,
+          "lower": -0.0625,
+          "upper": 0.0625
+        },
+        "turns": {
+          "mean_saved": 0.125,
+          "lower": -0.4583333333333333,
+          "upper": 0.7083333333333334
+        }
+      }
+    },
+    "switch_change_pp": {
+      "n": 46,
+      "mean_pp": 28.382034632034635,
+      "lower": 19.791235334713598,
+      "upper": 37.304096869314264
+    },
+    "both_pass": {
+      "n": 20,
+      "baseline": {
+        "acc_final": 20,
+        "false_finish": 0,
+        "finished_pass": 20,
+        "calls": 128,
+        "repeats": 3,
+        "rep_writes": 0,
+        "tokens": 329516,
+        "mean": 58.255661539948775,
+        "p50": 60.73796466699423
+      },
+      "streampilot": {
+        "acc_final": 20,
+        "false_finish": 0,
+        "finished_pass": 20,
+        "calls": 130,
+        "repeats": 4,
+        "rep_writes": 0,
+        "tokens": 356424,
+        "mean": 56.286203074450896,
+        "p50": 56.83061688450107
+      }
+    },
+    "both_finished": {
+      "n": 42,
+      "baseline": {
+        "acc_final": 21,
+        "false_finish": 21,
+        "finished_pass": 21,
+        "calls": 305,
+        "repeats": 7,
+        "rep_writes": 0,
+        "tokens": 852132,
+        "mean": 66.62863760618936,
+        "p50": 62.93621700099902
+      },
+      "streampilot": {
+        "acc_final": 23,
+        "false_finish": 19,
+        "finished_pass": 23,
+        "calls": 299,
+        "repeats": 8,
+        "rep_writes": 0,
+        "tokens": 882429,
+        "mean": 61.27245926500092,
+        "p50": 57.38738772000215
+      }
+    },
+    "reference_clean": {
+      "n": 38,
+      "baseline": {
+        "acc_final": 21,
+        "false_finish": 16,
+        "finished_pass": 21,
+        "calls": 267,
+        "repeats": 7,
+        "rep_writes": 0,
+        "tokens": 758976,
+        "mean": 65.04659134539313,
+        "p50": 62.93621700099902
+      },
+      "streampilot": {
+        "acc_final": 24,
+        "false_finish": 14,
+        "finished_pass": 24,
+        "calls": 279,
+        "repeats": 8,
+        "rep_writes": 0,
+        "tokens": 835382,
+        "mean": 63.770842362369876,
+        "p50": 59.98201733050519
+      }
+    }
+  },
+  "1": {
+    "all": {
+      "n": 48,
+      "baseline": {
+        "acc_final": 14,
+        "false_finish": 27,
+        "finished_pass": 14,
+        "finish": 41,
+        "invalid_finish": 0,
+        "invalid": 6,
+        "coerced": 1,
+        "subtask_count": 127,
+        "subtasks_passed": 75,
+        "turns": 422,
+        "calls": 375,
+        "returned": 327,
+        "repeats": 42,
+        "rep_writes": 8,
+        "blocked": 0,
+        "switches": 154,
+        "opportunities": 327,
+        "input_tokens": 1092323,
+        "output_tokens": 21932,
+        "tokens": 1114255,
+        "switch_rate": 0.4709480122324159,
+        "mean": 75.1033515796668,
+        "p50": 68.4325324570018,
+        "stops": {
+          "all_completed": 41,
+          "invalid_action": 6,
+          "turn_limit": 1
+        }
+      },
+      "streampilot": {
+        "acc_final": 17,
+        "false_finish": 25,
+        "finished_pass": 17,
+        "finish": 42,
+        "invalid_finish": 0,
+        "invalid": 6,
+        "coerced": 2,
+        "subtask_count": 127,
+        "subtasks_passed": 80,
+        "turns": 387,
+        "calls": 339,
+        "returned": 291,
+        "repeats": 20,
+        "rep_writes": 0,
+        "blocked": 0,
+        "switches": 245,
+        "opportunities": 291,
+        "input_tokens": 1040493,
+        "output_tokens": 19990,
+        "tokens": 1060483,
+        "switch_rate": 0.8419243986254296,
+        "mean": 66.43191559487452,
+        "p50": 62.89652925449627,
+        "stops": {
+          "all_completed": 42,
+          "invalid_action": 6
+        }
+      },
+      "binary": {
+        "acc_final": {
+          "only_pilot": 6,
+          "only_baseline": 3,
+          "delta_pp": 6.25,
+          "p": 0.5078125,
+          "both": 11,
+          "neither": 28
+        },
+        "false_finish": {
+          "only_pilot": 4,
+          "only_baseline": 6,
+          "delta_pp": -4.166666666666667,
+          "p": 0.75390625,
+          "both": 21,
+          "neither": 17
+        },
+        "finished_pass": {
+          "only_pilot": 6,
+          "only_baseline": 3,
+          "delta_pp": 6.25,
+          "p": 0.5078125,
+          "both": 11,
+          "neither": 28
+        }
+      },
+      "paired": {
+        "elapsed": {
+          "mean_saved": 8.671435984792273,
+          "lower": 1.2948512841024542,
+          "upper": 16.501309908833417
+        },
+        "calls": {
+          "mean_saved": 0.75,
+          "lower": -0.16666666666666666,
+          "upper": 1.7083333333333333
+        },
+        "repeats": {
+          "mean_saved": 0.4583333333333333,
+          "lower": -0.2916666666666667,
+          "upper": 1.2916666666666667
+        },
+        "turns": {
+          "mean_saved": 0.7291666666666666,
+          "lower": -0.1875,
+          "upper": 1.6666666666666667
+        }
+      }
+    },
+    "switch_change_pp": {
+      "n": 47,
+      "mean_pp": 33.117758128396424,
+      "lower": 24.53166927635013,
+      "upper": 41.99782014675632
+    },
+    "both_pass": {
+      "n": 11,
+      "baseline": {
+        "acc_final": 11,
+        "false_finish": 0,
+        "finished_pass": 11,
+        "calls": 78,
+        "repeats": 13,
+        "rep_writes": 3,
+        "tokens": 196452,
+        "mean": 69.58376040999957,
+        "p50": 66.83972525199351
+      },
+      "streampilot": {
+        "acc_final": 11,
+        "false_finish": 0,
+        "finished_pass": 11,
+        "calls": 66,
+        "repeats": 3,
+        "rep_writes": 0,
+        "tokens": 175049,
+        "mean": 58.293268550453256,
+        "p50": 56.4378599190095
+      }
+    },
+    "both_finished": {
+      "n": 40,
+      "baseline": {
+        "acc_final": 14,
+        "false_finish": 26,
+        "finished_pass": 14,
+        "calls": 318,
+        "repeats": 30,
+        "rep_writes": 5,
+        "tokens": 918990,
+        "mean": 76.19154373540005,
+        "p50": 75.06006778799929
+      },
+      "streampilot": {
+        "acc_final": 16,
+        "false_finish": 24,
+        "finished_pass": 16,
+        "calls": 295,
+        "repeats": 20,
+        "rep_writes": 0,
+        "tokens": 918710,
+        "mean": 69.13239951510005,
+        "p50": 64.89403968350962
+      }
+    },
+    "reference_clean": {
+      "n": 38,
+      "baseline": {
+        "acc_final": 14,
+        "false_finish": 22,
+        "finished_pass": 14,
+        "calls": 313,
+        "repeats": 40,
+        "rep_writes": 8,
+        "tokens": 947172,
+        "mean": 78.83183059197434,
+        "p50": 75.06006778799929
+      },
+      "streampilot": {
+        "acc_final": 17,
+        "false_finish": 21,
+        "finished_pass": 17,
+        "calls": 291,
+        "repeats": 19,
+        "rep_writes": 0,
+        "tokens": 928528,
+        "mean": 71.74743528776354,
+        "p50": 65.84255469000345
+      }
+    }
+  },
+  "switch_interaction_pp": {
+    "n": 46,
+    "mean_pp": 4.731037078863166,
+    "lower": -7.695824706694272,
+    "upper": 17.14881736620867
+  },
+  "calls_interaction": {
+    "n": 48,
+    "mean_saved": 0.625,
+    "lower": -0.3958333333333333,
+    "upper": 1.6458333333333333
+  },
+  "repeats_interaction": {
+    "n": 48,
+    "mean_saved": 0.4583333333333333,
+    "lower": -0.2916666666666667,
+    "upper": 1.2916666666666667
+  },
+  "turns_interaction": {
+    "n": 48,
+    "mean_saved": 0.6041666666666666,
+    "lower": -0.3958333333333333,
+    "upper": 1.6041666666666667
+  }
+}

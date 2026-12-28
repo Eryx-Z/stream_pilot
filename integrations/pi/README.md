@@ -23,7 +23,11 @@ npm --prefix integrations/pi run demo
 npm --prefix integrations/pi run smoke:read -- "$(npm root -g)/@earendil-works/pi-coding-agent/dist/index.js"
 ```
 
-## 真实模型的只读对照
+## 真实模型的异步决策对照
+
+[AsyncTool 实验](../../reports/pi-asynctool-20261228/README.md)在同一批多任务问题上切换即时回执和延迟一轮回执。[评测入口](asynctool-live.ts)两组都使用原生 Pi 的 `runAgentLoop`，一次只提交一个函数。Python 管理模拟工具和判分，实验组同时开启 StreamPilot 专用策略 v3。此入口独立于只读工具提前派发协议，会向本地模拟器传递评测用参数。见[离线复核与采集](../../reports/pi-asynctool-20261228/reproduce.md)。
+
+## 真实模型的只读和编程对照
 
 [12 月 28 日的对照](../../reports/pi-native-20261228/README.md)在同一台 GB10 上使用原生并行 Pi 作为基线。768 场受控读取和 48 场自主修复分开计分。编程任务允许模型在给定文件内自行检查和修改代码，工具不加人工时延。
 

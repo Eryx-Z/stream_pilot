@@ -25,10 +25,11 @@ jobs:
         env:
           UV_OFFLINE: "1"
         run: |
-          uv run --frozen ruff check src packages tests examples eval/pi_coding reports/{tool-description,qwen4-eryx-20261228,pi-native-20261228}/verify.py
-          uv run --frozen ruff format --check src packages tests examples eval/pi_coding reports/{tool-description,qwen4-eryx-20261228,pi-native-20261228}/verify.py
+          uv run --frozen ruff check src packages tests examples eval/pi_coding eval/pi_asynctool*.py reports/{tool-description,qwen4-eryx-20261228,pi-native-20261228,pi-asynctool-20261228}/verify.py
+          uv run --frozen ruff format --check src packages tests examples eval/pi_coding eval/pi_asynctool*.py reports/{tool-description,qwen4-eryx-20261228,pi-native-20261228,pi-asynctool-20261228}/verify.py
           uv run --frozen python reports/tool-description/verify.py
           uv run --frozen python reports/qwen4-eryx-20261228/verify.py
           uv run --frozen python reports/pi-native-20261228/verify.py
+          uv run --frozen python reports/pi-asynctool-20261228/verify.py
           uv run --frozen pytest -q
           bash scripts/verify_release.sh

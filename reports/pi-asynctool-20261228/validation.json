@@ -1,0 +1,66 @@
+{
+  "1": {
+    "baseline": {
+      "sessions": 48,
+      "turns": 422,
+      "dispatched": 417,
+      "finish_dispatched": 41,
+      "coerced": 1,
+      "rejected": 5,
+      "rejected_on_reference_tasks": 4,
+      "rejected_same_tool": 4,
+      "rejected_same_call": 3,
+      "unknown": 0,
+      "no_call": 0,
+      "multiple": 0,
+      "truncated": 0
+    },
+    "streampilot": {
+      "sessions": 48,
+      "turns": 387,
+      "dispatched": 382,
+      "finish_dispatched": 42,
+      "coerced": 2,
+      "rejected": 5,
+      "rejected_on_reference_tasks": 5,
+      "rejected_same_tool": 5,
+      "rejected_same_call": 3,
+      "unknown": 0,
+      "no_call": 0,
+      "multiple": 0,
+      "truncated": 0
+    }
+  },
+  "0": {
+    "baseline": {
+      "sessions": 48,
+      "turns": 379,
+      "dispatched": 375,
+      "finish_dispatched": 43,
+      "coerced": 0,
+      "rejected": 4,
+      "rejected_on_reference_tasks": 3,
+      "rejected_same_tool": 3,
+      "rejected_same_call": 2,
+      "unknown": 0,
+      "no_call": 0,
+      "multiple": 0,
+      "truncated": 0
+    },
+    "streampilot": {
+      "sessions": 48,
+      "turns": 373,
+      "dispatched": 369,
+      "finish_dispatched": 43,
+      "coerced": 0,
+      "rejected": 4,
+      "rejected_on_reference_tasks": 4,
+      "rejected_same_tool": 4,
+      "rejected_same_call": 2,
+      "unknown": 0,
+      "no_call": 0,
+      "multiple": 0,
+      "truncated": 0
+    }
+  }
+}

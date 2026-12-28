@@ -1,0 +1,36 @@
+{
+  "model": "Qwen/Qwen4-35B-A3B",
+  "root": "kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn",
+  "context": 65536,
+  "version": {
+    "version": "0.1.dev26393+gf247de72b",
+    "rust_frontend_version": "0.1.dev26393+gf247de72b"
+  },
+  "seconds": 836.951596736908,
+  "requests": 1561,
+  "committed_requests": 1561,
+  "unaccounted_requests": 0,
+  "output_tok_s": 96.67703642058402,
+  "generated": 80914,
+  "prompt": 3978605,
+  "unaccounted_input": 0,
+  "unaccounted_output": 0,
+  "incomplete": 0,
+  "peak": 16.0,
+  "peak_waiting": 2.0,
+  "peak_kv_fraction": 0.3568840579710145,
+  "preemptions": 0,
+  "prefix_hits": 0,
+  "unavailable": 1,
+  "repeated_while_pending": {
+    "baseline": {
+      "repeats": 33,
+      "tasks": 5
+    },
+    "streampilot": {
+      "repeats": 3,
+      "tasks": 1
+    }
+  },
+  "host_path_rejections": 4
+}

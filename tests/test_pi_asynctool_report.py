@@ -104,6 +104,12 @@ def test_delay_interaction_pairs_common_tasks_only(tmp_path, report):
     assert d["both_finished"]["n"] == 2
     assert results["repeats_interaction"]["mean_saved"] == 1
     assert results["turns_interaction"]["mean_saved"] == 1
+    assert results["switch_interaction_pp"] == {
+        "n": 1,
+        "mean_pp": 50,
+        "lower": 50,
+        "upper": 50,
+    }
     assert d["reference_clean"]["n"] == 2
     table = d["all"]
     assert table["binary"]["acc_final"] == {
@@ -193,7 +199,9 @@ def test_invalid_first_turn_and_guard_stall_are_counted(tmp_path, report):
     )
     rows[1].update(stop="guard_stalled", turns=5, blocked=3)
     write(tmp_path, rows)
-    table = report.summary(tmp_path)["1"]["all"]
+    delayed = report.summary(tmp_path)["1"]
+    assert delayed["switch_change_pp"] == {"n": 0}
+    table = delayed["all"]
     assert table["baseline"]["switch_rate"] is None
     assert table["baseline"]["invalid"] == 1
     assert table["streampilot"]["blocked"] == 3
