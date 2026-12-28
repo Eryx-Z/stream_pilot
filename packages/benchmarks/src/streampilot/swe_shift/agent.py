@@ -56,16 +56,13 @@ class StreamPilotAgent(OpenAIReferenceAgent):
                 )
             self._audit({**entry, "decision": "invalid"})
             raise
-        decision = "model"
-        if action["action"] == "finish" and self._advice.read:
-            # Replace only an unverified finish with the advertised read.
-            # The controller sees this one action and charges this one turn.
-            decision = "read_before_finish"
+        decision, executed = review.decide(action)
+        if decision != "model":
+            # The controller and any restored fork must see the same action.
             entry["proposal"] = action
-            action = self._advice.read
-            self.history[-1]["action"] = action.copy()
-        self._audit({**entry, "decision": decision, "action_sha256": digest(action)})
-        return action
+            self.history[-1]["action"] = deepcopy(executed)
+        self._audit({**entry, "decision": decision, "action_sha256": digest(executed)})
+        return executed
 
     def dump_state(self) -> dict:
         return {**super().dump_state(), "agent_type": self.name}

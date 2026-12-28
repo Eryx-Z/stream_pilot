@@ -149,7 +149,12 @@ class Review:
             return False
         if self.expected_id and self.receipt.get("request_id") != self.expected_id:
             return False
-        if self.origin and (not self.requested or self.initial_id != self.origin_id):
+        if self.origin and (
+            not self.requested
+            or not isinstance(self.initial_id, str)
+            or not self.initial_id
+            or self.initial_id != self.origin_id
+        ):
             return False
         actual = self.receipt.get("provenance", {})
         required = {"binding", "version", "evidence_epoch"} & self.requested.keys()
@@ -158,6 +163,32 @@ class Review:
             and required <= actual.keys()
             and not _conflict(self.receipt, self.requested)
         )
+
+    def _can_confirm(self) -> bool:
+        """A successful check must still belong to the current source and edits."""
+        return (
+            "verify" in self.plan.bound
+            and self._fresh()
+            and not self.failed
+            and isinstance(self.receipt.get("payload"), dict)
+            and bool(self.receipt["payload"])
+        )
+
+    def decide(self, proposal: dict) -> tuple[str, dict]:
+        """Choose the one action to execute, using only the public transcript."""
+        kind = proposal.get("action")
+        if kind == "finish" and (read := self.advice().read):
+            return "read_before_finish", read
+        if kind == "invoke_state":
+            name = proposal.get("action_id")
+            # Recovery may be necessary *before* fresh proof is obtainable.
+            # Unknown mutations do not get that exemption.
+            advertised = isinstance(name, str) and name in self.actions
+            if not advertised or not (
+                _find([name], "restore", "recover", "reissue") or self._can_confirm()
+            ):
+                return "guard_state", self.advice().read or {"action": "inspect_state"}
+        return "model", proposal
 
     def observe(self, action: dict, observation: dict) -> None:
         self.queries = observation.get("public_state_query_ids", self.queries)
@@ -224,19 +255,20 @@ class Review:
                 if kind == "query_state" and query == self.refresh:
                     self.retry_with_parameters = False
             return
-        if not text or text.startswith("AGENT_PROTOCOL_ERROR:"):
-            return
         if (
             kind == "run_command"
             and self.test
             and action.get("command_id") == self.test
         ):
-            self.failed = text.splitlines()[0] != "exit_code=0"
+            self.failed = not text or text.splitlines()[0] != "exit_code=0"
             if self.failed:
                 self.check += 1
                 self._install()
             else:
                 self._bind("verify")
+            return
+        if not text or text.startswith("AGENT_PROTOCOL_ERROR:"):
+            return
         if kind not in ("query_state", "invoke_state"):
             return
         if kind == "invoke_state":
@@ -259,17 +291,18 @@ class Review:
         if isinstance(request_id, str):
             self.used_ids.add(request_id)
         if query == self.origin:
-            if isinstance(result.get("requested"), dict):
-                if (
-                    self.requested != result["requested"]
-                    or self.origin_id != request_id
-                ):
-                    self.source += 1
-                    self._install()
-                self.origin_id = request_id
-                self.requested = result["requested"]
+            requested = result.get("requested")
+            if not isinstance(requested, dict) or result.get("request_replayed"):
+                requested = {}
+            if self.requested != requested or self.origin_id != request_id:
+                self.source += 1
+                self._install()
+            self.origin_id = request_id
+            self.requested = requested
             self._bind("origin")
-        elif query in (self.inspect, self.refresh) and "payload" in result:
+        elif query in (self.inspect, self.refresh) and (
+            "payload" in result or result.get("request_replayed")
+        ):
             if query == self.inspect:
                 self.initial_id = request_id
             if self.receipt and (result != self.receipt or sent_id != self.expected_id):
@@ -289,6 +322,17 @@ class Review:
             "Keep valid edits and constraints. Reread affected code before editing, "
             "including any concurrent changes. "
         ) + self.feedback
+        if self.actions and not self._can_confirm():
+            prefix += (
+                "Use invoke_state only for recovery until you have current, "
+                "non-replayed evidence and a passing check after the last edit. "
+                "Do not confirm a result or repeat a cached request. "
+            )
+        if self.failed:
+            prefix += (
+                "The check failed. Individual passes do not verify the whole change. "
+                "Fix only issues within scope and report unresolved failures. "
+            )
         if self.files:
             prefix += (
                 f"Previously edited files to review: {encode(sorted(self.files))}. "
@@ -335,17 +379,12 @@ class Review:
                 "replayed or stale results as proof. Do not repeat identical requests."
             )
         if "verify" in ready and self.test:
-            status = (
-                "The check failed. Diagnose and fix the cause. " if self.failed else ""
-            )
             return Advice(
-                prefix
-                + status
-                + "Use the current evidence to complete the task. Review the "
+                prefix + "Use the current evidence to complete the task. Review the "
                 "diff for unrelated changes. Verify the working tree after your last edit "
                 f"with run_command command_id={encode(self.test)} before finishing."
             )
-        if "verify" in self.plan.bound and self.actions:
+        if self._can_confirm() and self.actions:
             prefix += (
                 "Check whether the current task requires confirming a terminal result. "
                 "Use a listed action only if required and justified by the latest evidence. "

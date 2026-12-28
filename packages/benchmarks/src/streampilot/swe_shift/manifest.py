@@ -9,7 +9,8 @@ from streampilot.providers import endpoints
 
 FAMILIES = ("F10", "F11")
 MODEL_AGENTS = ("local", "streampilot")
-PILOT_ID = "streampilot-swe-shift-v2"
+LEGACY_PILOT_ID = "streampilot-swe-shift-v2"
+PILOT_ID = "streampilot-swe-shift-v3"
 ARMS = ("clean_noop", "relevant_shift")
 POSITIONS = tuple(f"T{n}" for n in range(10, 100, 10))
 DEFAULT_URL = endpoints.default_endpoint(endpoints.QWEN4)

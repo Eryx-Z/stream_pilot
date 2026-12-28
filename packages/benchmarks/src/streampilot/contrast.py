@@ -9,7 +9,7 @@ from pathlib import Path
 from ._json import digest
 from .asynctool.compare import _load
 from .benchmarks import ROOT, verify_source
-from .swe_shift.manifest import ARMS, FAMILIES, PILOT_ID, checked, read
+from .swe_shift.manifest import ARMS, FAMILIES, checked, read
 from .swe_shift.report import collect, model_context
 
 
@@ -132,7 +132,7 @@ def swe_shift(
     if any(x["cell"] != y["cell"] for x, y in rows):
         raise ValueError("两组配对单元不同")
     left = _contexts(baseline, a, plan, "openai_reference")
-    right = _contexts(streampilot, b, plan, PILOT_ID)
+    right = _contexts(streampilot, b, plan, b["selection"]["policy"])
     valid = []
     for x, y in rows:
         if x["state"] == y["state"] == "valid_pair":

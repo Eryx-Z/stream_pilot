@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SWE_SHIFT_DOCKER_BIN for an explicitly separate F11 diagnostic run.
+set -euo pipefail
+pattern='^swe-shift-ssb-f11-a07-real-(201|704|706|708|710)-(prefix|clean_noop|relevant_shift)-'
+if [[ ${1-} != create || ${2-} != --name || ! ${3-} =~ $pattern ]]; then
+    exec docker "$@"
+fi
+case_id=${BASH_REMATCH[1]}
+arm=${BASH_REMATCH[2]}
+here=$(cd "$(dirname "$0")" && pwd)
+(cd "$here" && sha256sum --check --quiet SHA256SUMS)
+
+# Match the pinned runner's '... --workdir PATH --entrypoint /bin/sh IMAGE -c ...'.
+[[ ${*: -7:4} == '--workdir /home/grpc-go --entrypoint /bin/sh' && ${*: -2:1} == -c ]] ||
+    { echo 'Unexpected SWE-Shift session arguments' >&2; exit 2; }
+image=${*: -3:1}
+if [[ $arm == prefix ]]; then
+    expected=sha256:fc9e9984e9d0489d8f3b095e4870a78b38159b9bafbe9a330e93859cd5698e77
+    [[ $(docker image inspect --format '{{.Id}}' "$image") == "$expected" ]] ||
+        { echo 'Unexpected gRPC base image' >&2; exit 2; }
+else
+    [[ $image == "swe-shift-prefix:ssb-f11-a07-real-$case_id--"* ]] ||
+        { echo 'Unexpected gRPC branch image' >&2; exit 2; }
+fi
+cid=$(docker create \
+    --mount "type=bind,src=$here/test-run.sh,dst=/home/test-run.sh,readonly" \
+    --mount "type=bind,src=$here/certs,dst=/opt/grpc-test-certs,readonly" "${@:2}")
+printf '%s %s %s\n' "$cid" "$3" "$image" >> "$here/mounts.log"
+printf '%s\n' "$cid"

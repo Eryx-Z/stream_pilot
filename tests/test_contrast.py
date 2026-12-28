@@ -5,7 +5,7 @@ import json
 import pytest
 
 from streampilot import benchmarks, contrast
-from streampilot.swe_shift.manifest import ARMS
+from streampilot.swe_shift.manifest import ARMS, PILOT_ID
 
 
 @pytest.fixture
@@ -111,11 +111,12 @@ def test_swe_excludes_one_sided_faults_from_each_metric(monkeypatch):
                 for i, (cell, value) in enumerate(zip(cells, flags))
             ],
             "images": images[agent],
+            "selection": {"policy": PILOT_ID} if agent == "streampilot" else {},
             "summary": {},
         }
 
     monkeypatch.setattr(contrast, "collect", collect)
-    budgets = {"openai_reference": "b", contrast.PILOT_ID: "b"}
+    budgets = {"openai_reference": "b", PILOT_ID: "b"}
 
     def contexts(roots, report, plan, policy):
         return {

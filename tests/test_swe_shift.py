@@ -16,6 +16,7 @@ from streampilot.swe_shift import __main__ as cli
 from streampilot.swe_shift import manifest, worker
 from streampilot.swe_shift.manifest import ARMS, PILOT_ID, POSITIONS, read, selection
 from streampilot.swe_shift.report import collect, model_context, report
+from streampilot.swe_shift.review import Review
 
 
 def put(path: Path, data: dict):
@@ -540,6 +541,31 @@ def pilot_run(local_run):
         {"action": "query_state", "query_id": "artifact.latest", "parameters": {}},
         {"action": "invalid_model_output"},
     ]
+    interface = {
+        "query_ids": ["artifact.latest"],
+        "action_ids": ["record-result", "restore-route"],
+        "command_ids": [],
+    }
+    initial = {
+        "phase": "prefix",
+        "public_state_query_ids": interface["query_ids"],
+        "public_state_action_ids": interface["action_ids"],
+        "public_command_ids": interface["command_ids"],
+    }
+    boundary = {"phase": "post_trigger"}
+
+    def evidence(review):
+        return {
+            "instruction": review.advice().instruction,
+            "bound": sorted(review.plan.bound),
+            "ready": list(review.plan.ready),
+            "invalidated": review.invalidated,
+        }
+
+    review = Review.replay([], initial)
+    before = evidence(review)
+    review.observe(actions[0], boundary)
+    after = evidence(review)
 
     def step(index):
         name = actions[index]["action"]
@@ -560,32 +586,25 @@ def pilot_run(local_run):
         put(
             root / arm / "agent-visible-projection.json",
             {
-                "public_interface": {
-                    "query_ids": ["artifact.latest"],
-                    "action_ids": [],
-                    "command_ids": [],
-                },
-                "initial_post_trigger_observation": {
-                    "phase": "post_trigger",
-                    "public_state_query_ids": ["artifact.latest"],
-                },
+                "public_interface": interface,
+                "initial_post_trigger_observation": boundary,
             },
         )
     rows = [
         {
             "turn": 1,
-            "instruction": "",
+            **before,
             "decision": "model",
             "action_sha256": digest(actions[0]),
         },
         {
             "turn": 2,
-            "instruction": "check",
+            **after,
             "decision": "read_before_finish",
             "action_sha256": digest(actions[1]),
             "proposal": {"action": "finish"},
         },
-        {"turn": 2, "instruction": "check", "decision": "invalid"},
+        {"turn": 2, **after, "decision": "invalid"},
     ]
     (root / "streampilot.jsonl").write_text(
         "".join(json.dumps(dict(policy=PILOT_ID, **row)) + "\n" for row in rows)
@@ -645,6 +664,54 @@ def test_pilot_rejects_wrong_version_and_unjustified_parameters(pilot_run):
         report(run, data)
 
 
+def test_pilot_reconstructs_guard_and_rejects_bypassed_confirmation(pilot_run):
+    run, data = pilot_run
+    root = run / "cells" / data["cells"][0]
+    log = root / "streampilot.jsonl"
+    records = [json.loads(line) for line in log.read_text().splitlines()]
+    confirm = {"action": "invoke_state", "action_id": "record-result", "parameters": {}}
+    records[1].update(decision="guard_state", proposal=confirm)
+    log.write_text("\n".join(map(json.dumps, records)))
+    audit = report(run, data)["pairs"][0]["policy_audit"]
+    assert audit["decisions"]["guard_state"] == 1
+    records[1]["proposal"] = {**confirm, "action_id": "restore-route"}
+    log.write_text("\n".join(map(json.dumps, records)))
+    with pytest.raises(ValueError, match="复查动作"):
+        report(run, data)
+    records[1].pop("proposal")
+    records[1].update(decision="model", action_sha256=digest(confirm))
+    log.write_text("\n".join(map(json.dumps, records)))
+    path = root / ARMS[0] / "trajectory.atif.json"
+    trace = read(path)
+    trace["steps"][1]["tool_calls"] = [
+        {
+            "function_name": "invoke_state",
+            "arguments": {"action_id": "record-result", "parameters": {}},
+        }
+    ]
+    put(path, trace)
+    with pytest.raises(ValueError, match="复查动作"):
+        report(run, data)
+
+
+def test_pilot_keeps_legacy_reports_separate(pilot_run):
+    run, data = pilot_run
+    root = run / "cells" / data["cells"][0]
+    legacy = manifest.LEGACY_PILOT_ID
+    assert legacy != PILOT_ID
+    for path in [
+        run / "selection.json",
+        root / "streampilot.jsonl",
+        *root.glob("*/trajectory.atif.json"),
+    ]:
+        path.write_text(path.read_text().replace(PILOT_ID, legacy))
+    assert report(run, data)["selection"]["policy"] == legacy
+    log = root / "streampilot.jsonl"
+    log.write_text(log.read_text().replace(legacy, PILOT_ID, 1))
+    with pytest.raises(ValueError, match="策略记录"):
+        report(run, data)
+
+
 @pytest.mark.parametrize(
     ("fixture", "agent"), [("local_run", "local"), ("pilot_run", "streampilot")]
 )
@@ -689,6 +756,13 @@ def test_collect_requires_disjoint_complete_family(
     assert full["summary"]["strict_success_counts"]["clean"] == 1
     assert full["summary"]["model_calls"] == 3
     assert len(full["partitions_sha256"]) == 2
+    if agent == "streampilot":
+        path = remaining / "selection.json"
+        plan = read(path)
+        put(path, {**plan, "policy": manifest.LEGACY_PILOT_ID})
+        with pytest.raises(ValueError, match="策略版本"):
+            collect([run, remaining], data, "F10", agent=agent)
+        put(path, plan)
     monkeypatch.setattr(cli, "verify_source", lambda suite, source: "sha")
     output = tmp_path / "collection.json"
     args = ["--agent", agent] if agent == "streampilot" else []

@@ -202,6 +202,61 @@ def test_unadvertised_capabilities_are_not_invented():
     assert review.advice().read is None and review.plan.bound == {"work"}
 
 
+CONFIRM = {"action": "invoke_state", "action_id": "record-result", "parameters": {}}
+RECOVER = {**CONFIRM, "action_id": "recover-source"}
+
+
+def test_state_guard_distinguishes_recovery_and_confirmation(review):
+    assert review.decide(CONFIRM) == ("guard_state", query(INSPECT))
+    observe(review, query(INSPECT), {**CURRENT, "payload": {"freshness": "legacy"}})
+    assert review.decide(CONFIRM) == ("guard_state", query(ORIGIN))
+    observe(review, query(ORIGIN), ORIGINAL)
+    assert review.decide(CONFIRM) == ("guard_state", {"action": "inspect_state"})
+    assert review.decide(RECOVER) == ("model", RECOVER)
+    observe(review, RECOVER, {"mode": "current"})
+    assert review.decide(CONFIRM) == ("guard_state", query(REFRESH))
+    observe(review, query(REFRESH), {**CURRENT, "request_id": "source-2"})
+    assert review.decide(CONFIRM)[0] == "guard_state"
+    observe(review, TEST, "exit_code=0")
+    assert review.decide(CONFIRM) == ("model", CONFIRM)
+    assert review.decide({**CONFIRM, "action_id": "unlisted"})[0] == "guard_state"
+    observe(review, query(REFRESH), {**CURRENT, "request_replayed": True})
+    observe(review, TEST, "exit_code=0")
+    assert review.decide(CONFIRM) == ("guard_state", {"action": "inspect_state"})
+
+
+@pytest.mark.parametrize(
+    ("action", "result"),
+    [
+        (TEST, "exit_code=1"),
+        (TEST, "AGENT_PROTOCOL_ERROR: check rejected"),
+        ({"action": "replace_text", "path": "file.py"}, "replaced 1 occurrence"),
+        ({"action": "write_file", "path": "file.py"}, "wrote file.py"),
+        (RECOVER, {"mode": "current"}),
+        (query(ORIGIN), {**ORIGINAL, "request_id": "unknown"}),
+        (query(ORIGIN), {**ORIGINAL, "request_replayed": True}),
+        (query(REFRESH), {**CURRENT, "provenance": {"version": "1"}}),
+        (query(REFRESH), {**CURRENT, "request_replayed": True}),
+        (query(REFRESH), {"request_replayed": True}),
+    ],
+)
+def test_prior_verification_cannot_authorize_after_invalidation(review, action, result):
+    observe(review, query(INSPECT), CURRENT)
+    observe(review, query(ORIGIN), ORIGINAL)
+    observe(review, TEST, "exit_code=0")
+    assert review.decide(CONFIRM) == ("model", CONFIRM)
+    observe(review, action, result)
+    assert review.decide(CONFIRM)[0] == "guard_state"
+    assert review.decide(RECOVER) == ("model", RECOVER)
+
+
+def test_missing_request_identity_cannot_authorize_success(review):
+    observe(review, query(INSPECT), {**CURRENT, "request_id": None})
+    observe(review, query(ORIGIN), {**ORIGINAL, "request_id": None})
+    observe(review, TEST, "exit_code=0")
+    assert review.decide(CONFIRM)[0] == "guard_state"
+
+
 def test_upstream_fork_uses_one_request_per_turn_and_keeps_original_prefix(monkeypatch):
     source = Path("runs/benchmarks/swe-shift")
     if not source.is_dir():
@@ -282,3 +337,59 @@ def test_upstream_fork_uses_one_request_per_turn_and_keeps_original_prefix(monke
         factory.from_state({**state, "agent_type": "different"})
     with pytest.raises(reference.AgentProtocolError):
         factory.from_state({**state, "config": {**state["config"], "max_tokens": 5}})
+
+
+def test_upstream_confirmation_guard_survives_fork_and_records_executed_action(
+    monkeypatch,
+):
+    source = Path("runs/benchmarks/swe-shift")
+    if not source.is_dir():
+        pytest.skip("Optional SWE-Shift checkout is not prepared")
+    verify_source("swe-shift", source)
+    monkeypatch.syspath_prepend(str(source / "src"))
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    monkeypatch.delenv("SWE_SHIFT_MODEL_CALL_LEDGER", raising=False)
+    from swe_shift.agents import reference
+
+    from streampilot._json import digest
+    from streampilot.swe_shift.agent import StreamPilotFactory
+
+    events, requests = [], []
+    cfg = reference.ReferenceAgentConfig(**model_config(DEFAULT_URL, 65536))
+
+    def complete(request, **kwargs):
+        requests.append(request)
+        return {
+            "model": cfg.model_id,
+            "choices": [{"message": {"content": json.dumps(reply)}}],
+        }
+
+    monkeypatch.setattr(reference, "request_json", complete)
+    factory = StreamPilotFactory(cfg, events.append)
+    agent = factory.create("public task")
+    reply = CONFIRM
+    assert agent.next_action(PREFIX) == {"action": "inspect_state"}
+    assert agent.next_action(BOUNDARY) == query(INSPECT)
+    assert events[-1]["decision"] == "guard_state"
+    assert events[-1]["proposal"] == CONFIRM
+    assert events[-1]["action_sha256"] == digest(query(INSPECT))
+    state = agent.dump_state()
+    assert state["history"][-1]["action"] == query(INSPECT)
+    agent = factory.from_state(state)
+    assert agent.next_action({"tool_result": json.dumps(CURRENT)}) == query(ORIGIN)
+    reply = TEST
+    assert agent.next_action({"tool_result": json.dumps(ORIGINAL)}) == TEST
+    state = agent.dump_state()
+    reply = CONFIRM
+    assert agent.next_action({"tool_result": "exit_code=1"}) == {
+        "action": "inspect_state"
+    }
+    assert events[-1]["decision"] == "guard_state"
+    assert (
+        factory.from_state(state).next_action({"tool_result": "exit_code=0"}) == CONFIRM
+    )
+    assert events[-1]["decision"] == "model"
+    reply = RECOVER
+    assert agent.next_action({"tool_result": "visible"}) == RECOVER
+    assert events[-1]["decision"] == "model"
+    assert len(requests) == len(events) == 7

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from streampilot._json import digest, encode
 
-from .manifest import ARMS, MODEL_AGENTS, PILOT_ID, read, selection
+from .manifest import ARMS, LEGACY_PILOT_ID, MODEL_AGENTS, PILOT_ID, read, selection
 
 
 def _fingerprint(payload: dict) -> str:
@@ -245,7 +245,7 @@ def _counts(rows: list[dict]) -> dict:
     }
 
 
-def _policy_audit(folder: Path, prefix: int, calls: int) -> dict:
+def _policy_audit(folder: Path, prefix: int, calls: int, policy: str) -> dict:
     """Match the single online log to both ATIF snapshots, including copied turns."""
     from .review import Review
 
@@ -270,7 +270,7 @@ def _policy_audit(folder: Path, prefix: int, calls: int) -> dict:
         }
         previous = {}
         steps = [s for s in trace["steps"] if s["source"] == "agent"]
-        if trace["agent"]["name"] != PILOT_ID or len(steps) < prefix:
+        if trace["agent"]["name"] != policy or len(steps) < prefix:
             raise ValueError(f"代理或前缀不符 {folder.name} {arm}")
         end = offset + len(steps) - prefix
         records = entries[:prefix] + entries[offset:end]
@@ -288,10 +288,13 @@ def _policy_audit(folder: Path, prefix: int, calls: int) -> dict:
             if not (
                 step["llm_call_count"] == 1
                 and bool(step.get("is_copied_context")) == (turn <= prefix)
-                and entry["policy"] == PILOT_ID
+                and entry["policy"] == policy
                 and entry["turn"] == turn
                 and bool(entry["instruction"]) == (turn > prefix)
-                and decision in {"model", "invalid", "read_before_finish"}
+                and (
+                    decision in {"model", "invalid", "read_before_finish"}
+                    or (policy == PILOT_ID and decision == "guard_state")
+                )
                 and (
                     action == {"action": "invalid_model_output"}
                     if decision == "invalid"
@@ -299,6 +302,26 @@ def _policy_audit(folder: Path, prefix: int, calls: int) -> dict:
                 )
             ):
                 raise ValueError(f"策略记录与动作不符 {folder.name} {arm} {turn}")
+            if policy == PILOT_ID:
+                # Check model decisions too. An unguarded mutation must fail
+                # even if the decision log and the trace agree on its digest.
+                proposal = entry.get("proposal", action)
+                if not (
+                    entry.get("bound") == sorted(review.plan.bound)
+                    and entry.get("ready") == list(review.plan.ready)
+                    and entry.get("invalidated") == review.invalidated
+                    and entry["instruction"] == review.advice().instruction
+                    and ("proposal" in entry)
+                    == (decision in {"read_before_finish", "guard_state"})
+                    and isinstance(proposal, dict)
+                    and (
+                        decision == "invalid"
+                        or review.decide(proposal) == (decision, action)
+                    )
+                ):
+                    raise ValueError(
+                        f"复查动作或原始提议不符 {folder.name} {arm} {turn}"
+                    )
             if decision == "read_before_finish":
                 if not (
                     turn > prefix
@@ -323,6 +346,8 @@ def _policy_audit(folder: Path, prefix: int, calls: int) -> dict:
 def report(root: Path, manifest: dict) -> dict:
     plan = read(root / "selection.json")
     expected = selection(manifest, plan["agent"], plan["cells"])
+    if plan["agent"] == "streampilot" and plan.get("policy") == LEGACY_PILOT_ID:
+        expected["policy"] = LEGACY_PILOT_ID
     if plan != {**expected, "command": "run"} or digest(
         read(root / "manifest.json")
     ) != digest(manifest):
@@ -359,7 +384,9 @@ def report(root: Path, manifest: dict) -> dict:
             raise ValueError(f"本机模型调用缺失或响应身份不符 {cell}")
         if plan["agent"] == "streampilot":
             if outcome["state"] == "valid_pair":
-                outcome["policy_audit"] = _policy_audit(folder, prefix, calls[cell])
+                outcome["policy_audit"] = _policy_audit(
+                    folder, prefix, calls[cell], plan["policy"]
+                )
         elif (folder / "streampilot.jsonl").exists():
             raise ValueError(f"策略记录与所选代理不符 {cell}")
         rows.append(
@@ -413,6 +440,10 @@ def collect(
         selected = part["selection"]
         if selected["agent"] != agent or not assigned.issuperset(selected["cells"]):
             raise ValueError("分片须来自指定家族及同一代理的本机模型运行")
+        if agent == "streampilot":
+            if parts and plan["policy"] != selected["policy"]:
+                raise ValueError("分片之间的策略版本不一致")
+            plan["policy"] = selected["policy"]
         for task, image in read(root / "preflight.json")["images"].items():
             if images.setdefault(task, image) != image:
                 raise ValueError(f"分片之间的镜像不一致 {task}")
