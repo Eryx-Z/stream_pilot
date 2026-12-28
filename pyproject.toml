@@ -23,7 +23,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.sdist]
 only-include = [
     "src/streampilot", "examples/quickstart.py", "README.md",
-    "docs/event-runtime.md", "docs/images/playground.png",
+    "docs/event-runtime.md", "docs/runtime.md", "docs/images/playground.png",
 ]
 
 [dependency-groups]

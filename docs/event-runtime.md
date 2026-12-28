@@ -530,6 +530,8 @@ asyncio.run(main())
 
 查看 `result.write` 可获得状态及对应的 `operation_id`、`attempt_id`。未交付时它可能为空。遇到 `UNKNOWN`、`ABSENT`、`CONFLICT` 或 `RECHECK`，运行时不会报告完成。如有新的服务回执，可以在原协调器、原操作及有效预算下调用 `await c.reconcile_async(run_id, result.write.operation_id, box, signal_id=receipt_id)`。使用本次回执的真实唯一标识。保留协调器和服务账本才能跨会话继续对账。
 
+普通对账返回 `CHECK_LIMIT` 或 `DEADLINE` 后，受信应用可携带原尝试编号和新的核查信号，执行[只读恢复核查](runtime.md#对账次数耗尽或授权过期)。核查只确认已有交付的结果，原许可保持冻结。
+
 本地服务将 `service_id` 持久化在数据库内。直连错库在交付前返回 `SERVICE_MISMATCH`。自定义交付函数抛异常时可能已提交，仍须对账。若包装读回适配器，`lookup` 返回原始服务回执，`read` 应转发 `store.snapshot(target)`，保留来源。单独的 `store.read(target)` 只返回业务值、键与版本。对账材料缺少或混用来源时，新操作保持未确认。仅旧操作及两份证据均未记录来源时，仍可按旧协议核验其他凭据，无法独立核实服务来源。复制整个数据库也会复制服务身份。
 
 ## 导出与回放

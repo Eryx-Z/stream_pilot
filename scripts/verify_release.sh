@@ -55,6 +55,7 @@ with tarfile.open(sys.argv[1]) as archive:
         assert not {".venv", ".superpowers", "node_modules", "__pycache__"}.intersection(path.parts), path
         files[PurePosixPath(*path.parts[1:]).as_posix()] = member
     assert "docs/images/playground.png" in files
+    assert "docs/runtime.md" in files
     assert "src/streampilot/sdk.py" in files
     assert not any(name.startswith(("packages/", "reports/", "eval/", "tests/", "integrations/", "scripts/", "src/streampilot/adapters/")) for name in files)
     sys.stdout.buffer.write(archive.extractfile(files["examples/quickstart.py"]).read())

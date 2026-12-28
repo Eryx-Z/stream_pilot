@@ -74,6 +74,11 @@ def _ledger(
     ):
         return _UNKNOWN
     state = receipt.get("state")
+    # A stale snapshot can leave the operation pending even after the service
+    # gave a definitive answer for this attempt. A later receipt cannot flip it.
+    prior = op.get("attempt_status")
+    if prior in _SETTLED and state in _SETTLED and prior != state:
+        return _CONFLICT
     commit = op.get("confirmed_commit")
     expected = op["expected_etag"], before
     if state == "APPLIED":
@@ -85,6 +90,17 @@ def _ledger(
             "after_hash": op["body_hash"],
             "server_commit_id": commit or receipt.get("server_commit_id"),
         }
+        # A newer edit can write the same value. The original delivery version
+        # belongs to the commit, not to whichever snapshot is current now.
+        if commit and op.get("receipt"):
+            previous = json.loads(op["receipt"])
+            if (
+                isinstance(previous, dict)
+                and previous.get("server_commit_id") == commit
+                and previous.get("attempt_id") == op["attempt_id"]
+                and _identifier(previous.get("etag"))
+            ):
+                proof["etag"] = previous["etag"]
         if not all(_identifier(receipt.get(k)) for k in (*proof, "etag")):
             return _UNKNOWN
         if any(receipt[k] != v for k, v in proof.items()):
@@ -195,14 +211,32 @@ def _classify(
     return effect, before, after
 
 
-def _check_signal(j: Journal, item, signal_id: str | None, epoch: int) -> str | None:
-    """Two checks for an uncertain attempt. Revalidate settled attempts once per new epoch."""
+def _check_signal(
+    j: Journal,
+    item: sqlite3.Row,
+    signal_id: str | None,
+    epoch: int,
+    *,
+    recovery_attempt_id: str | None,
+    timed_out: bool,
+) -> str | None:
+    """Keep the original budget. Recovery requires a fresh signal even on expiry."""
+    recovery = recovery_attempt_id is not None
+    if recovery and (
+        not _identifier(recovery_attempt_id)
+        or recovery_attempt_id != item["attempt_id"]
+    ):
+        return "ATTEMPT_MISMATCH"
+    if timed_out and not recovery:
+        return "DEADLINE"
     rows = j.db.execute(
         """SELECT json_extract(payload,'$.signal_id'), epoch FROM events
         WHERE run_id=? AND type='reconcile.started' AND json_extract(payload,'$.attempt_id')=?""",
         (item["run_id"], item["attempt_id"]),
     ).fetchall()
-    if rows and (not _identifier(signal_id) or any(r[0] == signal_id for r in rows)):
+    if (rows or recovery) and (
+        not _identifier(signal_id) or any(r[0] == signal_id for r in rows)
+    ):
         return "CHECK_SIGNAL_REQUIRED"
     # The attempt keeps the authoritative outcome even when the process dies
     # during a later lookup and leaves the operation in UNKNOWN.
@@ -212,10 +246,14 @@ def _check_signal(j: Journal, item, signal_id: str | None, epoch: int) -> str | 
         and all(r[1] != epoch for r in rows)
         and item["attempt_status"] in _SETTLED
     )
-    if len(rows) >= 2 and not refresh:
+    if not recovery and len(rows) >= 2 and not refresh:
         return "CHECK_LIMIT"
     if item["state"] in _SETTLED or item["token"]:
         return "ALREADY_CHECKED"
+    if recovery and item["state"] not in _PENDING:
+        return "NO_PENDING_WRITE"
+    if recovery and len(rows) < 2 and not timed_out:
+        return "CHECK_AVAILABLE"
     return None
 
 
@@ -225,6 +263,7 @@ class _Check:
     validate: Validator | None
     observed_epoch: int
     token: str
+    recovery_signal: str | None
 
     def reads(self, service: Readback) -> Iterator[Callable[[], dict]]:
         # Keep access to adapter properties inside the protected read.
@@ -247,8 +286,9 @@ def reconcile(
     service: Readback,
     *,
     signal_id: str | None = None,
+    recovery_attempt_id: str | None = None,
 ) -> dict:
-    check = _begin_check(j, run_id, operation_id, signal_id)
+    check = _begin_check(j, run_id, operation_id, signal_id, recovery_attempt_id)
     if not isinstance(check, _Check):
         return check
     return _finish_check(j, check, *map(_readback, check.reads(service)))
@@ -261,9 +301,10 @@ async def reconcile_async(
     service: Readback,
     *,
     signal_id: str | None = None,
+    recovery_attempt_id: str | None = None,
 ) -> dict:
     """Only the service calls run off-loop. A late worker never owns the journal."""
-    check = _begin_check(j, run_id, operation_id, signal_id)
+    check = _begin_check(j, run_id, operation_id, signal_id, recovery_attempt_id)
     if not isinstance(check, _Check):
         return check
     try:
@@ -279,7 +320,11 @@ async def reconcile_async(
 
 
 def _begin_check(
-    j: Journal, run_id: str, operation_id: str, signal_id: str | None
+    j: Journal,
+    run_id: str,
+    operation_id: str,
+    signal_id: str | None,
+    recovery_attempt_id: str | None,
 ) -> _Check | dict:
     with j.edit(run_id) as (_, run):
         item = _record(j, run, operation_id)
@@ -289,21 +334,32 @@ def _begin_check(
         op = json.loads(item["spec"])
         validate = _validator(j, op, readback=True)
         denied = None
+        recovery = recovery_attempt_id is not None
+        if recovery:
+            fields["recovery"] = True
         if item["state"] in ("READY", "ABANDONED"):
             denied = "NO_PENDING_WRITE"
-        elif "contract" in op:
+        elif "contract" in op or recovery:
             fields["attempt_id"] = item["attempt_id"]
             if not validate:
                 denied = "UNSUPPORTED_CONTRACT"
-            elif expired(op):
-                denied = "DEADLINE"
             else:
-                denied = _check_signal(j, item, signal_id, run["epoch"])
+                denied = _check_signal(
+                    j,
+                    item,
+                    signal_id,
+                    run["epoch"],
+                    recovery_attempt_id=recovery_attempt_id,
+                    timed_out=expired(op),
+                )
             fields["signal_id"] = _identifier(signal_id) if denied else signal_id
         elif item["state"] in _SETTLED or item["token"]:
             denied = "ALREADY_CHECKED"
         if denied:
             return j.emit(run, "reconcile.discarded", reason=denied, **fields)
+        if recovery and run["status"] == "RUNNING":
+            # A late result can settle the ledger, never authorize the old session.
+            j.update(run, epoch=run["epoch"] + 1, status="RECOVERED")
         token = uid()
         j.db.execute(
             """UPDATE operations SET token=?,state='UNKNOWN'
@@ -313,13 +369,18 @@ def _begin_check(
         fields["attempt_id"] = item["attempt_id"]
         j.emit(run, "reconcile.started", **fields)
     # Attempt metadata always comes from the journal, even for older specs.
-    return _Check(op | dict(item), validate, run["epoch"], token)
+    return _Check(
+        op | dict(item), validate, run["epoch"], token, signal_id if recovery else None
+    )
 
 
 def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> dict:
     op = check.op
     observed_epoch = check.observed_epoch
     run_id, operation_id = key = op["run_id"], op["operation_id"]
+    audit = {}
+    if check.recovery_signal is not None:
+        audit = {"recovery": True, "signal_id": check.recovery_signal}
     # Never retain a mismatched service's response in a receipt or a conflict.
     if not _same_service(op, receipt, observed):
         receipt, observed = {}, {}
@@ -330,7 +391,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
     effect, before, after = _classify(op, receipt, observed, check.validate)
     version = _identifier(observed.get("etag"))
     with j.edit(run_id) as (_, run):
-        if expired(op):
+        if check.recovery_signal is None and expired(op):
             effect = Effect(*_UNKNOWN)
         state, reason = effect.primary_effect, effect.reason
         # The service was read outside the gate. An intervening command makes
@@ -346,17 +407,26 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
         )
         if settled and delivery == "APPLIED":
             commit = receipt["server_commit_id"]
+        # Keep a verified transport receipt through outages or conflicting
+        # rechecks. The event below records the outcome of this particular read.
+        saved_receipt = (
+            op["receipt"]
+            if op["attempt_status"] in _SETTLED and not settled
+            else encode(receipt)
+        )
         updated = j.db.execute(
             """UPDATE operations SET state=?,receipt=?,token=NULL,confirmed_epoch=?,confirmed_commit=?
             WHERE run_id=? AND operation_id=? AND token=?""",
-            (current_state, encode(receipt), observed_epoch, commit, *key, check.token),
+            (current_state, saved_receipt, observed_epoch, commit, *key, check.token),
         )
         if not updated.rowcount:
             return j.emit(
                 run,
                 "reconcile.discarded",
                 operation_id=operation_id,
+                attempt_id=op["attempt_id"],
                 reason="STALE_READBACK",
+                **audit,
             )
         if settled:
             j.db.execute(
@@ -398,6 +468,7 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
             operation_state=current_state,
             resource_version=version,
             residual=withdrawn,
+            **audit,
         )
 
 

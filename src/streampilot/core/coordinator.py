@@ -116,9 +116,16 @@ class Coordinator:
         service: Readback,
         *,
         signal_id: str | None = None,
+        recovery_attempt_id: str | None = None,
     ) -> dict:
+        """Check delivery. Explicit recovery only reads the named pending attempt."""
         return effects.reconcile(
-            self._j, run_id, operation_id, service, signal_id=signal_id
+            self._j,
+            run_id,
+            operation_id,
+            service,
+            signal_id=signal_id,
+            recovery_attempt_id=recovery_attempt_id,
         )
 
     async def reconcile_async(
@@ -128,7 +135,14 @@ class Coordinator:
         service: Readback,
         *,
         signal_id: str | None = None,
+        recovery_attempt_id: str | None = None,
     ) -> dict:
+        """As reconcile, with service reads off the event loop."""
         return await effects.reconcile_async(
-            self._j, run_id, operation_id, service, signal_id=signal_id
+            self._j,
+            run_id,
+            operation_id,
+            service,
+            signal_id=signal_id,
+            recovery_attempt_id=recovery_attempt_id,
         )

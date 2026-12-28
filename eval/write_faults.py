@@ -23,6 +23,7 @@ CASES = (
     "lost_ack",
     "crash_before_handoff",
     "crash_after_handoff",
+    "crash_during_recheck",
     "repeat_submit",
 )
 
@@ -85,7 +86,24 @@ def cut(root, name, case):
     ):
         run = setup(c, db)
         (root / "run").write_text(run)
-        c.dispatch(c.claim_write(run, ttl_ns=5_000_000_000), db.send)
+        permit = c.claim_write(run, ttl_ns=5_000_000_000)
+        if case != "crash_during_recheck":
+            c.dispatch(permit, db.send)
+            return
+
+        sent = c.dispatch(permit, db.handoff)
+        op = sent["operation_id"]
+        assert c.reconcile(run, op, db)["operation_state"] == "UNKNOWN"
+        db.apply(sent["attempt_id"])
+
+        class Interrupted:
+            lookup = db.lookup
+
+            def read(self, target):
+                # The service committed. Lose the client before it records proof.
+                os._exit(69)
+
+        c.reconcile(run, op, Interrupted(), signal_id="second")
 
 
 def recover(root, name, case):
@@ -105,9 +123,24 @@ def recover(root, name, case):
         (pending,) = initial["pending_writes"]
         assert initial["epoch"] == 2 and initial["dispatch_frozen"]
         assert pending["state"] == "UNKNOWN"
-        assert not any(e["type"] == "write.sent" for e in c.events(run))
-        expected = "APPLIED" if case == "crash_after_handoff" else "UNKNOWN"
-        result = c.reconcile(run, pending["operation_id"], db)
+        op = pending["operation_id"]
+        expected = "UNKNOWN" if case == "crash_before_handoff" else "APPLIED"
+        if case == "crash_during_recheck":
+            attempt = pending["attempt_id"]
+            replay = c.reconcile(
+                run, op, db, signal_id="second", recovery_attempt_id=attempt
+            )
+            assert replay["reason"] == "CHECK_SIGNAL_REQUIRED"
+            proof = db.lookup(op)["server_commit_id"]
+            assert c.reconcile(run, op, db, signal_id=proof)["reason"] == "CHECK_LIMIT"
+            result = c.reconcile(
+                run, op, db, signal_id=proof, recovery_attempt_id=attempt
+            )
+            assert result["recovery"] and not c.has_pending_writes()
+            assert c.snapshot(run)["dispatch_frozen"]
+        else:
+            assert not any(e["type"] == "write.sent" for e in c.events(run))
+            result = c.reconcile(run, op, db)
         assert result["operation_state"] == expected
         assert not result["retry_eligible"]
         if expected == "UNKNOWN":
