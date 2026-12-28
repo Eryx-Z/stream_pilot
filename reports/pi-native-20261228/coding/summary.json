@@ -1,0 +1,269 @@
+{
+  "tasks": 12,
+  "pairs": 24,
+  "B": {
+    "passed": 6,
+    "tests_passed": 7,
+    "normal_stop": 18,
+    "turn_limit": 6,
+    "output_limit": 0,
+    "timeout": 0,
+    "requests": 115,
+    "input": 471493,
+    "output": 22891,
+    "executions": 128,
+    "read": 91,
+    "edit": 35,
+    "write": 2,
+    "duplicates": 9,
+    "tool_errors": 4,
+    "early": 0,
+    "early_over_10ms": 0,
+    "sessions_early": 0,
+    "mean_seconds": 13.810822184583328,
+    "mean_cold_s": 13.81085333658334,
+    "mean_tool_ms": 3.0791457500225854,
+    "mean_read_ms": 1.7188927083482877,
+    "median_s": 12.997413185500008
+  },
+  "C": {
+    "passed": 5,
+    "tests_passed": 6,
+    "normal_stop": 16,
+    "turn_limit": 7,
+    "output_limit": 1,
+    "timeout": 0,
+    "requests": 113,
+    "input": 459898,
+    "output": 21233,
+    "executions": 124,
+    "read": 91,
+    "edit": 32,
+    "write": 1,
+    "duplicates": 4,
+    "tool_errors": 1,
+    "early": 18,
+    "early_over_10ms": 18,
+    "sessions_early": 9,
+    "mean_seconds": 13.192515251374997,
+    "mean_cold_s": 13.260246691041663,
+    "mean_tool_ms": 2.6029593749863125,
+    "mean_read_ms": 1.6037224166538333,
+    "median_s": 11.901088990500002
+  },
+  "both": 2,
+  "B_only": 4,
+  "C_only": 3,
+  "neither": 15,
+  "mean_saved_s": 0.6183069332083306,
+  "saved_ci95_s": [
+    -1.473230853750002,
+    2.398894593125005
+  ],
+  "success_gain_ci95": [
+    -0.16666666666666666,
+    0.08333333333333333
+  ],
+  "both_totals": {
+    "B": {
+      "passed": 2,
+      "tests_passed": 2,
+      "normal_stop": 2,
+      "turn_limit": 0,
+      "output_limit": 0,
+      "timeout": 0,
+      "requests": 9,
+      "input": 27380,
+      "output": 895,
+      "executions": 7,
+      "read": 5,
+      "edit": 2,
+      "write": 0,
+      "duplicates": 3,
+      "tool_errors": 0,
+      "early": 0,
+      "early_over_10ms": 0,
+      "sessions_early": 0,
+      "mean_seconds": 8.207375961,
+      "mean_cold_s": 8.207450532999976,
+      "mean_tool_ms": 3.3229190000444078,
+      "mean_read_ms": 1.6832630000243398,
+      "median_s": 8.207375961
+    },
+    "C": {
+      "passed": 2,
+      "tests_passed": 2,
+      "normal_stop": 2,
+      "turn_limit": 0,
+      "output_limit": 0,
+      "timeout": 0,
+      "requests": 6,
+      "input": 12332,
+      "output": 416,
+      "executions": 4,
+      "read": 2,
+      "edit": 2,
+      "write": 0,
+      "duplicates": 0,
+      "tool_errors": 0,
+      "early": 0,
+      "early_over_10ms": 0,
+      "sessions_early": 0,
+      "mean_seconds": 3.863030052,
+      "mean_cold_s": 3.939901811499986,
+      "mean_tool_ms": 1.5888209999793617,
+      "mean_read_ms": 0.7372424999948635,
+      "median_s": 3.863030052
+    }
+  },
+  "C_faster": 14,
+  "by_task": {
+    "conditional-write": {
+      "B": {
+        "passed": 2,
+        "mean_s": 8.207375961
+      },
+      "C": {
+        "passed": 2,
+        "mean_s": 3.863030052
+      }
+    },
+    "jsonl-closure": {
+      "B": {
+        "passed": 0,
+        "mean_s": 15.87059970350001
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 11.734316617499987
+      }
+    },
+    "nested-references": {
+      "B": {
+        "passed": 0,
+        "mean_s": 12.602589741000003
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 9.3661669645
+      }
+    },
+    "response-identity": {
+      "B": {
+        "passed": 0,
+        "mean_s": 10.046640892000017
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 17.46845231399998
+      }
+    },
+    "timeout-values": {
+      "B": {
+        "passed": 0,
+        "mean_s": 5.515736032999994
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 5.378236838500001
+      }
+    },
+    "token-receipts": {
+      "B": {
+        "passed": 1,
+        "mean_s": 10.629806067000011
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 8.806666537500023
+      }
+    },
+    "boltons-bits": {
+      "B": {
+        "passed": 1,
+        "mean_s": 14.106974844499986
+      },
+      "C": {
+        "passed": 1,
+        "mean_s": 11.509590430500001
+      }
+    },
+    "boltons-hierarchy": {
+      "B": {
+        "passed": 0,
+        "mean_s": 15.656490036999996
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 20.78410853849999
+      }
+    },
+    "boltons-home": {
+      "B": {
+        "passed": 0,
+        "mean_s": 6.720082003999981
+      },
+      "C": {
+        "passed": 1,
+        "mean_s": 7.0832332265
+      }
+    },
+    "boltons-lines": {
+      "B": {
+        "passed": 0,
+        "mean_s": 26.06904419199997
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 26.218504448000022
+      }
+    },
+    "boltons-names": {
+      "B": {
+        "passed": 1,
+        "mean_s": 18.02575494350001
+      },
+      "C": {
+        "passed": 1,
+        "mean_s": 16.484038057
+      }
+    },
+    "boltons-slices": {
+      "B": {
+        "passed": 1,
+        "mean_s": 22.27877179649996
+      },
+      "C": {
+        "passed": 0,
+        "mean_s": 19.613838991999977
+      }
+    }
+  },
+  "rounds": [
+    {
+      "B": {
+        "passed": 2,
+        "mean_s": 15.787066774749995
+      },
+      "C": {
+        "passed": 2,
+        "mean_s": 13.521815532416666
+      }
+    },
+    {
+      "B": {
+        "passed": 4,
+        "mean_s": 11.834577594416663
+      },
+      "C": {
+        "passed": 3,
+        "mean_s": 12.863214970333331
+      }
+    }
+  ],
+  "sha256": {
+    "manifest.json": "5dcdc8a097e11b5221d8fdd3d1701653b33b9b28f9e59feb61907fa92f817077",
+    "trials.jsonl": "7c5ef7e76ac5ec869ffb12c9fe5dfb4b59f404815d3a1e6c240704777a4c8a4c"
+  },
+  "same_patch": 3
+}

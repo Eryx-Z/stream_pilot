@@ -23,7 +23,9 @@ d=$(mktemp -d "$PWD/runs/pi-coding.XXXXXXXX")
 git clone --quiet https://github.com/mahmoud/boltons.git "$d/boltons"
 python3 -I eval/pi_coding/judge.py prepare --boltons "$d/boltons" --out "$d/jobs.json"
 npm --prefix integrations/pi ci --ignore-scripts
-npm install --prefix "$d/sdk" --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0
+mkdir "$d/sdk"
+cp reports/pi-native-20261228/sdk/package*.json "$d/sdk/"
+npm --prefix "$d/sdk" ci --ignore-scripts --no-audit --no-fund
 sdk="$d/sdk/node_modules/@earendil-works/pi-coding-agent/dist/index.js"
 PI_CODING_SDK="$sdk" npm --prefix integrations/pi test
 ```
@@ -35,4 +37,16 @@ PI_CODING_SDK="$sdk" npm --prefix integrations/pi test
   node integrations/pi/coding-live.ts --live --sdk "$sdk" --jobs "$d/jobs.json" --out "$d/coding"
 python3 -I eval/pi_coding/judge.py score --jobs "$d/jobs.json" \
   --trials "$d/coding/raw.jsonl" --out "$d/coding/trials.jsonl"
+python3 eval/pi_coding/report.py "$d/coding" --sources > "$d/summary.json"
+```
+
+汇总器检查任务清单、执行顺序、首请求摘要、收到的用量、工具时序和配对关系。它读取已保存的判分记录。使用 `--sources` 时还会核对采集入口和判分脚本的版本。复查原始补丁需要保留 `jobs.json` 和 `raw.jsonl`，以新的输出路径重跑 `score` 并比较两份结果。
+
+## 用 boltons 上游测试交叉核对
+
+作为补充检查，[upstream.py](upstream.py) 从每个修复提交读取对应的 pytest 文件及夹具，在同样的隔离环境中依次测试原版、历史修复和模型补丁。仅路径测试允许启动子解释器。脚本要求收集到相同的测试项，跳过或未执行完的测试记为不完整。这个检查不改动主要指标。见[本次结果与离线复核](../../reports/pi-native-20261228/README.md)。
+
+```bash
+python3 -I eval/pi_coding/upstream.py --boltons "$d/boltons" \
+  --trials "$d/coding/raw.jsonl" --out "$d/coding/upstream.json"
 ```

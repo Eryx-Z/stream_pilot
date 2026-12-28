@@ -1,0 +1,619 @@
+{
+  "controls": {
+    "boltons-bits": {
+      "tests": [
+        "tests/test_mathutils.py"
+      ],
+      "before": {
+        "status": "tests_failed",
+        "collected": 16,
+        "passed": 14,
+        "failed": [
+          "tests/test_mathutils.py::test_bits_negative_len",
+          "tests/test_mathutils.py::test_bits_rshift_past_width"
+        ],
+        "suite": "cace72fc6f73aa45a7d2063eacccd0739d1840be81bb688de3c131f7c70b4ea2",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "after": {
+        "status": "passed",
+        "collected": 16,
+        "passed": 16,
+        "failed": [],
+        "suite": "cace72fc6f73aa45a7d2063eacccd0739d1840be81bb688de3c131f7c70b4ea2",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "caseHash": "76812449556a2d621a948e669622eb388eaa26a16efec6bb3c43d6b6e9617476",
+      "baseHash": "93eed15b0ab58e8a31acde3ba08f1dc6f0564e1175b7403aeebd71365ab8a6df"
+    },
+    "boltons-hierarchy": {
+      "tests": [
+        "tests/test_gcutils.py",
+        "tests/test_typeutils.py"
+      ],
+      "before": {
+        "status": "tests_failed",
+        "collected": 8,
+        "passed": 5,
+        "failed": [
+          "tests/test_gcutils.py::test_get_all_subtypes",
+          "tests/test_gcutils.py::test_toggle_gc_restores_state",
+          "tests/test_typeutils.py::test_get_all_subclasses_metaclass"
+        ],
+        "suite": "dddb62e014fd7d5d5e7b9dd6cbb959f6e51f1c9b369802c8503bdd8f32cfbb6e",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "after": {
+        "status": "passed",
+        "collected": 8,
+        "passed": 8,
+        "failed": [],
+        "suite": "dddb62e014fd7d5d5e7b9dd6cbb959f6e51f1c9b369802c8503bdd8f32cfbb6e",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "caseHash": "55086c05cd16bba1703f179d73fd663b033168c6c760c7493bc4b0f09f16ce07",
+      "baseHash": "0062eb182125bcbba3dc74c7ef411f9cd76bc9b8756f9f4a37f47acb7f194513"
+    },
+    "boltons-home": {
+      "tests": [
+        "tests/test_pathutils.py"
+      ],
+      "before": {
+        "status": "tests_failed",
+        "collected": 5,
+        "passed": 4,
+        "failed": [
+          "tests/test_pathutils.py::test_shrinkuser_root_home"
+        ],
+        "suite": "9035d024efc78086e461fd8566825f99b6f2a53682d965215326bc24feb1a740",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "after": {
+        "status": "passed",
+        "collected": 5,
+        "passed": 5,
+        "failed": [],
+        "suite": "9035d024efc78086e461fd8566825f99b6f2a53682d965215326bc24feb1a740",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "caseHash": "c7abfd230f77073aa897b2815cd7fcf0f782fb530617f97142c9e87e916fc5bb",
+      "baseHash": "166a3040a3534a5170a69b770df661284641e431b3c0fdba3ae4546bd8b209be"
+    },
+    "boltons-lines": {
+      "tests": [
+        "tests/test_jsonutils.py"
+      ],
+      "before": {
+        "status": "tests_failed",
+        "collected": 12,
+        "passed": 9,
+        "failed": [
+          "tests/test_jsonutils.py::test_reverse_iter_lines_leading_empty_lines",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_stringio",
+          "tests/test_jsonutils.py::test_jsonl_iterator_text_cur_byte_pos"
+        ],
+        "suite": "36b01e9ed9874fb87179edcb2b59d71c80a61c1245664de59cea68fd924e6fab",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "after": {
+        "status": "passed",
+        "collected": 12,
+        "passed": 12,
+        "failed": [],
+        "suite": "36b01e9ed9874fb87179edcb2b59d71c80a61c1245664de59cea68fd924e6fab",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "caseHash": "71fa3626805096a6d706c9658811a72df3afd8ad24b2931bcf73a54b65c62360",
+      "baseHash": "c6642117ab05cce2b991965f4a4c2a9c8b6522131e38d6c9cfed58dafb0932dc"
+    },
+    "boltons-names": {
+      "tests": [
+        "tests/test_namedutils.py"
+      ],
+      "before": {
+        "status": "tests_failed",
+        "collected": 11,
+        "passed": 7,
+        "failed": [
+          "tests/test_namedutils.py::test_empty_field_name_raises_value_error[namedtuple]",
+          "tests/test_namedutils.py::test_empty_field_name_raises_value_error[namedlist]",
+          "tests/test_namedutils.py::test_empty_type_name_raises_value_error[namedtuple]",
+          "tests/test_namedutils.py::test_empty_type_name_raises_value_error[namedlist]"
+        ],
+        "suite": "34e8c6adfaa44f6c052565309de152b7039e671df64c9d616635a24a466f85bb",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "after": {
+        "status": "passed",
+        "collected": 11,
+        "passed": 11,
+        "failed": [],
+        "suite": "34e8c6adfaa44f6c052565309de152b7039e671df64c9d616635a24a466f85bb",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "caseHash": "d6d3a6ecd59dabf4ddccb25556c81296ed494e162e40d03189d06e7fa4d7b28a",
+      "baseHash": "415308c7734e89d94bfd1c5777fe17f1614265d438af1f51361376fb4a896f94"
+    },
+    "boltons-slices": {
+      "tests": [
+        "tests/test_listutils.py"
+      ],
+      "before": {
+        "status": "tests_failed",
+        "collected": 5,
+        "passed": 4,
+        "failed": [
+          "tests/test_listutils.py::test_barrellist_slicing_matches_list"
+        ],
+        "suite": "bb6ccbfdd4b4fbd42fc935571154f5c6eaac31343ef6190fade6ad792c6c9353",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "after": {
+        "status": "passed",
+        "collected": 5,
+        "passed": 5,
+        "failed": [],
+        "suite": "bb6ccbfdd4b4fbd42fc935571154f5c6eaac31343ef6190fade6ad792c6c9353",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      },
+      "caseHash": "271206c816f88fa0633e417306bb0a54996f238e3985e1ebca9f55bd748d03fb",
+      "baseHash": "9cf6246089f9578491578cea1daebcbf896d397a830e586171fe98e1874d854f"
+    }
+  },
+  "trials": [
+    {
+      "id": "boltons-bits",
+      "arm": "B",
+      "round": 0,
+      "hash": "722d991e10a3988b1e38d35b08afc7b191c23420a45840e89f45b9997c165739",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 16,
+        "passed": 16,
+        "failed": [],
+        "suite": "cace72fc6f73aa45a7d2063eacccd0739d1840be81bb688de3c131f7c70b4ea2",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-bits",
+      "arm": "C",
+      "round": 0,
+      "hash": "418c6945d7d5a5b44da4139f61b09476807e1f24ed5a4449af25688eb8f9a8d3",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 16,
+        "passed": 16,
+        "failed": [],
+        "suite": "cace72fc6f73aa45a7d2063eacccd0739d1840be81bb688de3c131f7c70b4ea2",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-hierarchy",
+      "arm": "C",
+      "round": 0,
+      "hash": "a9428351b60bb1e6cfce5575a4251ce8bc2ea1500be0ae11c747285882c84590",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 8,
+        "passed": 5,
+        "failed": [
+          "tests/test_gcutils.py::test_get_all_subtypes",
+          "tests/test_gcutils.py::test_toggle_gc_restores_state",
+          "tests/test_typeutils.py::test_get_all_subclasses_metaclass"
+        ],
+        "suite": "dddb62e014fd7d5d5e7b9dd6cbb959f6e51f1c9b369802c8503bdd8f32cfbb6e",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-hierarchy",
+      "arm": "B",
+      "round": 0,
+      "hash": "79e825cb7409a294b97aa9b506e020148600b91aa23e9e18ef9f0ae70f48fed8",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 8,
+        "passed": 5,
+        "failed": [
+          "tests/test_gcutils.py::test_get_all_subtypes",
+          "tests/test_gcutils.py::test_toggle_gc_restores_state",
+          "tests/test_typeutils.py::test_get_all_subclasses_metaclass"
+        ],
+        "suite": "dddb62e014fd7d5d5e7b9dd6cbb959f6e51f1c9b369802c8503bdd8f32cfbb6e",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-home",
+      "arm": "B",
+      "round": 0,
+      "hash": "c28e6092f55885069f7c1bd453264743c7ea430d92d21eb8076d4f9d2fd38e3f",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 5,
+        "passed": 4,
+        "failed": [
+          "tests/test_pathutils.py::test_shrinkuser_root_home"
+        ],
+        "suite": "9035d024efc78086e461fd8566825f99b6f2a53682d965215326bc24feb1a740",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-home",
+      "arm": "C",
+      "round": 0,
+      "hash": "9e84c8c00a966a10ad96ad91128bd857b7603158f6d10c1e9773d9b1f3f5b2d7",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 5,
+        "passed": 5,
+        "failed": [],
+        "suite": "9035d024efc78086e461fd8566825f99b6f2a53682d965215326bc24feb1a740",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-lines",
+      "arm": "C",
+      "round": 0,
+      "hash": "56b60579683f588663dca51502a9872e99b7d209728531e96b6d95aa028098e2",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 12,
+        "passed": 9,
+        "failed": [
+          "tests/test_jsonutils.py::test_reverse_iter_lines_leading_empty_lines",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_stringio",
+          "tests/test_jsonutils.py::test_jsonl_iterator_text_cur_byte_pos"
+        ],
+        "suite": "36b01e9ed9874fb87179edcb2b59d71c80a61c1245664de59cea68fd924e6fab",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-lines",
+      "arm": "B",
+      "round": 0,
+      "hash": "0572555bddaef88c5e296627fe24c3e66abcda39bd9c826a87ad859e57f426be",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 12,
+        "passed": 4,
+        "failed": [
+          "tests/test_jsonutils.py::test_reverse_iter_lines",
+          "tests/test_jsonutils.py::test_jsonl_iterator",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_uses_file_encoding",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_uses_explicit_binary_encoding",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_keeps_text_stream_attached",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_leading_empty_lines",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_stringio",
+          "tests/test_jsonutils.py::test_jsonl_iterator_text_cur_byte_pos"
+        ],
+        "suite": "36b01e9ed9874fb87179edcb2b59d71c80a61c1245664de59cea68fd924e6fab",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-names",
+      "arm": "B",
+      "round": 0,
+      "hash": "666cbea9b62c7460c32fd7c53632da5eb0a1ee787f7c277e02481c35f57f81eb",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 11,
+        "passed": 11,
+        "failed": [],
+        "suite": "34e8c6adfaa44f6c052565309de152b7039e671df64c9d616635a24a466f85bb",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-names",
+      "arm": "C",
+      "round": 0,
+      "hash": "97d421395fa19b99860ec7e5b63012789305b15eddcb1e6f5e090700b1c5a118",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 11,
+        "passed": 9,
+        "failed": [
+          "tests/test_namedutils.py::test_empty_field_name_raises_value_error[namedtuple]",
+          "tests/test_namedutils.py::test_empty_field_name_raises_value_error[namedlist]"
+        ],
+        "suite": "34e8c6adfaa44f6c052565309de152b7039e671df64c9d616635a24a466f85bb",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-slices",
+      "arm": "C",
+      "round": 0,
+      "hash": "8af2cb3f351fa78c66648a251d9ab913cefaf79ecf9231914d1c6434d4474c3f",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 5,
+        "passed": 3,
+        "failed": [
+          "tests/test_listutils.py::test_barrel_list",
+          "tests/test_listutils.py::test_barrellist_slicing_matches_list"
+        ],
+        "suite": "bb6ccbfdd4b4fbd42fc935571154f5c6eaac31343ef6190fade6ad792c6c9353",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-slices",
+      "arm": "B",
+      "round": 0,
+      "hash": "64ac80aa0fd16f9ebc344317539a9a230b485314f0180dec8ac0a31c684132ac",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 5,
+        "passed": 3,
+        "failed": [
+          "tests/test_listutils.py::test_barrel_list",
+          "tests/test_listutils.py::test_barrellist_slicing_matches_list"
+        ],
+        "suite": "bb6ccbfdd4b4fbd42fc935571154f5c6eaac31343ef6190fade6ad792c6c9353",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-bits",
+      "arm": "C",
+      "round": 1,
+      "hash": "70cd2bc9562f1d884cfd75f21a8e5fc4f9251f861005487bca00ea3133c610f5",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 16,
+        "passed": 16,
+        "failed": [],
+        "suite": "cace72fc6f73aa45a7d2063eacccd0739d1840be81bb688de3c131f7c70b4ea2",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-bits",
+      "arm": "B",
+      "round": 1,
+      "hash": "e1a78af8a5843e2209f205988c53a31bbde0c82d8a74c4f810f1432bfac8e871",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 16,
+        "passed": 16,
+        "failed": [],
+        "suite": "cace72fc6f73aa45a7d2063eacccd0739d1840be81bb688de3c131f7c70b4ea2",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-hierarchy",
+      "arm": "B",
+      "round": 1,
+      "hash": "b83733da1b4aa90c287512a1d32e56f510fa8e6d1c21afbda7f9ba3fa3fa21b9",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 8,
+        "passed": 5,
+        "failed": [
+          "tests/test_gcutils.py::test_get_all_subtypes",
+          "tests/test_gcutils.py::test_toggle_gc_restores_state",
+          "tests/test_typeutils.py::test_get_all_subclasses_metaclass"
+        ],
+        "suite": "dddb62e014fd7d5d5e7b9dd6cbb959f6e51f1c9b369802c8503bdd8f32cfbb6e",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-hierarchy",
+      "arm": "C",
+      "round": 1,
+      "hash": "fcbe0ce660fc878815d06ea43f1bf6b6f503b9691509a7b10879169730aa7ba3",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 8,
+        "passed": 4,
+        "failed": [
+          "tests/test_gcutils.py::test_get_all",
+          "tests/test_gcutils.py::test_get_all_subtypes",
+          "tests/test_gcutils.py::test_toggle_gc_restores_state",
+          "tests/test_typeutils.py::test_get_all_subclasses_metaclass"
+        ],
+        "suite": "dddb62e014fd7d5d5e7b9dd6cbb959f6e51f1c9b369802c8503bdd8f32cfbb6e",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-home",
+      "arm": "C",
+      "round": 1,
+      "hash": "4f61bb06cb54d7d3c681070bbdc3fe05674c3c9e1fea2802a4c2656b8bb15fb0",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 5,
+        "passed": 5,
+        "failed": [],
+        "suite": "9035d024efc78086e461fd8566825f99b6f2a53682d965215326bc24feb1a740",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-home",
+      "arm": "B",
+      "round": 1,
+      "hash": "61c80859588efb865fd0ade6145f2e7f36e34973086e7bd0ccb8a89d368e681e",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 5,
+        "passed": 4,
+        "failed": [
+          "tests/test_pathutils.py::test_shrinkuser_root_home"
+        ],
+        "suite": "9035d024efc78086e461fd8566825f99b6f2a53682d965215326bc24feb1a740",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-lines",
+      "arm": "B",
+      "round": 1,
+      "hash": "2d6c111ceba037592b622fb18edb8b3ce5f774c47c26f855879d7fcfeaf0dfa8",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 12,
+        "passed": 8,
+        "failed": [
+          "tests/test_jsonutils.py::test_reverse_iter_lines",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_leading_empty_lines",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_stringio",
+          "tests/test_jsonutils.py::test_jsonl_iterator_text_cur_byte_pos"
+        ],
+        "suite": "36b01e9ed9874fb87179edcb2b59d71c80a61c1245664de59cea68fd924e6fab",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-lines",
+      "arm": "C",
+      "round": 1,
+      "hash": "304428afda8a7c39548ad5b4b5ef2c5d2dcb4e056e0f4b30562affbc86efefae",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 12,
+        "passed": 8,
+        "failed": [
+          "tests/test_jsonutils.py::test_reverse_iter_lines",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_leading_empty_lines",
+          "tests/test_jsonutils.py::test_reverse_iter_lines_stringio",
+          "tests/test_jsonutils.py::test_jsonl_iterator_text_cur_byte_pos"
+        ],
+        "suite": "36b01e9ed9874fb87179edcb2b59d71c80a61c1245664de59cea68fd924e6fab",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-names",
+      "arm": "C",
+      "round": 1,
+      "hash": "19b3fde707effc479cb504ff4dd91000eadddafdc5a4c8ad4ba6057f0b756893",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 11,
+        "passed": 11,
+        "failed": [],
+        "suite": "34e8c6adfaa44f6c052565309de152b7039e671df64c9d616635a24a466f85bb",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-names",
+      "arm": "B",
+      "round": 1,
+      "hash": "19cfd4d28d45f6c267c76684cae49e2728a361337170315e170260c1cfeaef59",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 11,
+        "passed": 9,
+        "failed": [
+          "tests/test_namedutils.py::test_empty_field_name_raises_value_error[namedtuple]",
+          "tests/test_namedutils.py::test_empty_field_name_raises_value_error[namedlist]"
+        ],
+        "suite": "34e8c6adfaa44f6c052565309de152b7039e671df64c9d616635a24a466f85bb",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-slices",
+      "arm": "B",
+      "round": 1,
+      "hash": "e95cece8da5af68ea41c9d837a2331c47688bbccf92b57c8c5d6b7f1b1b4005a",
+      "passed": true,
+      "result": {
+        "status": "passed",
+        "collected": 5,
+        "passed": 5,
+        "failed": [],
+        "suite": "bb6ccbfdd4b4fbd42fc935571154f5c6eaac31343ef6190fade6ad792c6c9353",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    },
+    {
+      "id": "boltons-slices",
+      "arm": "C",
+      "round": 1,
+      "hash": "796280256f5874cc2850d84c40e541152c577bf68d3b8156a17fad93576ed620",
+      "passed": false,
+      "result": {
+        "status": "tests_failed",
+        "collected": 5,
+        "passed": 4,
+        "failed": [
+          "tests/test_listutils.py::test_barrellist_slicing_matches_list"
+        ],
+        "suite": "bb6ccbfdd4b4fbd42fc935571154f5c6eaac31343ef6190fade6ad792c6c9353",
+        "python": "3.14.4",
+        "pytest": "9.2.0"
+      }
+    }
+  ]
+}

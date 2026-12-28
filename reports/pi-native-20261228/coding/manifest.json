@@ -1,0 +1,235 @@
+{
+  "model": {
+    "id": "Qwen/Qwen4-35B-A3B",
+    "name": "Qwen4",
+    "api": "openai-responses",
+    "provider": "vllm",
+    "baseUrl": "http://127.0.0.1:18086/v1",
+    "input": [
+      "text"
+    ],
+    "reasoning": false,
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "contextWindow": 65536,
+    "maxTokens": 1536
+  },
+  "pi": "1.10.0",
+  "node": "v22.23.3",
+  "clock": "ms",
+  "clients": 1,
+  "budget": {
+    "turns": 6,
+    "wallMs": 180000,
+    "requestMs": 55000
+  },
+  "sources": {
+    "coding-live.ts": "c7082f17391597ff89d09a99786bbc333ad502a2bae2eb12c08d26658de8cec3",
+    "coding-tools.ts": "4cfd7ee2fcef9e456cd4d63f9f35551f46b9cdf2f27753166c627f75b1355207",
+    "index.ts": "331601395fa38c6da716a47abcc91748e15eab2169364305a04e0fbf13e10eea",
+    "bridge.ts": "e42f020d92b733256e8c2f8c51d1e085d3ae47eeafae14b9e324baebc22f16ff",
+    "package-lock.json": "dedd947bbfbce41759621701a9df167082d3680bf43c424d2e87a133933460ef",
+    "../../src/streampilot/pi_bridge.py": "23d3959d156f8c43ad40325185337f5a31cead10f029327fcc1210f85f81d464",
+    "../../eval/pi_coding/judge.py": "e838c7ca814f70ea4ae4b70a575aac24e6ad43f8a420d0a23d63586aef01382e"
+  },
+  "plan": [
+    {
+      "id": "conditional-write",
+      "round": 0,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "jsonl-closure",
+      "round": 0,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "nested-references",
+      "round": 0,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "response-identity",
+      "round": 0,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "timeout-values",
+      "round": 0,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "token-receipts",
+      "round": 0,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "boltons-bits",
+      "round": 0,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "boltons-hierarchy",
+      "round": 0,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "boltons-home",
+      "round": 0,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "boltons-lines",
+      "round": 0,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "boltons-names",
+      "round": 0,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "boltons-slices",
+      "round": 0,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "conditional-write",
+      "round": 1,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "jsonl-closure",
+      "round": 1,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "nested-references",
+      "round": 1,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "response-identity",
+      "round": 1,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "timeout-values",
+      "round": 1,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "token-receipts",
+      "round": 1,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "boltons-bits",
+      "round": 1,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "boltons-hierarchy",
+      "round": 1,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "boltons-home",
+      "round": 1,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "boltons-lines",
+      "round": 1,
+      "order": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "boltons-names",
+      "round": 1,
+      "order": [
+        "C",
+        "B"
+      ]
+    },
+    {
+      "id": "boltons-slices",
+      "round": 1,
+      "order": [
+        "B",
+        "C"
+      ]
+    }
+  ],
+  "smoke": false,
+  "instructions": "Fix the reported Python bug in the supplied repository files. Make the smallest correct edit. Use read to inspect relevant files. Batch independent reads together when possible. Use edit with exact oldText and newText for changes. Preserve unrelated behavior and APIs. The available tools are read, edit and write. Reads within a turn see the turn-start snapshot. Only the listed writable files may change. Tests run separately after your answer. You have up to six model turns including the final answer. Finish with one short sentence."
+}

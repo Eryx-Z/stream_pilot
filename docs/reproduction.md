@@ -185,3 +185,5 @@ uv run --frozen --with playwright==1.64.0 python -m pytest -q tests/test_playgro
 | 管理持久化写入 | [恢复与对账](runtime.md) |
 
 [Pi SDK 接入](../integrations/pi/README.md)另外要求 Node.js 22.19 或更新版本。按接入说明安装依赖后，运行 `npm --prefix integrations/pi run demo`，用内存中的 SSE 数据比较串行、原生并行和流式提前读取，以及 Python 冷启动和会话复用。另见 [Qwen4 同步与错峰对照](../reports/eryx-32/pi.md)。
+
+[原生 Pi 与 StreamPilot 的实测](../reports/pi-native-20261228/README.md)包含 768 场受控读取和 48 场历史缺陷修复。在仓库根目录运行 `uv run --offline --frozen python reports/pi-native-20261228/verify.py` 核对服务端用量与上游测试记录，运行 `uv run --offline --frozen pytest -q tests/test_pi_coding_report.py` 复算编程成绩。重新生成补丁或执行隐藏测试请按[采集与重判说明](../eval/pi_coding/README.md)准备环境。

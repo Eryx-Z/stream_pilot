@@ -25,6 +25,8 @@ npm --prefix integrations/pi run smoke:read -- "$(npm root -g)/@earendil-works/p
 
 ## 真实模型的只读对照
 
+[12 月 28 日的对照](../../reports/pi-native-20261228/README.md)在同一台 GB10 上使用原生并行 Pi 作为基线。768 场受控读取和 48 场自主修复分开计分。编程任务允许模型在给定文件内自行检查和修改代码，工具不加人工时延。
+
 [eryx 上的实测](../../reports/eryx-32/pi.md)使用 Qwen4 和 Pi 原生 Responses 接口，分别测了同步发起与错峰发起。四个读取中有一个慢工具时，提前读取比 Pi 原生并行平均节省约 0.27 秒。两个读取或没有附加时延时，收益没有稳定复现。结论限于不可变快照，未测量完整编码会话。
 
 已采集的两批记录可以在仓库根目录离线检查。重放只需要 Node 内置模块和仓库的 Python 环境。
