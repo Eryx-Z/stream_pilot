@@ -1,0 +1,180 @@
+{
+  "sdk": {
+    "stream": 1,
+    "agent": 18,
+    "transfer": 12,
+    "inbox": 7,
+    "replace": 7
+  },
+  "reads": {
+    "base": {
+      "n": 120,
+      "success": 118,
+      "strict": 118,
+      "false_finish": 0,
+      "requests": 360
+    },
+    "guard": {
+      "n": 120,
+      "success": 119,
+      "strict": 119,
+      "false_finish": 0,
+      "requests": 360
+    },
+    "ref": {
+      "n": 120,
+      "success": 119,
+      "strict": 118,
+      "false_finish": 0,
+      "requests": 361
+    }
+  },
+  "cache": {
+    "repo": {
+      "O": {
+        "n": 72,
+        "passed": 72,
+        "elapsed_ns": 401863196548
+      },
+      "A": {
+        "n": 72,
+        "passed": 72,
+        "elapsed_ns": 423830355532
+      },
+      "P": {
+        "n": 72,
+        "passed": 72,
+        "elapsed_ns": 424249705327
+      }
+    },
+    "long": {
+      "O": {
+        "n": 18,
+        "passed": 18,
+        "elapsed_ns": 254710283129
+      },
+      "A": {
+        "n": 18,
+        "passed": 18,
+        "elapsed_ns": 187685165725
+      },
+      "P": {
+        "n": 18,
+        "passed": 18,
+        "elapsed_ns": 185347541000
+      }
+    }
+  },
+  "grpc": {
+    "1": {
+      "n": 40,
+      "control": 5,
+      "changed": 8,
+      "both": 0
+    },
+    "0": {
+      "n": 5,
+      "control": 1,
+      "changed": 2,
+      "both": 0
+    }
+  },
+  "schedule": {
+    "M5": {
+      "skew": {
+        "buffered": {
+          "n": 180,
+          "strict": 75,
+          "cost_ns": 7000333699633,
+          "requests": 573
+        },
+        "stream": {
+          "n": 180,
+          "strict": 76,
+          "cost_ns": 6877141853278,
+          "requests": 570
+        }
+      },
+      "native": {
+        "buffered": {
+          "n": 180,
+          "strict": 75,
+          "cost_ns": 6814897393559,
+          "requests": 580
+        },
+        "stream": {
+          "n": 180,
+          "strict": 73,
+          "cost_ns": 6917705533928,
+          "requests": 575
+        }
+      }
+    },
+    "M6": {
+      "skew": {
+        "A": {
+          "n": 180,
+          "strict": 75,
+          "cost_ns": 6692911494969,
+          "requests": 566
+        },
+        "B": {
+          "n": 180,
+          "strict": 75,
+          "cost_ns": 6665185132375,
+          "requests": 570
+        },
+        "C": {
+          "n": 180,
+          "strict": 76,
+          "cost_ns": 6581503782737,
+          "requests": 566
+        },
+        "D": {
+          "n": 180,
+          "strict": 74,
+          "cost_ns": 6682558141266,
+          "requests": 997
+        }
+      },
+      "native": {
+        "A": {
+          "n": 180,
+          "strict": 73,
+          "cost_ns": 6585540121889,
+          "requests": 572
+        },
+        "B": {
+          "n": 180,
+          "strict": 80,
+          "cost_ns": 6183365327118,
+          "requests": 565
+        },
+        "C": {
+          "n": 180,
+          "strict": 78,
+          "cost_ns": 6298572389689,
+          "requests": 567
+        },
+        "D": {
+          "n": 180,
+          "strict": 72,
+          "cost_ns": 6717198481779,
+          "requests": 908
+        }
+      }
+    }
+  },
+  "sha256": {
+    "sdk/stream.replay": "1a2aec1af0cc874c86440f9764af751b7c1010260831dce25e82efa0136cb581",
+    "sdk/agent.replay": "ba13613dbceba97208be39781235767401200e41b20b0ab29049abbef646ce44",
+    "sdk/transfer.replay": "fe895274724e003a63e84a5e55e77644ed6c1065ac56bd116dc57bf56966d4b5",
+    "sdk/inbox.replay": "c5c6f0f139efa566bd944d7e9aea73ff7c5b4dc0aae89eb7a16d583965ee0453",
+    "sdk/replace.replay": "c5c6f0f139efa566bd944d7e9aea73ff7c5b4dc0aae89eb7a16d583965ee0453",
+    "ref/comparison.csv": "b166ecc55bbbd131fda2099f6a2aa1ca5ba83d4be7483d05d0d802329c449a94",
+    "ablation/sessions.csv": "5663bd06142a4aaf0f2a984d185af258b6cfbd5e9b07d7f9b000f805c0f29097",
+    "fixed/comparison.csv": "667bbd8495e77578e5cde52b7164203c1ae4dda4e9c1b9e03b0bf1205e3eb3c9",
+    "dispatch/pairs.csv": "f987c01e91d4a74ea452d65b8511270aededbb3d99f44d1f40551285a4481760",
+    "m6/e2-pairs.csv": "dd9c780c863a1171c4df280853f3269a563a3c359a0a831e661afe8271d528bc"
+  }
+}
