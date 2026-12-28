@@ -166,7 +166,9 @@ async def test_reference_is_private_even_when_model_edits_a_deep_receipt():
     assert delivered == [args(value)]
 
 
-@pytest.mark.parametrize("value", [REF, {"$ref": "m4.t1", "version": 1}, [REF]])
+@pytest.mark.parametrize(
+    "value", [REF, {"$ref": "m4.t1", "version": 1}, [REF], {"$literal": "data"}]
+)
 async def test_ordinary_objects_stay_literal(value):
     result, calls = await chain(value, LOAD, use(value), references=value != REF)
     assert result.reason == "VERIFIED" and calls == [args(value)]
@@ -186,12 +188,57 @@ async def test_unavailable_id_cannot_pass_even_if_the_data_equals_marker(target)
     assert result.reason == "INFERENCE_FAILED" and not calls
 
 
-async def test_reference_cannot_skip_source_scope_visibility_or_uniqueness():
+async def test_reference_selects_one_of_multiple_successful_sources():
+    calls = []
+
+    async def read(c):
+        if c.name == "load":
+            return c.arguments["page"]
+        calls.append(c.arguments)
+
+    tool = ReadTool(read, allow)
+    agent = guarded_agent(
+        scripted(
+            proposal("load", task_id="t", page=1)
+            + proposal("load", task_id="t", page=2),
+            use({"$ref": "m1.t2"}),
+            use(REF),
+            END,
+        ),
+        {"load": tool, "use": tool},
+        steps=STEPS,
+        verify=allow,
+        references=True,
+    )
+    assert (await agent.start("opaque").result()).reason == "VERIFIED"
+    assert calls == [args(2), args(1)]
+
+
+async def test_identical_receipts_need_an_explicit_source():
+    result, calls = await chain([], LOAD, LOAD, use())
+    assert result.reason == "VERIFIED" and calls == [args([])]
+    result, calls = await chain([], LOAD, LOAD, use([]))
+    assert result.status == "BLOCKED" and not calls
+
+
+async def test_literal_escape_preserves_an_object_that_looks_like_a_reference():
+    data = {"$ref": "#/definitions/User"}
+    literal = {"$literal": data}
+    result, calls = await chain(data, LOAD, use(literal))
+    assert result.reason == "VERIFIED" and calls == [args(data)]
+    result, calls = await chain(literal, LOAD, use(literal))
+    assert result.reason == "VERIFIED" and calls == [args(literal)]
+    result, calls = await chain("other", LOAD, use(literal))
+    assert result.receipts[-1].error == "DENIED" and not calls
+    result, calls = await chain(data, LOAD, LOAD, use(literal))
+    assert result.status == "BLOCKED" and not calls
+
+
+async def test_reference_cannot_skip_source_scope_or_visibility():
     for value, frames in [
         ([], [LOAD + use()]),
         (RuntimeError(), [LOAD, use()]),
         ([], [proposal("load", task_id="wrong"), use()]),
-        ([], [LOAD, LOAD, use()]),
         ([], [LOAD, use({"$ref": "m1.t2"})]),
     ]:
         result, calls = await chain(value, *frames)

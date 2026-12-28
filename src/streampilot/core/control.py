@@ -127,6 +127,18 @@ def recover(j: Journal) -> None:
     with j.transaction():
         j.db.execute("UPDATE operations SET token=NULL WHERE token IS NOT NULL")
         j.db.execute("UPDATE operations SET state='UNKNOWN' WHERE state='POSSIBLE'")
+        # Older coordinators left a mismatch open even after a matching recheck.
+        # Only use proof from the waiting epoch and the same operation.
+        settled = j.db.execute(
+            """SELECT o.run_id,o.operation_id,o.state FROM conflicts c
+            JOIN runs r USING(run_id) JOIN operations o USING(run_id)
+            WHERE c.reason='USER_EDIT' AND c.resolution IS NULL
+              AND r.status='WAITING_USER' AND r.epoch=o.confirmed_epoch
+              AND o.state IN ('APPLIED','ABSENT')
+              AND o.operation_id=json_extract(c.detail,'$.operation_id')"""
+        ).fetchall()
+        for run_id, operation_id, state in settled:
+            conflicts.clear_uncertainty(j, j.run(run_id), operation_id, state)
         # Only touch runs that own a write. Keep old report history intact.
         rows = j.db.execute(
             """SELECT run_id FROM runs WHERE status='RUNNING' AND run_id IN (

@@ -25,7 +25,7 @@ from streampilot.agent import (
     replay_trace,
 )
 from streampilot.core import Coordinator, CoordinatorError
-from streampilot.execution.inbox import Inbox, authorize
+from streampilot.execution.inbox import INBOX, Inbox, authorize
 
 NAME = "κ-19"
 BODY = "f" * 64
@@ -34,7 +34,7 @@ BODY = "f" * 64
 @pytest.fixture
 def app(tmp_path):
     with (
-        Coordinator(tmp_path / "journal") as c,
+        Coordinator(tmp_path / "journal", contracts=(INBOX,)) as c,
         Inbox(tmp_path / "service.sqlite") as box,
     ):
         box.seed("A", [])

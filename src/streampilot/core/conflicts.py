@@ -24,11 +24,18 @@ def _close(j: Journal, run: dict, conflict: dict, resolution: str) -> None:
         "UPDATE conflicts SET resolution=? WHERE run_id=? AND conflict_id=?",
         (resolution, run["run_id"], conflict["conflict_id"]),
     )
+    if (
+        resolution != "SUPERSEDED"
+        and run["status"] == "WAITING_USER"
+        and not pending(j, run)
+    ):
+        # Closing the last conflict must never restore an old permit.
+        j.update(run, status="RECOVERED")
 
 
 def _settled(j: Journal, run: dict, operation_id: str, reason: str) -> bool:
     """A decision cannot waive a retry on the strength of another receipt."""
-    if reason not in ("USER_EDIT", "RETRY_UNSAFE"):
+    if reason not in ("OBSERVATION_MISMATCH", "USER_EDIT", "RETRY_UNSAFE"):
         return False
     op = j.db.execute(
         """SELECT state,receipt,attempt_id FROM operations
@@ -130,11 +137,13 @@ def resolve(j: Journal, run: dict, command: dict) -> None:
 
 
 def clear_uncertainty(j: Journal, run: dict, operation_id: str, state: str) -> None:
-    """Definitive proof supersedes only uncertainty, never a real user edit."""
+    """Clear only this operation's conflicts after matching proof and snapshot."""
     for conflict in pending(j, run):
         if conflict["operation_id"] == operation_id and conflict["reason"] in (
             "UNKNOWN_EFFECT",
             "RECEIPT_CONFLICT",
+            "OBSERVATION_MISMATCH",
+            "USER_EDIT",  # Older journals used this label for snapshot mismatches.
         ):
             _close(j, run, conflict, state)
             j.emit(

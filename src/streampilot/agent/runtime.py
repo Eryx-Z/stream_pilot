@@ -13,7 +13,7 @@ from ._callbacks import require_sync
 from ._history import History, Snapshot, capture_call
 from ._lifecycle import EventLog, Lifecycle, terminal_kind
 from ._workers import ProposalReady, WorkerExit, WorkerNotice, Workers, WorkerTimeout
-from .progress import ReadKey, TaskProgress, read_key
+from .progress import ReadKey, TaskProgress, call_key, read_key
 from .protocol import (
     TOOL_OUTCOMES,
     Event,
@@ -255,7 +255,7 @@ class AgentRuntime:
         work.key = key
         self._events.record("tool.started", work.call_id, call.name)
         value = await tool.execute(request)
-        return "completed", detach(value)
+        return "completed", detach(value, sort_keys=False)
 
     def _dispatch(self):
         while self._ready and self._workers.can_read:
@@ -316,7 +316,7 @@ class AgentRuntime:
         stream.terminal = frame
 
     def _propose_call(self, stream, frame):
-        key = (frame.name, freeze(frame.arguments))
+        key = call_key(frame)
         tool = self._tools.get(frame.name)
         if key in stream.calls and not (tool and tool.allow_repeated is True):
             return self._terminal("DUPLICATE_CALL")
@@ -418,7 +418,9 @@ class AgentRuntime:
             return None
         if verdict is True:
             return self._terminal("VERIFIED", text)
-        if type(verdict) is Incomplete and self._history.report(verdict):
+        if type(verdict) is Incomplete and self._history.report(
+            verdict, self._limits.max_retries_per_missing_set
+        ):
             self._events.record("finish.incomplete", turn.inference_id)
             return None
         return self._terminal("FINISH_REJECTED")

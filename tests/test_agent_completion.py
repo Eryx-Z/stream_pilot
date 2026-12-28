@@ -127,6 +127,44 @@ async def test_only_explicit_new_deficits_can_retry(verdicts, limit, reason, exp
     replay_trace(dump_trace(result))
 
 
+@pytest.mark.parametrize("limit", [-1, True, 1.5])
+def test_invalid_retry_limit(limit):
+    with pytest.raises(ValueError):
+        Limits(max_retries_per_missing_set=limit)
+
+
+@pytest.mark.parametrize(
+    "retries, requests, pages, reason",
+    [
+        (0, 6, 1, "FINISH_REJECTED"),
+        (1, 6, 2, "FINISH_REJECTED"),
+        (2, 6, 3, "VERIFIED"),
+        (2, 4, 2, "INFERENCE_LIMIT"),
+    ],
+)
+async def test_pagination_can_retry_the_same_gap(retries, requests, pages, reason):
+    async def fetch(call):
+        return call.arguments["page"]
+
+    agent = guarded_agent(
+        scripted(
+            proposal("fetch", page=1),
+            END,
+            proposal("fetch", page=2),
+            END,
+            proposal("fetch", page=3),
+            END,
+        ),
+        {"fetch": ReadTool(fetch, lambda *_: True)},
+        verify=lambda t, _: True if len(t.receipts) == 3 else Incomplete(("more",)),
+        limits=Limits(max_retries_per_missing_set=retries, max_requests=requests),
+    )
+    result = await agent.start("fetch all pages").result()
+    assert result.reason == reason
+    assert [r.value for r in result.receipts] == list(range(1, pages + 1))
+    replay_trace(dump_trace(result))
+
+
 async def test_amendment_resets_feedback_and_retry_set():
     views = []
 

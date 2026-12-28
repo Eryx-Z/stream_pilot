@@ -65,9 +65,7 @@ class NativeProtocol:
             )
         repeated = [t["name"] for t in tools if t["allow_repeated"]]
         if repeated:
-            base += "\nFor user-requested samples, repeats are allowed for " + freeze(
-                repeated
-            )
+            base += "\nTools with allow_repeated=true\n" + freeze(repeated)
         reserved = set(read_tools)
         if write:
             reserved.add(write["name"])

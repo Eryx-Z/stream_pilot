@@ -164,6 +164,55 @@ async def test_read_identity_and_permission(mode, error):
     assert sum(e.kind == "tool.started" for e in events) == len(calls)
 
 
+@pytest.mark.parametrize("reorder_fields", [False, True])
+async def test_batch_identity_ignores_only_keyword_order(reorder_fields):
+    async def model(turn):
+        if not turn.receipts:
+            fields = {"z": 1, "a": 2}
+            yield ToolCall("read", {"fields": fields, "limit": 1})
+            if reorder_fields:
+                fields = dict(reversed(fields.items()))
+            yield ToolCall("read", {"limit": 1, "fields": fields})
+        else:
+            yield Text("done")
+            yield Finish()
+
+    async def read(call):
+        return list(call.arguments["fields"])
+
+    result = await AgentRuntime(
+        model, {"read": ReadTool(read, lambda *_: True)}, verify=lambda *_: True
+    ).run("goal")
+    if reorder_fields:
+        assert result.reason == "VERIFIED"
+        assert sorted(r.value for r in result.receipts) == [["a", "z"], ["z", "a"]]
+    else:
+        assert result.reason == "DUPLICATE_CALL"
+
+
+async def test_receipt_order_survives_execution_and_model_serialization():
+    views = []
+
+    async def model(turn):
+        if not turn.receipts:
+            yield ToolCall("read", {"fields": {"z": 1, "a": 2}})
+        else:
+            views.append(records(AppendContext().append(turn))[-1]["receipt"])
+            yield Text("done")
+            yield Finish()
+
+    async def read(call):
+        return call.arguments["fields"]
+
+    result = await AgentRuntime(
+        model, {"read": ReadTool(read, lambda *_: True)}, verify=lambda *_: True
+    ).run("goal")
+    assert result.reason == "VERIFIED"
+    assert list(result.receipts[0].value) == ["z", "a"]
+    assert list(views[0]["value"]) == ["z", "a"]
+    assert list(views[0]["call"]["arguments"]["fields"]) == ["z", "a"]
+
+
 async def test_suppression_still_consumes_budget():
     async def repeat(turn):
         yield ToolCall("a")

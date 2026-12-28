@@ -42,6 +42,11 @@ class TaskProgress:
 type ReadKey = tuple[str, str, str, str]
 
 
+def call_key(call: ToolCall) -> tuple[str, str]:
+    """Ignore keyword order, preserving the order of data supplied in each value."""
+    return call.name, freeze(dict(sorted(call.arguments.items())), sort_keys=False)
+
+
 def read_key(call: ToolCall, scope: tuple[str, str] | None) -> ReadKey | None:
     """Capture the dependency stamp at dispatch, never recompute it for an old read."""
     if scope is None:
@@ -52,7 +57,4 @@ def read_key(call: ToolCall, scope: tuple[str, str] | None) -> ReadKey | None:
         or not all(isinstance(s, str) and s.strip() for s in scope)
     ):
         raise ValueError("expected a task ID and dependency version")
-    # Only the top-level keyword names are unordered. A nested object can
-    # be ordered input data, so keep the order in which the tool saw it.
-    arguments = freeze(dict(sorted(call.arguments.items())), sort_keys=False)
-    return scope[0], scope[1], call.name, arguments
+    return scope[0], scope[1], *call_key(call)

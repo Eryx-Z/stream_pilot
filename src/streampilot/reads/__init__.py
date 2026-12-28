@@ -25,6 +25,10 @@ from ._schema import Check, compile_check
 __all__ = ["Step", "guarded_agent", "json_result"]
 
 
+def _same(left: JSON, right: JSON) -> bool:
+    return freeze(left, sort_keys=False) == freeze(right, sort_keys=False)
+
+
 @dataclass(frozen=True, slots=True)
 class Step:
     """One required read. Match exact top-level fields within this goal."""
@@ -36,7 +40,7 @@ class Step:
 
     def matches(self, call: ToolCall) -> bool:
         return call.name == self.tool and all(
-            k in call.arguments and freeze(call.arguments[k]) == freeze(v)
+            k in call.arguments and _same(call.arguments[k], v)
             for k, v in self.match.items()
         )
 
@@ -61,27 +65,28 @@ def _validate_steps(tools, steps):
         for prior in seen.values():
             common = step.match.keys() & prior.match.keys()
             if prior.tool == step.tool and all(
-                freeze(step.match[k]) == freeze(prior.match[k]) for k in common
+                _same(step.match[k], prior.match[k]) for k in common
             ):
                 raise ValueError("overlapping step selectors")
         seen[name] = step
 
 
-def _ready(step, steps, turn, call):
+def _ready(step, steps, turn, call, refs):
     if step.after is None:
         return True
     source = steps[step.after]
     receipts = [r for r in turn.receipts if r.error is None and source.matches(r.call)]
     if step.into is None:
         return bool(receipts)
-    if len(receipts) != 1:
+    # References.expand has already required an explicit ID for multiple sources.
+    if refs is None and len(receipts) != 1:
         return False
     value = call.arguments
     for key in step.into:
         if not isinstance(value, dict) or key not in value:
             return False
         value = value[key]
-    return freeze(value) == freeze(receipts[0].value)
+    return any(_same(value, r.value) for r in receipts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +184,7 @@ def guarded_agent[Model](
             if call.name != name or check(call.arguments, ()):
                 return False
             if scoped and not any(
-                s.matches(call) and _ready(s, steps, turn, call) for s in scoped
+                s.matches(call) and _ready(s, steps, turn, call, refs) for s in scoped
             ):
                 return False
             return tool.authorize(turn, call) is True

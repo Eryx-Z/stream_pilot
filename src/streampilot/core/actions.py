@@ -26,7 +26,7 @@ def claim_write(j: Journal, run: dict, deadline: int) -> dict:
     if (
         not row
         or not active(j, run)
-        or not effects.registered(op := json.loads(row[0]))
+        or not effects.registered(j, op := json.loads(row[0]))
     ):
         raise CoordinatorError(
             409, "WRITE_UNAVAILABLE", "需要独立且未使用的已授权写入", run

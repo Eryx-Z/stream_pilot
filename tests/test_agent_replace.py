@@ -9,8 +9,8 @@ from model_context import records
 from streampilot.agent import Agent, WriteTool, dump_trace, replay_trace
 from streampilot.core import Coordinator
 from streampilot.execution.conditional import authorize_replace
-from streampilot.execution.contracts import INBOX, REPLACE
-from streampilot.execution.inbox import Inbox, authorize
+from streampilot.execution.contracts import REPLACE
+from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.execution.operations import LocalService
 
 
@@ -19,6 +19,12 @@ def store(tmp_path):
     with Coordinator(tmp_path / "journal") as c, LocalService(tmp_path / "data") as db:
         db.seed("k.λ", {"status": "unknown", "revision": 17})
         yield c, db
+
+
+@pytest.fixture
+def inbox_coordinator(tmp_path):
+    with Coordinator(tmp_path / "journal", contracts=(INBOX,)) as c:
+        yield c
 
 
 @pytest.mark.parametrize(
@@ -158,9 +164,9 @@ def test_invalid_conditional_input_never_creates_an_authority(store, change, val
     ],
 )
 def test_inbox_authorization_cannot_select_the_replacement_validator(
-    store, tmp_path, contract
+    inbox_coordinator, tmp_path, contract
 ):
-    c, _ = store
+    c = inbox_coordinator
     with Inbox(tmp_path / "mail") as box:
         box.seed("A", [])
         with pytest.raises(ValueError, match="contract"):
@@ -170,10 +176,10 @@ def test_inbox_authorization_cannot_select_the_replacement_validator(
 
 @pytest.mark.parametrize("to_inbox", [True, False])
 def test_wrong_service_rejects_a_misrouted_envelope_before_delivery(
-    store, tmp_path, to_inbox
+    inbox_coordinator, tmp_path, to_inbox
 ):
-    c, db = store
-    with Inbox(tmp_path / "mail") as box:
+    c = inbox_coordinator
+    with Inbox(tmp_path / "mail") as box, LocalService(tmp_path / "data") as db:
         for service in (box, db):
             service.seed("A", [])
         if to_inbox:
@@ -191,8 +197,8 @@ def test_wrong_service_rejects_a_misrouted_envelope_before_delivery(
 
 
 @pytest.mark.parametrize("value", [{"private": 42}, "text", None])
-def test_inbox_refuses_to_expand_non_lists(store, tmp_path, value):
-    c, _ = store
+def test_inbox_refuses_to_expand_non_lists(inbox_coordinator, tmp_path, value):
+    c = inbox_coordinator
     with Inbox(tmp_path / "mail") as box:
         box.seed("A", value)
         with pytest.raises(ValueError, match="list"):
@@ -281,8 +287,10 @@ def test_local_store_cannot_be_reopened_as_a_different_contract(store, tmp_path)
         pytest.fail("a resource store is not a mailbox")
 
 
-def test_inbox_approval_includes_the_persistent_service_namespace(store, tmp_path):
-    c, _ = store
+def test_inbox_approval_includes_the_persistent_service_namespace(
+    inbox_coordinator, tmp_path
+):
+    c = inbox_coordinator
     with Inbox(tmp_path / "first") as first, Inbox(tmp_path / "second") as second:
         for service in first, second:
             service.seed("A", [])

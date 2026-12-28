@@ -9,7 +9,7 @@ from streampilot import Agent, Finish, ProposalProtocol, Text, ToolCall
 from streampilot.agent import WriteTool, dump_trace, replay_trace
 from streampilot.core import Coordinator
 from streampilot.execution.conditional import authorize_replace
-from streampilot.execution.inbox import Inbox, authorize
+from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.execution.operations import LocalService
 
 BOOK = "e" * 64
@@ -25,6 +25,11 @@ CASES = (
     "crash_after_handoff",
     "repeat_submit",
 )
+
+
+def coordinator(root, db, *, checkpoint=None):
+    contracts = (INBOX,) if isinstance(db, Inbox) else ()
+    return Coordinator(root / "journal", contracts=contracts, checkpoint=checkpoint)
 
 
 def setup(c, db):
@@ -76,7 +81,7 @@ def cut(root, name, case):
 
     with (
         BACKENDS[name](root / "service") as db,
-        Coordinator(root / "journal", checkpoint=checkpoint) as c,
+        coordinator(root, db, checkpoint=checkpoint) as c,
     ):
         run = setup(c, db)
         (root / "run").write_text(run)
@@ -94,7 +99,7 @@ def recover(root, name, case):
         p.join()
         raise TimeoutError("crash checkpoint missing")
     assert p.exitcode == 69
-    with BACKENDS[name](root / "service") as db, Coordinator(root / "journal") as c:
+    with BACKENDS[name](root / "service") as db, coordinator(root, db) as c:
         run = (root / "run").read_text()
         initial = c.snapshot(run)
         (pending,) = initial["pending_writes"]
@@ -222,7 +227,7 @@ async def run_writes():
                 else:
                     with (
                         backend(root / "service") as db,
-                        Coordinator(root / "journal") as c,
+                        coordinator(root, db) as c,
                     ):
                         run = setup(c, db)
                         if case == "duplicate_receipt":

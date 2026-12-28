@@ -67,8 +67,10 @@ PY
 import sys
 from importlib.util import find_spec
 from streampilot import Agent, VllmChat
+from streampilot.execution import contracts
 from streampilot.replay_view import render_agent
 
+assert not hasattr(contracts, "INBOX")
 assert "streampilot.optimizations" not in sys.modules
 from streampilot.agent.protocol import ObservedAdapter
 from streampilot.optimizations.prefill import AsyncPrefill
@@ -77,6 +79,7 @@ assert isinstance(agent.adapter(), ObservedAdapter)
 
 for package in ("openpyxl", "fastapi", "uvicorn", "streampilot.evaluation",
                 "streampilot.benchmarks", "streampilot.adapters", "streampilot.planning", "streampilot.execution.decisions",
+                "streampilot.execution.inbox",
                 "streampilot.runtime", "streampilot.replay_view.projection"):
     assert find_spec(package) is None, package
 PY
@@ -107,12 +110,14 @@ from importlib.util import find_spec
 from streampilot import benchmarks
 from streampilot.adapters import async_rbench, async_rbench_audit
 from streampilot.execution.decisions import decide
+from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.execution.limits import Limits
 from streampilot.planning.online import EvidencePlan
 from streampilot.planning.progress import assess_all
 from streampilot.planning.requirements import derive_requirements
 
 assert "streampilot.core" not in sys.modules
+assert INBOX.completion_validator == "inbox.sent.v1"
 assert "async_rbench" not in sys.modules
 assert find_spec("streampilot.adapters._upstream_probe") is not None
 for package in ("openpyxl", "streampilot.evaluation", "streampilot.runtime"):

@@ -35,7 +35,7 @@ type Proposal = ToolCall | Text | Finish
 
 @dataclass(frozen=True, slots=True)
 class Incomplete:
-    """An application verdict with public unmet requirements for one follow-up."""
+    """Public unmet requirements. Limits.max_retries_per_missing_set defaults to one."""
 
     missing: tuple[str, ...]
 

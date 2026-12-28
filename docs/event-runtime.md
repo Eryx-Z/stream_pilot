@@ -152,7 +152,7 @@ def make_agent(model, fetch, count, verify, job_id):
 ```
 
 - **完成条件**。每个 `Step` 都要有本次修订中的成功回执。匹配工具名和指定的顶层参数，其余字段由工具声明和授权函数检查。同一工具的多个步骤须用不同字段值区分。声明过步骤的工具只允许匹配这些步骤的调用。默认情况下，漏步就提交答案会得到 `FINISH_REJECTED`。所有步骤完成后，应用的 `verify` 仍须通过。
-- **依赖和传值**。`after` 指向先声明的步骤。只有本轮推理开始时已经看到成功回执才能执行后续步骤。同轮猜测和旧版本证据不满足依赖。`into` 指明原样传值的字段路径，要求来源唯一，区分布尔、整数、浮点、空白及数组顺序，忽略对象键序。需要转换时省略 `into`，由应用检查转换结果。
+- **依赖和传值**。`after` 指向先声明的步骤。只有本轮推理开始时已经看到成功回执才能执行后续步骤。同轮猜测和旧版本证据不满足依赖。`into` 指明原样传值的字段路径。直接传值要求来源唯一。多个来源可用[回执编号](#引用完整回执值)指定。字段匹配和原样传值区分布尔、整数、浮点、空白、数组顺序和对象键序。需要转换时省略 `into`，由应用检查转换结果。
 - **类型**。工具本身返回数组时直接注册 `fetch`。`json_result` 只用于明确约定为 JSON 文本的工具，只解码一层。非法 JSON、重复键、非有限数或类型不符都会产生 `FAILED`。普通字符串即使看起来像数组也保持原样。
 - **参数纠错**。只读工具的 `parameters` 可声明 `type`、`properties`、`required`、布尔型 `additionalProperties`、`items` 和 `enum`。支持类型列表，保留描述、标题、示例和默认值作为元数据。其他关键词在注册时拒绝。未声明必填的字段保持可选。结构错误不会进入授权或执行，下一轮模型输入中的拒绝回执附有 `argument_error`，例如 `{"code":"required","path":["params","items"]}`。若此时用户改口，历史回执仍保留错误详情。模型可按新目标在剩余预算内重提调用。权限拒绝不会暴露授权原因，写入也不会自动重试。
 
@@ -177,7 +177,7 @@ def verify(turn, text):
 ```
 
 - `Incomplete` 接受非空元组，标签须非空、唯一，整个标签数组的 JSON 编码最多 4096 字节。只传可公开的缺项，避免带入敏感内容。框架不会从问题或工具返回值推断缺项。
-- 每个修订版本中，同一组缺项只反馈一次。换序不增加重试次数，再次报告相同集合会以 `FINISH_REJECTED` 结束。不同集合仍受原请求、工具和时间预算限制。改口或替换目标会重置已反馈的缺项集合。
+- 每个修订版本中，同一组缺项默认只反馈一次。分页等任务可以在创建 Agent 时传入 `limits=Limits(max_retries_per_missing_set=2)`，允许同一组缺项补做两次。设为 `0` 可关闭补做。标签换序不重置计数，超过次数会以 `FINISH_REJECTED` 结束。改口或替换目标会重置计数。所有补做仍受总请求、工具和时间预算限制。
 - 只有下一次推理的 `Turn.incomplete` 携带本次反馈。JSONL 和 Native 会保留已发送的 `finish_feedback` 行，只有末行反馈要求补做。`amend` 保留历史，`revise` 清空历史。事件 `finish.incomplete` 仅记录来源，不保存标签或草稿。补做的调用仍须逐次授权。应用返回 `False`、抛出异常或返回其他无效值都会拒绝完成。
 - [AsyncTool 补做实验](../reports/asynctool-completion/README.md)展示了最低调用数量检查的局限。已知具体步骤时，优先声明工具、匹配参数和依赖。
 
@@ -191,8 +191,8 @@ def verify(turn, text):
 
 运行时只在匹配步骤的 `into` 路径展开一次，取出 `after` 指定的回执值。去重、类型检查、授权、执行及后续模型输入看到的都是 `items: ["007","19"]`。模型也可以直接提交完整数组。JSONL 与 Native 共用这套规则。
 
-- 默认关闭。开启后，仅该字段的单键对象 `{"$ref":"调用编号"}` 有特殊意义。其他字段、带额外键的对象和回执内容都按普通数据处理。若该字段本身要接收同形的字面对象，请保持关闭。
-- 引用限当前修订、本轮推理开始时已可见的成功前置读取。无效编号、旧回执、同轮猜测或错误来源会终止该次推理，返回 `INFERENCE_FAILED`。前置成功回执不唯一时，原有传值检查仍会拒绝执行。引用不能改变步骤的匹配字段。
+- 默认关闭。开启后，只有指定字段的单键对象 `{"$ref":"调用编号"}` 会作为引用解析。若唯一的来源值本身形如 `{"$ref":"#/definitions/User"}`，可直接引用它的回执编号，也可传 `{"$literal":{"$ref":"#/definitions/User"}}`。其他字段、带额外键的对象和回执内容保持原样。
+- 引用限当前修订、本轮推理开始时已可见的成功前置读取。存在多个匹配的成功回执时，必须用 `$ref` 指定一条。来源不明确、编号无效、旧回执、同轮猜测或错误来源会终止该次推理，返回 `INFERENCE_FAILED`。引用不能改变步骤的匹配字段。
 - 提供完整的 `parameters.properties` 路径时，模型看到的字段声明会增加 `anyOf` 选项。工具原始声明保持不变。引用不支持取子字段、排序或格式转换。需要处理数据时，省略 `into`，由应用检查结果。
 
 ## 切换模型协议
@@ -232,7 +232,7 @@ def native_agent(tools, verify, model_name):
 - [事件解码](../src/streampilot/agent/responses.py)忽略参数片段，核对完成项和 `response.completed.response.output`。参数完成事件如带有函数名或调用 ID，必须与同一输出项一致。完整的空列表且此前没有输出项时，本轮没有提议。仍有在途读取时由 Runtime 等待回执，没有唤醒源时按 `NO_PROGRESS` 结束。断流、调用被改写或身份冲突会使本轮失败。
 - 一轮已注册的只读调用或一次显式完成调用前可有一条说明消息（未指定 `phase` 或标记为 `commentary`）。说明不进入回答或下一轮输入，也不触发 `Finish`。每个读取照常授权。单独的 `commentary` 不能结束任务。标记为 `final_answer` 的消息、澄清、写入和调用后的文字仍不能与其他提议混排。
 - 已启动的只读操作可能在流失败前执行。写入须等整条流正常结束、授权通过并经协调器交付。最终文本仍需通过 `verify`。`response_events` 还会核对模型名和用量。该接口处理 Responses 事件，Chat Completions 的 `delta.tool_calls` 暂不支持。
-- 两种协议都按模型提交的顺序复制工具参数，授权函数和执行器能看到嵌套对象的原始键序。重复调用判断和模型输入仍会对键排序。若顺序属于回执的数据含义，工具应返回数组等明确有序的结构。
+- 两种协议都保留工具参数和回执的原始键序。授权函数、执行器和后续模型输入看到的顺序一致。同轮和跨轮的重复调用判断只忽略最外层参数名的顺序，保留嵌套对象键序。
 - 在支持相应扩展的本地 vLLM 上做配对实验时，可给 `response_events` 传入 `match_chat_sampling=True`。它沿用 `chat_text` 的温度、种子、输出上限和关闭思考的模板参数。默认关闭。两种接口的消息模板仍有差异，参见[协议对照](../reports/protocol-e1/ordered/README.md)。
 
 自定义协议实现 [ModelProtocol.bind](../src/streampilot/agent/protocol.py)，每个会话绑定一次。绑定时收到模型、独立的工具声明副本、应用指令和可选写入声明，返回 `ModelAdapter`，即 `Turn -> AsyncIterator[Proposal]`。适配器属于受信任的应用代码，可为每次绑定单独创建一个 `AppendContext()`，按推理顺序调用 `context.append(turn)` 生成公开输入，避免暴露写入日志标识。`agent.adapter()` 也可单独用于基线和离线复核。
@@ -328,7 +328,7 @@ flowchart LR
 
 - **换行封帧。** 最后一行也可由正常 EOS 封帧。拒绝重复字段、无效值、未知类型和超长行。中断的未封帧内容不会交付。已交付的读取保留轨迹。
 - **每个调用单独授权。** 每个完整调用获得运行内唯一的 `call_id`。名称须已注册。同步授权函数拿到本轮输入副本和调用参数，只有显式返回 `True` 才能进入工具。未授权、失败、超时分别产生 `DENIED`、`FAILED`、`TIMEOUT`。
-- **同轮重复默认阻塞。** 同名且参数相同的提议只有在工具设置 `allow_repeated=True` 后才可同轮重复，每次分别授权并分配 ID。独立采样可用此选项。跨轮重复由应用判断。若不允许再次读取，请在授权时检查 `turn.receipts`。
+- **同轮重复默认阻塞。** 同名且参数相同的提议只有在工具设置 `allow_repeated=True` 后才可同轮重复，每次分别授权并分配 ID。跨轮是否需要刷新由应用说明和工具描述指定。例如轮询时可说明何时再次查询以及何时停止。默认允许跨轮重读，应用可用 `authorize` 拒绝或用 `deduplicate` 去重。
 - **每轮使用独立的 `Turn`。** `Turn` 固定本轮的版本、推理编号、输入序号、用户消息、澄清问答和回执。模型生成时仍可派发并行读取。收齐当前批次的结果后才开始下一轮推理。
 - **完成前先校验。** 文本先缓冲。`FINISH` 必须是最后一帧。正常 EOS 后，若版本已变、存在未完成的调用或本轮未看到最新回执，旧答案不能发布。只有 `verify(turn, text)` 显式通过才会返回 `COMPLETED`。无新输入、无工作、无有效完成或明确问题时返回 `BLOCKED / NO_PROGRESS`。
 - **调度器自动挂起。** 模型运行时调度器挂起记作 `park.start/end`。模型空闲、仍有工具或明确问题时记作 `idle.start/end`。起点记录唤醒源，终点记录原因。两者都用单调时钟。等待期间不会启动新一轮推理。显式启用[异步预热](#异步预热)后，等待读取时可能发送预热请求。
@@ -397,7 +397,7 @@ def build_runtime(model, records, verify):
 
 - `progress(turn)` 可按修订号返回不同清单，返回 `None` 时不展示。若 A 被撤销、B 有可用回执、C 尚未调用，可返回 `TaskProgress(("B", "C"), task_id, cancelled=("A",))`。
 - JSONL 和 Native 共享 `progress.revision` 与 `progress.tasks`。任务尚无成功回执时为 `not_started`，有成功回执时为 `has_receipts`。错误仍在回执列表中。仅应用指定的 `verified` 和 `cancelled` 会覆盖这些状态。进度只展示给模型，最终交付仍须通过 `verify`。
-- `deduplicate(turn, call)` 在授权后返回两个非空字符串，依次为任务 ID 和依赖版本。返回 `None` 允许本次执行。使用依赖版本稳定的只读工具。若权限、数据或输入环境有变，应用须更新版本或关闭去重。有意重复采样的工具设置 `allow_repeated=True`。
+- `deduplicate(turn, call)` 在授权后返回两个非空字符串，依次为任务 ID 和依赖版本。返回 `None` 允许本次执行。使用依赖版本稳定的只读工具。若权限、数据或输入环境有变，应用须更新版本或关闭去重。`allow_repeated=True` 同时关闭同轮重复拦截和跨轮去重。
 - 只有模型已见、任务 ID、依赖版本、工具名和参数完全相同的成功回执才能拦截重读。比较时只忽略最外层参数名的顺序，保留嵌套对象、数组顺序和参数类型。实际调用仍使用原参数顺序。依赖顶层参数遍历顺序的工具请保持关闭。修订后去重记录清空。尚未返回的调用、失败、被撤销的回执和写入均不参与去重。
 - 命中时产生 `tool.duplicate` 和错误码 `DUPLICATE`，原始回执仍可见。重复提议消耗工具预算，不启动工具，不增加成功次数。同一模型流内的重复提议仍按原规则处理。
 
@@ -456,6 +456,8 @@ with (
 
 ### 模拟收件箱追加
 
+模拟收件箱在可选包 `streampilot-benchmarks` 中。在仓库根目录执行 `python -m pip install . ./packages/benchmarks`。导入路径保持不变。首次打开和重新打开协调器时都要传入 `contracts=(INBOX,)`。
+
 `authorize` 登记向模拟收件箱追加一个摘要的操作。`WriteTool.authorize` 负责在模型提出调用后再检查一次应用权限。示例只要求主操作成功。
 
 ```python
@@ -465,7 +467,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from streampilot.agent import Agent, WriteTool
 from streampilot.core import Coordinator
-from streampilot.execution.inbox import Inbox, authorize
+from streampilot.execution.inbox import INBOX, Inbox, authorize
 
 
 async def chat(messages):
@@ -479,7 +481,7 @@ async def chat(messages):
 async def main():
     with (
         TemporaryDirectory() as directory,
-        Coordinator(Path(directory) / "journal") as c,
+        Coordinator(Path(directory) / "journal", contracts=(INBOX,)) as c,
         Inbox(Path(directory) / "service.db") as box,
     ):
         box.seed("A", [])
@@ -595,5 +597,5 @@ flowchart LR
 - 默认最多 4 个并发读取、8 个未分发提议、12 次推理、40 次调用提议。单次推理 30 秒，每次读取 15 秒，整个运行 60 秒。通过 `concurrency`、`capacity` 和 `Limits` 调整并发、队列和单次预算。总时限由 `agent.start(..., timeout=...)` 或 `runtime.run(..., timeout=...)` 指定。超时参数须为正的有限整数或浮点数。修订共享同一份预算。
 - 推理时限包含输入快照的准备时间。模型按时结束后，已派发的读取仍按各自的时限和会话总时限执行。读取超时只产生一条超时回执，工具退出后才释放并发名额。
 - 只注册受信任的回调。`ReadTool` 限于读取和本地计算。框架不会沙箱化 Python 函数。`authorize`、`verify`、`progress`、`task_id`、`deduplicate` 和交付临界区内的 `handoff` 须同步且短暂。将 `async def` 函数传入这些位置时，SDK 在注册对应回调或启动会话时抛出 `TypeError`。普通同步函数也不能返回协程。线程中的对账调用应设物理 I/O 超时，取消等待不能强制中断线程。迟到的线程结果无法自行改写协调器账本。
-- 指令、推理、读取和事件保存在内存。写入和对账使用独立的持久化协调器。[本地契约](../src/streampilot/execution/contracts.py)仅包括 JSON 条件更新 `resource.replaced.v1` 和模拟收件箱 `inbox.sent.v1`。尚不支持自动恢复整个会话或任意外部写入。
+- 指令、推理、读取和事件保存在内存。写入和对账使用独立的持久化协调器。[核心契约](../src/streampilot/execution/contracts.py)默认只提供 JSON 条件更新 `resource.replaced.v1`。应用可以[显式注册额外契约](runtime.md#扩展写入契约)，仍需提供可核验的服务账本和资源快照。重启时不会自动恢复整个会话。
 - 原始 `result.events` 包含工具名和澄清问题，`result.receipts` 包含参数和数据，`result.write` 包含操作和尝试标识。请按应用规则处理敏感内容。

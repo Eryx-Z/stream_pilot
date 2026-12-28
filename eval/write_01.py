@@ -17,7 +17,7 @@ from streampilot.agent.local import chat_text
 from streampilot.core import Coordinator
 from streampilot.execution.conditional import authorize_replace
 from streampilot.execution.contracts import REPLACE
-from streampilot.execution.inbox import Inbox, authorize
+from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.execution.operations import LocalService
 
 
@@ -57,7 +57,7 @@ async def trial(case, model, names, *, ledger, static=False):
     with TemporaryDirectory() as directory:
         root = Path(directory)
         with (
-            Coordinator(root / "journal") as c,
+            Coordinator(root / "journal", contracts=() if replace else (INBOX,)) as c,
             backend(root / "synthetic.sqlite") as box,
         ):
             box.seed(target, {"revision": 17} if replace else [])

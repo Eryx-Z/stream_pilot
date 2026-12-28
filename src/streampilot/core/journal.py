@@ -12,6 +12,7 @@ from typing import Self
 from uuid import uuid4
 
 from streampilot._json import digest, encode  # noqa: F401 - public journal helpers
+from streampilot.execution.contracts import Contract
 
 TERMINAL = {"SUCCEEDED", "STOPPED", "FAILED"}
 
@@ -95,8 +96,10 @@ class Journal:
         clock_id: str | None,
         checkpoint: Callable[[str], None] | None,
         recover: Callable[[Self], None],
+        contracts: dict[str, Contract],
     ):
         self.root = root
+        self.contracts = contracts
         self.clock = clock
         self.clock_id = clock_id or uid()
         self.checkpoint = checkpoint or (lambda _point: None)

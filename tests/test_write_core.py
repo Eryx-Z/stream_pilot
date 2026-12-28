@@ -24,7 +24,7 @@ def claim(c, run):
 
 
 def test_pending_write_blocks_other_permits_even_if_already_issued(tmp_path, box):
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         box.seed("B", [])
         run = authorize(c, box, DIGEST, "one")
         held = claim(c, authorize(c, box, DIGEST, "two", target="B"))
@@ -39,7 +39,7 @@ def test_pending_write_blocks_other_permits_even_if_already_issued(tmp_path, box
 
 
 def test_modified_and_spent_permits_cannot_deliver(tmp_path, box):
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         run = authorize(c, box, DIGEST, "one")
         permit = claim(c, run)
         forged = permit | {"operation": permit["operation"] | {"body": ["other"]}}
@@ -55,7 +55,7 @@ def test_modified_and_spent_permits_cannot_deliver(tmp_path, box):
 
 
 def test_no_unconditional_write(tmp_path, box):
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         unsupported = replace(INBOX, supports_conditional_write=False)
         run = authorize(c, box, DIGEST, "one", contract=unsupported)
         with pytest.raises(CoordinatorError):
@@ -71,7 +71,9 @@ def test_expiry_between_durable_prepare_and_handoff(tmp_path, box):
         if point == "dispatch.before_handoff":
             now += 5_000_000_000
 
-    with Coordinator(tmp_path, clock=lambda: now, checkpoint=tick) as c:
+    with Coordinator(
+        tmp_path, contracts=(INBOX,), clock=lambda: now, checkpoint=tick
+    ) as c:
         run = authorize(c, box, DIGEST, "one")
         assert c.dispatch(claim(c, run), box.send)["reason"] == "EXPIRED"
         assert not box.deliveries() and not c.has_pending_writes()
@@ -85,14 +87,14 @@ def test_failed_stop_freezes_before_gate_release_and_across_restart(tmp_path, bo
         if stopping and point == "control.before_commit":
             raise OSError
 
-    with Coordinator(tmp_path, checkpoint=fail) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,), checkpoint=fail) as c:
         run = authorize(c, box, DIGEST, "one")
         permit = claim(c, run)
         stopping = True
         with pytest.raises(CoordinatorError):
             c.submit(run, {"kind": "stop", "client_event_id": "cancel"})
         assert c.dispatch(permit, box.send)["type"] == "dispatch.denied"
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         assert c.dispatch(permit, box.send)["type"] == "dispatch.denied"
         assert not box.deliveries()
 
@@ -102,14 +104,14 @@ def test_interrupted_check_retains_signal_budget_and_stop(tmp_path, box):
         def lookup(self, operation):
             raise SystemExit
 
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         run = authorize(c, box, DIGEST, "one")
         sent = c.dispatch(claim(c, run), box.send)
         op = sent["operation_id"]
         c.submit(run, {"client_event_id": "cancel", "kind": "stop"})
         with pytest.raises(SystemExit):
             c.reconcile(run, op, Interrupted(), signal_id="first")
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         assert (
             c.reconcile(run, op, box, signal_id="first")["reason"]
             == "CHECK_SIGNAL_REQUIRED"
@@ -124,7 +126,7 @@ def test_interrupted_check_retains_signal_budget_and_stop(tmp_path, box):
 def test_reopen_ledger_without_agent_authorizations_is_readback_only(
     tmp_path, box, legacy_contract
 ):
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         run = authorize(c, box, DIGEST, "once")
         permit = claim(c, run)
         sent = c.dispatch(permit, box.send)
@@ -137,7 +139,7 @@ def test_reopen_ledger_without_agent_authorizations_is_readback_only(
         if not legacy_contract:
             old.execute("UPDATE operations SET spec=json_remove(spec,'$.contract')")
 
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         assert authorize(c, box, DIGEST, "once") == run
         with pytest.raises(CoordinatorError):
             claim(c, run)
@@ -151,8 +153,8 @@ def test_reopen_ledger_without_agent_authorizations_is_readback_only(
         assert len(box.commits()) == len(box.deliveries()) == 1
 
 
-def test_only_verified_user_edit_allows_explicit_conflict_resolution(tmp_path, box):
-    with Coordinator(tmp_path) as c:
+def test_only_a_settled_attempt_allows_explicit_conflict_resolution(tmp_path, box):
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         run = authorize(c, box, DIGEST, "one")
         sent = c.dispatch(claim(c, run), box.handoff)
         op = sent["operation_id"]
@@ -186,7 +188,7 @@ def test_only_verified_user_edit_allows_explicit_conflict_resolution(tmp_path, b
 
 
 def test_expired_approval_cannot_clear_uncertainty(tmp_path, box, monkeypatch):
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         run = authorize(c, box, DIGEST, "one")
         sent = c.dispatch(claim(c, run), box.handoff)
         op = sent["operation_id"]
@@ -205,7 +207,7 @@ def test_inbox_requires_consistent_primary_status(tmp_path, box, status, expecte
 
         read = box.snapshot
 
-    with Coordinator(tmp_path) as c:
+    with Coordinator(tmp_path, contracts=(INBOX,)) as c:
         run = authorize(c, box, DIGEST, "one")
         sent = c.dispatch(claim(c, run), box.send)
         op = sent["operation_id"]

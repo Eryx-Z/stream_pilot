@@ -20,6 +20,7 @@ from streampilot.agent import (
     SessionModel,
     Text,
     ToolCall,
+    Turn,
     dump_trace,
     replay_trace,
 )
@@ -113,6 +114,37 @@ async def test_adapter_receives_only_declarations_and_binds_once_per_session():
         assert tools[0]["parameters"]["properties"] == {"query": {"type": "string"}}
         assert (instructions, write) == ("Capitalize", None)
     assert configs[0][0] is not configs[1][0]
+
+
+@pytest.mark.parametrize("protocol", [JsonlProtocol(), NativeProtocol()])
+def test_read_prompts_distinguish_same_turn_repeats_from_refreshes(protocol):
+    model = Mock()
+    instructions = "Read status again on the next turn if it is pending."
+    agent = Agent(
+        model,
+        {
+            "status": ReadTool(None, lambda *_: False),
+            "measure": ReadTool(None, lambda *_: False, allow_repeated=True),
+        },
+        protocol=protocol,
+        instructions=instructions,
+        verify=lambda *_: True,
+    )
+    agent.adapter()(Turn(1, "m1", 1, ("goal",), (), ()))
+    (request,) = model.call_args.args
+    native = isinstance(protocol, NativeProtocol)
+    prompt = request["instructions"] if native else request[0]["content"]
+    assert "samples" not in prompt
+    assert "same turn" in prompt and "allow_repeated" in prompt
+    assert "later turns" in prompt and instructions in prompt
+    if native:
+        assert '["measure"]' in prompt
+    else:
+        tools = json.loads(prompt.split("\nTools\n")[1].splitlines()[0])
+        assert {t["name"]: t["allow_repeated"] for t in tools} == {
+            "status": False,
+            "measure": True,
+        }
 
 
 @pytest.mark.parametrize("protocol", [JsonlProtocol(), NativeProtocol()])

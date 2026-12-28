@@ -1,5 +1,6 @@
 """Accepted inputs and per-inference snapshots for one session."""
 
+from collections import Counter
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
@@ -110,7 +111,7 @@ class History:
         self._previous: list[_Entry] = []
         self._current: list[_Entry] = []
         self._keys: list[ReadKey] = []
-        self._reported: set[frozenset[str]] = set()
+        self._reported: Counter[frozenset[str]] = Counter()
         self._feedback: Incomplete | None = None
 
     def edit(self, message: str, *, replace: bool):
@@ -150,11 +151,11 @@ class History:
         """Once the session ends, the result can own the original receipts."""
         return tuple(entry.receipt for entry in self._current)
 
-    def report(self, verdict: Incomplete) -> bool:
+    def report(self, verdict: Incomplete, limit: int) -> bool:
         missing = frozenset(verdict.missing)
-        if missing in self._reported:
+        if self._reported[missing] >= limit:
             return False
-        self._reported.add(missing)
+        self._reported[missing] += 1
         self._feedback = verdict
         return True
 

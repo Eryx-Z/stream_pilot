@@ -18,7 +18,7 @@ uv run --frozen --no-dev python examples/quickstart.py
 | --- | --- |
 | Python SDK、本地模型接入、Agent 轨迹回放 | `python -m pip install .` |
 | 浏览器演示 `playground` | `python -m pip install '.[web]'` |
-| AsyncTool、SWE-Shift 和 IB Shopping | `python -m pip install . ./packages/benchmarks` |
+| AsyncTool、SWE-Shift、IB Shopping 和模拟收件箱 | `python -m pip install . ./packages/benchmarks` |
 
 在 uv 工作区中，运行 `uv sync --locked --no-dev` 安装最小 SDK，按需加 `--extra web` 或 `--extra benchmarks`。历史实验、旧 API 和归档复核见[版本边界](docs/reproduction.md#历史版本边界)。
 

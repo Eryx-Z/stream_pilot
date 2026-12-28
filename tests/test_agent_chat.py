@@ -243,7 +243,6 @@ unrelated = ('streampilot.planning', 'streampilot.asynctool',
 assert not set(unrelated) & sys.modules.keys(), set(unrelated) & sys.modules.keys()
 from streampilot.execution.conditional import authorize_replace
 assert 'streampilot.execution.inbox' not in sys.modules
-from streampilot.execution.inbox import authorize
 assert not set(unrelated) & sys.modules.keys(), set(unrelated) & sys.modules.keys()
 """
     subprocess.run([sys.executable, "-c", probe], check=True)

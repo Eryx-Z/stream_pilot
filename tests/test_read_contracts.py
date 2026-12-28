@@ -221,7 +221,7 @@ async def test_declared_encoding_only_and_no_goal_or_status_interpretation():
     )
     assert result.reason == "VERIFIED" and result.receipts[0].value == text
     raw = {"error": "failed", "status": "blocked", "x": [None, "  ", True]}
-    result, _ = await run_chain(raw, dict(reversed(raw.items())))
+    result, _ = await run_chain(raw, raw)
     assert result.reason == "VERIFIED"
     result, _ = await run_chain(text, "transformed", direct=False)
     assert result.reason == "VERIFIED"
@@ -240,6 +240,7 @@ async def test_declared_encoding_only_and_no_goal_or_status_interpretation():
         ("x\n", "x"),
         ([1, 2], [2, 1]),
         ([1, 2], "[1, 2]"),
+        ({"b": 1, "a": 2}, {"a": 2, "b": 1}),
         (None, "null"),
         ([0.1234567], [0.12346]),
     ],
@@ -248,6 +249,19 @@ async def test_copy_requires_exact_json_without_guessing(value, bad):
     result, calls = await run_chain(value, bad)
     assert calls == ["a"] and result.receipts[-1].error == "DENIED"
     assert result.reason == "FINISH_REJECTED"
+
+
+def test_step_selectors_preserve_order_inside_a_field():
+    first = Step("a", {"data": {"b": 1, "a": 2}, "key": 0})
+    second = Step("a", {"data": {"a": 2, "b": 1}, "key": 0})
+    assert first.matches(ToolCall("a", {"key": 0, "data": {"b": 1, "a": 2}}))
+    assert not first.matches(ToolCall("a", second.match))
+    guarded_agent(
+        None,
+        {"a": ReadTool(None, allow)},
+        steps={"first": first, "second": second},
+        verify=allow,
+    )
 
 
 @pytest.mark.parametrize(

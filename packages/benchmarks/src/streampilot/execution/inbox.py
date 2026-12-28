@@ -1,12 +1,33 @@
 """Authorize a digest append to a local mailbox."""
 
 import re
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 from .conditional import WriteRegistrar, register
-from .contracts import INBOX
-from .contracts import InboxContract as Contract
+from .contracts import Contract, ReceiptCheck
 from .operations import LocalService
+
+
+@dataclass(frozen=True)
+class InboxContract(Contract):
+    completion_validator: str = "inbox.sent.v1"
+    target_resolver: str = "mailbox"
+
+    def validate(self, receipt: dict) -> ReceiptCheck:
+        if type(receipt.get("sent_status")) is not bool:
+            return ReceiptCheck("UNKNOWN_EFFECT")
+        if receipt["sent_status"] != (receipt["state"] == "APPLIED"):
+            return ReceiptCheck("RECEIPT_CONFLICT")
+        if receipt.get("notification_status") is False:
+            return ReceiptCheck(secondary_failures=("notification_status",))
+        return ReceiptCheck()
+
+
+INBOX = InboxContract(
+    supports_lookup=True,
+    supports_conditional_write=True,
+    supports_idempotency=True,
+)
 
 
 class Inbox(LocalService):
@@ -30,7 +51,7 @@ def authorize(
     event_id: str,
     *,
     target: str = "A",
-    contract: Contract = INBOX,
+    contract: InboxContract = INBOX,
     config_hash: str = "local",
 ) -> str:
     """One trusted control event per run. Model proposals can only reuse its permit path."""

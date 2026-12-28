@@ -1,7 +1,8 @@
-"""Closed set of ledger contracts. Only a sealed operation selects a validator."""
+"""An application supplies its trusted ledger contracts when opening a coordinator."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from inspect import isasyncgenfunction, iscoroutinefunction
 from typing import Literal
 
 
@@ -40,29 +41,37 @@ class Contract:
         return ReceiptCheck()
 
 
-@dataclass(frozen=True)
-class InboxContract(Contract):
-    completion_validator: str = "inbox.sent.v1"
-    target_resolver: str = "mailbox"
-
-    def validate(self, receipt: dict) -> ReceiptCheck:
-        if type(receipt.get("sent_status")) is not bool:
-            return ReceiptCheck("UNKNOWN_EFFECT")
-        if receipt["sent_status"] != (receipt["state"] == "APPLIED"):
-            return ReceiptCheck("RECEIPT_CONFLICT")
-        if receipt.get("notification_status") is False:
-            return ReceiptCheck(secondary_failures=("notification_status",))
-        return ReceiptCheck()
+REPLACE = Contract(
+    "resource.replaced.v1",
+    supports_lookup=True,
+    supports_conditional_write=True,
+    supports_idempotency=True,
+)
 
 
-_CAPABILITIES = {
-    "supports_lookup": True,
-    "supports_conditional_write": True,
-    "supports_idempotency": True,
-}
-INBOX = InboxContract(**_CAPABILITIES)
-REPLACE = Contract("resource.replaced.v1", **_CAPABILITIES)
-
-
-def validator_for(contract: dict) -> Validator | None:
-    return next((c.validate for c in (INBOX, REPLACE) if c.matches(contract)), None)
+def trusted_contracts(extra: Iterable[Contract]) -> dict[str, Contract]:
+    """Bind versioned validators locally. Journal data cannot load or override code."""
+    trusted = {REPLACE.completion_validator: REPLACE}
+    for contract in extra:
+        if not isinstance(contract, Contract):
+            raise TypeError("expected a write contract")
+        name = contract.completion_validator
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("expected a nonempty contract name")
+        if name in trusted:
+            raise ValueError(f"duplicate contract: {name}")
+        if (
+            contract.supports_lookup is not True
+            or contract.supports_conditional_write is not True
+            or type(contract.supports_idempotency) is not bool
+        ):
+            raise ValueError("expected a conditional write contract with lookup")
+        validate = contract.validate
+        if (
+            not callable(validate)
+            or iscoroutinefunction(validate)
+            or isasyncgenfunction(validate)
+        ):
+            raise TypeError("expected a synchronous receipt validator")
+        trusted[name] = contract
+    return trusted

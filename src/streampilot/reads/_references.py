@@ -3,11 +3,26 @@
 from streampilot.agent.protocol import Receipt, ToolCall, checked, detach
 
 
+def _marker_schema(key, schema):
+    return {
+        "type": "object",
+        "properties": {key: schema},
+        "required": [key],
+        "additionalProperties": False,
+    }
+
+
+def _marker(value, key):
+    return isinstance(value, dict) and value.keys() == {key}
+
+
 class References:
     hint = (
         '\nFor an exact copy into a field allowing "$ref", prefer '
         '{"$ref":"m1.t1"} in place of the value. Use the actual call_id '
         "of the successful prerequisite in the current receipts. "
+        "If several match, an explicit reference is required. "
+        'Use {"$literal":{"$ref":"..."}} for a literal $ref object. '
         "Never use a reference for a transformation."
     )
 
@@ -36,12 +51,8 @@ class References:
                 node.clear()
                 node["anyOf"] = [
                     literal,
-                    {
-                        "type": "object",
-                        "properties": {"$ref": {"type": "string"}},
-                        "required": ["$ref"],
-                        "additionalProperties": False,
-                    },
+                    _marker_schema("$ref", {"type": "string"}),
+                    _marker_schema("$literal", _marker_schema("$ref", {})),
                 ]
 
     async def stream(self, generate, turn):
@@ -72,12 +83,24 @@ class References:
                     return call
                 parent = parent.get(key)
             key = dest.into[-1]
-            value = parent.get(key) if isinstance(parent, dict) else None
-            if not isinstance(value, dict) or value.keys() != {"$ref"}:
+            if not isinstance(parent, dict) or key not in parent:
                 return call
-            for receipt in receipts:
-                if receipt.call_id == value["$ref"] and source.matches(receipt.call):
-                    parent[key] = receipt.value
-                    return call
-            raise ValueError("unavailable prerequisite reference")
+            value = parent[key]
+            matches = [r for r in receipts if source.matches(r.call)]
+            if _marker(value, "$ref"):
+                for receipt in matches:
+                    if receipt.call_id == value["$ref"]:
+                        parent[key] = receipt.value
+                        return call
+                raise ValueError("unavailable prerequisite reference")
+            if len(matches) > 1:
+                raise ValueError("ambiguous prerequisite reference")
+            # A source that itself contains a $literal wrapper must pass unchanged.
+            if (
+                matches
+                and _marker(matches[0].value, "$ref")
+                and _marker(value, "$literal")
+            ):
+                parent[key] = value["$literal"]
+            return call
         return call

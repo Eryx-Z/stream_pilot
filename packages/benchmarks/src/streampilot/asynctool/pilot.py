@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from streampilot._json import digest, encode
 from streampilot.core import Coordinator
-from streampilot.execution.inbox import Inbox, authorize
+from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.planning.progress import Receipt
 from streampilot.planning.requirements import Goal, StepSpec, derive_requirements
 
@@ -160,7 +160,10 @@ def trial(m, name, arm, root, infer, manager, clock_type):
     tasks = m["tasks"][name]
     plan, actions, messages = _inputs(m, name, arm)
     root.mkdir()
-    with Coordinator(root) as coordinator, Inbox(root / "service.db") as box:
+    with (
+        Coordinator(root, contracts=(INBOX,)) as coordinator,
+        Inbox(root / "service.db") as box,
+    ):
         pool = _Executor(coordinator, box, actions, m["manifest_id"])
         clock = clock_type(pool, tagged=True)
         run = _PilotRun(

@@ -85,7 +85,9 @@ async def replay(case, row):
             yield '{"type":"TEXT","text":"ALL COMPLETED"}\n{"type":"FINISH"}'
 
     async def read(call):
-        return case.calculate(case.kind, _invocation(action(call)), TOOL_SEED)
+        value = case.calculate(case.kind, _invocation(action(call)), TOOL_SEED)
+        # The archived model saw read results with recursively sorted object keys.
+        return json.loads(freeze(value, sort_keys=True))
 
     agent = build_agent(case.problem, model, read, direct=not case.transform)
     result = await agent.start(case.problem.goal).result()

@@ -4,11 +4,12 @@ import asyncio
 import json
 import sqlite3
 from collections.abc import Callable, Iterator
+from copy import deepcopy
 from dataclasses import dataclass
 from time import time_ns
 
 from streampilot._json import load_object
-from streampilot.execution.contracts import ReceiptCheck, Validator, validator_for
+from streampilot.execution.contracts import ReceiptCheck, Validator
 from streampilot.execution.operations import Readback, observe
 
 from . import conflicts
@@ -104,7 +105,8 @@ def _ledger(
         # A commit can land between lookup and read. Equality proves neither outcome.
         return _UNKNOWN
     if (observed["etag"], after) != expected:
-        return "CONFLICT", "USER_EDIT"
+        # A stale replica and a concurrent update can look identical.
+        return "CONFLICT", "OBSERVATION_MISMATCH"
     if state not in _SETTLED:
         return _UNKNOWN
     return state, None
@@ -118,29 +120,35 @@ class Effect:
     evidence_refs: tuple[str, ...] = ()
 
 
-def _validator(op: dict, *, readback: bool = False) -> Validator | None:
+def _validator(j: Journal, op: dict, *, readback: bool = False) -> Validator | None:
     contract = op.get("contract")
+    if not isinstance(contract, dict):
+        return None
+    name = _identifier(contract.get("completion_validator"))
+    trusted = j.contracts.get(name) if name else None
+    if trusted is None or not trusted.matches(contract):
+        return None
     valid = (
-        isinstance(contract, dict)
-        and type(op.get("expires_ns")) is int
+        type(op.get("expires_ns")) is int
         and _identifier(op.get("intent_id"))
         # Already-sent operations from older journals may predate service IDs.
         and (_identifier(op.get("service_id")) or (readback and "service_id" not in op))
         and contract.get("supports_lookup") is True
         and contract.get("supports_conditional_write") is True
         and contract.get("supports_idempotency", False) is op.get("idempotent")
+        and op.get("idempotent") is trusted.supports_idempotency
     )
-    return validator_for(contract) if valid else None
+    return trusted.validate if valid else None
 
 
-def registered(op: dict) -> bool:
+def registered(j: Journal, op: dict) -> bool:
     return (
         {"before", "body"} <= op.keys()
         and all(
             _identifier(op.get(k)) for k in ("target", "operation_id", "expected_etag")
         )
         and type(op.get("idempotent")) is bool
-        and _validator(op) is not None
+        and _validator(j, op) is not None
     )
 
 
@@ -167,7 +175,13 @@ def _classify(
         or op["send_count"] < 1
     ):
         return Effect(*_UNKNOWN), before, after
-    check = validate(receipt) if validate else ReceiptCheck()
+    try:
+        # A validator can narrow acceptance but cannot rewrite the ledger proof.
+        check = validate(deepcopy(receipt)) if validate else ReceiptCheck()
+    except Exception:  # noqa: BLE001 - a failed validator is not evidence
+        return Effect(*_UNKNOWN), before, after
+    if not isinstance(check, ReceiptCheck):
+        return Effect(*_UNKNOWN), before, after
     if check.error:
         error = _UNKNOWN if check.error == "UNKNOWN_EFFECT" else _CONFLICT
         return Effect(*error), before, after
@@ -273,7 +287,7 @@ def _begin_check(
             raise CoordinatorError(404, "UNKNOWN_OPERATION", "没有此逻辑操作", run)
         fields = {"operation_id": operation_id}
         op = json.loads(item["spec"])
-        validate = _validator(op, readback=True)
+        validate = _validator(j, op, readback=True)
         denied = None
         if item["state"] in ("READY", "ABANDONED"):
             denied = "NO_PENDING_WRITE"
@@ -323,11 +337,13 @@ def _finish_check(j: Journal, check: _Check, receipt: dict, observed: dict) -> d
         # these facts historical. A stop still records any confirmed commit.
         stale = observed_epoch != run["epoch"] and run["status"] not in TERMINAL
         current_state = "RECHECK" if stale else state
-        # A user edit can block this operation while delivery is still pending.
+        # A snapshot mismatch can block an otherwise proven delivery.
         # Only a matching service receipt settles the transport attempt.
         delivery = receipt.get("state")
         commit = op["confirmed_commit"]
-        settled = state in _SETTLED or (reason == "USER_EDIT" and delivery in _SETTLED)
+        settled = state in _SETTLED or (
+            reason == "OBSERVATION_MISMATCH" and delivery in _SETTLED
+        )
         if settled and delivery == "APPLIED":
             commit = receipt["server_commit_id"]
         updated = j.db.execute(

@@ -2,10 +2,11 @@
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Self
 
+from streampilot.execution.contracts import Contract, trusted_contracts
 from streampilot.execution.operations import Readback
 
 from . import actions, conflicts, control, effects
@@ -17,11 +18,20 @@ class Coordinator:
         self,
         root: Path,
         *,
+        contracts: Iterable[Contract] = (),
         clock: Callable[[], int] = time.monotonic_ns,
         clock_id: str | None = None,
         checkpoint: Callable[[str], None] | None = None,
     ):
-        self._j = Journal(Path(root), clock, clock_id, checkpoint, control.recover)
+        """Trust these additional receipt contracts for this instance, including recovery."""
+        self._j = Journal(
+            Path(root),
+            clock,
+            clock_id,
+            checkpoint,
+            control.recover,
+            trusted_contracts(contracts),
+        )
 
     def close(self) -> None:
         self._j.close()
