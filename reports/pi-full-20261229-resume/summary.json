@@ -1,0 +1,1120 @@
+{
+  "0": {
+    "n": 712,
+    "baseline": {
+      "acc_final": 256,
+      "false_finish": 394,
+      "finished_pass": 256,
+      "finish": 650,
+      "invalid_finish": 0,
+      "invalid": 58,
+      "coerced": 8,
+      "subtask_count": 1884,
+      "subtasks_passed": 1221,
+      "turns": 6106,
+      "calls": 5398,
+      "returned": 5398,
+      "repeats": 166,
+      "rep_writes": 0,
+      "blocked": 0,
+      "switches": 1132,
+      "opportunities": 4688,
+      "input_tokens": 15298025,
+      "output_tokens": 320034,
+      "tokens": 15618059,
+      "switch_rate": 0.24146757679180889,
+      "mean": 72.59360882643433,
+      "p50": 67.164506747009,
+      "stops": {
+        "all_completed": 650,
+        "invalid_action": 58,
+        "turn_limit": 4
+      }
+    },
+    "streampilot": {
+      "acc_final": 239,
+      "false_finish": 404,
+      "finished_pass": 239,
+      "finish": 643,
+      "invalid_finish": 0,
+      "invalid": 65,
+      "coerced": 11,
+      "subtask_count": 1884,
+      "subtasks_passed": 1152,
+      "turns": 5983,
+      "calls": 5275,
+      "returned": 5275,
+      "repeats": 197,
+      "rep_writes": 0,
+      "blocked": 0,
+      "switches": 2581,
+      "opportunities": 4568,
+      "input_tokens": 15688126,
+      "output_tokens": 313085,
+      "tokens": 16001211,
+      "switch_rate": 0.5650175131348512,
+      "mean": 68.97271831964602,
+      "p50": 63.365480772496085,
+      "stops": {
+        "all_completed": 643,
+        "invalid_action": 65,
+        "turn_limit": 4
+      }
+    },
+    "pass_delta_pp": -2.3876404494382024,
+    "elapsed_saved_s": 3.6208905067883137,
+    "pass_paired": {
+      "only_pilot": 20,
+      "only_baseline": 37,
+      "delta_pp": -2.3876404494382024,
+      "p": 0.033143967787505446
+    },
+    "paired_pass_delta_pp_resample": {
+      "mean": -2.3876404494382024,
+      "lower": -4.49438202247191,
+      "upper": -0.42134831460674155,
+      "n": 712
+    },
+    "paired_time_delta_s_resample": {
+      "mean": -3.6208905067883124,
+      "lower": -5.49042300274612,
+      "upper": -1.8145328147914095,
+      "n": 712
+    },
+    "cohorts": {
+      "inherited": {
+        "n": 0
+      },
+      "resumed": {
+        "n": 712,
+        "baseline": {
+          "acc_final": 256,
+          "false_finish": 394,
+          "finished_pass": 256,
+          "finish": 650,
+          "invalid_finish": 0,
+          "invalid": 58,
+          "coerced": 8,
+          "subtask_count": 1884,
+          "subtasks_passed": 1221,
+          "turns": 6106,
+          "calls": 5398,
+          "returned": 5398,
+          "repeats": 166,
+          "rep_writes": 0,
+          "blocked": 0,
+          "switches": 1132,
+          "opportunities": 4688,
+          "input_tokens": 15298025,
+          "output_tokens": 320034,
+          "tokens": 15618059,
+          "switch_rate": 0.24146757679180889,
+          "mean": 72.59360882643433,
+          "p50": 67.164506747009,
+          "stops": {
+            "all_completed": 650,
+            "invalid_action": 58,
+            "turn_limit": 4
+          }
+        },
+        "streampilot": {
+          "acc_final": 239,
+          "false_finish": 404,
+          "finished_pass": 239,
+          "finish": 643,
+          "invalid_finish": 0,
+          "invalid": 65,
+          "coerced": 11,
+          "subtask_count": 1884,
+          "subtasks_passed": 1152,
+          "turns": 5983,
+          "calls": 5275,
+          "returned": 5275,
+          "repeats": 197,
+          "rep_writes": 0,
+          "blocked": 0,
+          "switches": 2581,
+          "opportunities": 4568,
+          "input_tokens": 15688126,
+          "output_tokens": 313085,
+          "tokens": 16001211,
+          "switch_rate": 0.5650175131348512,
+          "mean": 68.97271831964602,
+          "p50": 63.365480772496085,
+          "stops": {
+            "all_completed": 643,
+            "invalid_action": 65,
+            "turn_limit": 4
+          }
+        },
+        "pass_delta_pp": -2.3876404494382024,
+        "elapsed_saved_s": 3.6208905067883137,
+        "pass_paired": {
+          "only_pilot": 20,
+          "only_baseline": 37,
+          "delta_pp": -2.3876404494382024,
+          "p": 0.033143967787505446
+        }
+      }
+    },
+    "arm_order": {
+      "inherited": {
+        "baseline": {
+          "n": 0
+        },
+        "streampilot": {
+          "n": 0
+        }
+      },
+      "resumed": {
+        "baseline": {
+          "n": 356,
+          "baseline": {
+            "acc_final": 125,
+            "false_finish": 204,
+            "finished_pass": 125,
+            "finish": 329,
+            "invalid_finish": 0,
+            "invalid": 26,
+            "coerced": 3,
+            "subtask_count": 943,
+            "subtasks_passed": 615,
+            "turns": 3036,
+            "calls": 2681,
+            "returned": 2681,
+            "repeats": 75,
+            "rep_writes": 0,
+            "blocked": 0,
+            "switches": 568,
+            "opportunities": 2325,
+            "input_tokens": 7605260,
+            "output_tokens": 155713,
+            "tokens": 7760973,
+            "switch_rate": 0.2443010752688172,
+            "mean": 71.24009766544353,
+            "p50": 66.6522019545082,
+            "stops": {
+              "all_completed": 329,
+              "invalid_action": 26,
+              "turn_limit": 1
+            }
+          },
+          "streampilot": {
+            "acc_final": 118,
+            "false_finish": 204,
+            "finished_pass": 118,
+            "finish": 322,
+            "invalid_finish": 0,
+            "invalid": 32,
+            "coerced": 4,
+            "subtask_count": 943,
+            "subtasks_passed": 578,
+            "turns": 2985,
+            "calls": 2631,
+            "returned": 2631,
+            "repeats": 107,
+            "rep_writes": 0,
+            "blocked": 0,
+            "switches": 1279,
+            "opportunities": 2278,
+            "input_tokens": 7819042,
+            "output_tokens": 152488,
+            "tokens": 7971530,
+            "switch_rate": 0.5614574187884109,
+            "mean": 67.33532401028322,
+            "p50": 62.78283405399998,
+            "stops": {
+              "all_completed": 322,
+              "invalid_action": 32,
+              "turn_limit": 2
+            }
+          },
+          "pass_delta_pp": -1.9662921348314606,
+          "elapsed_saved_s": 3.9047736551603123,
+          "pass_paired": {
+            "only_pilot": 11,
+            "only_baseline": 18,
+            "delta_pp": -1.9662921348314606,
+            "p": 0.26493089646101
+          }
+        },
+        "streampilot": {
+          "n": 356,
+          "baseline": {
+            "acc_final": 131,
+            "false_finish": 190,
+            "finished_pass": 131,
+            "finish": 321,
+            "invalid_finish": 0,
+            "invalid": 32,
+            "coerced": 5,
+            "subtask_count": 941,
+            "subtasks_passed": 606,
+            "turns": 3070,
+            "calls": 2717,
+            "returned": 2717,
+            "repeats": 91,
+            "rep_writes": 0,
+            "blocked": 0,
+            "switches": 564,
+            "opportunities": 2363,
+            "input_tokens": 7692765,
+            "output_tokens": 164321,
+            "tokens": 7857086,
+            "switch_rate": 0.23867964451967838,
+            "mean": 73.94711998742513,
+            "p50": 67.8779576345114,
+            "stops": {
+              "all_completed": 321,
+              "invalid_action": 32,
+              "turn_limit": 3
+            }
+          },
+          "streampilot": {
+            "acc_final": 121,
+            "false_finish": 200,
+            "finished_pass": 121,
+            "finish": 321,
+            "invalid_finish": 0,
+            "invalid": 33,
+            "coerced": 7,
+            "subtask_count": 941,
+            "subtasks_passed": 574,
+            "turns": 2998,
+            "calls": 2644,
+            "returned": 2644,
+            "repeats": 90,
+            "rep_writes": 0,
+            "blocked": 0,
+            "switches": 1302,
+            "opportunities": 2290,
+            "input_tokens": 7869084,
+            "output_tokens": 160597,
+            "tokens": 8029681,
+            "switch_rate": 0.5685589519650655,
+            "mean": 70.61011262900882,
+            "p50": 63.95554858399555,
+            "stops": {
+              "all_completed": 321,
+              "invalid_action": 33,
+              "turn_limit": 2
+            }
+          },
+          "pass_delta_pp": -2.808988764044944,
+          "elapsed_saved_s": 3.337007358416301,
+          "pass_paired": {
+            "only_pilot": 9,
+            "only_baseline": 19,
+            "delta_pp": -2.808988764044944,
+            "p": 0.08715855330228806
+          }
+        }
+      }
+    },
+    "no_retried_arm": {
+      "n": 680,
+      "baseline": {
+        "acc_final": 244,
+        "false_finish": 376,
+        "finished_pass": 244,
+        "finish": 620,
+        "invalid_finish": 0,
+        "invalid": 56,
+        "coerced": 8,
+        "subtask_count": 1793,
+        "subtasks_passed": 1157,
+        "turns": 5783,
+        "calls": 5107,
+        "returned": 5107,
+        "repeats": 159,
+        "rep_writes": 0,
+        "blocked": 0,
+        "switches": 1074,
+        "opportunities": 4428,
+        "input_tokens": 14405330,
+        "output_tokens": 302044,
+        "tokens": 14707374,
+        "switch_rate": 0.24254742547425473,
+        "mean": 71.79809868858412,
+        "p50": 66.15384748899669,
+        "stops": {
+          "all_completed": 620,
+          "invalid_action": 56,
+          "turn_limit": 4
+        }
+      },
+      "streampilot": {
+        "acc_final": 227,
+        "false_finish": 386,
+        "finished_pass": 227,
+        "finish": 613,
+        "invalid_finish": 0,
+        "invalid": 63,
+        "coerced": 11,
+        "subtask_count": 1793,
+        "subtasks_passed": 1090,
+        "turns": 5666,
+        "calls": 4990,
+        "returned": 4990,
+        "repeats": 184,
+        "rep_writes": 0,
+        "blocked": 0,
+        "switches": 2449,
+        "opportunities": 4314,
+        "input_tokens": 14763362,
+        "output_tokens": 295112,
+        "tokens": 15058474,
+        "switch_rate": 0.567686601761706,
+        "mean": 68.1391152149499,
+        "p50": 62.92577039649768,
+        "stops": {
+          "all_completed": 613,
+          "invalid_action": 63,
+          "turn_limit": 4
+        }
+      },
+      "pass_delta_pp": -2.5,
+      "elapsed_saved_s": 3.6589834736342226,
+      "pass_paired": {
+        "only_pilot": 18,
+        "only_baseline": 35,
+        "delta_pp": -2.5,
+        "p": 0.027008317653722358
+      }
+    }
+  },
+  "1": {
+    "n": 712,
+    "baseline": {
+      "acc_final": 180,
+      "false_finish": 460,
+      "finished_pass": 180,
+      "finish": 640,
+      "invalid_finish": 2,
+      "invalid": 65,
+      "coerced": 14,
+      "subtask_count": 1884,
+      "subtasks_passed": 1088,
+      "turns": 6712,
+      "calls": 6007,
+      "returned": 5298,
+      "repeats": 624,
+      "rep_writes": 66,
+      "blocked": 0,
+      "switches": 2399,
+      "opportunities": 5298,
+      "input_tokens": 17870344,
+      "output_tokens": 352775,
+      "tokens": 18223119,
+      "switch_rate": 0.4528123820309551,
+      "mean": 83.56511223027172,
+      "p50": 72.96987205700134,
+      "stops": {
+        "all_completed": 640,
+        "invalid_action": 65,
+        "turn_limit": 7
+      }
+    },
+    "streampilot": {
+      "acc_final": 213,
+      "false_finish": 429,
+      "finished_pass": 212,
+      "finish": 641,
+      "invalid_finish": 1,
+      "invalid": 64,
+      "coerced": 15,
+      "subtask_count": 1884,
+      "subtasks_passed": 1109,
+      "turns": 6032,
+      "calls": 5317,
+      "returned": 4610,
+      "repeats": 255,
+      "rep_writes": 0,
+      "blocked": 10,
+      "switches": 3964,
+      "opportunities": 4610,
+      "input_tokens": 16336589,
+      "output_tokens": 314919,
+      "tokens": 16651508,
+      "switch_rate": 0.8598698481561822,
+      "mean": 72.48463220151973,
+      "p50": 66.7234140050059,
+      "stops": {
+        "all_completed": 641,
+        "invalid_action": 64,
+        "turn_limit": 6,
+        "guard_stalled": 1
+      }
+    },
+    "pass_delta_pp": 4.634831460674158,
+    "elapsed_saved_s": 11.080480028751992,
+    "pass_paired": {
+      "only_pilot": 72,
+      "only_baseline": 39,
+      "delta_pp": 4.634831460674158,
+      "p": 0.002238345717908815
+    },
+    "paired_pass_delta_pp_resample": {
+      "mean": 4.634831460674158,
+      "lower": 1.8258426966292134,
+      "upper": 7.443820224719101,
+      "n": 712
+    },
+    "paired_time_delta_s_resample": {
+      "mean": -11.080480028751992,
+      "lower": -13.463313568670877,
+      "upper": -8.788481758463522,
+      "n": 712
+    },
+    "cohorts": {
+      "inherited": {
+        "n": 439,
+        "baseline": {
+          "acc_final": 101,
+          "false_finish": 293,
+          "finished_pass": 101,
+          "finish": 394,
+          "invalid_finish": 2,
+          "invalid": 41,
+          "coerced": 8,
+          "subtask_count": 1160,
+          "subtasks_passed": 657,
+          "turns": 4127,
+          "calls": 3692,
+          "returned": 3254,
+          "repeats": 386,
+          "rep_writes": 49,
+          "blocked": 0,
+          "switches": 1461,
+          "opportunities": 3254,
+          "input_tokens": 11016601,
+          "output_tokens": 217122,
+          "tokens": 11233723,
+          "switch_rate": 0.4489858635525507,
+          "mean": 83.71388362034179,
+          "p50": 71.16528589099471,
+          "stops": {
+            "all_completed": 394,
+            "invalid_action": 41,
+            "turn_limit": 4
+          }
+        },
+        "streampilot": {
+          "acc_final": 127,
+          "false_finish": 271,
+          "finished_pass": 127,
+          "finish": 398,
+          "invalid_finish": 0,
+          "invalid": 37,
+          "coerced": 9,
+          "subtask_count": 1160,
+          "subtasks_passed": 674,
+          "turns": 3704,
+          "calls": 3266,
+          "returned": 2830,
+          "repeats": 160,
+          "rep_writes": 0,
+          "blocked": 3,
+          "switches": 2417,
+          "opportunities": 2830,
+          "input_tokens": 10028133,
+          "output_tokens": 193100,
+          "tokens": 10221233,
+          "switch_rate": 0.8540636042402827,
+          "mean": 72.22378067625706,
+          "p50": 65.14192612899933,
+          "stops": {
+            "all_completed": 398,
+            "invalid_action": 37,
+            "turn_limit": 4
+          }
+        },
+        "pass_delta_pp": 5.922551252847381,
+        "elapsed_saved_s": 11.490102944084725,
+        "pass_paired": {
+          "only_pilot": 47,
+          "only_baseline": 21,
+          "delta_pp": 5.922551252847381,
+          "p": 0.0021862431776861705
+        }
+      },
+      "resumed": {
+        "n": 273,
+        "baseline": {
+          "acc_final": 79,
+          "false_finish": 167,
+          "finished_pass": 79,
+          "finish": 246,
+          "invalid_finish": 0,
+          "invalid": 24,
+          "coerced": 6,
+          "subtask_count": 724,
+          "subtasks_passed": 431,
+          "turns": 2585,
+          "calls": 2315,
+          "returned": 2044,
+          "repeats": 238,
+          "rep_writes": 17,
+          "blocked": 0,
+          "switches": 938,
+          "opportunities": 2044,
+          "input_tokens": 6853743,
+          "output_tokens": 135653,
+          "tokens": 6989396,
+          "switch_rate": 0.4589041095890411,
+          "mean": 83.32587911583668,
+          "p50": 76.40450528799556,
+          "stops": {
+            "invalid_action": 24,
+            "all_completed": 246,
+            "turn_limit": 3
+          }
+        },
+        "streampilot": {
+          "acc_final": 86,
+          "false_finish": 158,
+          "finished_pass": 85,
+          "finish": 243,
+          "invalid_finish": 1,
+          "invalid": 27,
+          "coerced": 6,
+          "subtask_count": 724,
+          "subtasks_passed": 435,
+          "turns": 2328,
+          "calls": 2051,
+          "returned": 1780,
+          "repeats": 95,
+          "rep_writes": 0,
+          "blocked": 7,
+          "switches": 1547,
+          "opportunities": 1780,
+          "input_tokens": 6308456,
+          "output_tokens": 121819,
+          "tokens": 6430275,
+          "switch_rate": 0.8691011235955056,
+          "mean": 72.90409674214357,
+          "p50": 67.33789544200408,
+          "stops": {
+            "invalid_action": 27,
+            "all_completed": 243,
+            "turn_limit": 2,
+            "guard_stalled": 1
+          }
+        },
+        "pass_delta_pp": 2.5641025641025643,
+        "elapsed_saved_s": 10.42178237369312,
+        "pass_paired": {
+          "only_pilot": 25,
+          "only_baseline": 18,
+          "delta_pp": 2.5641025641025643,
+          "p": 0.3603776529357674
+        }
+      }
+    },
+    "arm_order": {
+      "inherited": {
+        "baseline": {
+          "n": 221,
+          "baseline": {
+            "acc_final": 50,
+            "false_finish": 148,
+            "finished_pass": 50,
+            "finish": 198,
+            "invalid_finish": 1,
+            "invalid": 22,
+            "coerced": 5,
+            "subtask_count": 587,
+            "subtasks_passed": 331,
+            "turns": 2085,
+            "calls": 1865,
+            "returned": 1644,
+            "repeats": 186,
+            "rep_writes": 20,
+            "blocked": 0,
+            "switches": 738,
+            "opportunities": 1644,
+            "input_tokens": 5589035,
+            "output_tokens": 112819,
+            "tokens": 5701854,
+            "switch_rate": 0.4489051094890511,
+            "mean": 86.44529965542068,
+            "p50": 72.09000381699298,
+            "stops": {
+              "all_completed": 198,
+              "invalid_action": 22,
+              "turn_limit": 1
+            }
+          },
+          "streampilot": {
+            "acc_final": 62,
+            "false_finish": 137,
+            "finished_pass": 62,
+            "finish": 199,
+            "invalid_finish": 0,
+            "invalid": 21,
+            "coerced": 8,
+            "subtask_count": 587,
+            "subtasks_passed": 342,
+            "turns": 1861,
+            "calls": 1640,
+            "returned": 1420,
+            "repeats": 66,
+            "rep_writes": 0,
+            "blocked": 1,
+            "switches": 1230,
+            "opportunities": 1420,
+            "input_tokens": 5038772,
+            "output_tokens": 99755,
+            "tokens": 5138527,
+            "switch_rate": 0.8661971830985915,
+            "mean": 73.64031483678211,
+            "p50": 65.07452604800346,
+            "stops": {
+              "all_completed": 199,
+              "invalid_action": 21,
+              "turn_limit": 1
+            }
+          },
+          "pass_delta_pp": 5.429864253393665,
+          "elapsed_saved_s": 12.804984818638573,
+          "pass_paired": {
+            "only_pilot": 25,
+            "only_baseline": 13,
+            "delta_pp": 5.429864253393665,
+            "p": 0.07295138851623051
+          }
+        },
+        "streampilot": {
+          "n": 218,
+          "baseline": {
+            "acc_final": 51,
+            "false_finish": 145,
+            "finished_pass": 51,
+            "finish": 196,
+            "invalid_finish": 1,
+            "invalid": 19,
+            "coerced": 3,
+            "subtask_count": 573,
+            "subtasks_passed": 326,
+            "turns": 2042,
+            "calls": 1827,
+            "returned": 1610,
+            "repeats": 200,
+            "rep_writes": 29,
+            "blocked": 0,
+            "switches": 723,
+            "opportunities": 1610,
+            "input_tokens": 5427566,
+            "output_tokens": 104303,
+            "tokens": 5531869,
+            "switch_rate": 0.44906832298136645,
+            "mean": 80.94487929120218,
+            "p50": 70.46380530999886,
+            "stops": {
+              "all_completed": 196,
+              "invalid_action": 19,
+              "turn_limit": 3
+            }
+          },
+          "streampilot": {
+            "acc_final": 65,
+            "false_finish": 134,
+            "finished_pass": 65,
+            "finish": 199,
+            "invalid_finish": 0,
+            "invalid": 16,
+            "coerced": 1,
+            "subtask_count": 573,
+            "subtasks_passed": 332,
+            "turns": 1843,
+            "calls": 1626,
+            "returned": 1410,
+            "repeats": 94,
+            "rep_writes": 0,
+            "blocked": 2,
+            "switches": 1187,
+            "opportunities": 1410,
+            "input_tokens": 4989361,
+            "output_tokens": 93345,
+            "tokens": 5082706,
+            "switch_rate": 0.8418439716312057,
+            "mean": 70.78775292636699,
+            "p50": 65.4308219010054,
+            "stops": {
+              "all_completed": 199,
+              "invalid_action": 16,
+              "turn_limit": 3
+            }
+          },
+          "pass_delta_pp": 6.422018348623853,
+          "elapsed_saved_s": 10.157126364835193,
+          "pass_paired": {
+            "only_pilot": 22,
+            "only_baseline": 8,
+            "delta_pp": 6.422018348623853,
+            "p": 0.016124801710247993
+          }
+        }
+      },
+      "resumed": {
+        "baseline": {
+          "n": 135,
+          "baseline": {
+            "acc_final": 40,
+            "false_finish": 80,
+            "finished_pass": 40,
+            "finish": 120,
+            "invalid_finish": 0,
+            "invalid": 14,
+            "coerced": 5,
+            "subtask_count": 354,
+            "subtasks_passed": 201,
+            "turns": 1236,
+            "calls": 1102,
+            "returned": 968,
+            "repeats": 87,
+            "rep_writes": 7,
+            "blocked": 0,
+            "switches": 476,
+            "opportunities": 968,
+            "input_tokens": 3225567,
+            "output_tokens": 65822,
+            "tokens": 3291389,
+            "switch_rate": 0.49173553719008267,
+            "mean": 81.32199185744696,
+            "p50": 76.40450528799556,
+            "stops": {
+              "invalid_action": 14,
+              "all_completed": 120,
+              "turn_limit": 1
+            }
+          },
+          "streampilot": {
+            "acc_final": 43,
+            "false_finish": 75,
+            "finished_pass": 43,
+            "finish": 118,
+            "invalid_finish": 1,
+            "invalid": 16,
+            "coerced": 5,
+            "subtask_count": 354,
+            "subtasks_passed": 203,
+            "turns": 1136,
+            "calls": 999,
+            "returned": 865,
+            "repeats": 45,
+            "rep_writes": 0,
+            "blocked": 3,
+            "switches": 747,
+            "opportunities": 865,
+            "input_tokens": 3079513,
+            "output_tokens": 60277,
+            "tokens": 3139790,
+            "switch_rate": 0.8635838150289017,
+            "mean": 72.61118302094121,
+            "p50": 66.7199315460166,
+            "stops": {
+              "invalid_action": 16,
+              "all_completed": 118,
+              "turn_limit": 1
+            }
+          },
+          "pass_delta_pp": 2.2222222222222223,
+          "elapsed_saved_s": 8.710808836505748,
+          "pass_paired": {
+            "only_pilot": 10,
+            "only_baseline": 7,
+            "delta_pp": 2.2222222222222223,
+            "p": 0.629058837890625
+          }
+        },
+        "streampilot": {
+          "n": 138,
+          "baseline": {
+            "acc_final": 39,
+            "false_finish": 87,
+            "finished_pass": 39,
+            "finish": 126,
+            "invalid_finish": 0,
+            "invalid": 10,
+            "coerced": 1,
+            "subtask_count": 370,
+            "subtasks_passed": 230,
+            "turns": 1349,
+            "calls": 1213,
+            "returned": 1076,
+            "repeats": 151,
+            "rep_writes": 10,
+            "blocked": 0,
+            "switches": 462,
+            "opportunities": 1076,
+            "input_tokens": 3628176,
+            "output_tokens": 69831,
+            "tokens": 3698007,
+            "switch_rate": 0.42936802973977695,
+            "mean": 85.28620360773968,
+            "p50": 76.20358211698476,
+            "stops": {
+              "all_completed": 126,
+              "turn_limit": 2,
+              "invalid_action": 10
+            }
+          },
+          "streampilot": {
+            "acc_final": 43,
+            "false_finish": 83,
+            "finished_pass": 42,
+            "finish": 125,
+            "invalid_finish": 0,
+            "invalid": 11,
+            "coerced": 1,
+            "subtask_count": 370,
+            "subtasks_passed": 232,
+            "turns": 1192,
+            "calls": 1052,
+            "returned": 915,
+            "repeats": 50,
+            "rep_writes": 0,
+            "blocked": 4,
+            "switches": 800,
+            "opportunities": 915,
+            "input_tokens": 3228943,
+            "output_tokens": 61542,
+            "tokens": 3290485,
+            "switch_rate": 0.8743169398907104,
+            "mean": 73.19064277375456,
+            "p50": 68.59301292049349,
+            "stops": {
+              "all_completed": 125,
+              "turn_limit": 1,
+              "invalid_action": 11,
+              "guard_stalled": 1
+            }
+          },
+          "pass_delta_pp": 2.898550724637681,
+          "elapsed_saved_s": 12.095560833985118,
+          "pass_paired": {
+            "only_pilot": 15,
+            "only_baseline": 11,
+            "delta_pp": 2.898550724637681,
+            "p": 0.557197093963623
+          }
+        }
+      }
+    },
+    "no_retried_arm": {
+      "n": 697,
+      "baseline": {
+        "acc_final": 175,
+        "false_finish": 450,
+        "finished_pass": 175,
+        "finish": 625,
+        "invalid_finish": 2,
+        "invalid": 65,
+        "coerced": 14,
+        "subtask_count": 1843,
+        "subtasks_passed": 1062,
+        "turns": 6555,
+        "calls": 5865,
+        "returned": 5171,
+        "repeats": 614,
+        "rep_writes": 66,
+        "blocked": 0,
+        "switches": 2332,
+        "opportunities": 5171,
+        "input_tokens": 17400023,
+        "output_tokens": 343904,
+        "tokens": 17743927,
+        "switch_rate": 0.45097660027074066,
+        "mean": 83.30446695094459,
+        "p50": 72.43862776400056,
+        "stops": {
+          "all_completed": 625,
+          "invalid_action": 65,
+          "turn_limit": 7
+        }
+      },
+      "streampilot": {
+        "acc_final": 207,
+        "false_finish": 422,
+        "finished_pass": 206,
+        "finish": 628,
+        "invalid_finish": 0,
+        "invalid": 62,
+        "coerced": 15,
+        "subtask_count": 1843,
+        "subtasks_passed": 1085,
+        "turns": 5896,
+        "calls": 5196,
+        "returned": 4504,
+        "repeats": 251,
+        "rep_writes": 0,
+        "blocked": 10,
+        "switches": 3874,
+        "opportunities": 4504,
+        "input_tokens": 15919896,
+        "output_tokens": 307337,
+        "tokens": 16227233,
+        "switch_rate": 0.8601243339253997,
+        "mean": 72.25806454071594,
+        "p50": 66.28193652498885,
+        "stops": {
+          "all_completed": 628,
+          "invalid_action": 62,
+          "turn_limit": 6,
+          "guard_stalled": 1
+        }
+      },
+      "pass_delta_pp": 4.591104734576757,
+      "elapsed_saved_s": 11.046402410228652,
+      "pass_paired": {
+        "only_pilot": 70,
+        "only_baseline": 38,
+        "delta_pp": 4.591104734576757,
+        "p": 0.0026846980412799145
+      }
+    }
+  },
+  "interaction": {
+    "pass_delta_pp": {
+      "mean": 7.022471910112359,
+      "lower": 3.5112359550561796,
+      "upper": 10.674157303370787,
+      "n": 712
+    },
+    "elapsed_delta_s": {
+      "mean": -7.45958952196368,
+      "lower": -10.132189493534263,
+      "upper": -4.856927850396378,
+      "n": 712
+    }
+  },
+  "interaction_resumed_only": {
+    "pass_delta_pp": {
+      "mean": 7.326007326007326,
+      "lower": 1.465201465201465,
+      "upper": 13.186813186813186,
+      "n": 273
+    },
+    "elapsed_delta_s": {
+      "mean": -7.141118332864431,
+      "lower": -10.926768196620271,
+      "upper": -3.395541361055504,
+      "n": 273
+    }
+  },
+  "attempts": {
+    "events": {
+      "start": 2039,
+      "saved": 1970,
+      "retry": 69
+    },
+    "sessions_with_retry": 49,
+    "pairs_with_retry": 47,
+    "max_attempt": 4,
+    "0": {
+      "baseline": 20,
+      "streampilot": 23
+    },
+    "1": {
+      "baseline": 9,
+      "streampilot": 17
+    }
+  },
+  "server_windows": {
+    "original": {
+      "seconds": 4398.112872123718,
+      "server_delta": {
+        "requests": 7989,
+        "prompt_tokens_total": 21501190,
+        "generation_tokens_total": 418122,
+        "num_preemptions_total": 0,
+        "prefix_cache_hits_total": 0
+      },
+      "saved_client": {
+        "requests": 7912,
+        "prompt_tokens_total": 21282238,
+        "generation_tokens_total": 414102
+      },
+      "unaccounted": {
+        "requests": 77,
+        "prompt_tokens_total": 218952,
+        "generation_tokens_total": 4020
+      },
+      "unavailable_samples": 4,
+      "header": {
+        "model": {
+          "object": "list",
+          "data": [
+            {
+              "id": "Qwen/Qwen4-35B-A3B",
+              "object": "model",
+              "created": 1798470315,
+              "owned_by": "vllm-frontend-rs",
+              "root": "kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn",
+              "parent": null,
+              "max_model_len": 65536
+            }
+          ]
+        },
+        "version": {
+          "version": "0.1.dev26393+gf247de72b",
+          "rust_frontend_version": "0.1.dev26393+gf247de72b"
+        }
+      }
+    },
+    "resume": {
+      "seconds": 9324.766338825226,
+      "server_delta": {
+        "requests": 17354,
+        "prompt_tokens_total": 45067288,
+        "generation_tokens_total": 911143,
+        "num_preemptions_total": 0,
+        "prefix_cache_hits_total": 0
+      },
+      "saved_client": {
+        "requests": 17002,
+        "prompt_tokens_total": 44148350,
+        "generation_tokens_total": 890591
+      },
+      "unaccounted": {
+        "requests": 352,
+        "prompt_tokens_total": 918938,
+        "generation_tokens_total": 20552
+      },
+      "unavailable_samples": 21,
+      "header": {
+        "model": {
+          "object": "list",
+          "data": [
+            {
+              "id": "Qwen/Qwen4-35B-A3B",
+              "object": "model",
+              "created": 1798507788,
+              "owned_by": "vllm-frontend-rs",
+              "root": "kenwaylabs/Qwen4-35B-A3B-NVFP4-FP8-Attn",
+              "parent": null,
+              "max_model_len": 65536
+            }
+          ]
+        },
+        "version": {
+          "version": "0.1.dev26393+gf247de72b",
+          "rust_frontend_version": "0.1.dev26393+gf247de72b"
+        }
+      }
+    }
+  },
+  "canary": {
+    "turns": 5,
+    "input_tokens": 7307,
+    "output_tokens": 263,
+    "stop": "all_completed"
+  },
+  "retained": {
+    "original_saved": 885,
+    "inherited": 878,
+    "original_orphans": 7,
+    "resumed": 1970
+  }
+}

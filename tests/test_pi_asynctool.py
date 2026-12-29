@@ -143,3 +143,45 @@ def test_invalid_usage_or_missing_guidance_is_not_scored(pi, monkeypatch, change
     with pytest.raises(ValueError, match="request or usage") as exc:
         StreamPilot(model).inference(chat())
     assert model.error is exc.value and not model.turns
+
+
+def test_full_plan_is_balanced_and_reverses_pair_order(pi, monkeypatch):
+    import pi_asynctool_full as full
+
+    ids = [f"task_{i}" for i in range(712)]
+    part = {"involved_classes": ["collection"]}
+    tasks = [{"id": name, "raw_data": [part, part]} for name in ids]
+    monkeypatch.setattr(pi.run, "TASKS", tasks)
+    monkeypatch.setattr(
+        pi, "initialize", lambda smoke: {"task_ids": ids, "sources": {}}
+    )
+    plan = full.initialize()
+    assert plan == full.initialize()
+    assert plan["strata"][0]["selected"] == 712
+    delayed, instant = plan["assignments"][:712], plan["assignments"][712:]
+    assert sorted(i for i, _, _ in delayed) == list(range(712))
+    assert sum(arm == "baseline" for _, arm, _ in delayed) == 356
+    for (i, first, d1), (j, other, d0) in zip(delayed, instant, strict=True):
+        assert i == j and (d1, d0) == (1, 0)
+        assert {first, other} == {"baseline", "streampilot"}
+    tasks[-1] = tasks[0]
+    with pytest.raises(ValueError, match="exactly once"):
+        full.initialize()
+
+
+def test_tape_rebuilds_veto_positions_from_policy_decisions(pi, monkeypatch):
+    import pi_asynctool_tape as tape
+
+    row = {"index": 32, "arm": "streampilot", "delay": 1, "blocked": 1}
+    turns = [record(), record(), record("finish")]
+    events = [{}, {"guard": {"proposal": "duplicate"}}, {}]
+    replayed = {
+        "turns": turns,
+        "row": row,
+        "simple": {"interaction_log": {"streampilot": events}},
+    }
+    monkeypatch.setattr(pi, "evaluate", lambda *_: replayed)
+    assert tape.replay((row, turns)) == [[32, "streampilot", 1], [1]]
+    events[1] = {}
+    with pytest.raises(ValueError, match="guard count"):
+        tape.replay((row, turns))

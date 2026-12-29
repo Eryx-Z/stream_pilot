@@ -16,6 +16,11 @@ def replay(job):
     data = live.evaluate(row["index"], row["arm"], row["delay"], model)
     if data["row"] != row or data["turns"] != turns:
         raise ValueError(f"replay changed {row['id']} / {row['arm']} / {row['delay']}")
+    events = data["simple"]["interaction_log"].get("streampilot", [])
+    blocked = [i for i, event in enumerate(events) if "guard" in event]
+    if len(blocked) != row["blocked"]:
+        raise ValueError("guard count changed on replay")
+    return [key(row), blocked]
 
 
 def key(row):
@@ -30,7 +35,15 @@ def main():
     )
     args = parser.parse_args()
     folder = args.folder
-    if live.initialize(False) != live.run.read(folder / "plan.json"):
+    plan = live.run.read(folder / "plan.json")
+    full = "pi_asynctool_full.py" in plan["sources"]
+    if full:
+        from pi_asynctool_full import initialize
+
+        expected = initialize()
+    else:
+        expected = live.initialize(False)
+    if expected != plan:
         raise ValueError("sample, source code or model settings changed")
     parse(folder)  # Check coverage, pair order and arm labels first.
     rows = list(map(json.loads, (folder / "outcomes.jsonl").read_bytes().splitlines()))
@@ -53,7 +66,17 @@ def main():
             jobs.append((row, turns))
 
     with multiprocessing.get_context("fork").Pool(8, maxtasksperchild=1) as pool:
-        pool.map(replay, jobs, chunksize=1)
+        blocks = pool.map(replay, jobs, chunksize=1)
+    if full:
+        # A veto consumes a decision but does not advance AsyncTool's clock.
+        # Preserve these positions to distinguish adjacent submissions offline.
+        index = folder / "blocks.jsonl"
+        content = b"".join(live.native.encode(item) + b"\n" for item in blocks)
+        if args.pack_from:
+            with index.open("xb") as f:
+                f.write(content)
+        elif index.read_bytes() != content:
+            raise ValueError("guard decisions changed")
     print(
         f"Replayed {len(jobs)} sessions and {sum(r['turns'] for r in rows)} decisions"
     )

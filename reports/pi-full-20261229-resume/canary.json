@@ -1,0 +1,6 @@
+{
+  "turns": 5,
+  "input_tokens": 7307,
+  "output_tokens": 263,
+  "stop": "all_completed"
+}
