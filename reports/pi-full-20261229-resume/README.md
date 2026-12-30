@@ -27,6 +27,7 @@
 
 - 延迟组：通过多 33 题（+4.63 pp，配对仅 pilot 72，对照 39）；耗时 −13.26%，重复调用 −59.13%，总 token −8.62%。
 - 即时组：通过少 17 题（−2.39 pp，配对仅 pilot 20，对照 37）；耗时 −4.99%，重复调用 +18.67%，总 token +2.45%。
+- [逐题复查即时组 57 道胜负不同的题](immediate.md)发现，原生独赢的 37 题中有 18 题 v3 声明完成却缺少参考步骤。v3 独赢的 20 题中，原生仅有 2 题属于这一类。
 - 不区分 delay 的总体速度/正确率会掩盖这个权衡，不建议作为主要结论。建议在运行时依据待回执状态启用专用策略，并独立验证触发逻辑在开放任务上的有效性。
 
 ## 直接四格交互（同一 composite）
@@ -56,4 +57,6 @@
 
 - `plan.json`, `schema.json`, `outcomes.jsonl`：冻结计划、schema 与完整结果行；`summary.json` 与 `summarize.py`：可重算配对、阶段、交互、重试和计数；`replay.json`：全量 checkpoint 重放结果。另附 `turns.jsonl.gz` 和 `blocks.jsonl` 用于独立 tape 回放，`recovery.json`、`original-orphans.json`、`attempts.jsonl.gz`、`canary.json` 与两段 `*-server.jsonl.gz` 用于复核恢复成本。
 - 原始证据 `runs/pi-full-20261228.WL5AiyrX` 保持不变。恢复证据 `runs/pi-full-20261229-resume.MW7Izn`，包括 `run/recovery.json`, `run/attempts.jsonl`, `server.jsonl`, `live.log`, `canary/`。旧 collector 源文件的哈希冻结；修复为 `eval/pi_asynctool_resume.py`，回归测试 `tests/test_pi_asynctool_resume.py`。
-- `python3 reports/pi-full-20261229-resume/summarize.py` 仅离线读取本目录归档，可重算 `summary.json`。原始 AsyncTool 数据及冻结 Pi 环境准备方式见 `reports/pi-asynctool-20261228/reproduce.md`；在同一 Python 环境、`PYTHONHASHSEED=10` 等原始设置下运行 `python -P eval/pi_asynctool_tape.py reports/pi-full-20261229-resume` 可离线复核 tape 和 guard 位置。其他未完成的工作流 benchmark 不包含在此报告中。
+- `python3 reports/pi-full-20261229-resume/summarize.py` 仅离线读取本目录归档，可重算 `summary.json`。原始 AsyncTool 数据及冻结 Pi 环境准备方式见 `reports/pi-asynctool-20261228/reproduce.md`。在同一 Python 环境、`PYTHONHASHSEED=10` 等原始设置下运行 `python -P eval/pi_asynctool_tape.py reports/pi-full-20261229-resume` 可离线复核 tape 和 guard 位置。
+
+[Pi Workflow 的真实 pytest 和源码定位对照](../pi-workflow-20261229/README.md)使用另一套题集和评分规则，单独报告。

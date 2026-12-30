@@ -21,14 +21,23 @@ from .protocol import (
     SessionModel,
     Turn,
 )
-from .runtime import AgentRuntime, _start_session_task
+from .runtime import AgentRuntime, _start_session_task, _validate_read_options
 from .writes import WriteTool, validate_write
 
 __all__ = ["Agent", "Chat", "Session"]
 
 
 class Agent[Model]:
-    """Create independent sessions. Streaming JSONL chat is the default protocol."""
+    """Create independent sessions. Streaming JSONL chat is the default protocol.
+
+    With partial_reads=True a new receipt can prompt further reads while other
+    reads are still pending. coalesce_ms bounds how long to collect receipts
+    before that inference (default 0). adaptive_coalesce allows one window
+    after a partial turn launches a new read and the previous reads succeed.
+    adaptive_wake waits for a running read to reach 1.5 times the median
+    duration of the last eight completed reads in this session.
+    Delivery requires a fully settled turn.
+    """
 
     def __init__(
         self,
@@ -41,8 +50,15 @@ class Agent[Model]:
         instructions: str = "",
         concurrency: int = 4,
         capacity: int = 8,
+        partial_reads: bool = False,
+        coalesce_ms: float = 0,
+        adaptive_coalesce: bool = False,
+        adaptive_wake: bool = False,
         limits: Limits | None = None,
     ):
+        _validate_read_options(
+            partial_reads, coalesce_ms, adaptive_coalesce, adaptive_wake
+        )
         self._model = model
         self._tools = dict(tools)
         self._catalog = catalog(self._tools)
@@ -53,6 +69,10 @@ class Agent[Model]:
             "progress": progress,
             "concurrency": concurrency,
             "capacity": capacity,
+            "partial_reads": partial_reads,
+            "coalesce_ms": coalesce_ms,
+            "adaptive_coalesce": adaptive_coalesce,
+            "adaptive_wake": adaptive_wake,
             "limits": limits,
         }
 

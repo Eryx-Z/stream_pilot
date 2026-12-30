@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import partial
+from statistics import median
 
 from streampilot.execution.limits import Limits, valid_timeout
 
@@ -21,12 +22,14 @@ from .protocol import (
     Incomplete,
     ModelAdapter,
     ObservedAdapter,
+    PendingRead,
     ReadTool,
     Receipt,
     Result,
     Text,
     ToolCall,
     Turn,
+    Wait,
     checked,
     detach,
     freeze,
@@ -49,6 +52,8 @@ class _Call:
     call_id: str
     call: ToolCall
     key: ReadKey | None = None
+    candidates: tuple[str, ...] = ()
+    started_at: float | None = None
 
 
 @dataclass
@@ -56,8 +61,27 @@ class _Stream:
     turn: Snapshot
     deadline: float
     text: str = ""
-    terminal: Text | Finish | _Call | None = None
+    terminal: Text | Finish | Wait | _Call | None = None
     calls: set[tuple[str, str]] = field(default_factory=set)
+    reads_ok: bool = True
+
+
+def _validate_read_options(
+    partial_reads: bool,
+    coalesce_ms: float,
+    adaptive_coalesce: bool,
+    adaptive_wake: bool,
+) -> None:
+    if type(partial_reads) is not bool:
+        raise TypeError("partial_reads must be a boolean")
+    if type(adaptive_coalesce) is not bool:
+        raise TypeError("adaptive_coalesce must be a boolean")
+    if type(adaptive_wake) is not bool:
+        raise TypeError("adaptive_wake must be a boolean")
+    if type(coalesce_ms) not in (int, float):
+        raise TypeError("coalesce_ms must be a number")
+    if coalesce_ms != 0 and not valid_timeout(coalesce_ms):
+        raise ValueError("coalesce_ms must be finite and nonnegative")
 
 
 class AgentRuntime:
@@ -65,6 +89,10 @@ class AgentRuntime:
 
     Models and reads must be nonblocking and cooperate with cancellation.
     Authorizers and the completion verifier are synchronous application code.
+    Set partial_reads=True to allow read-only turns on partial results.
+    coalesce_ms bounds collection before partial turns. adaptive_coalesce
+    limits collection to one newly started read after a productive partial turn.
+    adaptive_wake gates partial turns on the age of the oldest running read.
     """
 
     def __init__(
@@ -77,8 +105,22 @@ class AgentRuntime:
         write: WriteTool | None = None,
         concurrency: int = 4,
         capacity: int = 8,
+        partial_reads: bool = False,
+        coalesce_ms: float = 0,
+        adaptive_coalesce: bool = False,
+        adaptive_wake: bool = False,
         limits: Limits | None = None,
     ):
+        _validate_read_options(
+            partial_reads, coalesce_ms, adaptive_coalesce, adaptive_wake
+        )
+        self._partial_reads = partial_reads
+        self._coalesce_s = coalesce_ms / 1000
+        self._adaptive = adaptive_coalesce
+        self._adaptive_until: float | None = None
+        self._recent_reads: deque[float] | None = (
+            deque(maxlen=8) if partial_reads and adaptive_wake else None
+        )
         if any(type(i) is not int or i < 1 for i in (capacity, concurrency)):
             raise ValueError("positive capacity and concurrency required")
         require_sync(verify, "verify callback")
@@ -103,6 +145,8 @@ class AgentRuntime:
         self._active: _Stream | None = None
         self._ready: deque[tuple[Snapshot, _Call]] = deque()
         self._pending: dict[str, _Call] = {}
+        # A read seen in flight can settle before its re-proposal is dispatched.
+        self._started_keys: dict[str, ReadKey] = {}
         self._events = EventLog(self._state)
 
     async def listen(self) -> AsyncIterator[Event]:
@@ -151,6 +195,9 @@ class AgentRuntime:
         if self._binding:
             self._binding.withdraw()
         self._discard_pending("REVISION", previous)
+        self._started_keys.clear()
+        if replace and self._recent_reads is not None:
+            self._recent_reads.clear()
         self._workers.supersede()
         if self._active:
             turn = self._active.turn
@@ -244,16 +291,40 @@ class AgentRuntime:
         key = None
         if tool.deduplicate is not None and not tool.allow_repeated:
             key = read_key(call, tool.deduplicate(turn.view(), copy_call()))
-        # Only successes visible at inference start may suppress a new read.
+        # Completed reads and pending proposals have different semantics. Only
+        # reuse work that was visible in the proposing model's own snapshot.
         duplicate = key is not None and key in turn.read_keys
-        request = None if duplicate else copy_call()
+        original = None
+        if key is not None:
+            original = next(
+                (i for i in work.candidates if self._started_keys.get(i) == key),
+                None,
+            )
+        request = None if duplicate or original else copy_call()
         # No suspension between the final revision check and adapter entry.
         if not self._check_turn(turn) or self._loop.time() >= deadline:
             return "discarded", None
+        if original:
+            return "coalesced", original
         if request is None:
             return "duplicate", None
         work.key = key
+        if self._partial_reads and key is not None:
+            self._started_keys[work.call_id] = key
+        # A queued proposal has no age. Its start can arm a timer, or resolve
+        # a potential duplicate into an independent read with its own receipt.
+        recheck = bool(work.candidates or self._recent_reads)
+        work.candidates = ()
+        if self._recent_reads is not None or (self._adaptive and turn.pending):
+            work.started_at = self._loop.time()
         self._events.record("tool.started", work.call_id, call.name)
+        if (
+            recheck
+            and not self._active
+            and self._queue.empty()
+            and self._can_infer_partial()
+        ):
+            self._post(_Wakeup("tool.started"))
         value = await tool.execute(request)
         return "completed", detach(value, sort_keys=False)
 
@@ -272,6 +343,7 @@ class AgentRuntime:
             )
 
     def _infer(self):
+        self._adaptive_until = None
         if self._state.input_seq is None:
             return self._terminal("NO_PROGRESS")
         if self._state.requests >= self._limits.max_requests:
@@ -281,10 +353,15 @@ class AgentRuntime:
             self._state.next_inference,
             self._state.input_seq,
             self._binding.outcome if self._binding else None,
+            tuple(PendingRead(w.call_id, w.call) for w in self._pending.values()),
         )
         if not self._check_turn(turn):
             return
         self._active = _Stream(turn, self._loop.time() + self._limits.model_timeout_s)
+        if turn.pending:
+            self._events.record(
+                "reads.pending", turn.inference_id, ",".join(self._pending)
+            )
         self._events.record("inference.started", turn.inference_id, str(turn.input_seq))
         self._workers.launch(
             "inference",
@@ -302,7 +379,10 @@ class AgentRuntime:
         if isinstance(frame, ToolCall):
             return self._propose_call(stream, frame)
         self._credits.release()
-        if isinstance(frame, Text):
+        if isinstance(frame, Wait):
+            if not stream.turn.pending or self._state.call_index or stream.text:
+                return self._terminal("INVALID_WAIT")
+        elif isinstance(frame, Text):
             if frame.question and stream.text:
                 # A question is public. Do not attach buffered answer drafts.
                 return self._terminal("INVALID_QUESTION")
@@ -337,6 +417,10 @@ class AgentRuntime:
             stream.terminal = proposal
             self._events.record("write.proposed", source)
             return None
+        if tool and tool.deduplicate is not None and not tool.allow_repeated:
+            proposal.candidates = tuple(
+                p.call_id for p in stream.turn.pending if call_key(p.call) == key
+            )
         self._pending[source] = proposal
         self._ready.append((stream.turn, proposal))
         self._events.record("tool.proposed", source, frame.name)
@@ -394,9 +478,22 @@ class AgentRuntime:
 
     def _eos(self, stream):
         turn, terminal = stream.turn, stream.terminal
-        if terminal is None:
+        if (
+            self._adaptive
+            and turn.pending
+            and stream.reads_ok
+            and len(self._pending) == 1
+        ):
+            # Decide at EOF. If an old read finishes later it cannot qualify
+            # this turn retroactively. A queued proposal has no start time.
+            last = next(iter(self._pending.values()))
+            if last.started_at is not None and all(
+                old.call_id != last.call_id for old in turn.pending
+            ):
+                self._adaptive_until = last.started_at + self._coalesce_s
+        if terminal is None or isinstance(terminal, Wait):
             return None
-        if self._state.input_seq is not None or self._pending:
+        if turn.pending or self._state.input_seq is not None or self._pending:
             self._events.record("finish.stale", turn.inference_id)
             return
         if isinstance(terminal, _Call):
@@ -467,13 +564,22 @@ class AgentRuntime:
             kind, value = "tool.timeout", None
         else:
             kind, value = notice.kind, notice.value
+        if self._active and kind != "tool.completed":
+            # Failed or merged reads do not supply a fresh successful receipt.
+            self._active.reads_ok = False
+        if kind == "tool.coalesced":
+            self._events.record(kind, source, value, revision=revision)
+            return
         if kind in TOOL_OUTCOMES:
             outcome = kind.removeprefix("tool.")
             error = None if outcome == "completed" else outcome.upper()
+            if self._recent_reads is not None and kind == "tool.completed":
+                assert work.started_at is not None
+                self._recent_reads.append(self._loop.time() - work.started_at)
             self._history.accept(Receipt(source, work.call, value, error), work.key)
         self._events.record(kind, source, revision=revision)
 
-    async def _wait(self) -> _Notice | None:
+    async def _wait(self, collect_until: float | None = None) -> _Notice | None:
         if not self._queue.empty():
             return self._queue.get_nowait()
         sources = self._workers.sources()
@@ -481,15 +587,22 @@ class AgentRuntime:
             sources.append(checking_id)
         if self._state.question:
             sources.append(f"question:{self._state.question.seq}")
+        until = self._deadline
+        if collect_until is not None and collect_until < until:
+            sources.append("coalesce")
+            until = collect_until
         phase = "park" if self._active else "idle"
         start = self._events.record(phase + ".start", detail=",".join(sources))
         reason = "cancelled"
         try:
-            async with asyncio.timeout_at(self._deadline):
+            async with asyncio.timeout_at(until):
                 item = await self._queue.get()
             reason = item.kind
             return item
         except TimeoutError:
+            if until < self._deadline:
+                reason = "coalesce"
+                return _Wakeup(reason)
             reason = "deadline"
         finally:
             self._events.record(phase + ".end", detail=reason, revision=start.revision)
@@ -499,8 +612,35 @@ class AgentRuntime:
         if self._current(revision):
             await model.on_read_wait(receipts)
 
+    def _can_infer_partial(self) -> bool:
+        # Reserve a request for the final settled view. A re-proposal may
+        # disappear into an earlier read without delivering another receipt.
+        return (
+            self._partial_reads
+            and self._state.input_seq is not None
+            and self._state.requests + 1 < self._limits.max_requests
+            and self._state.calls < self._limits.max_tools
+            and any(not work.candidates for work in self._pending.values())
+        )
+
+    def _wake_at(self, age: float) -> float:
+        # A receipt cancels only its own timer. The oldest surviving read
+        # sets the first possible wakeup. If all reads are still queued,
+        # _read will notify the owner when execution actually begins.
+        return min(
+            (
+                w.started_at + age
+                for w in self._pending.values()
+                if w.started_at is not None
+            ),
+            default=self._deadline,
+        )
+
     async def _drive(self):
         start = 0
+        window_end = None
+        wake_after = None
+        adaptive_used = False
         observer = self._model if isinstance(self._model, ObservedAdapter) else None
         while self._loop.time() < self._deadline:
             checking_id = self._binding and self._binding.checking_id
@@ -515,18 +655,49 @@ class AgentRuntime:
             idle = self._queue.empty() and not (
                 self._active or self._state.question or checking_id
             )
-            if idle and not self._pending:
+            ready = idle and (not self._pending or self._can_infer_partial())
+            collecting = ready and bool(self._pending)
+            until = None
+            if collecting:
+                now = self._loop.time()
+                if self._coalesce_s > 0 and window_end is None:
+                    if not self._adaptive:
+                        # More receipts never extend a fixed window.
+                        window_end = now + self._coalesce_s
+                    elif (
+                        not adaptive_used
+                        and self._adaptive_until is not None
+                        and now < self._adaptive_until < self._deadline
+                    ):
+                        window_end = self._adaptive_until
+                        adaptive_used = True
+                until = window_end
+                if self._recent_reads:
+                    # Freeze the sample for this decision. Collection and
+                    # read age run concurrently, never as stacked delays.
+                    if wake_after is None:
+                        wake_after = 1.5 * median(self._recent_reads)
+                    until = max(window_end or now, self._wake_at(wake_after))
+                ready = until is None or now >= until
+            if ready:
+                window_end = None
+                wake_after = None
                 self._workers.cancel_observer()
                 start = self._history.count
                 result = self._infer()
                 if self._state.requests >= self._limits.max_requests:
                     observer = None
             else:
-                if idle and observer is not None and self._state.input_seq:
+                if (
+                    idle
+                    and not collecting
+                    and observer is not None
+                    and self._state.input_seq
+                ):
                     self._workers.observe_once(
                         partial(self._observe, observer, self._state.revision, start)
                     )
-                item = await self._wait()
+                item = await self._wait(until)
                 if item is None or self._loop.time() >= self._deadline:
                     break
                 result = self._apply(item)

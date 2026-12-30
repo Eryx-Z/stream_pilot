@@ -20,6 +20,14 @@ class ToolCall:
 
 
 @dataclass(frozen=True, slots=True)
+class PendingRead:
+    """Unsettled proposal, possibly still queued. It grants no authority or evidence."""
+
+    call_id: str
+    call: ToolCall
+
+
+@dataclass(frozen=True, slots=True)
 class Text:
     text: str
     question: bool = False
@@ -30,7 +38,12 @@ class Finish:
     """A candidate. Only the runtime can publish after a clean end of stream."""
 
 
-type Proposal = ToolCall | Text | Finish
+@dataclass(frozen=True, slots=True)
+class Wait:
+    """End a partial turn without requesting more work."""
+
+
+type Proposal = ToolCall | Text | Finish | Wait
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +109,7 @@ class Turn:
     incomplete: Incomplete | None = None
     # Earlier revisions of this goal, never current read or authorization records.
     previous_receipts: tuple[Receipt, ...] = ()
+    pending: tuple[PendingRead, ...] = ()
 
 
 class SessionModel(ABC):
@@ -226,12 +240,13 @@ def checked(frame: Proposal) -> Proposal:
         if isinstance(frame.text, str) and frame.text and type(frame.question) is bool:
             freeze(frame.text)
             return frame
-    elif type(frame) is Finish:
+    elif type(frame) is Finish or type(frame) is Wait:
         return frame
     raise ValueError("invalid proposal")
 
 
-def _parse(line: str) -> Proposal:
+def parse_proposal(line: str, *, allow_wait: bool = False) -> Proposal:
+    """Validate one complete JSON proposal frame."""
     obj = load_object(line)
     if isinstance(obj, dict):
         kind = obj.pop("type", None)
@@ -241,11 +256,13 @@ def _parse(line: str) -> Proposal:
             return checked(Text(**obj))
         if kind == "FINISH" and not obj:
             return Finish()
+        if allow_wait and kind == "WAIT" and not obj:
+            return Wait()
     raise ValueError("unknown or malformed frame")
 
 
 async def decode(
-    chunks: AsyncIterator[str], *, max_chars: int = 8192
+    chunks: AsyncIterator[str], *, max_chars: int = 8192, allow_wait: bool = False
 ) -> AsyncIterator[Proposal]:
     """Decode newline-delimited JSON. Only a clean EOS seals an unterminated last line."""
     pending = ""
@@ -263,11 +280,11 @@ async def decode(
                 if end < 0:
                     break
                 if pending.strip():
-                    yield _parse(pending)
+                    yield parse_proposal(pending, allow_wait=allow_wait)
                 pending = ""
                 start = end + 1
     finally:
         if hasattr(chunks, "aclose"):
             await chunks.aclose()
     if pending.strip():
-        yield _parse(pending)
+        yield parse_proposal(pending, allow_wait=allow_wait)

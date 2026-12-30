@@ -1,6 +1,6 @@
 # 原生 Pi 与 Pi + StreamPilot 的编程对照
 
-本轮检验同一模型修复同一份历史缺陷时，提前调度只读工具是否改善整题交付。模型自行决定工具、参数、修改内容和停止时机。工具不加人工时延。[四读和两读的受控实验](../../integrations/pi/live-plan.md)单独计分。
+本轮检验同一模型修复同一份历史缺陷时，提前调度只读工具是否改善整题交付。模型自行决定工具、参数、修改内容和停止时机。工具不加人工时延。[四读和两读的受控实验](../pi/live-plan.md)单独计分。
 
 ## 固定方案
 
@@ -23,18 +23,19 @@ d=$(mktemp -d "$PWD/runs/pi-coding.XXXXXXXX")
 git clone --quiet https://github.com/mahmoud/boltons.git "$d/boltons"
 python3 -I eval/pi_coding/judge.py prepare --boltons "$d/boltons" --out "$d/jobs.json"
 npm --prefix integrations/pi ci --ignore-scripts
+npm --prefix eval/pi run setup
 mkdir "$d/sdk"
 cp reports/pi-native-20261228/sdk/package*.json "$d/sdk/"
 npm --prefix "$d/sdk" ci --ignore-scripts --no-audit --no-fund
 sdk="$d/sdk/node_modules/@earendil-works/pi-coding-agent/dist/index.js"
-PI_CODING_SDK="$sdk" npm --prefix integrations/pi test
+PI_CODING_SDK="$sdk" npm --prefix eval/pi test
 ```
 
 仅在已有独占模型服务且准备好发起真实请求时执行以下命令。`127.0.0.1:18086` 需提供 `/v1/responses`、`/v1/models`、`/version` 和 `/metrics`。使用新目录，保留所有原始记录。
 
 ```bash
 .venv/bin/python eval/vllm_sample.py "$d/coding.stats" \
-  node integrations/pi/coding-live.ts --live --sdk "$sdk" --jobs "$d/jobs.json" --out "$d/coding"
+  node eval/pi/coding-live.ts --live --sdk "$sdk" --jobs "$d/jobs.json" --out "$d/coding"
 python3 -I eval/pi_coding/judge.py score --jobs "$d/jobs.json" \
   --trials "$d/coding/raw.jsonl" --out "$d/coding/trials.jsonl"
 python3 eval/pi_coding/report.py "$d/coding" --sources > "$d/summary.json"

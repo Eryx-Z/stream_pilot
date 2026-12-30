@@ -1,0 +1,126 @@
+--- a/src/streampilot/agent/runtime.py
++++ b/src/streampilot/agent/runtime.py
+@@ -66,9 +65,0 @@
+-def _validate_read_options(partial_reads: bool, coalesce_ms: float) -> None:
+-    if type(partial_reads) is not bool:
+-        raise TypeError("partial_reads must be a boolean")
+-    if type(coalesce_ms) not in (int, float):
+-        raise TypeError("coalesce_ms must be a number")
+-    if coalesce_ms != 0 and not valid_timeout(coalesce_ms):
+-        raise ValueError("coalesce_ms must be finite and nonnegative")
+-
+-
+@@ -81 +71,0 @@
+-    coalesce_ms optionally collects more receipts before each such turn.
+@@ -95 +84,0 @@
+-        coalesce_ms: float = 0,
+@@ -98 +87,2 @@
+-        _validate_read_options(partial_reads, coalesce_ms)
++        if type(partial_reads) is not bool:
++            raise TypeError("partial_reads must be a boolean")
+@@ -100 +89,0 @@
+-        self._coalesce_s = coalesce_ms / 1000
+@@ -530 +519 @@
+-    async def _wait(self, collect_until: float | None = None) -> _Notice | None:
++    async def _wait(self) -> _Notice | None:
+@@ -538,4 +526,0 @@
+-        until = self._deadline
+-        if collect_until is not None and collect_until < until:
+-            sources.append("coalesce")
+-            until = collect_until
+@@ -546 +531 @@
+-            async with asyncio.timeout_at(until):
++            async with asyncio.timeout_at(self._deadline):
+@@ -551,3 +535,0 @@
+-            if until < self._deadline:
+-                reason = "coalesce"
+-                return _Wakeup(reason)
+@@ -576 +557,0 @@
+-        window_end = None
+@@ -591,11 +572 @@
+-            ready = idle and (not self._pending or self._can_infer_partial())
+-            collecting = ready and bool(self._pending) and self._coalesce_s > 0
+-            if collecting:
+-                # Anchor the window to the first eligible inference. Further
+-                # receipts update the snapshot without extending the timer.
+-                now = self._loop.time()
+-                if window_end is None:
+-                    window_end = now + self._coalesce_s
+-                ready = now >= window_end
+-            if ready:
+-                window_end = None
++            if idle and (not self._pending or self._can_infer_partial()):
+@@ -608,6 +579 @@
+-                if (
+-                    idle
+-                    and not collecting
+-                    and observer is not None
+-                    and self._state.input_seq
+-                ):
++                if idle and observer is not None and self._state.input_seq:
+@@ -617 +583 @@
+-                item = await self._wait(window_end if collecting else None)
++                item = await self._wait()
+--- a/src/streampilot/agent/session.py
++++ b/src/streampilot/agent/session.py
+@@ -24 +24 @@
+-from .runtime import AgentRuntime, _start_session_task, _validate_read_options
++from .runtime import AgentRuntime, _start_session_task
+@@ -34,2 +34 @@
+-    reads are still pending. coalesce_ms bounds how long to collect receipts
+-    before that inference (default 0). Delivery requires a fully settled turn.
++    reads are still pending. Delivery still requires a fully settled turn.
+@@ -50 +48,0 @@
+-        coalesce_ms: float = 0,
+@@ -53 +51,2 @@
+-        _validate_read_options(partial_reads, coalesce_ms)
++        if type(partial_reads) is not bool:
++            raise TypeError("partial_reads must be a boolean")
+@@ -65 +63,0 @@
+-            "coalesce_ms": coalesce_ms,
+--- a/src/streampilot/agent/trace.py
++++ b/src/streampilot/agent/trace.py
+@@ -13 +12,0 @@
+-_WINDOW_FORMAT = "streampilot.events.v3"
+@@ -47,10 +45,0 @@
+-def _format(events: tuple[Event, ...]) -> str:
+-    version = _FORMAT
+-    for event in events:
+-        if event.kind == "idle.start" and "coalesce" in event.detail.split(","):
+-            return _WINDOW_FORMAT
+-        if event.kind == "reads.pending":
+-            version = _PARTIAL_FORMAT
+-    return version
+-
+-
+@@ -61 +50 @@
+-    version = _format(result.events)
++    version = _FORMAT
+@@ -64,0 +54,2 @@
++        if event.kind == "reads.pending":
++            version = _PARTIAL_FORMAT
+@@ -100 +91 @@
+-def _wakeups(event, active, question, calls, checking, targets, has_receipt):
++def _wakeups(event, active, question, calls, checking, targets):
+@@ -107,5 +97,0 @@
+-    if "coalesce" in remaining:
+-        if active or question or checking or not has_receipt or not _pending(calls):
+-            raise ValueError("invalid collection window")
+-        remaining.remove("coalesce")
+-        allowed.add("coalesce")
+@@ -142 +128,2 @@
+-    if doc["format"] != _format(events):
++    partial = any(e.kind == "reads.pending" for e in events)
++    if doc["format"] != (_PARTIAL_FORMAT if partial else _FORMAT):
+@@ -230,10 +217 @@
+-            wakeups = _wakeups(
+-                event,
+-                active,
+-                state.question,
+-                calls,
+-                checking,
+-                targets,
+-                state.input_seq is not None
+-                and events[state.input_seq - 1].kind in TOOL_OUTCOMES,
+-            )
++            wakeups = _wakeups(event, active, state.question, calls, checking, targets)

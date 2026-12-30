@@ -10,7 +10,7 @@
 source_dir=runs/benchmarks/asynctool
 bench="$source_dir/AsyncTool/data/bench/712/bench.json"
 work=runs/at-712
-uv run --frozen python - "$bench" "$work" <<'PY'
+uv run --project packages/benchmarks --frozen python - "$bench" "$work" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -33,7 +33,7 @@ PY
 policy=streampilot
 for delay in 0 1; do
   for part in 0000 0356; do
-    uv run --frozen python -m streampilot benchmarks asynctool \
+    uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool \
       --source "$source_dir" --input "$work/inputs/$part.json" \
       --mode model --policy "$policy" --delay "$delay" \
       --out "$work/$policy/d$delay/$part"
@@ -49,11 +49,11 @@ done
 
 ```bash
 for delay in 0 1; do
-  uv run --frozen python -m streampilot benchmarks asynctool merge \
+  uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool merge \
     --source "$source_dir" --input "$bench" --out "$work/$policy/full-$delay" \
     --shards "$work/$policy/d$delay/0000" "$work/$policy/d$delay/0356"
 done
-uv run --frozen python -m streampilot benchmarks asynctool compare \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool compare \
   --immediate "$work/$policy/full-0" --delayed "$work/$policy/full-1" \
   --out "$work/$policy/paired.json"
 ```

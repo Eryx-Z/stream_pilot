@@ -7,8 +7,8 @@ import sys
 from functools import partial
 
 import pytest
-from model_context import receipts, records
-from test_providers import chat, packet, service
+from support.model_context import receipts, records
+from support.model_service import chat, packet, service
 
 from streampilot.agent import Agent, AgentRuntime, ReadTool, VllmChat, decode
 from streampilot.agent.local import chat_text
@@ -233,17 +233,13 @@ assert "httpcore" not in sys.modules
     subprocess.run([sys.executable, "-c", probe], check=True)
 
 
-def test_importing_local_chat_does_not_require_a_planner_or_benchmark():
-    # Run in a fresh interpreter, even if the surrounding tests use financial fixtures.
+def test_local_chat_and_conditional_writes_do_not_load_optional_extensions():
     probe = """
 import sys
 from streampilot.agent.local import chat_text
-unrelated = ('streampilot.planning', 'streampilot.asynctool',
-             'streampilot.execution.semantic', 'streampilot.providers.prompts')
-assert not set(unrelated) & sys.modules.keys(), set(unrelated) & sys.modules.keys()
 from streampilot.execution.conditional import authorize_replace
-assert 'streampilot.execution.inbox' not in sys.modules
-assert not set(unrelated) & sys.modules.keys(), set(unrelated) & sys.modules.keys()
+unrelated = {'streampilot_benchmarks', 'streampilot.demo', 'streampilot.optimizations'}
+assert not unrelated & sys.modules.keys(), unrelated & sys.modules.keys()
 """
     subprocess.run([sys.executable, "-c", probe], check=True)
 

@@ -8,7 +8,7 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/scripts" "$stage/src/streampilot/adapters"
 ln -s "$root/reports" "$stage/reports"
-cp "$root/src/streampilot/__init__.py" "$stage/src/streampilot/"
-cp "$bench/src/streampilot/adapters/"*.py "$stage/src/streampilot/adapters/"
+cp "$bench/src/streampilot_benchmarks/__init__.py" "$stage/src/streampilot/"
+cp "$bench/src/streampilot_benchmarks/adapters/"*.py "$stage/src/streampilot/adapters/"
 cp "$bench/scripts/validate_upstream.sh" "$stage/scripts/"
 bash "$stage/scripts/validate_upstream.sh" "$@"

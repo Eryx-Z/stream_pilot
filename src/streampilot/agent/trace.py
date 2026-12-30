@@ -9,6 +9,8 @@ from ._lifecycle import EDITS, Lifecycle, terminal_kind
 from .protocol import RUN_ENDS, TOOL_OUTCOMES, USER_INPUTS, Event, Result
 
 _FORMAT = "streampilot.events.v1"
+_PARTIAL_FORMAT = "streampilot.events.v2"
+_WINDOW_FORMAT = "streampilot.events.v3"
 _FIELDS = {f.name for f in fields(Event)}
 _CALL_END = TOOL_OUTCOMES | {"tool.discarded"}
 _RETIRABLE = {"tool.discarded", "tool.timeout"}
@@ -18,6 +20,7 @@ _PREVIOUS = {
     "tool.started": {"tool.proposed"},
     "tool.denied": {"tool.proposed"},
     "tool.duplicate": {"tool.proposed"},
+    "tool.coalesced": {"tool.proposed"},
     "tool.completed": {"tool.started"},
     "tool.failed": _OPEN,
     "tool.timeout": _OPEN,
@@ -41,28 +44,37 @@ _INFERENCE_END = {
 _WRITE_STATES = {"APPLIED", "ABSENT", "POSSIBLE", "UNKNOWN", "CONFLICT", "RECHECK"}
 
 
+def _format(events: tuple[Event, ...]) -> str:
+    version = _FORMAT
+    for event in events:
+        if event.kind == "idle.start" and "coalesce" in event.detail.split(","):
+            return _WINDOW_FORMAT
+        if event.kind == "reads.pending":
+            version = _PARTIAL_FORMAT
+    return version
+
+
 def dump_trace(result: Result) -> str:
     """Use relative time. Retain only runtime-generated detail, never free text."""
     origin = result.events[0].at_ns
     rows = []
+    version = _format(result.events)
     for event in result.events:
         row = asdict(event)
         row["at_ns"] -= origin
         if not event.kind.startswith(("park.", "idle.", "run.")) and event.kind not in (
             "inference.started",
+            "reads.pending",
+            "tool.coalesced",
             "tool.discarded",
             "write.resolved",
         ):
             row["detail"] = ""
         rows.append(row)
-    return json.dumps({"format": _FORMAT, "events": rows}, separators=(",", ":"))
+    return json.dumps({"format": version, "events": rows}, separators=(",", ":"))
 
 
-def _read_events(raw: str | bytes):
-    doc = load_object(raw)
-    if doc.keys() != {"format", "events"} or doc["format"] != _FORMAT:
-        raise ValueError("unsupported event format")
-    rows = doc["events"]
+def _read_events(rows):
     if not isinstance(rows, list) or not rows:
         raise ValueError("missing timeline")
     last = 0
@@ -85,13 +97,18 @@ def _read_events(raw: str | bytes):
         yield event
 
 
-def _wakeups(event, active, question, calls, checking):
+def _wakeups(event, active, question, calls, checking, targets, has_receipt):
     """Workers that timed out or lost their revision can still be cleaning up."""
     sources = event.detail.split(",")
     remaining = set(sources)
     if len(remaining) != len(sources) or bool(active) != (event.kind == "park.start"):
         raise ValueError("inconsistent wakeup sources")
     allowed = {"cancelled", "deadline"}
+    if "coalesce" in remaining:
+        if active or question or checking or not has_receipt or not _pending(calls):
+            raise ValueError("invalid collection window")
+        remaining.remove("coalesce")
+        allowed.add("coalesce")
     required = {checking, active and active[1], question and f"question:{question.seq}"}
     required.discard(None)
     if not required <= remaining:
@@ -105,6 +122,10 @@ def _wakeups(event, active, question, calls, checking):
         raise ValueError("unknown tool worker")
     if remaining:
         allowed.update(_CALL_END | {"timeout"})
+    if remaining & targets.keys():
+        allowed.add("tool.coalesced")
+        if not active:
+            allowed.add("tool.started")
     return allowed
 
 
@@ -114,11 +135,19 @@ def _pending(calls):
 
 def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
     """Read a finished timeline. This does not grant authority or resume a run."""
+    doc = load_object(raw)
+    if doc.keys() != {"format", "events"}:
+        raise ValueError("unsupported event format")
+    events = tuple(_read_events(doc["events"]))
+    if doc["format"] != _format(events):
+        raise ValueError("unsupported event format")
     state = Lifecycle()
-    events = tuple(_read_events(raw))
     phase = active = finish = None
     wakeups = set()
     calls = {}
+    snapshot = ()
+    targets = {}
+    started = set()
     proposal = checking = resolved = None
     withdrawal_failed = False
     for i, event in enumerate(events):
@@ -138,18 +167,33 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 wakeups.add("cancel" if kind == "user.cancel" else kind)
             if kind in EDITS:
                 proposal = None
+        elif kind == "reads.pending":
+            snapshot = tuple(s for s, (_, k) in calls.items() if k in _OPEN)
+            if (
+                not snapshot
+                or any(calls[s][0] != revision for s in snapshot)
+                or event.detail != ",".join(snapshot)
+                or source != state.next_inference
+                or events[i + 1].kind != "inference.started"
+                or state.input_seq is None
+                or events[state.input_seq - 1].kind not in TOOL_OUTCOMES
+            ):
+                raise ValueError("invalid pending reads")
         elif kind == "inference.started":
+            if events[i - 1].kind != "reads.pending":
+                snapshot = ()
             if (
                 source != state.next_inference
                 or state.input_seq is None
                 or event.detail != str(state.input_seq)
                 or active
+                or phase
                 or state.question
                 or state.cancelled
                 or proposal
                 or checking
                 or (resolved and resolved != (revision, "APPLIED"))
-                or _pending(calls)
+                or (_pending(calls) and not snapshot)
             ):
                 raise ValueError("invalid inference snapshot")
             active, finish = (revision, source), None
@@ -167,6 +211,7 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 prior.kind != "inference.completed"
                 or state.input_seq is not None
                 or proposal
+                or snapshot
                 or _pending(calls)
                 or (kind == "question" and finish)
                 or (kind != "run.completed" and source != prior.source)
@@ -182,7 +227,16 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
         elif kind in ("idle.start", "park.start"):
             if phase or not event.detail:
                 raise ValueError("missing wakeup source")
-            wakeups = _wakeups(event, active, state.question, calls, checking)
+            wakeups = _wakeups(
+                event,
+                active,
+                state.question,
+                calls,
+                checking,
+                targets,
+                state.input_seq is not None
+                and events[state.input_seq - 1].kind in TOOL_OUTCOMES,
+            )
             phase = (kind.removesuffix(".start") + ".end", revision)
         elif kind in ("idle.end", "park.end"):
             if phase != (kind, revision) or event.detail not in wakeups:
@@ -197,18 +251,40 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
                 proposal = source
             else:
                 calls[source] = (revision, kind)
+                if snapshot:
+                    # A queued call can be checked after its target has finished.
+                    targets[source] = snapshot
         elif kind in _PREVIOUS:
-            rev, status = calls.pop(source, (None, None))
+            rev, status = calls.get(source, (None, None))
             if rev != revision or status not in _PREVIOUS[kind]:
                 raise ValueError("unmatched call event")
+            possible = targets.pop(source, ())
+            if kind == "tool.started":
+                started.add(source)
+                # Dispatch can arm an age-based timer while the owner waits
+                # on a fresh receipt. A start alone is never new input.
+                if (
+                    phase == ("idle.end", revision)
+                    and state.input_seq is not None
+                    and events[state.input_seq - 1].kind in TOOL_OUTCOMES
+                ):
+                    wakeups.add("tool.started")
+            if kind == "tool.coalesced" and (
+                event.detail not in possible or event.detail not in started
+            ):
+                raise ValueError("invalid coalescing target")
             if kind in _POSSIBLE_WORKERS:
+                # Preserve proposal order even if workers start out of order.
                 calls[source] = (revision, kind)
+            else:
+                del calls[source]
         elif kind == "write.checking":
             if (
                 proposal != source
                 or events[i - 1].kind != "inference.completed"
                 or state.cancelled
                 or state.input_seq is not None
+                or snapshot
                 or _pending(calls)
             ):
                 raise ValueError("write requires an exclusive clean stream")
@@ -225,10 +301,11 @@ def replay_trace(raw: str | bytes) -> tuple[Event, ...]:
             if (
                 events[i - 1].kind != "inference.completed"
                 or events[i - 1].source != source
-                or proposal
-                or (state.input_seq is None and not _pending(calls))
+                or (proposal and not snapshot)
+                or (state.input_seq is None and not snapshot and not _pending(calls))
             ):
                 raise ValueError("expected a stale model response")
+            proposal = None
         elif kind not in RUN_ENDS:
             raise ValueError(f"unknown event kind: {kind}")
         state.advance(event)

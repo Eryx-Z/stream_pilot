@@ -4,7 +4,7 @@ import asyncio
 from urllib.parse import urlsplit
 
 import pytest
-from test_providers import packet, service
+from support.model_service import packet, service
 
 from streampilot.agent.local import response_events
 from streampilot.providers.streaming import QWEN4, events

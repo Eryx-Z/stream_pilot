@@ -11,3 +11,23 @@ dist/
 runs/
 
 .worktrees/
+
+# Keep local experiment outputs out of the code archive.
+/reports/*-live/**/*.csv
+/reports/*-live/**/*.json
+/reports/*-live/**/*.jsonl
+/reports/*-live/**/*.jsonl.gz
+/reports/*-live/**/*.html
+/reports/swe-verified-*/**/*.csv
+/reports/swe-verified-*/**/*.json
+/reports/swe-verified-*/**/*.jsonl
+/reports/swe-verified-*/**/*.jsonl.gz
+/reports/swe-verified-*/**/*.html
+/reports/pi-workflow-*/**/*.csv
+/reports/pi-workflow-*/**/*.json
+/reports/pi-workflow-*/**/*.jsonl
+/reports/pi-workflow-*/**/*.jsonl.gz
+/reports/pi-workflow-*/**/*.html
+!/reports/*-live/environment.json
+/reports/pi-full-20261228/asynctool/schema.json
+/reports/pi-full-20261229-resume/immediate.json

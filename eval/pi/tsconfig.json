@@ -1,0 +1,4 @@
+{
+  "extends": "../../integrations/pi/tsconfig.json",
+  "include": ["*.ts", "test/*.ts"]
+}

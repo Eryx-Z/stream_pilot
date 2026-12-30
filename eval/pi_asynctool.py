@@ -21,13 +21,12 @@ from unittest.mock import patch
 import asynctool_native as native
 import asynctool_native_run as run
 from asynctool_native_audit import inspect
+from streampilot_benchmarks._json import digest
+from streampilot_benchmarks.asynctool import guard, policy, runner
+from streampilot_benchmarks.asynctool.agent import DONE, OutputLimit
+from streampilot_benchmarks.asynctool.sample import draw
 
-from streampilot._json import digest
-from streampilot.asynctool import guard, policy, runner
-from streampilot.asynctool.agent import DONE, OutputLimit
-from streampilot.asynctool.sample import draw
-
-PI = Path(__file__).resolve().parents[1] / "integrations/pi"
+PI = Path(__file__).resolve().parent / "pi"
 BRIDGE = PI / "asynctool-live.ts"
 SEED = 20261228
 CLIENTS = 16

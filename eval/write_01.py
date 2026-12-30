@@ -10,14 +10,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from agent_02 import check, record
+from streampilot_benchmarks._json import load_object
+from streampilot_benchmarks.execution.inbox import INBOX, Inbox, authorize
 
-from streampilot._json import load_object
 from streampilot.agent import Agent, Limits, WriteTool
 from streampilot.agent.local import chat_text
 from streampilot.core import Coordinator
 from streampilot.execution.conditional import authorize_replace
 from streampilot.execution.contracts import REPLACE
-from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.execution.operations import LocalService
 
 

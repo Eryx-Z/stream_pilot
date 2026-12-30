@@ -1,0 +1,117 @@
+--- a/src/streampilot/agent/runtime.py
++++ b/src/streampilot/agent/runtime.py
+@@ -9 +8,0 @@
+-from statistics import median
+@@ -70,4 +69 @@
+-    partial_reads: bool,
+-    coalesce_ms: float,
+-    adaptive_coalesce: bool,
+-    adaptive_wake: bool,
++    partial_reads: bool, coalesce_ms: float, adaptive_coalesce: bool
+@@ -79,2 +74,0 @@
+-    if type(adaptive_wake) is not bool:
+-        raise TypeError("adaptive_wake must be a boolean")
+@@ -95 +88,0 @@
+-    adaptive_wake gates partial turns on the age of the oldest running read.
+@@ -111 +103,0 @@
+-        adaptive_wake: bool = False,
+@@ -114,3 +106 @@
+-        _validate_read_options(
+-            partial_reads, coalesce_ms, adaptive_coalesce, adaptive_wake
+-        )
++        _validate_read_options(partial_reads, coalesce_ms, adaptive_coalesce)
+@@ -121,3 +110,0 @@
+-        self._recent_reads: deque[float] | None = (
+-            deque(maxlen=8) if partial_reads and adaptive_wake else None
+-        )
+@@ -199,2 +185,0 @@
+-        if replace and self._recent_reads is not None:
+-            self._recent_reads.clear()
+@@ -314,5 +299,7 @@
+-        # A queued proposal has no age. Its start can arm a timer, or resolve
+-        # a potential duplicate into an independent read with its own receipt.
+-        recheck = bool(work.candidates or self._recent_reads)
+-        work.candidates = ()
+-        if self._recent_reads is not None or (self._adaptive and turn.pending):
++        # A fresh scope means this proposal will deliver its own receipt. The
++        # owner may have deferred a partial turn while checking for a match.
++        if work.candidates:
++            work.candidates = ()
++            if not self._active and self._queue.empty() and self._can_infer_partial():
++                self._post(_Wakeup("tool.started"))
++        if self._adaptive and turn.pending:
+@@ -321,7 +307,0 @@
+-        if (
+-            recheck
+-            and not self._active
+-            and self._queue.empty()
+-            and self._can_infer_partial()
+-        ):
+-            self._post(_Wakeup("tool.started"))
+@@ -576,3 +555,0 @@
+-            if self._recent_reads is not None and kind == "tool.completed":
+-                assert work.started_at is not None
+-                self._recent_reads.append(self._loop.time() - work.started_at)
+@@ -626,13 +602,0 @@
+-    def _wake_at(self, age: float) -> float:
+-        # A receipt cancels only its own timer. The oldest surviving read
+-        # sets the first possible wakeup. If all reads are still queued,
+-        # _read will notify the owner when execution actually begins.
+-        return min(
+-            (
+-                w.started_at + age
+-                for w in self._pending.values()
+-                if w.started_at is not None
+-            ),
+-            default=self._deadline,
+-        )
+-
+@@ -642 +605,0 @@
+-        wake_after = None
+@@ -659,2 +622 @@
+-            collecting = ready and bool(self._pending)
+-            until = None
++            collecting = ready and bool(self._pending) and self._coalesce_s > 0
+@@ -663 +625 @@
+-                if self._coalesce_s > 0 and window_end is None:
++                if window_end is None:
+@@ -674,8 +636 @@
+-                until = window_end
+-                if self._recent_reads:
+-                    # Freeze the sample for this decision. Collection and
+-                    # read age run concurrently, never as stacked delays.
+-                    if wake_after is None:
+-                        wake_after = 1.5 * median(self._recent_reads)
+-                    until = max(window_end or now, self._wake_at(wake_after))
+-                ready = until is None or now >= until
++                ready = window_end is None or now >= window_end
+@@ -684 +638,0 @@
+-                wake_after = None
+@@ -700 +654 @@
+-                item = await self._wait(until)
++                item = await self._wait(window_end if collecting else None)
+--- a/src/streampilot/agent/session.py
++++ b/src/streampilot/agent/session.py
+@@ -37,2 +36,0 @@
+-    adaptive_wake waits for a running read to reach 1.5 times the median
+-    duration of the last eight completed reads in this session.
+@@ -56 +53,0 @@
+-        adaptive_wake: bool = False,
+@@ -59,3 +56 @@
+-        _validate_read_options(
+-            partial_reads, coalesce_ms, adaptive_coalesce, adaptive_wake
+-        )
++        _validate_read_options(partial_reads, coalesce_ms, adaptive_coalesce)
+@@ -75 +69,0 @@
+-            "adaptive_wake": adaptive_wake,
+--- a/src/streampilot/agent/trace.py
++++ b/src/streampilot/agent/trace.py
+@@ -264,8 +263,0 @@
+-                # Dispatch can arm an age-based timer while the owner waits
+-                # on a fresh receipt. A start alone is never new input.
+-                if (
+-                    phase == ("idle.end", revision)
+-                    and state.input_seq is not None
+-                    and events[state.input_seq - 1].kind in TOOL_OUTCOMES
+-                ):
+-                    wakeups.add("tool.started")

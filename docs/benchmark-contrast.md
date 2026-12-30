@@ -1,6 +1,6 @@
 # Qwen4 与 Qwen4 + StreamPilot 对照
 
-两套基准均由同一版 Qwen4 选动作，上游执行工具并评分。实验组使用基准扩展的[在线证据计划](../packages/benchmarks/src/streampilot/planning/online.py)。重规划时，只有参数、读取集和依赖都未变的节点才能保留已收到的回执或在途票据。旧票据无法提交到重新派发的节点。
+两套基准均由同一版 Qwen4 选动作，上游执行工具并评分。实验组使用基准扩展的[在线证据计划](../packages/benchmarks/src/streampilot_benchmarks/planning/online.py)。重规划时，只有参数、读取集和依赖都未变的节点才能保留已收到的回执或在途票据。旧票据无法提交到重新派发的节点。
 
 | 基准 | 基线 | StreamPilot 改动 | 主要比较 |
 |---|---|---|---|
@@ -20,7 +20,7 @@
 ```bash
 dev=runs/benchmarks/asynctool-dev-20261219
 for delay in 0 1; do
-  uv run --frozen python -m streampilot benchmarks contrast asynctool \
+  uv run --project packages/benchmarks --frozen streampilot-benchmarks contrast asynctool \
     --baseline "$dev/baseline-$delay" --streampilot "$dev/streampilot-$delay" \
     --delay "$delay" --out "$dev/contrast-$delay.json"
 done
@@ -33,7 +33,7 @@ done
 两种代理使用同一个清单，分别按场景运行同一组单元。将各自所有分片传入命令，程序会重新核对分支凭证、调用记录、策略和镜像。提前结束或上游故障需保留原目录。续跑时只分配从未启动的单元。
 
 ```bash
-uv run --frozen python -m streampilot benchmarks contrast swe-shift \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks contrast swe-shift \
   --manifest runs/benchmarks/swe-shift.json --family F11 \
   --baseline runs/benchmarks/baseline/swe-* \
   --streampilot runs/benchmarks/pilot/swe-* --out runs/f11-contrast.json

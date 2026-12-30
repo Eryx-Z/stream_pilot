@@ -1,31 +1,24 @@
-"""Route CLI requests to the installed StreamPilot distributions."""
+"""Run the StreamPilot playground."""
 
 import argparse
 import asyncio
 import sys
-from importlib.util import find_spec
 from pathlib import Path
 from typing import NoReturn
-
-_HAS_BENCHMARKS = find_spec("streampilot.benchmarks") is not None
 
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
-        if "--manifest" in message:
-            hint = "批量运行须用 --manifest 指定冻结清单"
-        else:
-            hint = "参数缺失或无效，请用 --help 查看用法"
-        self.exit(2, hint + "\n")
+        self.exit(2, "参数缺失或无效，请用 --help 查看用法\n")
 
 
-def _parser(selected: str | None = None) -> argparse.ArgumentParser:
+def _parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="streampilot"
         if Path(sys.argv[0]).stem == "streampilot"
         else "python -m streampilot",
-        description="StreamPilot · 异步 Agent 交互演示与基准测试",
+        description="StreamPilot · 异步 Agent 交互演示",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     playground = commands.add_parser(
@@ -39,28 +32,7 @@ def _parser(selected: str | None = None) -> argparse.ArgumentParser:
         default=8765,
         help="仅监听 127.0.0.1，默认 8765，传 0 自动选择空闲端口",
     )
-    if _HAS_BENCHMARKS:
-        commands.add_parser("benchmarks", help="准备或运行 AsyncTool 与 SWE-Shift")
-    else:
-        _missing(commands, "benchmarks", "benchmarks")
-    integration = commands.add_parser("integration", help="E0 / E2 配对实验")
-    if selected == "integration":
-        actions = integration.add_subparsers(dest="action", required=True)
-        if _HAS_BENCHMARKS:
-            from .asynctool import paired
-
-            paired.register(actions)
-        else:
-            _missing(actions, "benchmarks", "manifest", "evaluate", "compare")
     return parser
-
-
-def _missing(commands, extra: str, *names: str) -> None:
-    hint = f"请安装 streampilot[{extra}]"
-    for name in names:
-        commands.add_parser(name, help=hint, description=hint).set_defaults(
-            missing=extra
-        )
 
 
 async def _playground(port: int) -> None:
@@ -86,25 +58,9 @@ async def _playground(port: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] == ["benchmarks"] and _HAS_BENCHMARKS:
-        from . import benchmarks
-
-        return benchmarks.main(argv[1:])
-    parser = _parser(argv[0] if argv else None)
-    args, unknown = parser.parse_known_args(argv)
-    if extra := getattr(args, "missing", None):
-        print(f"请安装 streampilot[{extra}]", file=sys.stderr)
-        return 2
-    if unknown:
-        parser.error(" ".join(unknown))
+    args = _parser().parse_args(argv)
     try:
-        if args.command == "playground":
-            asyncio.run(_playground(args.port))
-        elif args.command == "integration":
-            from .asynctool import paired
-
-            return paired.execute(args)
+        asyncio.run(_playground(args.port))
     except ModuleNotFoundError as error:
         if error.name not in {"fastapi", "uvicorn"}:
             raise

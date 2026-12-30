@@ -23,26 +23,7 @@ npm --prefix integrations/pi run demo
 npm --prefix integrations/pi run smoke:read -- "$(npm root -g)/@earendil-works/pi-coding-agent/dist/index.js"
 ```
 
-## 真实模型的异步决策对照
-
-[AsyncTool 实验](../../reports/pi-asynctool-20261228/README.md)在同一批多任务问题上切换即时回执和延迟一轮回执。[评测入口](asynctool-live.ts)两组都使用原生 Pi 的 `runAgentLoop`，一次只提交一个函数。Python 管理模拟工具和判分，实验组同时开启 StreamPilot 专用策略 v3。此入口独立于只读工具提前派发协议，会向本地模拟器传递评测用参数。见[离线复核与采集](../../reports/pi-asynctool-20261228/reproduce.md)。
-
-## 真实模型的只读和编程对照
-
-[12 月 28 日的对照](../../reports/pi-native-20261228/README.md)在同一台 GB10 上使用原生并行 Pi 作为基线。768 场受控读取和 48 场自主修复分开计分。编程任务允许模型在给定文件内自行检查和修改代码，工具不加人工时延。
-
-[eryx 上的实测](../../reports/eryx-32/pi.md)使用 Qwen4 和 Pi 原生 Responses 接口，分别测了同步发起与错峰发起。四个读取中有一个慢工具时，提前读取比 Pi 原生并行平均节省约 0.27 秒。两个读取或没有附加时延时，收益没有稳定复现。结论限于不可变快照，未测量完整编码会话。
-
-已采集的两批记录可以在仓库根目录离线检查。重放只需要 Node 内置模块和仓库的 Python 环境。
-
-```bash
-uv run --offline --frozen python eval/pi_report.py --root reports/eryx-32/pi
-uv run --offline --frozen python eval/pi_report.py --root reports/eryx-32/stagger
-```
-
-[真实请求入口](live.ts)要求显式传入 `--live`、Pi SDK 文件和新的输出目录。它只访问已运行的本机回环端点。详见[复现步骤](../../reports/eryx-32/reproduce.md)。
-
-## 如何读对照结果
+## 如何读演示结果
 
 [演示](demo.ts) 把内存中的 SSE 分块交给真实的 Pi Responses 解析器。每次运行都要交付两个读取结果，按调用顺序入历史，再生成同一个终答。读取分别延迟 140、40 ms。两个完整调用之间的设定间隔为 120 或 0 ms。每种条件跑 8 轮，轮换先后位置，共 64 次。计时使用本机单调时钟。
 
@@ -96,9 +77,7 @@ await withPiSession({ signal }, async (run) => {
 
 ## 混合工具
 
-[编程任务对照](../../eval/pi_coding/README.md)让原生 Pi 和接入 StreamPilot 的 Pi 分别修复相同历史缺陷。两组共用 [Pi 原生读写工具](coding-tools.ts)。[运行器](coding-live.ts)的 B 组直接调用并行 `runAgentLoop`，C 组启用下列混合模式。
-
-[公开 BFCL 配对实验](../../reports/bfcl-pi/README.md)用同一个 Pi 循环比较 B 和 C。两组直接追加 Pi 的 `messages`，均可使用推理服务的前缀缓存。C 可选择使用混合工具目录。
+工具目录同时包含读和写时，用 `mixed` 启用混合模式，用 `reads.tools` 指定哪些读取可提前执行。
 
 ```ts
 const result = await runPi({

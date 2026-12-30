@@ -1,13 +1,37 @@
 [project]
 name = "streampilot-benchmarks"
 version = "1.0.0"
-description = "Optional Async-RBench, AsyncTool, SWE-Shift and IB Shopping integrations for StreamPilot"
+description = "Optional Async-RBench, AsyncTool, SWE-bench Verified, SWE-Shift and IB Shopping integrations for StreamPilot"
 requires-python = ">=3.12"
-dependencies = ["streampilot==1.0.0"]
+dependencies = ["streampilot>=1.0,<2"]
 
 [build-system]
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/streampilot"]
+packages = ["src/streampilot_benchmarks"]
+
+[project.scripts]
+streampilot-benchmarks = "streampilot_benchmarks.benchmarks:main"
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src/streampilot_benchmarks"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<10",
+    "pytest-asyncio>=1,<2",
+    "ruff>=0.11,<1",
+]
+
+[tool.uv.sources]
+streampilot = { path = "../..", editable = true }
+
+[tool.ruff]
+src = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -4,7 +4,7 @@ import asyncio
 import json
 
 import pytest
-from model_context import records
+from support.model_context import records
 
 from streampilot.agent import (
     Agent,

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三种唤醒策略 · 纯 SDK 实测时间线</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#172b3b;--muted:#526773;--line:#d5dfe2;--paper:#fff;--model:#346497;--tool:#097667;--wait:#ac501b;--gate:#7352a3}
+body{margin:0;background:#f3f6f6;color:var(--ink);font:15px/1.58 system-ui,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1120px,96vw);margin:28px auto 60px}
+header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,3.8vw,32px);letter-spacing:-.03em}h2{font-size:18px}
+small,.hint,footer{font-size:13px;color:var(--muted)}
+nav{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0 10px}
+nav label{display:grid;font-size:12px;color:var(--muted);gap:2px;flex:1}
+nav label:first-child{flex:2}
+button,select{font:inherit;font-size:14px;color:var(--ink);border:1px solid #bacbd1;background:white;border-radius:6px;min-height:36px;padding:4px 10px;cursor:pointer}
+button:hover,select:hover{border-color:var(--model)}button:focus-visible,select:focus-visible{outline:3px solid #ffb74c;outline-offset:2px}
+#about{margin:10px 0 3px;font-size:14px}
+#compared{margin-bottom:5px;font-size:13px;font-weight:600}
+#overview{border:0;padding:4px 0}
+.scroll{overflow-x:auto;background:white;border-radius:8px;margin:6px 0}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+td,th{padding:5px 12px;text-align:right;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:#fff}
+td a{color:var(--model);text-underline-offset:3px}
+thead th,tr.total td,tr.selected td{background:#e2eeed}
+tr.total td{font-weight:bold}
+.legend{display:flex;gap:4px 17px;flex-wrap:wrap;padding:6px 0 10px;font-size:13px}
+.legend b{display:inline-block;width:12px;height:12px;margin-right:5px;border-radius:2px;vertical-align:-1px}
+article{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:12px 18px 10px;margin-bottom:10px}
+.metrics{display:flex;gap:5px 15px;align-items:baseline;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.metrics h2{color:var(--ink);margin-right:auto}.duration{font-size:18px;color:var(--ink)}.up{color:#087262}.down{color:#a8491a}
+.focus{font-size:13px;margin:4px 0 5px}
+.chart{margin:3px 20px 2px 52px;position:relative}
+.track{height:20px;position:relative}.track.axis{height:23px}
+.tag{position:absolute;right:calc(100% + 13px);width:46px;text-align:right;font-size:12px;color:var(--muted)}
+.line{position:absolute;top:21px;bottom:2px;width:1px;background:#dfe6e9;pointer-events:none}
+.tick{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:var(--muted)}
+.line.zero{background:#304654;z-index:2;opacity:.65}.tick.zero{font-weight:bold;color:var(--ink)}
+.bg{position:absolute;top:22px;bottom:2px;background:#e6f4f0;pointer-events:none}
+.bar{position:absolute;min-height:0;height:16px;top:2px;padding:0;white-space:nowrap;overflow:hidden;font-size:11px;line-height:16px;color:#fff;border:none;border-radius:3px;box-shadow:0 0 0 .6px #fff;z-index:1}
+.bar:hover,.bar:focus-visible,.bar.chosen{box-shadow:0 0 0 2px var(--ink);z-index:4}
+.model{background:var(--model)}.wait{background:var(--wait)}.tool{background:var(--tool)}.window{background:var(--gate)}
+.denied,.cut{background:#a42e4c}
+details{border-top:1px dashed var(--line);font-size:13px;padding-top:5px;margin-top:8px}
+summary{cursor:pointer;color:var(--model)}
+pre{border-radius:6px;background:#f3f6f7;padding:8px 12px;overflow-wrap:anywhere;white-space:pre-wrap;margin:6px 0;line-height:1.55;font:12.5px/1.55 ui-monospace,monospace}
+pre.active{outline:2px solid #93b7d5}
+footer{padding:10px 0}
+@media(max-width:620px){
+ main{width:94vw;margin:14px auto}nav{gap:7px}nav label:first-child{min-width:100%}select{max-width:90vw}
+ article{padding:9px 10px}.metrics{gap:3px 10px}.metrics h2{min-width:40%}.duration{font-size:16px}
+ .chart{margin:2px 14px 0 39px}.tag{right:calc(100% + 8px)}.tick{font-size:10px}
+}
+</style>
+<main>
+<header><div><small>StreamPilot　/　Qwen4-35B-A3B　/　纯 SDK</small><h1>三种唤醒策略的实测时间线</h1></div><div class="hint" id="position"></div></header>
+<details id="overview">
+<summary>展开场景汇总，比较耗时、额外用量和提前启动</summary>
+<div class="scroll"><table>
+<thead><tr><th>场景</th><th>输入数</th><th>整批 ms</th><th>立即 ms</th><th>自适应 ms</th><th>自适应比整批省时</th><th>WAIT 立即 → 自适应</th><th>自适应比立即省 token</th><th>保留 / 原提前启动</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<p class="hint">只统计三组都通过的配对输入。耗时取平均值，负的节省比例表示开销增加。提前启动按同一输入和下游工具逐一匹配。点场景名查看各次实跑。</p>
+</details>
+<nav>
+<label>场景<select id="scenario"></select></label>
+<label>公开类<select id="symbol"></select></label>
+<label>时间零点<select id="anchor"><option value="">会话开始</option><option value="A">A 返回</option><option value="B">B 结束</option></select></label>
+<button id="prev" title="上一个输入">上一组</button><button id="next" title="下一个输入">下一组</button>
+</nav>
+<p id="about"></p>
+<p id="compared"></p>
+<div class="legend"><span><b class="model"></b>模型推理</span><span><b class="tool"></b>工具执行</span><span><b class="wait"></b>纯 WAIT</span><span><b class="window"></b>等待门槛</span><span><b class="cut"></b>中断或拒绝</span><span>浅绿底表示 B 在运行</span></div>
+<section id="charts" aria-live="polite"></section>
+<footer>三组在同一时间比例下展示。点击色条可查看该轮模型原文或工具回执。极短的调用至少显示 3 像素，以记录的毫秒数为准。各组独立实跑，时延差异也包含生成波动。<details><summary>本组原始任务</summary><pre id="goal"></pre></details></footer>
+</main>
+<script type="application/json" id="results">__TRIPLETS__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('results').textContent);
+const $=id=>document.getElementById(id);
+const scenario=$('scenario'),symbol=$('symbol'),anchor=$('anchor'),charts=$('charts');
+const modes=['等整批','立即推理','自适应唤醒'];
+const names={'pytest':'真实测试',wide:'宽窗口',edge:'边界',short:'短首批',none:'无下游'};
+const branches={'A':'A → C','B':'A → C 和 B → D','C':'A → C → D','none':'只需 A、B'};
+const keys=data.cases.flatMap(c=>data.symbols.map(s=>c.scenario+'/'+s)).filter(k=>data.groups[k]);
+for(const c of data.cases) if(keys.some(k=>k.startsWith(c.scenario+'/'))) scenario.add(new Option(names[c.group]+' · '+c.scenario,c.scenario));
+const elem=(tag,cls,txt)=>{const e=document.createElement(tag);e.className=cls||'';if(txt!==undefined)e.textContent=txt;return e};
+const num=x=>Math.round(x).toLocaleString('zh-CN');
+const ms=x=>x.toFixed(2)+' ms';
+function fillOverview(){
+ const pct=(a,b)=>(100*(1-b/a)).toFixed(1)+'%';
+ for(const r of data.overview){
+  const all=r.name==='common';
+  const row=elem('tr',all?'total':'');
+  row.dataset.id=r.name;
+  const first=elem('td','',all?'合计':'');
+  if(!all){
+   const link=elem('a','',r.name);
+   link.href='#'+keys.find(k=>k.startsWith(r.name+'/'));
+   link.onclick=e=>{
+    e.preventDefault();$('overview').open=false;
+    const key=r.name+'/'+symbol.value;
+    select(data.groups[key]?key:keys.find(k=>k.startsWith(r.name+'/')));
+   };
+   first.append(link);
+  }
+  row.append(first,elem('td','',r.n));
+  for(const ms of r.mean)row.append(elem('td','',num(ms)));
+  row.append(elem('td',r.mean[0]>r.mean[2]?'up':'down',pct(r.mean[0],r.mean[2])),
+   elem('td','',r.waits[1]+' → '+r.waits[2]),
+   elem('td','',r.tokens?pct(r.tokens[1],r.tokens[2]):'—'),
+   elem('td','',r.early?r.retained+' / '+r.early:'—'));
+  $('rows').append(row);
+ }
+}
+function setSymbol(id){
+ symbol.replaceChildren();
+ for(const s of data.symbols)if(data.groups[scenario.value+'/'+s])symbol.add(new Option(s,s));
+ if(data.groups[scenario.value+'/'+id])symbol.value=id;
+}
+function draw(){
+ const key=scenario.value+'/'+symbol.value,group=data.groups[key];
+ if(!group)return;
+ const meta=data.cases.find(c=>c.scenario===scenario.value);
+ for(const row of $('rows').children)row.classList.toggle('selected',row.dataset.id===scenario.value);
+ const p=data.pairs[key],notes=[];
+ const letters=s=>s.split(' ').map(x=>x==='class_line'?'C':'D').sort().join('、');
+ if(p.retained)notes.push('保留 '+letters(p.retained)+' 的跨轮提前启动');
+ if(p.lost)notes.push(p.sameReply?'C、D 改为同一轮发出并重叠执行':letters(p.lost)+' 未能保留跨轮提前启动');
+ if(p.new)notes.push('新增 '+letters(p.new)+' 的跨轮提前启动');
+ if(!notes.length)notes.push('两组均无跨轮提前启动');
+ if(group[1].tokens!==null && group[2].tokens!==null){
+  const delta=group[1].tokens-group[2].tokens;
+  notes.push(delta===0?'总 token 相同':(delta>0?'少用 ':'多用 ')+num(Math.abs(delta))+' token');
+ }
+ $('compared').textContent='本次自适应与立即推理对比　'+notes.join('　·　');
+ $('position').textContent='输入 '+(keys.indexOf(key)+1)+' / '+keys.length+'　·　每组独立实跑';
+ $('goal').textContent=group[0].goal;
+ const natural=meta.group==='pytest';
+ $('about').textContent=branches[meta.branch]+'。A 定位文件，B '+(natural?'运行 245 项测试':'校验包')+'。'+(meta.branch==='none'?'':'C 用 ref 查行号。')+(meta.branch==='C'?'D 用 C 的 ticket 查结束行。':meta.branch==='B'?'D 用 B 的 ticket 查文件数。':'')+(natural?'无人工等待。':'各工具耗时下限为 '+[meta.locate_ms,meta.check_ms,meta.line_ms,meta.extra_ms].filter(Boolean).join(' / ')+' ms。');
+ for(const opt of anchor.options)opt.disabled=!!opt.value && group.some(r=>r.anchor[opt.value]===undefined);
+ if(anchor.selectedOptions[0].disabled)anchor.value='';
+ const zero=group.map(r=>r.anchor[anchor.value]||0);
+ const left=Math.min(...zero.map(v=>-v)),right=Math.max(...group.map((r,i)=>r.wall-zero[i]));
+ const span=right-left;
+ const px=t=>((t-left)*100/span)+'%';
+ const step=[50,100,200,250,500,1000,1500,2000,3000,5000,10000,15000,30000].find(x=>x>=span/(innerWidth<620?4:9))||30000;
+ charts.replaceChildren();
+ group.forEach((r,i)=>{
+  const panel=elem('article'),top=elem('div','metrics');
+  const waits=r.bars.filter(b=>b[2]==='wait').length;
+  const calls=r.bars.filter(b=>b[0]==='模型').length;
+  top.append(elem('h2','',modes[i]),elem('strong','duration',(r.wall/1000).toFixed(3)+' 秒'));
+  if(i){
+   const gain=group[0].wall-r.wall;
+   top.append(elem('b',gain>=0?'up':'down',(gain>=0?'快 ':'慢 ')+num(Math.abs(gain))+' ms'));
+  }
+  top.append(elem('span','',calls+' 次请求 · '+waits+' 次 WAIT'),elem('span','',r.tokens===null?'用量不全':num(r.tokens)+' token'),elem('span',r.reason==='VERIFIED'?'up':'down',r.reason==='VERIFIED'?'通过':r.reason));
+  const chart=elem('div','chart');
+  const check=r.bars.find(b=>b[0]==='B'&&b[2]==='tool');
+  if(check){
+   const bg=elem('div','bg');bg.style.left=px(check[3]-zero[i]);bg.style.width=(check[4]-check[3])*100/span+'%';chart.append(bg);
+  }
+  chart.append(elem('div','track axis'));
+  for(let n=Math.ceil(left/step);n<=Math.floor(right/step);n++){
+   const line=elem('div',n?'line':'line zero'),tick=elem('span',n?'tick':'tick zero',n?String(n*step):'0 ms');
+   tick.style.left=line.style.left=px(n*step);chart.append(line,tick);
+  }
+  const tracks={},details=elem('details'),caption=elem('summary','','查看模型原文、回执和计时');
+  details.append(caption);
+  for(const name of ['模型','计时','A','B','C','D','?']){
+   if(!group.some(x=>x.bars.some(b=>b[0]===name)))continue;
+   const lane=tracks[name]=elem('div','track');lane.append(elem('span','tag',name));chart.append(lane);
+  }
+  r.bars.forEach(([lane,tag,kind,start,end,text])=>{
+   const range=ms(start-zero[i])+' → '+ms(end-zero[i]);
+   const title=lane+'  '+tag+'　'+range+'　持续 '+ms(end-start);
+   const detail=elem('pre','',title+'\n'+text);details.append(detail);
+   const label=kind==='wait'?'WAIT':tag;
+   const width=(end-start)*100/span;
+   const bar=elem('button','bar '+kind, width*chartWidth()/100>label.length*8+9?label:'');
+   bar.style.left=px(start-zero[i]);bar.style.width='max(3px,'+width+'%)';
+   bar.title=title+'\n'+text;bar.setAttribute('aria-label',title);
+   bar.onclick=()=>{
+    details.open=true;
+    for(const node of panel.querySelectorAll('.chosen,.active'))node.classList.remove('chosen','active');
+    bar.classList.add('chosen');detail.classList.add('active');
+    detail.scrollIntoView({block:'nearest'});
+   };
+   tracks[lane].append(bar);
+  });
+  const result=[];
+  for(const child of ['C','D']){
+   const b=r.bars.find(x=>x[0]===child&&x[2]==='tool');
+   if(b&&check){
+    const lead=check[4]-b[3];
+    result.push(child+' 在 B 结束'+(lead>0?'前 ':'后 ')+num(Math.abs(lead))+' ms 启动');
+   }
+  }
+  const gate=r.bars.filter(x=>x[0]==='计时').reduce((n,b)=>n+b[4]-b[3],0);
+  if(gate)result.push('门槛等待合计 '+ms(gate));
+  panel.append(top,chart);
+  if(result.length)panel.append(elem('div','focus',result.join('　·　')));
+  panel.append(details);charts.append(panel);
+ });
+}
+function chartWidth(){return Math.min(innerWidth*.93,1120)-108}
+function openTriplet(){
+ const [id,s,a]=location.hash.slice(1).split('/');
+ const key=data.groups[id+'/'+s]?id+'/'+s:(data.groups['pytest-chain/Agent']?'pytest-chain/Agent':keys[0]);
+ const [c,t]=key.split('/');scenario.value=c;setSymbol(t);
+ anchor.value=['A','B'].includes(a)?a:'';
+ draw();
+}
+function select(key){location.hash=key+(anchor.value?'/'+anchor.value:'')}
+function move(n){
+ const idx=keys.indexOf(scenario.value+'/'+symbol.value);
+ select(keys[(idx+n+keys.length)%keys.length]);
+}
+scenario.onchange=()=>{setSymbol(symbol.value);select(scenario.value+'/'+symbol.value)};
+symbol.onchange=anchor.onchange=()=>select(scenario.value+'/'+symbol.value);
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+window.addEventListener('hashchange',openTriplet);
+let width=innerWidth;
+window.addEventListener('resize',()=>{if(width!==innerWidth){width=innerWidth;draw()}});
+fillOverview();
+openTriplet();
+</script></html>

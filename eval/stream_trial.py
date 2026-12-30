@@ -22,9 +22,9 @@ from stream_benchmark import (
     schedule,
 )
 from stream_score import controls
+from streampilot_benchmarks.benchmarks import ROOT, SOURCES
 
 from streampilot.agent.local import options
-from streampilot.benchmarks import ROOT, SOURCES
 from streampilot.providers.streaming import QWEN4
 
 DEFAULT = Path("runs/stream")
@@ -70,12 +70,13 @@ def sources():
     ]
     base = Path("src/streampilot")
     files.extend((base / "agent").glob("*.py"))
-    benchmarks = Path("packages/benchmarks") / base
+    benchmarks = Path("packages/benchmarks/src/streampilot_benchmarks")
     files += [
         benchmarks / "asynctool/agent.py",
         benchmarks / "asynctool/policy.py",
         benchmarks / "asynctool/runner.py",
         benchmarks / "benchmarks.py",
+        benchmarks / "_json.py",
         base / "providers/endpoints.py",
     ]
     files += [
@@ -87,7 +88,11 @@ def sources():
             "_json.py",
         )
     ]
-    files += [Path("scripts/llama-lab.sh"), Path("uv.lock")]
+    files += [
+        Path("scripts/llama-lab.sh"),
+        Path("uv.lock"),
+        Path("packages/benchmarks/uv.lock"),
+    ]
     return {str(p): checksum(p) for p in files}
 
 

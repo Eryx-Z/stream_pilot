@@ -11,10 +11,10 @@ from handoff_cases import suite
 from protocol_e1 import INSTRUCTIONS
 from stream_benchmark import LIMITS, TOOL_SEED, action, catalog
 from stream_trial import checksum
+from streampilot_benchmarks.asynctool.policy import _invocation
 
 from streampilot.agent import dump_trace, replay_trace
 from streampilot.agent.protocol import freeze
-from streampilot.asynctool.policy import _invocation
 from streampilot.providers.streaming import valid_usage
 from streampilot.reads import Step, guarded_agent, json_result
 

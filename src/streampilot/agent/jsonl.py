@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Callable
 
 from ._write_policy import offered_write
-from .context import INPUT_RULES, AppendContext
+from .context import INPUT_RULES, PENDING_RULES, AppendContext, wait_rule
 from .protocol import Proposal, Receipt, Turn, decode, freeze
 
 type Messages = list[dict[str, str]]
@@ -19,33 +19,38 @@ Use only listed tools and their exact names.
 Choose one response per turn:
 - For reads, emit one or more lines like {"type":"TOOL_CALL","name":"NAME","arguments":{}}.
   Emit all independent calls now. End the stream after calls. Do not predict results.
-  Use returned values for dependent calls on later turns.
+  Use returned values for dependent calls on later turns."""
+)
+
+_PENDING = "\n- " + wait_rule("WAIT", 'Emit only {"type":"WAIT"}') + PENDING_RULES
+
+_TERMINAL = """
 - If user input is missing, emit {"type":"TEXT","text":"your question","question":true}.
 - When the goal is satisfied, follow the user's exact answer format inside text.
   Do not add explanations when only a value was requested. Emit two lines:
 {"type":"TEXT","text":"your answer"}
 {"type":"FINISH"}"""
-)
 
 
 class _BoundChat:
     """Own the formal input history. A preview never reads back a model request."""
 
-    def __init__(self, model: Chat, base: str, write: dict[str, str] | None):
+    def __init__(self, model: Chat, suffix: str, write: dict[str, str] | None):
         self._model = model
-        self._base = base
+        self._base = _PROTOCOL + _TERMINAL + suffix
+        self._partial = _PROTOCOL + _PENDING + suffix
         self._write = write
         self._context = AppendContext()
-        self._system = base
 
-    def _messages(self, text: str) -> Messages:
+    @staticmethod
+    def _messages(system: str, text: str) -> Messages:
         return [
-            {"role": "system", "content": self._system},
+            {"role": "system", "content": system},
             {"role": "user", "content": text},
         ]
 
     def __call__(self, turn: Turn) -> AsyncIterator[Proposal]:
-        system = self._base
+        system = self._partial if turn.pending else self._base
         if (action := offered_write(turn, self._write)) is not None:
             system += (
                 "\nThis goal requires one pre-approved action. When ready, propose "
@@ -53,18 +58,20 @@ class _BoundChat:
                 "Never repeat it. Use the confirmed write record to report "
                 "the result.\nAction\n" + freeze(action)
             )
-        if turn.write:
+        if turn.write and not turn.pending:
             system += (
                 "\nThe write record is a confirmed primary action. It has "
                 "already been applied and is no longer callable. Secondary failures "
                 "do not undo it. Use the result to answer the user."
             )
-        self._system = system
-        return decode(self._model(self._messages(self._context.append(turn))))
+        messages = self._messages(system, self._context.append(turn))
+        return decode(self._model(messages), allow_wait=bool(turn.pending))
 
     def preview(self, receipts: tuple[Receipt, ...]) -> tuple[Messages, Messages]:
+        # AsyncPrefill targets the next settled read-only turn. Its predecessor
+        # may have offered WAIT just before reaching the request budget.
         prefix, probe = self._context.preview(receipts)
-        return self._messages(prefix), self._messages(probe)
+        return self._messages(self._base, prefix), self._messages(self._base, probe)
 
 
 class JsonlProtocol:
@@ -78,7 +85,7 @@ class JsonlProtocol:
         instructions: str,
         write: dict[str, str] | None,
     ) -> _BoundChat:
-        base = _PROTOCOL + "\nTools\n" + freeze(tools)
+        suffix = "\nTools\n" + freeze(tools)
         if instructions:
-            base += "\nApplication instructions\n" + instructions
-        return _BoundChat(model, base, write)
+            suffix += "\nApplication instructions\n" + instructions
+        return _BoundChat(model, suffix, write)

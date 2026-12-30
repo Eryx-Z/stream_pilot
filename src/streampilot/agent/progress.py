@@ -29,6 +29,10 @@ class TaskProgress:
             raise ValueError("invalid task scope")
         states = dict.fromkeys(self.active, "not_started")
 
+        for read in turn.pending:
+            key = self.task_id(read.call)
+            if isinstance(key, str) and key in states:
+                states[key] = "in_progress"
         for receipt in turn.receipts:
             if receipt.error is None:
                 key = self.task_id(receipt.call)

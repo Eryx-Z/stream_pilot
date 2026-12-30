@@ -4,11 +4,11 @@ import asyncio
 import json
 import threading
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import pytest
-from model_context import records
-from test_agent_responses import call, completed, done, message
+from support.model_context import records
+from support.model_responses import call, completed, done, message
 
 from streampilot.agent import (
     Agent,
@@ -25,26 +25,59 @@ from streampilot.agent import (
     replay_trace,
 )
 from streampilot.core import Coordinator, CoordinatorError
-from streampilot.execution.inbox import INBOX, Inbox, authorize
+from streampilot.execution.conditional import register
+from streampilot.execution.contracts import Contract, ReceiptCheck
+from streampilot.execution.operations import LocalService
 
 NAME = "κ-19"
-BODY = "f" * 64
+BODY = "private value"
+
+
+class CachedWrite(Contract):
+    """Expose a secondary failure independently of the primary write proof."""
+
+    def validate(self, receipt):
+        if receipt["state"] == "APPLIED":
+            return ReceiptCheck(secondary_failures=("cache_refresh",))
+        return ReceiptCheck()
+
+
+CACHED = CachedWrite("cached.v1", supports_lookup=True, supports_conditional_write=True)
+
+
+class CachedStore(LocalService):
+    _contract = CACHED
 
 
 @pytest.fixture
 def app(tmp_path):
     with (
-        Coordinator(tmp_path / "journal", contracts=(INBOX,)) as c,
-        Inbox(tmp_path / "service.sqlite") as box,
+        Coordinator(tmp_path / "journal", contracts=(CACHED,)) as c,
+        CachedStore(tmp_path / "service.sqlite") as store,
     ):
-        box.seed("A", [])
-        run = authorize(c, box, BODY, "trusted-1")
+        store.seed("A", None)
+        before = store.snapshot("A")
+        run = register(
+            c,
+            "trusted-1",
+            {"contract": asdict(CACHED)},
+            fixture_id=CACHED.completion_validator,
+            action="replace",
+            namespace="cached",
+            prepare=lambda: {
+                "service_id": before["service_id"],
+                "target": before["target"],
+                "expected_etag": before["etag"],
+                "before": before["value"],
+                "body": BODY,
+            },
+        )
         yield WriteTool(
             NAME,
             c,
             run,
-            service=box,
-            handoff=box.send,
+            service=store,
+            handoff=store.send,
             authorize=lambda t, call: t.revision == 1,
             description="Apply the approved change exactly once.",
         )
@@ -206,7 +239,7 @@ async def test_native_write_requires_stream_confirmation_and_authorization(app, 
         "name": "apply",
         "state": "APPLIED",
         "call_id": "m1.t1",
-        "secondary_failures": ["notification_status"],
+        "secondary_failures": ["cache_refresh"],
     }
     for secret in (
         app.run_id,
@@ -236,23 +269,30 @@ async def test_chat_uses_sealed_operation_and_only_sanitized_confirmation(app):
         result = await session.result()
     assert result.text == "ok"
     assert result.receipts == ()
-    assert result.write.secondary_failures == ("notification_status",)
+    assert result.write.secondary_failures == ("cache_refresh",)
     assert result.write.state == "APPLIED" and not result.write.residual
     (op,) = ledger(app)["operations"]
     assert result.write.attempt_id == op["attempt_id"]
     assert result.write.operation_id == op["operation_id"]
     assert len(app.service.commits()) == len(app.service.deliveries()) == 1
-    assert app.service.read("A")["value"] == [BODY]
+    assert app.service.read("A")["value"] == BODY
     assert NAME in seen[0][0]["content"] and NAME not in seen[1][0]["content"]
     assert all("write" not in line for line in records(seen[0][1]["content"]))
     assert records(seen[1][1]["content"])[-1]["write"] == {
         "name": NAME,
         "state": "APPLIED",
         "call_id": "m1.t1",
-        "secondary_failures": ["notification_status"],
+        "secondary_failures": ["cache_refresh"],
     }
     trace = dump_trace(result)
-    for secret in (app.run_id, BODY, op["operation_id"], op["attempt_id"], "mailbox"):
+    for secret in (
+        app.run_id,
+        BODY,
+        op["operation_id"],
+        op["attempt_id"],
+        app.service.service_id,
+        CACHED.completion_validator,
+    ):
         assert secret not in (trace + str(seen))
     kinds = [e.kind for e in replay_trace(trace)]
     assert (
@@ -362,21 +402,21 @@ async def test_edit_or_revoke_before_eos_revokes_durable_authority(app, control)
     "fault", ["pending", "absent", "conflict", "lost", "lost_before", "readback"]
 )
 async def test_no_blind_retry_or_synthetic_success(app, fault):
-    box = app.service
+    store = app.service
 
     def send(envelope):
         if fault == "lost_before":
             raise OSError
-        box.handoff(envelope)
+        store.handoff(envelope)
         attempt = envelope["attempt_id"]
         if fault == "absent":
-            box.reject(attempt)
+            store.reject(attempt)
         if fault == "lost":
-            box.apply(attempt)
+            store.apply(attempt)
             raise OSError
         if fault == "conflict":
-            box.edit("A", ["other"])
-            box.apply(attempt)
+            store.edit("A", "other")
+            store.apply(attempt)
 
     class Broken:
         def lookup(self, op):
@@ -385,10 +425,12 @@ async def test_no_blind_retry_or_synthetic_success(app, fault):
         def read(self, target):
             raise AssertionError
 
-    bound = replace(app, handoff=send, service=Broken() if fault == "readback" else box)
+    bound = replace(
+        app, handoff=send, service=Broken() if fault == "readback" else store
+    )
     result = await agent(bound).run("go", timeout=2)
-    assert len(box.deliveries()) == int(fault != "lost_before")
-    assert len(box.commits()) == int(fault == "lost")
+    assert len(store.deliveries()) == int(fault != "lost_before")
+    assert len(store.commits()) == int(fault == "lost")
     if fault == "lost":
         assert result.text == "ok"
         assert result.write.state == "APPLIED"

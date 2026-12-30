@@ -1,27 +1,83 @@
 """Write ledger recovery after a crash, service outage or expired approval."""
 
 import asyncio
+import multiprocessing
+import os
 import threading
-from pathlib import Path
 
 import pytest
 
-from streampilot.core import Coordinator
+from streampilot.core import Coordinator, CoordinatorError
 from streampilot.execution.conditional import authorize_replace
 from streampilot.execution.operations import LocalService
 
 
-@pytest.mark.parametrize("backend", ["inbox", "replace"])
-@pytest.mark.parametrize(
-    "cut", ["crash_before_handoff", "crash_after_handoff", "crash_during_recheck"]
-)
-def test_crash_does_not_reissue_writes(tmp_path, monkeypatch, backend, cut):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "eval"))
-    from write_faults import recover
+def _crash_writer(root, cut):
+    def checkpoint(point):
+        if cut == point:
+            os._exit(69)
 
-    proof = recover(tmp_path, backend, cut)
-    assert proof["commits"] == int(cut != "crash_before_handoff")
-    assert proof["readbacks"] == (2 if cut == "crash_during_recheck" else 1)
+    with (
+        Coordinator(root / "log", checkpoint=checkpoint) as c,
+        LocalService(root / "db") as store,
+    ):
+        store.seed("key", 0)
+        run = authorize_replace(c, store.snapshot("key"), 1, "approval")
+        sent = c.dispatch(c.claim_write(run, ttl_ns=5_000_000_000), store.send)
+        op = sent["operation_id"]
+        c.reconcile(run, op, Unavailable())
+
+        class Interrupted:
+            lookup = store.lookup
+
+            def read(self, target):
+                checkpoint("recheck")
+
+        c.reconcile(run, op, Interrupted(), signal_id="second")
+
+
+@pytest.mark.parametrize(
+    "cut", ["dispatch.before_handoff", "dispatch.after_handoff", "recheck"]
+)
+def test_crash_does_not_reissue_writes(tmp_path, cut):
+    child = multiprocessing.get_context("spawn").Process(
+        target=_crash_writer, args=(tmp_path, cut)
+    )
+    child.start()
+    child.join(15)
+    if child.is_alive():
+        child.kill()
+        child.join()
+        pytest.fail(f"writer never reached {cut}")
+    assert child.exitcode == 69
+
+    with Coordinator(tmp_path / "log") as c, LocalService(tmp_path / "db") as store:
+        (run,) = c.run_ids()
+        state = c.snapshot(run)
+        (pending,) = state["pending_writes"]
+        assert state["epoch"] == 2 and state["dispatch_frozen"]
+        assert pending["state"] == "UNKNOWN"
+        with pytest.raises(CoordinatorError):
+            c.claim_write(run, ttl_ns=10**9)
+        op = pending["operation_id"]
+        if cut == "recheck":
+            assert (
+                c.reconcile(run, op, store, signal_id="new")["reason"] == "CHECK_LIMIT"
+            )
+            result = c.reconcile(
+                run,
+                op,
+                store,
+                signal_id="proof",
+                recovery_attempt_id=pending["attempt_id"],
+            )
+        else:
+            result = c.reconcile(run, op, store)
+        applied = cut != "dispatch.before_handoff"
+        assert result["operation_state"] == ("APPLIED" if applied else "UNKNOWN")
+        assert not result["retry_eligible"]
+        assert len(store.deliveries()) == len(store.commits()) == int(applied)
+        assert store.read("key")["value"] == int(applied)
 
 
 def test_failed_recovery_releases_single_writer_and_rolls_back(tmp_path):

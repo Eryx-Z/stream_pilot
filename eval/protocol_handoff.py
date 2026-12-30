@@ -14,8 +14,8 @@ from stream_audit import upstream_miss
 from stream_benchmark import inputs
 from stream_score import adjudicate, upstream
 from stream_trial import ROOT, calculate, checksum, seal, sources, tool_rng
+from streampilot_benchmarks._json import load_object
 
-from streampilot._json import load_object
 from streampilot.providers.streaming import loopback
 
 HINT = (

@@ -1,0 +1,85 @@
+--- a/src/streampilot/agent/runtime.py
++++ b/src/streampilot/agent/runtime.py
+@@ -55 +54,0 @@
+-    started_at: float | None = None
+@@ -65,6 +64,3 @@
+-    reads_ok: bool = True
+-
+-
+-def _validate_read_options(
+-    partial_reads: bool, coalesce_ms: float, adaptive_coalesce: bool
+-) -> None:
++
++
++def _validate_read_options(partial_reads: bool, coalesce_ms: float) -> None:
+@@ -73,2 +68,0 @@
+-    if type(adaptive_coalesce) is not bool:
+-        raise TypeError("adaptive_coalesce must be a boolean")
+@@ -87,2 +81 @@
+-    coalesce_ms bounds collection before partial turns. adaptive_coalesce
+-    limits collection to one newly started read after a productive partial turn.
++    coalesce_ms optionally collects more receipts before each such turn.
+@@ -103 +95,0 @@
+-        adaptive_coalesce: bool = False,
+@@ -106 +98 @@
+-        _validate_read_options(partial_reads, coalesce_ms, adaptive_coalesce)
++        _validate_read_options(partial_reads, coalesce_ms)
+@@ -109,2 +100,0 @@
+-        self._adaptive = adaptive_coalesce
+-        self._adaptive_until: float | None = None
+@@ -305,2 +294,0 @@
+-        if self._adaptive and turn.pending:
+-            work.started_at = self._loop.time()
+@@ -326 +313,0 @@
+-        self._adaptive_until = None
+@@ -461,13 +447,0 @@
+-        if (
+-            self._adaptive
+-            and turn.pending
+-            and stream.reads_ok
+-            and len(self._pending) == 1
+-        ):
+-            # Decide at EOF. If an old read finishes later it cannot qualify
+-            # this turn retroactively. A queued proposal has no start time.
+-            last = next(iter(self._pending.values()))
+-            if last.started_at is not None and all(
+-                old.call_id != last.call_id for old in turn.pending
+-            ):
+-                self._adaptive_until = last.started_at + self._coalesce_s
+@@ -547,3 +520,0 @@
+-        if self._active and kind != "tool.completed":
+-            # Failed or merged reads do not supply a fresh successful receipt.
+-            self._active.reads_ok = False
+@@ -606 +576,0 @@
+-        adaptive_used = False
+@@ -623,0 +594,2 @@
++                # Anchor the window to the first eligible inference. Further
++                # receipts update the snapshot without extending the timer.
+@@ -626,11 +598,2 @@
+-                    if not self._adaptive:
+-                        # More receipts never extend a fixed window.
+-                        window_end = now + self._coalesce_s
+-                    elif (
+-                        not adaptive_used
+-                        and self._adaptive_until is not None
+-                        and now < self._adaptive_until < self._deadline
+-                    ):
+-                        window_end = self._adaptive_until
+-                        adaptive_used = True
+-                ready = window_end is None or now >= window_end
++                    window_end = now + self._coalesce_s
++                ready = now >= window_end
+--- a/src/streampilot/agent/session.py
++++ b/src/streampilot/agent/session.py
+@@ -35,3 +35 @@
+-    before that inference (default 0). adaptive_coalesce allows one window
+-    after a partial turn launches a new read and the previous reads succeed.
+-    Delivery requires a fully settled turn.
++    before that inference (default 0). Delivery requires a fully settled turn.
+@@ -53 +50,0 @@
+-        adaptive_coalesce: bool = False,
+@@ -56 +53 @@
+-        _validate_read_options(partial_reads, coalesce_ms, adaptive_coalesce)
++        _validate_read_options(partial_reads, coalesce_ms)
+@@ -69 +65,0 @@
+-            "adaptive_coalesce": adaptive_coalesce,

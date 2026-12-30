@@ -2,11 +2,10 @@
 
 import asyncio
 import json
-from pathlib import Path
 
 import pytest
-from model_context import receipts, records
-from test_agent_responses import call, completed, done, message
+from support.model_context import receipts, records
+from support.model_responses import call, completed, done, message
 
 from streampilot.agent import Limits, NativeProtocol, ReadTool, ToolCall, dump_trace
 from streampilot.reads import Step, guarded_agent, json_result
@@ -367,18 +366,3 @@ def test_invalid_or_ambiguous_configuration_fails_at_registration():
         guarded_agent(
             None, {"a": ReadTool(None, allow, parameters={"anyOf": []})}, verify=allow
         )
-
-
-async def test_archived_novel_calls(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "eval"))
-    from guarded_handoff import audit
-
-    assert await audit() == {
-        "FINISH_REJECTED": 5,
-        "INFERENCE_FAILED": 1,
-        "VERIFIED": 186,
-        "field_errors": 8,
-        "original_recoveries": 5,
-        "live_recovery_attempt_1": 6,
-        "live_recovery_attempt_2": 1,
-    }

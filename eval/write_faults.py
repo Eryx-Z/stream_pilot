@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from streampilot_benchmarks.execution.inbox import INBOX, Inbox, authorize
+
 from streampilot import Agent, Finish, ProposalProtocol, Text, ToolCall
 from streampilot.agent import WriteTool, dump_trace, replay_trace
 from streampilot.core import Coordinator
 from streampilot.execution.conditional import authorize_replace
-from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.execution.operations import LocalService
 
 BOOK = "e" * 64

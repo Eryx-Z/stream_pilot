@@ -20,18 +20,93 @@ uv run --frozen --no-dev python examples/quickstart.py
 - `Agent(model, tools, verify=...)` 将模型和工具注册在一起。应用的 `verify(turn, answer)` 决定答案是否满足当前目标。模型只提出完成请求。
 - `agent.start(goal)` 返回独立的 `Session`。在 `async with` 中读取事件、修改目标和等待结果。运行 `uv run --frozen --no-dev --extra web streampilot playground` 可在浏览器里操作[中途改口示例](../src/streampilot/demo/scenario.py)。
 
-要观察生成与工具执行的先后关系，可以运行下面的旅行查询。
+## 根据部分回执继续推理
+
+默认等本批读取都结算后才再次推理。若工具间有依赖，给 `Agent`、`guarded_agent` 或 `AgentRuntime` 传入 `partial_reads=True`，让模型利用先返回的结果。运行[离线示例](../examples/partial_reads.py)即可复核，无需模型服务。
 
 ```bash
-uv run --frozen python eval/stream_01.py --timeline
-uv run --frozen pytest -q tests/test_agent*.py tests/test_stream_probe.py
+uv run --frozen --no-dev python examples/partial_reads.py
 ```
 
-`stream_01.py` 用固定的旅行案例演示调度。第一轮模型按行给出航班、天气、酒店三个查询。每行完成后即可启动相应工具。第二轮模型收到已合并的结果，输出答案并提出完成。
+示例中，A 查文件名，B 跑测试，C 用 A 返回的文件名查行号。示例用事件控制 B 的结束时机。若必须等 B 才能启动 C，这个例子会超时。
 
-用 `--timeline` 查看相对启动时刻的毫秒数。找到第一轮 `m1` 的 `last.delta`，数一下此前有几条 `tool.started`。这能区分工具真正开始执行与仅收到模型提议。离线示例控制了事件顺序，不能据此估算加速比。可用同一条命令加 `--verify reports/p05-idle/stream-01.json` 查看[真实模型轨迹](../reports/p05-idle/README.md)。
+```mermaid
+sequenceDiagram
+    participant M as 模型
+    participant R as Runtime
+    participant A as A 定位
+    participant B as B 测试
+    participant C as C 查行号
+    M->>R: 提议 A、B
+    R->>A: m1.t1
+    R->>B: m1.t2
+    A-->>R: app.py
+    R->>M: A 回执，B 在途
+    M->>R: 提议 C(path="app.py")
+    R->>C: m2.t1
+    C-->>R: 42
+    R->>M: A、C 回执，B 在途
+    M->>R: Wait()
+    B-->>R: passed
+    R->>M: 全部回执
+    M->>R: 提交答案，等待应用验收
+```
 
-历史调度实验见 [M6 同协议架构评测](../reports/m6/README.md)。当前 SDK 支持流式并发读取，收齐本轮回执后再推理。等待期间可选用[异步预热](#异步预热)。
+- **何时推理。** 同一修订最多有一条活跃模型流。读取可以在生成期间返回。当前流结束、队列里已有的事件处理完后，运行时用最新输入序号启动一次推理。成功、拒绝、失败、超时等回执都可触发。没有新输入就挂起，不轮询。部分推理消耗正常请求预算，至少保留一次请求用于完整快照。工具额度用尽时也会等到读取都结算。
+- **能看到什么。** `turn.receipts` 是本轮开始前接纳的回执。`turn.pending` 按提议顺序列出尚未结算的 `PendingRead(call_id, call)`，其中可能有仍在排队、尚未授权的调用。按 ID 匹配回执。只有成功回执能满足[声明的依赖](#按声明检查只读调用)。
+- **如何更新上下文。** JSONL 和 Native 保留历史记录。每轮部分推理前，先追加新回执，再追加完整的 `pending` 列表，即使列表与上轮相同。以最后一份列表为准。在途读取全部结算后，下一轮追加一次 `{"pending":[]}`。
+- **何时等待。** 两种协议都提示模型逐项检查未完成的目标。能用已有信息发起的必要读取应立即提议。只有剩余的必要读取都已在途或依赖在途结果时，才应等待。例如，若上图的任务还需要用 C 返回的行号读取源码，模型应先提议这次读取，无需等 B。由模型判断哪些读取能推进目标，运行时不推断业务依赖。每项读取仍须应用授权。
+- **如何等待。** 本地回调用单帧 `Wait()`，JSONL 用 `{"type":"WAIT"}`，Native 用当轮提供的无参数控制函数 `wait_for_results`（重名时自动加编号）。等待不调用工具、不生成回执。若本轮生成期间已有新回执，下一轮仍会处理。
+- **什么时候能交付。** 带在途调用的快照只能推进读取。即便最后一个工具在生成期间返回，本轮提出的答案、问题或写入也会失效。必须用完整、新鲜的快照重新提议。改口仍会撤销旧版在途读。跨轮合并须由应用[显式允许复用](#任务进度与跨轮去重)。
+
+部分推理可能增加模型请求数和 token 消耗。等待期间还可选用[异步预热](#异步预热)。运行 `uv run --frozen pytest -q tests/test_partial*.py tests/test_coalesce_window.py tests/test_adaptive*.py` 可以离线检查调度、协议、交付和回放。
+
+### 按在途时间唤醒
+
+`Agent`、`guarded_agent` 和 `AgentRuntime` 都接受布尔选项 `adaptive_wake`，默认 `False`。只在 `partial_reads=True` 时生效，无需设置 `coalesce_ms`。
+
+```python
+agent = Agent(model, tools, verify=verify, partial_reads=True, adaptive_wake=True)
+```
+
+1. 到达可以部分推理的时刻，取本会话最近最多 8 个成功读取的耗时中位数，乘 1.5。包括刚接纳的回执。没有样本时直接沿用原来的调度。
+2. 计算每个在途读取从实际启动起已经运行了多久。只要其中一个达到门槛，就把已收到的结果和当前在途列表交给模型。排队时间不计入。若全部结算，立即用完整结果推理。
+3. 同一次等待中门槛不变。读取提前结束时，只移除它自己的计时。没有新回执，计时器不会单独触发推理。用户输入、取消、超时、请求和工具预算的规则保持不变。
+
+例如，最近三次读取用了 60、100、240 ms，门槛为 150 ms。唯一在途的工具已运行 130 ms，最多再等 20 ms。若它在 8 ms 后结束，就直接交付完整结果。若它早已运行 200 ms，立刻启动部分推理。
+
+耗时按工具启动到运行时接纳成功回执计算。拒绝、失败、超时、取消以及复用已有调用都不提供样本。`amend` 保留历史，`revise` 清空历史。不同会话互不共享。策略只看时间和当前状态。它无法判断新结果是否足够推进任务。尤其是首个工具很慢时，门槛也可能让模型错过短暂的并行机会。
+
+若同时设置[收集窗口](#收集相邻回执)，两个条件同时计时，取较晚的时刻。跟踪记录沿用 `idle.start` 里的 `coalesce` 计时源。只看这一字段无法区分策略，复核时请保留配置。
+
+[纯 SDK 实测](../reports/adaptive-wake-live/README.md)比较等整批、立即推理和按在途时间唤醒，分别报告真实测试、慢工具和短暂并行机会的收益。
+
+### 收集相邻回执
+
+多个读取经常在几毫秒内陆续完成时，可给 `Agent`、`guarded_agent` 或 `AgentRuntime` 设置收集窗口。`coalesce_ms` 接受非负、有限的毫秒数，可用小数。`adaptive_coalesce` 只接受布尔值，默认 `False`。两种窗口都需要 `partial_reads=True` 和正的 `coalesce_ms`。默认 `coalesce_ms=0`，仅开启 `partial_reads` 时一旦可以部分推理就立即启动。`partial_reads=False` 时仍等整批结束。以下例子均保持 `adaptive_wake=False`。
+
+```python
+agent = Agent(
+    model,
+    tools,
+    verify=verify,
+    partial_reads=True,
+    coalesce_ms=20,
+    adaptive_coalesce=True,
+)
+```
+
+**固定窗口**（`adaptive_coalesce=False`）从每次准备发起部分推理时开始计时。此时上一轮模型流已结束，通知队列已排空，已有新回执，且仍有待结算的读取。生成期间到达的结果本来就会一起交付，不占用固定窗口。
+
+**自适应窗口**（`adaptive_coalesce=True`）让首次部分推理立即启动。后续只在以下条件同时满足时短等，每个会话最多一次，改口不重置次数。
+
+- 刚结束的是部分推理。该轮开始时在途的读取都在生成期间成功返回，且该轮没有收到错误回执或合并重复读取。
+- 只剩一个未完成的读取，它在该轮生成期间已实际启动。排队中的提议不算。
+- 从该读取启动时算起，窗口尚未到期，且会在会话截止前到期。
+
+例如，模型收到 A 后立即开始部分推理。若 B 在这轮生成期间返回，模型又发起了 C，生成结束时 C 已运行 13 ms，上例的 20 ms 窗口就只剩 7 ms。若 B 还能用于发起 D，这段等待也可能推迟 D。选配置时可比较后续工具启动时间、总耗时和只输出 `WAIT` 的次数。
+
+两种窗口都在收齐回执后立即推理。窗口到期时仍有读取在途，就用最新快照推理。后到的回执不重置计时器。事件循环繁忙时，实际调度可能稍晚。等待期间继续派发已排队的读取，取消、修改目标、工具超时和会话截止照常生效。计时由运行时负责，无需额外的模型指令。
 
 ## 用聊天模型启动会话
 
@@ -156,7 +231,7 @@ def make_agent(model, fetch, count, verify, job_id):
 - **类型**。工具本身返回数组时直接注册 `fetch`。`json_result` 只用于明确约定为 JSON 文本的工具，只解码一层。非法 JSON、重复键、非有限数或类型不符都会产生 `FAILED`。普通字符串即使看起来像数组也保持原样。
 - **参数纠错**。只读工具的 `parameters` 可声明 `type`、`properties`、`required`、布尔型 `additionalProperties`、`items` 和 `enum`。支持类型列表，保留描述、标题、示例和默认值作为元数据。其他关键词在注册时拒绝。未声明必填的字段保持可选。结构错误不会进入授权或执行，下一轮模型输入中的拒绝回执附有 `argument_error`，例如 `{"code":"required","path":["params","items"]}`。若此时用户改口，历史回执仍保留错误详情。模型可按新目标在剩余预算内重提调用。权限拒绝不会暴露授权原因，写入也不会自动重试。
 
-步骤及字段由应用显式提供。框架不解析用户措辞、工具名或回执中的业务状态。改口不会自动改变步骤定义，若流程改变，应用应使用新的声明。参见[两步读取示例](../eval/guarded_handoff.py)。
+步骤及字段由应用显式提供。框架不解析用户措辞、工具名或回执中的业务状态。改口不会自动改变步骤定义，若流程改变，应用应使用新的声明。参见[读取约束测试](../tests/test_read_contracts.py)。
 
 ### 让模型补做缺失步骤
 
@@ -197,7 +272,7 @@ def verify(turn, text):
 
 ## 切换模型协议
 
-`Agent(model, tools, verify=verify)` 默认使用 `JsonlProtocol()`。更换协议时，同时换入与之匹配的模型回调。JSONL 和 Native 共用[追加记录的实现](../src/streampilot/agent/context.py)。运行时只接收 `ToolCall`、`Text` 和 `Finish`。
+`Agent(model, tools, verify=verify)` 默认使用 `JsonlProtocol()`。更换协议时，同时换入与之匹配的模型回调。JSONL 和 Native 共用[追加记录的实现](../src/streampilot/agent/context.py)。运行时接收 `ToolCall`、`Text`、`Finish`，在部分回执的轮次还可接收 `Wait`。
 
 | 协议 | 模型回调 | 可以提前派发读取的时刻 |
 | --- | --- | --- |
@@ -237,7 +312,7 @@ def native_agent(tools, verify, model_name):
 
 自定义协议实现 [ModelProtocol.bind](../src/streampilot/agent/protocol.py)，每个会话绑定一次。绑定时收到模型、独立的工具声明副本、应用指令和可选写入声明，返回 `ModelAdapter`，即 `Turn -> AsyncIterator[Proposal]`。适配器属于受信任的应用代码，可为每次绑定单独创建一个 `AppendContext()`，按推理顺序调用 `context.append(turn)` 生成公开输入，避免暴露写入日志标识。`agent.adapter()` 也可单独用于基线和离线复核。
 
-在项目根目录运行 `uv run --offline --frozen python eval/architecture_fixtures.py --compare-protocols` 可核对 A、B、C 三种调度策略。脚本用虚拟时钟固定模型和工具的返回时刻，结果不能用于估计真实模型速度或准确率。
+用虚拟时钟核对 JSONL 和 Native 两种协议的调度行为，见[离线复核](reproduction.md#只用项目依赖复核)。
 
 ## 直接接入结构化提议
 
@@ -329,9 +404,9 @@ flowchart LR
 - **换行封帧。** 最后一行也可由正常 EOS 封帧。拒绝重复字段、无效值、未知类型和超长行。中断的未封帧内容不会交付。已交付的读取保留轨迹。
 - **每个调用单独授权。** 每个完整调用获得运行内唯一的 `call_id`。名称须已注册。同步授权函数拿到本轮输入副本和调用参数，只有显式返回 `True` 才能进入工具。未授权、失败、超时分别产生 `DENIED`、`FAILED`、`TIMEOUT`。
 - **同轮重复默认阻塞。** 同名且参数相同的提议只有在工具设置 `allow_repeated=True` 后才可同轮重复，每次分别授权并分配 ID。跨轮是否需要刷新由应用说明和工具描述指定。例如轮询时可说明何时再次查询以及何时停止。默认允许跨轮重读，应用可用 `authorize` 拒绝或用 `deduplicate` 去重。
-- **每轮使用独立的 `Turn`。** `Turn` 固定本轮的版本、推理编号、输入序号、用户消息、澄清问答和回执。模型生成时仍可派发并行读取。收齐当前批次的结果后才开始下一轮推理。
+- **每轮使用独立的 `Turn`。** `Turn` 固定本轮的版本、推理编号、输入序号、用户消息、澄清问答和回执。模型生成时仍可派发并行读取。默认等本批结算，启用[部分回执](#根据部分回执继续推理)后可提前开始下一轮。
 - **完成前先校验。** 文本先缓冲。`FINISH` 必须是最后一帧。正常 EOS 后，若版本已变、存在未完成的调用或本轮未看到最新回执，旧答案不能发布。只有 `verify(turn, text)` 显式通过才会返回 `COMPLETED`。无新输入、无工作、无有效完成或明确问题时返回 `BLOCKED / NO_PROGRESS`。
-- **调度器自动挂起。** 模型运行时调度器挂起记作 `park.start/end`。模型空闲、仍有工具或明确问题时记作 `idle.start/end`。起点记录唤醒源，终点记录原因。两者都用单调时钟。等待期间不会启动新一轮推理。显式启用[异步预热](#异步预热)后，等待读取时可能发送预热请求。
+- **调度器自动挂起。** 模型运行时调度器挂起记作 `park.start/end`。模型空闲、仍有工具或明确问题时记作 `idle.start/end`。起点记录唤醒源，终点记录原因。两者都用单调时钟。新回执可以结束等待并触发推理。显式启用[异步预热](#异步预热)后，等待读取时可能发送预热请求。
 
 ## 在运行中改口
 
@@ -396,14 +471,15 @@ def build_runtime(model, records, verify):
 ```
 
 - `progress(turn)` 可按修订号返回不同清单，返回 `None` 时不展示。若 A 被撤销、B 有可用回执、C 尚未调用，可返回 `TaskProgress(("B", "C"), task_id, cancelled=("A",))`。
-- JSONL 和 Native 共享 `progress.revision` 与 `progress.tasks`。任务尚无成功回执时为 `not_started`，有成功回执时为 `has_receipts`。错误仍在回执列表中。仅应用指定的 `verified` 和 `cancelled` 会覆盖这些状态。进度只展示给模型，最终交付仍须通过 `verify`。
+- JSONL 和 Native 共享 `progress.revision` 与 `progress.tasks`。任务尚无成功回执时为 `not_started`，有在途调用时为 `in_progress`。已有成功回执时优先显示 `has_receipts`。错误仍在回执列表中。仅应用指定的 `verified` 和 `cancelled` 会覆盖这些状态。进度只展示给模型，最终交付仍须通过 `verify`。
 - `deduplicate(turn, call)` 在授权后返回两个非空字符串，依次为任务 ID 和依赖版本。返回 `None` 允许本次执行。使用依赖版本稳定的只读工具。若权限、数据或输入环境有变，应用须更新版本或关闭去重。`allow_repeated=True` 同时关闭同轮重复拦截和跨轮去重。
-- 只有模型已见、任务 ID、依赖版本、工具名和参数完全相同的成功回执才能拦截重读。比较时只忽略最外层参数名的顺序，保留嵌套对象、数组顺序和参数类型。实际调用仍使用原参数顺序。依赖顶层参数遍历顺序的工具请保持关闭。修订后去重记录清空。尚未返回的调用、失败、被撤销的回执和写入均不参与去重。
-- 命中时产生 `tool.duplicate` 和错误码 `DUPLICATE`，原始回执仍可见。重复提议消耗工具预算，不启动工具，不增加成功次数。同一模型流内的重复提议仍按原规则处理。
+- 匹配键由任务 ID、依赖版本、工具名和参数组成。比较时只忽略最外层参数名的顺序，保留嵌套对象、数组顺序和参数类型。实际调用仍使用原参数顺序。依赖顶层参数遍历顺序的工具请保持关闭。修订后去重记录清空。失败、被撤销的回执和写入都不能作为成功结果复用。
+- 已见成功回执匹配时产生 `tool.duplicate` 和错误码 `DUPLICATE`，原始回执仍可见。重复提议消耗工具预算，不启动工具，不增加成功次数。同一模型流内的重复提议仍按原规则处理。
+- 部分推理中，若再次提议了本轮开始时尚未结算的读取，运行时会先独立授权，再比较实际派发时记录的匹配键。相同则记录 `tool.coalesced`，消耗一次提议额度，只保留原调用的真实回执。即使原调用在本轮生成期间失败或超时，模型也会看到原错误，可据此重新决定是否重试。没有显式去重契约或版本不一致时，仍会独立执行获准的读。
 
 ## 单次授权写入
 
-应用先在[协调器](runtime.md)登记一次确定的操作，绑定服务、目标、载荷、原值和前置版本。将这次操作传给 `agent.start(..., write=action)` 或 `AgentRuntime(..., write=action)`。每次绑定独占一份新许可，只对原始目标有效。下面两个例子都只操作临时 SQLite 数据库。
+应用先在[协调器](runtime.md)登记一次确定的操作，绑定服务、目标、载荷、原值和前置版本。将这次操作传给 `agent.start(..., write=action)` 或 `AgentRuntime(..., write=action)`。每次绑定独占一份新许可，只对原始目标有效。下面的例子只操作临时 SQLite 数据库。
 
 ### 通用 JSON 条件更新
 
@@ -454,70 +530,9 @@ with (
 
 预期输出 `COMPLETED APPLIED ()`。`error`、`sent_status` 和字符串 `WAIT` 都是普通数据。契约由应用登记，运行时通过提交记录和资源快照判断操作效果。即使另一个写入者只更新了版本、原值未变，旧授权也不能覆盖该修改。
 
-### 模拟收件箱追加
-
-模拟收件箱在可选包 `streampilot-benchmarks` 中。在仓库根目录执行 `python -m pip install . ./packages/benchmarks`。导入路径保持不变。首次打开和重新打开协调器时都要传入 `contracts=(INBOX,)`。
-
-`authorize` 登记向模拟收件箱追加一个摘要的操作。`WriteTool.authorize` 负责在模型提出调用后再检查一次应用权限。示例只要求主操作成功。
-
-```python
-import asyncio
-import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from streampilot.agent import Agent, WriteTool
-from streampilot.core import Coordinator
-from streampilot.execution.inbox import INBOX, Inbox, authorize
-
-
-async def chat(messages):
-    lines = messages[1]["content"].split("\n")
-    if any("write" in json.loads(line) for line in lines):
-        yield '{"type":"TEXT","text":"OK"}\n{"type":"FINISH"}'
-    else:
-        yield '{"type":"TOOL_CALL","name":"commit","arguments":{}}'
-
-
-async def main():
-    with (
-        TemporaryDirectory() as directory,
-        Coordinator(Path(directory) / "journal", contracts=(INBOX,)) as c,
-        Inbox(Path(directory) / "service.db") as box,
-    ):
-        box.seed("A", [])
-        run_id = authorize(c, box, "f" * 64, "trusted-1")
-        action = WriteTool(
-            "commit",
-            c,
-            run_id,
-            service=box,
-            handoff=box.send,
-            authorize=lambda turn, call: turn.revision == 1,
-            description="Apply the approved local update once.",
-        )
-        agent = Agent(
-            chat,
-            {},
-            verify=lambda t, text: (
-                t.write is not None and t.write.state == "APPLIED" and text == "OK"
-            ),
-        )
-        async with agent.start(
-            "执行已批准的更新，主操作成功后只回复 OK。", write=action
-        ) as session:
-            result = await session.result()
-        print(result.status, result.write.state, result.write.secondary_failures)
-        assert len(box.commits()) == 1
-
-
-asyncio.run(main())
-```
-
-预期输出 `COMPLETED APPLIED ('notification_status',)`。收件箱已追加摘要，模拟通知未成功。若用户要求通知也成功，应用的 `verify` 必须检查 `secondary_failures`。不能因此重复执行已生效的主操作。
-
 ### 交付与对账
 
-同一控制事件重放时沿用首次登记的操作。复用事件 ID 却改变已批准的请求会得到 `OPERATION_CONFLICT`。两种本地契约的操作有效期均为 180 秒。会话预算和操作有效期分别检查。
+同一控制事件重放时沿用首次登记的操作。复用事件 ID 却改变已批准的请求会得到 `OPERATION_CONFLICT`。条件更新的操作有效期为 180 秒。会话预算和操作有效期分别检查。
 
 | 时点 | 运行时行为 |
 |---|---|
@@ -528,7 +543,7 @@ asyncio.run(main())
 | 交付后修订 | 停止旧运行，在剩余时限内对账。正常收尾时返回 `WRITE_SUPERSEDED`。已生效的撤回操作在 `result.write.residual` 留痕 |
 | 取消或到期 | 停止等待。查账前可能仍为 `POSSIBLE`，查账中断可能为 `UNKNOWN`。取消不能撤销服务已完成的操作 |
 
-查看 `result.write` 可获得状态及对应的 `operation_id`、`attempt_id`。未交付时它可能为空。遇到 `UNKNOWN`、`ABSENT`、`CONFLICT` 或 `RECHECK`，运行时不会报告完成。如有新的服务回执，可以在原协调器、原操作及有效预算下调用 `await c.reconcile_async(run_id, result.write.operation_id, box, signal_id=receipt_id)`。使用本次回执的真实唯一标识。保留协调器和服务账本才能跨会话继续对账。
+查看 `result.write` 可获得状态及对应的 `operation_id`、`attempt_id`。未交付时它可能为空。遇到 `UNKNOWN`、`ABSENT`、`CONFLICT` 或 `RECHECK`，运行时不会报告完成。如有新的服务回执，可以在原协调器、原操作及有效预算下调用 `await c.reconcile_async(run_id, result.write.operation_id, store, signal_id=receipt_id)`。使用本次回执的真实唯一标识。保留协调器和服务账本才能跨会话继续对账。
 
 普通对账返回 `CHECK_LIMIT` 或 `DEADLINE` 后，受信应用可携带原尝试编号和新的核查信号，执行[只读恢复核查](runtime.md#对账次数耗尽或授权过期)。核查只确认已有交付的结果，原许可保持冻结。
 
@@ -543,7 +558,9 @@ for event in replay_trace(dump_trace(result)):
     print(event.at_ns / 1e6, event.revision, event.kind, event.source, event.detail)
 ```
 
-`dump_trace` 将运行产生的事件导出为 `streampilot.events.v1`，时间从第一条事件算起。保留版本、序号、调用 ID、挂起区间、唤醒原因、对账状态和终态。省略用户内容、工具名称、参数、返回值和模型文本。`replay_trace` 校验基本时序、问答配对、调用生命周期、写入顺序和完成所需的当前推理。它只读事件，不执行工具或恢复会话。轨迹本身不能证明内容真实或外部效果生效。 含旧证据复用或部分唤醒的轨迹须用[冻结版本](reproduction.md#历史版本边界)复核。
+`dump_trace` 根据实际事件选择格式。普通轨迹为 `streampilot.events.v1`，发生部分推理时为 `streampilot.events.v2`。只要启用过收集窗口或在途时间计时器就使用 `streampilot.events.v3`，包括收齐后没有发起部分推理的情况。此时 `idle.start` 的唤醒源列表含 `coalesce`，计时器到期时 `idle.end` 的原因为 `coalesce`。若计时器不早于会话截止，固定窗口和 `adaptive_wake` 只使用原有的会话截止计时器，`adaptive_coalesce` 跳过这次收集。在没有已启动读取时，排队中的读取启动可唤醒调度循环，`idle.end` 的原因为 `tool.started`。模型仍需等到有新回执且满足调度条件才能推理。
+
+每次部分推理前有一条 `reads.pending`，记录本轮推理 ID 和有序的在途调用 ID。`tool.coalesced` 记录新提议 ID 和原调用 ID。时间从第一条事件算起。保留版本、序号、调用 ID、挂起区间、唤醒原因、对账状态和终态。省略用户内容、工具名称、参数、返回值和模型文本。`replay_trace` 校验基本时序、问答配对、调用生命周期、写入顺序和完成所需的当前推理。它只读事件，不执行工具或恢复会话。轨迹本身不能证明内容真实或外部效果生效。旧版含证据复用或部分唤醒的 v1 轨迹须用[冻结版本](reproduction.md#历史版本边界)复核。
 
 用 `render_agent` 生成[离线对比页](../reports/m3/replay.html)。传入按组名和标签组织的导出数据。页面保留这些标签，请使用可分享的名称。以下片段接在已有 `result` 的示例后。
 
@@ -589,9 +606,9 @@ flowchart LR
 
 ### 依赖方向
 
-[协调器](../src/streampilot/core/coordinator.py) 使用 `execution` 的操作契约。条件替换和收件箱追加通过 [`WriteRegistrar`](../src/streampilot/execution/conditional.py) 登记授权，只要求调用方提供 `register_write`。`execution` 可以单独导入，无需加载协调器。
+[协调器](../src/streampilot/core/coordinator.py) 使用 `execution` 的操作契约。条件替换通过 [`WriteRegistrar`](../src/streampilot/execution/conditional.py) 登记授权，只要求调用方提供 `register_write`。`execution` 可以单独导入，无需加载协调器。
 
-修改包间依赖后，运行 `uv run --frozen pytest -q tests/test_module_dependencies.py`。[依赖测试](../tests/test_module_dependencies.py) 检查五个包的静态导入，包括函数内部的导入。它跳过仅供类型检查的分支，不追踪动态导入。
+修改包间依赖后，运行 `uv run --frozen pytest -q tests/test_module_dependencies.py`。[依赖测试](../tests/test_module_dependencies.py) 检查 SDK 的静态导入和包间依赖方向。
 
 ## 实现边界
 

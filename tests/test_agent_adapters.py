@@ -5,8 +5,8 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from model_context import receipts, records
-from test_agent_responses import call, completed, done, message
+from support.model_context import receipts, records
+from support.model_responses import call, completed, done, message
 
 from streampilot import ProposalProtocol
 from streampilot.agent import (

@@ -3,20 +3,9 @@
 import asyncio
 
 import pytest
+from support.clock import advance_loop
 
-
-@pytest.fixture
-async def advance_loop(monkeypatch):
-    loop = asyncio.get_running_loop()
-    real_time = loop.time
-    offset = 0
-
-    def advance(seconds):
-        nonlocal offset
-        offset += seconds
-
-    monkeypatch.setattr(loop, "time", lambda: real_time() + offset)
-    return advance
+__all__ = ["advance_loop", "task_factory"]
 
 
 @pytest.fixture(params=[None, asyncio.eager_task_factory], ids=["default", "eager"])

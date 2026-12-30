@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
-from model_context import receipts
-from test_agent_responses import call, completed, message
+from support.model_context import receipts
+from support.model_responses import call, completed, message
 
 import streampilot
 from streampilot import (

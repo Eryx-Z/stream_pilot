@@ -27,8 +27,7 @@ from stream_audit import (
 from stream_benchmark import Problem, inputs, schedule
 from stream_report import NS, aggregate, compare, paired
 from stream_trial import DEFAULT, ROOT, calculate, checksum, collect, manifest, seal
-
-from streampilot._json import load_object
+from streampilot_benchmarks._json import load_object
 
 FAMILY = "Numeric & Mathematical Operations"
 

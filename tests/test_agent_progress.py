@@ -1,7 +1,7 @@
 """The application owns task scope, identity, acceptance and permissions."""
 
 import pytest
-from model_context import records
+from support.model_context import records
 
 from streampilot.agent import (
     AgentRuntime,
@@ -231,7 +231,7 @@ async def test_suppression_still_consumes_budget():
 
 async def test_native_progress_cannot_relabel_duplicate_as_success():
 
-    from test_agent_responses import call, completed, message
+    from support.model_responses import call, completed, message
 
     from streampilot.agent import Agent, NativeProtocol
 

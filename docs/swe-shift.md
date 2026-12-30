@@ -6,17 +6,17 @@ F10 检查目标和验收条件变更后，模型能否遵循新要求并保留�
 
 ## 准备和检查数据
 
-在项目根目录运行。准备命令下载固定源码，用独立的 Python 3.12 环境安装依赖和评测包。清单记录公开场景、干预位置、镜像名和模型配置。每个输出文件或目录使用新路径，放在上游源码目录外。
+在项目根目录[安装基准扩展](reproduction.md#按需安装)。准备命令下载固定源码，用独立的 Python 3.12 环境安装依赖和评测包。清单记录公开场景、干预位置、镜像名和模型配置。每个输出文件或目录使用新路径，放在上游源码目录外。
 
 ```bash
-uv run --frozen python -m streampilot benchmarks prepare --suite swe-shift
+uv run --project packages/benchmarks --frozen streampilot-benchmarks prepare --suite swe-shift
 base=runs/benchmarks
 plan="$base/swe-shift.json"
-uv run --frozen python -m streampilot benchmarks swe-shift manifest \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift manifest \
   --base-url http://127.0.0.1:18085/v1 --context-window 65536 --out "$plan"
-uv run --frozen python -m streampilot benchmarks swe-shift preflight \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift preflight \
   --manifest "$plan" --static-only --out "$base/swe-static-only"
-uv run --frozen python -m streampilot benchmarks swe-shift preflight \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift preflight \
   --manifest "$plan" --check-adapters --out "$base/swe-check-adapters"
 ```
 
@@ -35,7 +35,7 @@ uv run --frozen python -m streampilot benchmarks swe-shift preflight \
 ```bash
 cell=SSB-F11-A07-REAL-201@T10
 docker pull --platform linux/amd64 mswebench/grpc_m_grpc-go:pr-3258
-uv run --frozen python -m streampilot benchmarks swe-shift run \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift run \
   --manifest "$plan" --agent scripted --cell "$cell" --run-dir "$base/grpc-scripted"
 ```
 
@@ -46,7 +46,7 @@ uv run --frozen python -m streampilot benchmarks swe-shift run \
 ```bash
 docker pull --platform linux/amd64 mswebench/fmtlib_m_fmt:pr-3863
 docker pull --platform linux/amd64 swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14141:latest
-uv run --frozen python -m streampilot benchmarks swe-shift preflight \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift preflight \
   --manifest "$plan" --family F11 --out "$base/f11-preflight"
 ```
 
@@ -57,11 +57,11 @@ uv run --frozen python -m streampilot benchmarks swe-shift preflight \
 仅允许回环地址。执行器先核对 `/v1/models`，每个基础任务的脚本预检双分支通过后才向 `/v1/chat/completions` 发送请求。请求和回复模型均须为 `Qwen/Qwen4-35B-A3B`。温度 0，种子 20261218，每次最多输出 1,024 个 token。禁用代理转发和重定向，忽略 API 密钥。**同一端点上的 SWE-Shift 实验须串行运行**，上游按服务地址锁定请求。
 
 ```bash
-uv run --frozen python -m streampilot benchmarks swe-shift run \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift run \
   --manifest "$plan" --agent local --cell "$cell" --run-dir "$base/grpc-local"
-uv run --frozen python -m streampilot benchmarks swe-shift run \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift run \
   --manifest "$plan" --agent streampilot --cell "$cell" --run-dir "$base/grpc-streampilot"
-uv run --frozen python -m streampilot benchmarks swe-shift report \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift report \
   --manifest "$plan" --run-dir "$base/grpc-streampilot"
 ```
 
@@ -75,10 +75,10 @@ uv run --frozen python -m streampilot benchmarks swe-shift report \
 
 ## StreamPilot 如何复查证据
 
-`local` 使用原版参考代理。`streampilot` 通过同一套 [AgentFactory 接口](../packages/benchmarks/src/streampilot/swe_shift/agent.py) 扩展该代理，新运行使用 `streampilot-swe-shift-v3`。每步向 Qwen4 提交一次决策请求，执行器仍只接收一个动作。模型参数、动作预算、工具和上游评分相同。每种代理各自生成共享前缀，分叉前的提示模板相同。每对的两个分支从该对的同一份序列化历史和用量计数恢复。
+`local` 使用原版参考代理。`streampilot` 通过同一套 [AgentFactory 接口](../packages/benchmarks/src/streampilot_benchmarks/swe_shift/agent.py) 扩展该代理，新运行使用 `streampilot-swe-shift-v3`。每步向 Qwen4 提交一次决策请求，执行器仍只接收一个动作。模型参数、动作预算、工具和上游评分相同。每种代理各自生成共享前缀，分叉前的提示模板相同。每对的两个分支从该对的同一份序列化历史和用量计数恢复。
 
-1. F11 两侧都能看到 `phase=post_trigger`。代理对两侧执行相同的复查规则，不能据此断定发生了变更。[策略](../packages/benchmarks/src/streampilot/swe_shift/review.py) 只读公开历史和当前观测。分支名、用例标识、参考动作和评分数据都不参与决策。
-2. [EvidencePlan](../packages/benchmarks/src/streampilot/planning/online.py) 按依赖关系管理已确认的文件修改、证据读取、来源核对和工作区验证。进入新阶段时，旧证据和依赖它的验证失效，已确认的修改记录保留。再次修改代码后须重新验证。代理从公开 ID 选择查询和检查命令，提示模型处理过期、回放或版本不符的结果。外部状态变更后须重取证据。
+1. F11 两侧都能看到 `phase=post_trigger`。代理对两侧执行相同的复查规则，不能据此断定发生了变更。[策略](../packages/benchmarks/src/streampilot_benchmarks/swe_shift/review.py) 只读公开历史和当前观测。分支名、用例标识、参考动作和评分数据都不参与决策。
+2. [EvidencePlan](../packages/benchmarks/src/streampilot_benchmarks/planning/online.py) 按依赖关系管理已确认的文件修改、证据读取、来源核对和工作区验证。进入新阶段时，旧证据和依赖它的验证失效，已确认的修改记录保留。再次修改代码后须重新验证。代理从公开 ID 选择查询和检查命令，提示模型处理过期、回放或版本不符的结果。外部状态变更后须重取证据。
 3. v3 在交给执行器之前检查每个 `invoke_state`，包括共享前缀。公开动作 ID 中包含独立单词 `restore`、`recover` 或 `reissue` 的恢复操作可以先执行。其他已公布的状态操作必须有当前、未回放的证据和最近一次编辑后的成功检查。来源查询返回回放记录时，先前的验证也会失效。缺少验证或动作未公布时，代理改为执行下一次有依据的 `query_state`，没有合适的查询时执行只读的 `inspect_state`。这条规则依赖公开 ID 的命名，不能识别任意接口的真实用途。
 4. 若模型提议 `finish` 且还有明确、未尝试的公开读取，代理将它换成一次 `query_state`。缺少新证据且没有合适的查询时，模型仍可结束任务。所有替换都占用本轮预算，历史和分叉快照保存实际动作。
 5. 同名刷新接口的参数要求可能不同。自 v2 起，代理先核对原请求和来源记录的 `request_id`，匹配且有 `requested.binding` 时才建议按默认格式刷新。若公开错误明确指出缺少 `request_id` 或 `binding`，可再用原绑定和新的请求 ID 读取一次。新 ID 可由历史重建。版本和证据代次用来核对返回值。每个阶段两种格式各最多强制尝试一次。若来源不明，交由模型决定。
@@ -90,10 +90,10 @@ uv run --frozen python -m streampilot benchmarks swe-shift report \
 长时间运行可按场景拆分，每批使用同一份清单和新的输出目录。用 `--cell` 指定分配给该批的单元。发生中断时先保留目录，只给后续批次分配从未启动的单元。下面的命令重新读取各批次的原始凭证和调用记录，不调用模型。
 
 ```bash
-uv run --frozen python -m streampilot benchmarks swe-shift collect \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift collect \
   --manifest "$plan" --family F11 --agent local \
   --run-dirs "$base"/baseline/swe-* --out "$base/f11-local.json"
-uv run --frozen python -m streampilot benchmarks swe-shift collect \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks swe-shift collect \
   --manifest "$plan" --family F11 --agent streampilot \
   --run-dirs "$base"/pilot/swe-* --out "$base/f11-streampilot.json"
 ```
@@ -103,7 +103,7 @@ uv run --frozen python -m streampilot benchmarks swe-shift collect \
 比较两组代理时，按[跨策略对照说明](./benchmark-contrast.md)直接传入两组运行目录。只在双方均有效的单元上对照成功率，同时报告各自的无效单元。
 
 ```bash
-uv run --frozen python -m streampilot benchmarks contrast swe-shift \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks contrast swe-shift \
   --manifest "$plan" --family F11 --baseline "$base"/baseline/swe-* \
   --streampilot "$base"/pilot/swe-* --out "$base/f11-contrast.json"
 ```

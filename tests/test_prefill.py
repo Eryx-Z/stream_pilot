@@ -5,8 +5,8 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from model_context import records
-from test_providers import chat, packet, service
+from support.model_context import records
+from support.model_service import chat, packet, service
 
 from streampilot import (
     Agent,
@@ -170,6 +170,53 @@ async def test_preview_survives_a_backend_consuming_the_prompt_in_place(monkeypa
     system, user = previews[0]
     assert system["content"].endswith("Read only")
     assert records(user["content"])[1]["receipt"]["value"] == "ok"
+
+
+async def test_prefill_after_partial_inference_warms_the_settled_prompt(monkeypatch):
+    release = asyncio.Event()
+    prompts, previews = [], []
+
+    async def stream(model, messages, *, counts):
+        counts["input_tokens"] = 24
+        prompts.append(messages)
+        yield (
+            BATCH,
+            READ.replace("fast", "next"),
+            READ.replace("fast", "last"),
+            END,
+        )[len(prompts) - 1]
+
+    async def warm(model, preview, probe, **options):
+        previews.append(preview)
+        release.set()
+        return 128
+
+    monkeypatch.setattr(VllmChat, "__call__", stream)
+    monkeypatch.setattr(prefill, "warm", warm)
+    declarations = tools(release)
+    declarations["next"] = declarations["last"] = declarations["fast"]
+    agent = Agent(
+        VllmChat("http://127.0.0.1:9123/v1"),
+        declarations,
+        protocol=AsyncPrefill(),
+        partial_reads=True,
+        limits=Limits(max_requests=4),
+        verify=lambda *_: True,
+    )
+    result = await agent.start("go", timeout=2).result()
+    assert result.text == "ok"
+    initial, first, second, final = prompts
+    (preview,) = previews
+    assert '{"type":"WAIT"}' in first[0]["content"]
+    assert first[0] == second[0]
+    pending = records(first[1]["content"])[-1]
+    assert pending["pending"][0]["call_id"] == "m1.t2"
+    assert records(second[1]["content"])[-1] == pending
+    assert initial[0] == preview[0] == final[0]
+    assert preview[1]["content"].startswith(second[1]["content"] + "\n")
+    assert records(preview[1]["content"])[-1]["receipt"]["call_id"] == "m3.t1"
+    assert final[1]["content"].startswith(preview[1]["content"] + "\n")
+    assert records(final[1]["content"])[-1] == {"pending": []}
 
 
 async def test_skip_preview_when_only_the_extra_probe_line_exceeds_limit(monkeypatch):

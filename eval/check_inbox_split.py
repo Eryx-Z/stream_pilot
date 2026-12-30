@@ -8,9 +8,8 @@ from hashlib import sha256
 from pathlib import Path
 
 from integration_baseline import audit, check_holdout
-
-from streampilot.asynctool.paired import load
-from streampilot.asynctool.pilot import _setup
+from streampilot_benchmarks.asynctool.paired import load
+from streampilot_benchmarks.asynctool.pilot import _setup
 
 
 def norm(text):

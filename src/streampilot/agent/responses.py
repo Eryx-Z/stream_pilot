@@ -5,7 +5,7 @@ from json import dumps
 
 from streampilot._json import load_object
 
-from .protocol import Finish, Proposal, Text, ToolCall, checked
+from .protocol import Finish, Proposal, Text, ToolCall, Wait, checked
 
 _LIFECYCLE = (
     "response.created",
@@ -66,7 +66,10 @@ def _identifier(value) -> str:
 
 
 def _proposal(
-    item: dict, question_tool: str | None, finish_tool: str | None
+    item: dict,
+    question_tool: str | None,
+    finish_tool: str | None,
+    wait_tool: str | None,
 ) -> Proposal | None:
     kind = item.get("type")
     if kind == "reasoning":
@@ -76,6 +79,10 @@ def _proposal(
         if not isinstance(raw, str) or len(raw.encode()) > 65536:
             raise ValueError("invalid function arguments")
         call = checked(ToolCall(item.get("name"), load_object(raw)))
+        if call.name == wait_tool:
+            if call.arguments:
+                raise ValueError("invalid wait arguments")
+            return Wait()
         if call.name not in (question_tool, finish_tool):
             return call
         text = call.arguments.get("text")
@@ -100,15 +107,16 @@ def _proposal(
 class _Output:
     """Correlate provider IDs within one turn. Only the runtime assigns work IDs."""
 
-    def __init__(self, question_tool, finish_tool, read_tools):
+    def __init__(self, question_tool, finish_tool, wait_tool, read_tools):
         self.question_tool = question_tool
         self.finish_tool = finish_tool
+        self.wait_tool = wait_tool
         self.read_tools = read_tools
         self.response_id = None
         self.ids = {}
         self.slots = {}
-        self.text = None
-        self.text_index = None
+        self.terminal = None
+        self.terminal_index = None
         self.calls = False
 
     def _observe(self, index, item):
@@ -172,7 +180,7 @@ class _Output:
         if not isinstance(item, dict) or item.get("status", "completed") != "completed":
             raise ValueError("unfinished output item")
         slot = self._observe(index, item)
-        proposal = _proposal(item, self.question_tool, self.finish_tool)
+        proposal = _proposal(item, self.question_tool, self.finish_tool, self.wait_tool)
         if item["type"] == "message":
             slot.setdefault("phase", None)
         if "parts" in slot:
@@ -191,8 +199,8 @@ class _Output:
             return None
         # A provisional message can prefix reads or a single explicit finish.
         # Keep its slot for confirmation even when the finish supplies the answer.
-        if self.text:
-            previous = self.slots[self.text_index]
+        if self.terminal:
+            previous = self.slots[self.terminal_index]
             read = isinstance(proposal, ToolCall) and proposal.name in self.read_tools
             finish = (
                 slot["type"] == "function_call" and slot["name"] == self.finish_tool
@@ -200,15 +208,15 @@ class _Output:
             if (
                 previous["type"] != "message"
                 or previous["phase"] == "final_answer"
-                or index <= self.text_index
+                or index <= self.terminal_index
                 or not (read or finish)
             ):
                 raise ValueError("mixed terminal output")
-        if isinstance(proposal, Text):
+        if isinstance(proposal, (Text, Wait)):
             if self.calls:
                 raise ValueError("mixed terminal output")
-            self.text = proposal
-            self.text_index = index
+            self.terminal = proposal
+            self.terminal_index = index
             return None
         self.calls = True
         return proposal
@@ -250,13 +258,17 @@ class _Output:
             raise ValueError("missing streamed output")
         if self.calls:
             return pending
-        if self.text:
-            slot = self.slots[self.text_index]
+        if isinstance(self.terminal, Wait):
+            return [self.terminal]
+        if self.terminal:
+            slot = self.slots[self.terminal_index]
             if slot["type"] == "message" and (
                 self.finish_tool is not None or slot["phase"] == "commentary"
             ):
                 raise ValueError("missing answer or calls")
-            return [self.text] if self.text.question else [self.text, Finish()]
+            return (
+                [self.terminal] if self.terminal.question else [self.terminal, Finish()]
+            )
         raise ValueError("missing answer or calls")
 
 
@@ -265,10 +277,11 @@ async def decode_responses(
     *,
     question_tool: str | None = None,
     finish_tool: str | None = None,
+    wait_tool: str | None = None,
     read_tools: frozenset[str] = frozenset(),
 ) -> AsyncIterator[Proposal]:
     """Dispatch only complete function calls, never argument fragments."""
-    output = _Output(question_tool, finish_tool, read_tools)
+    output = _Output(question_tool, finish_tool, wait_tool, read_tools)
     remaining = 4 * 1024 * 1024
     pending = None
     try:

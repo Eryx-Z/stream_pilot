@@ -6,13 +6,13 @@
 
 ## 准备和离线对照
 
-在项目根目录执行。准备命令下载固定源码，用独立的 Python 3.12 环境安装上游锁定的依赖，生成 `runs/benchmarks/files-10.json`。默认子集含 5 个双任务样本和 5 个三任务样本，共 25 个文件系统子任务。每次运行使用新目录。
+在项目根目录[安装基准扩展](reproduction.md#按需安装)。准备命令下载固定源码，用独立的 Python 3.12 环境安装上游锁定的依赖，生成 `runs/benchmarks/files-10.json`。默认子集含 5 个双任务样本和 5 个三任务样本，共 25 个文件系统子任务。每次运行使用新目录。
 
 ```bash
-uv run --frozen python -m streampilot benchmarks prepare --suite asynctool
-uv run --frozen python -m streampilot benchmarks asynctool \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks prepare --suite asynctool
+uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool \
   --mode reference --delay 1 --out runs/at-reference
-uv run --frozen python -m streampilot benchmarks asynctool \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool \
   --mode negative --delay 1 --out runs/at-negative
 ```
 
@@ -24,7 +24,7 @@ uv run --frozen python -m streampilot benchmarks asynctool \
 
 ```bash
 dev=runs/benchmarks/asynctool-dev-20261219
-uv run --frozen python -m streampilot benchmarks asynctool sample \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool sample \
   --seed 20261219 --out "$dev"
 ```
 
@@ -44,11 +44,11 @@ uv run --frozen python -m streampilot benchmarks asynctool sample \
 ```bash
 for delay in 0 1; do
   for policy in baseline streampilot; do
-    uv run --frozen python -m streampilot benchmarks asynctool \
+    uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool \
       --mode model --policy "$policy" --delay "$delay" \
       --input "$dev/tasks.json" --out "$dev/$policy-$delay"
   done
-  uv run --frozen python -m streampilot benchmarks contrast asynctool \
+  uv run --project packages/benchmarks --frozen streampilot-benchmarks contrast asynctool \
     --delay "$delay" --baseline "$dev/baseline-$delay" \
     --streampilot "$dev/streampilot-$delay" --out "$dev/contrast-$delay.json"
 done
@@ -60,11 +60,11 @@ done
 
 ## StreamPilot 怎样调度
 
-`baseline` 原样发送上游对话。`streampilot` 在最后一条用户消息的副本末尾加入本轮建议。[调度器](../packages/benchmarks/src/streampilot/asynctool/policy.py)仅使用模型可见的对话。
+`baseline` 原样发送上游对话。`streampilot` 在最后一条用户消息的副本末尾加入本轮建议。[调度器](../packages/benchmarks/src/streampilot_benchmarks/asynctool/policy.py)仅使用模型可见的对话。
 
-1. 从首轮对话读取子任务 ID 和公开工具目录。每次提交在 [EvidencePlan](../packages/benchmarks/src/streampilot/planning/online.py) 中独立登记。回执须按提交顺序匹配子任务、函数和参数。等待信号不解除依赖。
+1. 从首轮对话读取子任务 ID 和公开工具目录。每次提交在 [EvidencePlan](../packages/benchmarks/src/streampilot_benchmarks/planning/online.py) 中独立登记。回执须按提交顺序匹配子任务、函数和参数。等待信号不解除依赖。
 2. `ready` 表示没有在途调用的子任务。优先建议还未启动的子任务，再按上次提交时间排序。模型负责判断哪些步骤仍有必要。最后一次提交没有后续依赖时，可以在回执返回前结束。
-3. [提交检查](../packages/benchmarks/src/streampilot/asynctool/guard.py)按子任务、函数和解析后的参数去重。对发消息、评论、下单等已登记的事件写入，在途、结果未知或已有非错误回执时拦截重复提交。明确失败后允许重试。可逆设置按同组最近一次有效操作判断，允许先开灯、再关灯、再开灯。
+3. [提交检查](../packages/benchmarks/src/streampilot_benchmarks/asynctool/guard.py)按子任务、函数和解析后的参数去重。对发消息、评论、下单等已登记的事件写入，在途、结果未知或已有非错误回执时拦截重复提交。明确失败后允许重试。可逆设置按同组最近一次有效操作判断，允许先开灯、再关灯、再开灯。
 4. 拦截后，调度器把刚被拦截的子任务排到建议列表末尾，提醒模型检查是否已经提交全部步骤。仍有独立工作时，模型可另选动作。每次被拦截的提议都计入 26 轮预算和用量。上游时钟保持不变，调度器不会插入工具调用或生成回执。
 5. 连续三次被拦截时，即使提议在不同子任务间交替，也以 `guard_stalled` 停止。有实际提交就重新计数。最后一轮被拦截时优先记为 `guard_limit`。两者都保留已提交的轨迹，按上游规则评分。只有模型主动给出完成指令才记 `all_completed`。
 
@@ -85,7 +85,7 @@ v3 不从题目措辞推断写入次数或强制结束子任务。相同子任�
 以下示例沿用前面的两组 StreamPilot 结果。`compare` 核对策略、任务顺序、模型、端点、输入摘要、轮数上限和采样设置，列出两组分别通过了哪些任务。对比过程只读本地记录，不请求模型或执行工具。`repeated_calls` 按题统计同一子任务中调用文本完全相同的重复次数，扣除首次。调用之间可能发生状态变化，无法仅据此判定重复是否多余。
 
 ```bash
-uv run --frozen python -m streampilot benchmarks asynctool compare \
+uv run --project packages/benchmarks --frozen streampilot-benchmarks asynctool compare \
   --immediate "$dev/streampilot-0" --delayed "$dev/streampilot-1" \
   --out "$dev/paired.json"
 ```

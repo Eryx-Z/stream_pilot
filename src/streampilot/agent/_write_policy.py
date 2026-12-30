@@ -18,6 +18,10 @@ def write_rejection(revision: int, outcome: WriteOutcome | None) -> str | None:
 def offered_write(
     turn: Turn, declaration: dict[str, str] | None
 ) -> dict[str, str] | None:
-    if declaration is None or write_rejection(turn.revision, turn.write):
+    if (
+        declaration is None
+        or turn.pending
+        or write_rejection(turn.revision, turn.write)
+    ):
         return None
     return declaration

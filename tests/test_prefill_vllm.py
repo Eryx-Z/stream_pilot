@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from test_providers import service
+from support.model_service import service
 
 from streampilot.agent import VllmChat
 from streampilot.agent.local import options

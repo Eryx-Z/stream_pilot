@@ -1,0 +1,10 @@
+{
+  "name": "streampilot-pi-eval",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "sh setup.sh",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  }
+}

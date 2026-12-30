@@ -1,16 +1,15 @@
-"""The same Agent and ledger must work without mailbox-specific status fields."""
+"""Conditional replacement relies only on the registered ledger proof."""
 
 import json
 from dataclasses import replace
 
 import pytest
-from model_context import records
+from support.model_context import records
 
 from streampilot.agent import Agent, WriteTool, dump_trace, replay_trace
 from streampilot.core import Coordinator
 from streampilot.execution.conditional import authorize_replace
 from streampilot.execution.contracts import REPLACE
-from streampilot.execution.inbox import INBOX, Inbox, authorize
 from streampilot.execution.operations import LocalService
 
 
@@ -19,12 +18,6 @@ def store(tmp_path):
     with Coordinator(tmp_path / "journal") as c, LocalService(tmp_path / "data") as db:
         db.seed("k.λ", {"status": "unknown", "revision": 17})
         yield c, db
-
-
-@pytest.fixture
-def inbox_coordinator(tmp_path):
-    with Coordinator(tmp_path / "journal", contracts=(INBOX,)) as c:
-        yield c
 
 
 @pytest.mark.parametrize(
@@ -45,7 +38,7 @@ def inbox_coordinator(tmp_path):
 async def test_replace_checks_only_the_registered_ledger_proof(store, case, state):
     c, db = store
     original = db.snapshot("k.λ")
-    body = {"error": True, "sent_status": False, "note": ["WAIT", 0, None]}
+    body = {"error": True, "custom_status": False, "note": ["WAIT", 0, None]}
     run = authorize_replace(c, original, body, "edit-1")
     if case == "same_value_edit":
         db.edit("k.λ", original["value"])
@@ -64,10 +57,10 @@ async def test_replace_checks_only_the_registered_ledger_proof(store, case, stat
         def lookup(self, op):
             receipt = db.lookup(op)
             if case == "unrelated_flags":
-                receipt.update(error=True, sent_status=False, notification_status=False)
+                receipt.update(error=True, custom_status=False, cache_status=False)
             if case == "no_commit_id":
                 receipt.pop("server_commit_id")
-                receipt.update(success=True, sent_status=True)
+                receipt.update(success=True, custom_status=True)
             if case == "no_service_id":
                 del receipt["service_id"]
             if case == "wrong_service_id":
@@ -106,8 +99,8 @@ async def test_replace_checks_only_the_registered_ledger_proof(store, case, stat
     replay_trace(dump_trace(result))
     for private in (
         "k.λ",
-        "sent_status",
-        "notification_status",
+        "custom_status",
+        "cache_status",
         "edit-1",
         run,
         db.service_id,
@@ -150,61 +143,6 @@ def test_invalid_conditional_input_never_creates_an_authority(store, change, val
     with pytest.raises(ValueError):
         authorize_replace(c, db.snapshot("k.λ") | change, value, "invalid")
     assert not c.run_ids() and not db.deliveries()
-
-
-@pytest.mark.parametrize(
-    "contract",
-    [
-        REPLACE,
-        replace(
-            INBOX,
-            completion_validator=REPLACE.completion_validator,
-            target_resolver=REPLACE.target_resolver,
-        ),
-    ],
-)
-def test_inbox_authorization_cannot_select_the_replacement_validator(
-    inbox_coordinator, tmp_path, contract
-):
-    c = inbox_coordinator
-    with Inbox(tmp_path / "mail") as box:
-        box.seed("A", [])
-        with pytest.raises(ValueError, match="contract"):
-            authorize(c, box, "f" * 64, "inbox-only", contract=contract)
-        assert not c.run_ids()
-
-
-@pytest.mark.parametrize("to_inbox", [True, False])
-def test_wrong_service_rejects_a_misrouted_envelope_before_delivery(
-    inbox_coordinator, tmp_path, to_inbox
-):
-    c = inbox_coordinator
-    with Inbox(tmp_path / "mail") as box, LocalService(tmp_path / "data") as db:
-        for service in (box, db):
-            service.seed("A", [])
-        if to_inbox:
-            run = authorize_replace(c, db.snapshot("A"), {"value": 0}, "change")
-            endpoint = box
-        else:
-            run = authorize(c, box, "f" * 64, "append")
-            endpoint = db
-        rejected = c.dispatch(c.claim_write(run, ttl_ns=10**9), endpoint.send)
-        assert rejected["reason"] == "SERVICE_MISMATCH"
-        assert not c.snapshot(run)["pending_writes"]
-        assert authorize_replace(c, db.snapshot("A"), None, "fresh") != run
-        assert not endpoint.deliveries() and not endpoint.commits()
-        assert endpoint.read("A") == {"target": "A", "etag": "1", "value": []}
-
-
-@pytest.mark.parametrize("value", [{"private": 42}, "text", None])
-def test_inbox_refuses_to_expand_non_lists(inbox_coordinator, tmp_path, value):
-    c = inbox_coordinator
-    with Inbox(tmp_path / "mail") as box:
-        box.seed("A", value)
-        with pytest.raises(ValueError, match="list"):
-            authorize(c, box, "f" * 64, "append")
-        assert not box.deliveries() and box.read("A")["value"] == value
-        assert not c.run_ids()
 
 
 def test_simultaneous_authorizations_install_exactly_one_version(store):
@@ -252,16 +190,12 @@ def test_replacement_cannot_target_another_copy_of_the_same_key(store, tmp_path)
         assert db.read("k.λ")["value"] == 18
 
 
-def test_missing_scope_or_an_inbox_snapshot_cannot_authorize_a_generic_write(
-    store, tmp_path
-):
+def test_missing_scope_or_wrong_contract_cannot_authorize_a_generic_write(store):
     c, db = store
-    with Inbox(tmp_path / "mail") as box:
-        box.seed("A", [])
-        for original in (db.read("k.λ"), box.snapshot("A")):
-            with pytest.raises(ValueError):
-                authorize_replace(c, original, 18, "edit-1")
-        assert not c.run_ids()
+    for original in (db.read("k.λ"), db.snapshot("k.λ") | {"contract": "other.v1"}):
+        with pytest.raises(ValueError):
+            authorize_replace(c, original, 18, "edit-1")
+    assert not c.run_ids()
 
 
 @pytest.mark.parametrize("fail_after_commit", [False, True])
@@ -283,24 +217,11 @@ def test_plain_exception_message_never_certifies_non_delivery(store, fail_after_
 
 
 def test_local_store_cannot_be_reopened_as_a_different_contract(store, tmp_path):
-    with pytest.raises(ValueError, match="contract"), Inbox(tmp_path / "data"):
-        pytest.fail("a resource store is not a mailbox")
+    class OtherService(LocalService):
+        _contract = replace(REPLACE, completion_validator="other.v1")
 
-
-def test_inbox_approval_includes_the_persistent_service_namespace(
-    inbox_coordinator, tmp_path
-):
-    c = inbox_coordinator
-    with Inbox(tmp_path / "first") as first, Inbox(tmp_path / "second") as second:
-        for service in first, second:
-            service.seed("A", [])
-        run = authorize(c, first, "a" * 64, "mail")
-        with pytest.raises(ValueError, match="OPERATION_CONFLICT"):
-            authorize(c, second, "a" * 64, "mail")
-        event = c.dispatch(c.claim_write(run, ttl_ns=10**9), second.handoff)
-        assert event["reason"] == "SERVICE_MISMATCH"
-        assert not first.deliveries() and not second.deliveries()
-        assert not c.snapshot(run)["operations"]
+    with pytest.raises(ValueError, match="contract"), OtherService(tmp_path / "data"):
+        pytest.fail("a resource store cannot change contracts")
 
 
 def test_a_later_route_error_cannot_erase_a_possible_delivery(store, tmp_path):

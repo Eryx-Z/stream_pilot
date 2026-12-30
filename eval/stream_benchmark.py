@@ -15,11 +15,11 @@ from random import Random
 from time import monotonic_ns
 
 import agent_02
+from streampilot_benchmarks.asynctool.agent import _validate
+from streampilot_benchmarks.asynctool.policy import _invocation
 
 from streampilot.agent import Agent, Limits, ReadTool
 from streampilot.agent.local import chat_text
-from streampilot.asynctool.agent import _validate
-from streampilot.asynctool.policy import _invocation
 
 SEED = 20261220
 # The five pinned calculation modules all initialize Python's RNG this way.
@@ -263,7 +263,7 @@ def schedule(problems):
 
 
 def inputs(source):
-    from streampilot.benchmarks import SOURCES, verify_source
+    from streampilot_benchmarks.benchmarks import SOURCES, verify_source
 
     verify_source("asynctool", source)
     sys.path.insert(0, str((source / "AsyncTool").resolve()))

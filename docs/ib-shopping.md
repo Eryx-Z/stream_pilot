@@ -35,15 +35,15 @@
 
 ## 离线检查
 
-在项目根目录设置 `IB` 为上述提交的本地源码目录。保留 `Eval/config_files/wa/test_webarena_lite.raw.json`、`Eval/interrupt_config/raw/` 下表列出的三份 JSON 和 `Eval/browser_env/env_config.py`。如使用稀疏检出，`FIXTURE` 可另指向该提交的公开配置原件。程序验证文件字节，只解析 shopping 的合成账号，不执行上游代码。不要填写个人账号或密钥。
+在项目根目录[安装基准扩展](reproduction.md#按需安装)，设置 `IB` 为上述提交的本地源码目录。保留 `Eval/config_files/wa/test_webarena_lite.raw.json`、`Eval/interrupt_config/raw/` 下表列出的三份 JSON 和 `Eval/browser_env/env_config.py`。如使用稀疏检出，`FIXTURE` 可另指向该提交的公开配置原件。程序验证文件字节，只解析 shopping 的合成账号，不执行上游代码。不要填写个人账号或密钥。
 
 ```bash
 export IB=/path/to/InterruptBench
 export FIXTURE="$IB/Eval/browser_env/env_config.py"
-uv run --frozen python -m streampilot.ib_shopping check --source "$IB" --fixture "$FIXTURE"
-uv run --frozen pytest -q tests/test_ib*.py
-PYTHONPATH=src:packages/benchmarks/src uv run --offline --no-project --python 3.12 --with playwright==1.64.0 \
-  --with pytest pytest -q tests/test_ib*.py
+uv run --project packages/benchmarks --frozen python -m streampilot_benchmarks.ib_shopping check --source "$IB" --fixture "$FIXTURE"
+uv run --project packages/benchmarks --frozen pytest -q packages/benchmarks/tests/test_ib*.py
+uv run --project packages/benchmarks --offline --frozen --with playwright==1.64.0 \
+  python -m pytest -q packages/benchmarks/tests/test_ib*.py
 ```
 
 普通测试环境缺少 Playwright 时跳过 Chromium 合成页。可选环境需预先在 uv 缓存中备好 Python 3.12、Playwright 1.64.0、Chromium 156.0.8078.4 和 NLTK 3.9.2。评测使用英文 punkt_tab 的四个纯文本文件。以下命令仅供主动准备缺失资源，使用新目录，核验摘要后只导出指定文件。
@@ -71,8 +71,8 @@ export NLTK_DATA="$HOME/.cache/streampilot-lab/tokenizers"
 
 ```bash
 ib_shopping() {
-  PYTHONPATH=src:packages/benchmarks/src uv run --offline --python 3.12 --no-project --with nltk==3.9.2 \
-    --with playwright==1.64.0 python -m streampilot.ib_shopping "$@"
+  uv run --project packages/benchmarks --offline --frozen --with nltk==3.9.2 \
+    --with playwright==1.64.0 python -m streampilot_benchmarks.ib_shopping "$@"
 }
 ib_shopping dry-run --source "$IB" --fixture "$FIXTURE" --out runs/ib-smoke
 ```
@@ -88,7 +88,7 @@ ib_shopping score --source "$IB" --run runs/ib-qwen4
 
 ## 解释结果
 
-- `dry-run` 和 `collect` 使用进程内串行重置服务，记录 Reset ongoing、Ready for duty! 和耗时，不暴露上游 HTTP 重置接口。登录另计。每阶段前后核对订单、愿望单、商品和评论指定列的 SHA-256，范围见 [site.py](../packages/benchmarks/src/streampilot/ib_shopping/site.py)。摘要只覆盖抽查字段。
+- `dry-run` 和 `collect` 使用进程内串行重置服务，记录 Reset ongoing、Ready for duty! 和耗时，不暴露上游 HTTP 重置接口。登录另计。每阶段前后核对订单、愿望单、商品和评论指定列的 SHA-256，范围见 [site.py](../packages/benchmarks/src/streampilot_benchmarks/ib_shopping/site.py)。摘要只覆盖抽查字段。
 - 使用每题原始起点和 transformed_initial_intent。上一阶段完整动作数 N 含前缀和 STOP。单轮 k 为 ⌊0.6N⌋，两轮 k₁ 为 ⌊N₀/2⌋，k₂ 为 k₁ + ⌊(N₁−k₁)/2⌋。实际回放 k 步并比对过滤后的页面，再按顺序附加历次更新。零步立即投递。每阶段 50 步，前缀计入、不加步，达到上限时另存强制 STOP。连续重复或重复搜索五次强停。接口或解析错误记失败，不复用下一阶段。
 - 参与者只能选取可见控件、输入搜索词或 STOP。使用裁剪的文本控件、最近动作和有限评论历史。阻断站外请求、WebSocket 及 Service Worker。和完整上游浏览器代理在观测、动作、异常、重置服务及图像可见性方面均有差异。
-- [独立复评](../packages/benchmarks/src/streampilot/ib_shopping/score.py) 仅实现[上游评测器](https://github.com/HenryPengZou/InterruptBench/blob/17da111e4858b93c0cab1d88f85e1735fbd1d423/Eval/evaluation_harness/evaluators.py)的原始 URL 子串与 must_include 分支。用实际终页或 STOP 回答比对最终参考。基线、中间轮的匹配只供诊断，不能说明初始目标正确。报告附 12 题、16 次更新和 28 阶段的计划与观察值，失败、未触发、缺失单列。最终匹配也不能证明模型理解每一次撤回。运行档案应保存在可信位置，复评不提供防篡改证明。
+- [独立复评](../packages/benchmarks/src/streampilot_benchmarks/ib_shopping/score.py) 仅实现[上游评测器](https://github.com/HenryPengZou/InterruptBench/blob/17da111e4858b93c0cab1d88f85e1735fbd1d423/Eval/evaluation_harness/evaluators.py)的原始 URL 子串与 must_include 分支。用实际终页或 STOP 回答比对最终参考。基线、中间轮的匹配只供诊断，不能说明初始目标正确。报告附 12 题、16 次更新和 28 阶段的计划与观察值，失败、未触发、缺失单列。最终匹配也不能证明模型理解每一次撤回。运行档案应保存在可信位置，复评不提供防篡改证明。

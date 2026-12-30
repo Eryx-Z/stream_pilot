@@ -13,7 +13,7 @@ from stream_benchmark import SEED
 from stream_report import NS
 from stream_trial import checksum, seal
 
-PI = Path("integrations/pi")
+PI = Path(__file__).resolve().parent / "pi"
 LIMIT = 60 * NS
 DRAWS = 10_000
 

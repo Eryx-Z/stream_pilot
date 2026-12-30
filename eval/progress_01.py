@@ -3,9 +3,18 @@
 import json
 from dataclasses import replace
 
-from streampilot.execution.decisions import Limits, decide
-from streampilot.planning.progress import Receipt, Snapshot, Ticket, assess_all
-from streampilot.planning.requirements import Goal, StepSpec, derive_requirements
+from streampilot_benchmarks.execution.decisions import Limits, decide
+from streampilot_benchmarks.planning.progress import (
+    Receipt,
+    Snapshot,
+    Ticket,
+    assess_all,
+)
+from streampilot_benchmarks.planning.requirements import (
+    Goal,
+    StepSpec,
+    derive_requirements,
+)
 
 
 def replay():

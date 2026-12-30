@@ -1,0 +1,67 @@
+--- a/src/streampilot/agent/context.py
++++ b/src/streampilot/agent/context.py
+@@ -63,10 +62,0 @@
+-def wait_rule(choice: str, action: str) -> str:
+-    return (
+-        f"Before choosing {choice}, check each unfinished part of the goal. "
+-        "If any required read can be called using information already available, "
+-        "issue it now even if other reads are pending. "
+-        f"{action} when every remaining required read depends on "
+-        "a pending result or is already pending."
+-    )
+-
+-
+@@ -105 +95 @@
+-    had_pending: bool = False
++    pending: tuple[str, ...] = ()
+@@ -133 +123 @@
+-            had_pending=bool(turn.pending),
++            pending=tuple(read.call_id for read in turn.pending),
+@@ -155,0 +146,9 @@
++        if current.pending != last.pending:
++            lines.append(
++                record(
++                    pending=[
++                        {"call_id": read.call_id, "call": _call(read.call)}
++                        for read in turn.pending
++                    ]
++                )
++            )
+@@ -173,11 +171,0 @@
+-        # End each partial input with a fresh snapshot, even if only receipts
+-        # changed. After the last completion, clear the list exactly once.
+-        if current.had_pending or last.had_pending:
+-            lines.append(
+-                record(
+-                    pending=[
+-                        {"call_id": read.call_id, "call": _call(read.call)}
+-                        for read in turn.pending
+-                    ]
+-                )
+-            )
+--- a/src/streampilot/agent/jsonl.py
++++ b/src/streampilot/agent/jsonl.py
+@@ -6 +6 @@
+-from .context import INPUT_RULES, PENDING_RULES, AppendContext, wait_rule
++from .context import INPUT_RULES, PENDING_RULES, AppendContext
+@@ -25 +25,5 @@
+-_PENDING = "\n- " + wait_rule("WAIT", 'Emit only {"type":"WAIT"}') + PENDING_RULES
++_PENDING = (
++    """
++- If no useful read is ready, emit only {"type":"WAIT"}."""
++    + PENDING_RULES
++)
+--- a/src/streampilot/agent/native.py
++++ b/src/streampilot/agent/native.py
+@@ -8 +8 @@
+-from .context import INPUT_RULES, PENDING_RULES, AppendContext, wait_rule
++from .context import INPUT_RULES, PENDING_RULES, AppendContext
+@@ -112,2 +112 @@
+-            + "\n"
+-            + wait_rule(f'"{wait}"', f'Call "{wait}" alone with empty arguments')
++            + f'\nIf no useful read is ready, call "{wait}" alone with empty arguments.'
+@@ -116,3 +115 @@
+-            _empty_function(
+-                wait, "Wait only if no remaining read can start now. Call alone."
+-            )
++            _empty_function(wait, "Wait for another read result. Call alone.")

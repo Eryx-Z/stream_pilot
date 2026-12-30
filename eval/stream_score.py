@@ -3,10 +3,9 @@
 import random
 
 from stream_benchmark import SEED, TIMEOUT
-
-from streampilot.asynctool.agent import reference_steps
-from streampilot.asynctool.policy import _invocation
-from streampilot.asynctool.runner import summarize
+from streampilot_benchmarks.asynctool.agent import reference_steps
+from streampilot_benchmarks.asynctool.policy import _invocation
+from streampilot_benchmarks.asynctool.runner import summarize
 
 
 def adjudicate(events, covered):

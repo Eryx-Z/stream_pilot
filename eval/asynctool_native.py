@@ -11,7 +11,8 @@ import time
 from hashlib import sha256
 from http.client import HTTPConnection
 
-from streampilot.asynctool.agent import DONE, OPTIONS, OutputLimit, _unique
+from streampilot_benchmarks.asynctool.agent import DONE, OPTIONS, OutputLimit, _unique
+
 from streampilot.providers.endpoints import QWEN4
 
 GENERATION = {

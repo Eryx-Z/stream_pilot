@@ -6,7 +6,7 @@ permissions:
   contents: read
 
 jobs:
-  acceptance:
+  sdk-pi:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -17,19 +17,46 @@ jobs:
         with:
           version: "0.12.3"
           python-version: "3.12"
-      - name: Prepare locked dependencies and wheel builder
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.3"
+      - name: Install, build and test in a product-only tree
+        run: bash scripts/verify_isolation.sh
+
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.3"
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.3"
+      - name: Prepare the independent environment and Pi runners
+        if: hashFiles('packages/benchmarks/pyproject.toml') != ''
         run: |
           uv sync --locked
-          uv build --all-packages --wheel
-      - name: Check sources, fixtures and installed wheel without model keys
+          uv sync --project packages/benchmarks --locked
+          uv build --wheel
+          uv build --wheel packages/benchmarks
+          npm --prefix integrations/pi ci --ignore-scripts --no-audit --no-fund
+          npm --prefix eval/pi run setup
+      - name: Verify adapters, archives and installed wheels without model keys
+        if: hashFiles('packages/benchmarks/pyproject.toml') != ''
         env:
           UV_OFFLINE: "1"
         run: |
-          uv run --frozen ruff check src packages tests examples eval/pi_coding eval/pi_asynctool*.py reports/{tool-description,qwen4-eryx-20261228,pi-native-20261228,pi-asynctool-20261228}/verify.py
-          uv run --frozen ruff format --check src packages tests examples eval/pi_coding eval/pi_asynctool*.py reports/{tool-description,qwen4-eryx-20261228,pi-native-20261228,pi-asynctool-20261228}/verify.py
-          uv run --frozen python reports/tool-description/verify.py
-          uv run --frozen python reports/qwen4-eryx-20261228/verify.py
-          uv run --frozen python reports/pi-native-20261228/verify.py
-          uv run --frozen python reports/pi-asynctool-20261228/verify.py
-          uv run --frozen pytest -q
-          bash scripts/verify_release.sh
+          bench=(uv run --project packages/benchmarks --frozen)
+          reports=(reports/{tool-description,qwen4-eryx-20261228,pi-native-20261228,pi-asynctool-20261228}/verify.py)
+          "${bench[@]}" ruff check packages/benchmarks/{src,tests} eval "${reports[@]}"
+          "${bench[@]}" ruff format --check packages/benchmarks/{src,tests} eval "${reports[@]}"
+          for report in "${reports[@]}"; do "${bench[@]}" python "$report"; done
+          "${bench[@]}" pytest -q packages/benchmarks/tests
+          npm --prefix eval/pi run check
+          npm --prefix eval/pi test
+          bash packages/benchmarks/scripts/verify_release.sh

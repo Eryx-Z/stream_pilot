@@ -13,7 +13,8 @@ from dataclasses import asdict
 from pathlib import Path
 from time import monotonic_ns
 
-from streampilot._json import digest
+from streampilot_benchmarks._json import digest
+
 from streampilot.agent import AgentRuntime, Limits, ReadTool, decode
 from streampilot.agent.local import chat_text, options
 from streampilot.providers.endpoints import QWEN4

@@ -13,7 +13,7 @@
 
 ## 离线复核
 
-在 StreamPilot 项目根目录运行。以下步骤只需要 Python 3.12 和已缓存的项目依赖。[基准扩展](reproduction.md#按需安装)提供 `streampilot.adapters`，完整开发环境默认包含该扩展。原始验证脚本和适配器保留在 `packages/benchmarks` 下，校验源码时从该目录读取历史清单中的相对路径。
+在仓库根目录用 Python 3.12 [安装基准扩展](reproduction.md#按需安装)，再用当前适配器复核归档轨迹。校验源码时只在管道里转换清单的相对路径，保留原始文件和哈希。
 
 ```bash
 export UV_OFFLINE=1
@@ -21,11 +21,11 @@ proof=reports/public_validation
 (cd "$proof" && sha256sum -c SHA256SUMS)
 (cd "$proof/docker" && sha256sum -c SHA256SUMS)
 (cd "$proof/bridge" && sha256sum -c SHA256SUMS)
-(cd packages/benchmarks && sha256sum -c "../../$proof/bridge/sources.sha256")
-uv run --frozen pytest -q tests/test_async_rbench.py
-uv run --frozen python -m streampilot.adapters.async_rbench_audit \
+sed 's#src/streampilot/#src/streampilot_benchmarks/#' "$proof/bridge/sources.sha256" | (cd packages/benchmarks && sha256sum -c -)
+uv run --project packages/benchmarks --frozen pytest -q packages/benchmarks/tests/test_async_rbench.py
+uv run --project packages/benchmarks --frozen python -m streampilot_benchmarks.adapters.async_rbench_audit \
   < "$proof/bridge/audit.synthetic.jsonl"
-uv run --frozen python -m streampilot.adapters.async_rbench_audit \
+uv run --project packages/benchmarks --frozen python -m streampilot_benchmarks.adapters.async_rbench_audit \
   < "$proof/bridge/after-consumed.audit.synthetic.jsonl"
 ```
 
@@ -48,13 +48,13 @@ do
 done
 ```
 
-仓库根目录的[入口脚本](../scripts/validate_upstream.sh)在临时目录组合 SDK 包入口、适配器和验证材料，调用[原始验证脚本](../packages/benchmarks/scripts/validate_upstream.sh)。原始脚本检查提交和受跟踪文件，要求输出目录尚不存在。它在独立网络命名空间中只读挂载上游及依赖，执行 `list`、`validate-public`、29 项上游协议测试和合成对接。记录中的时间戳和耗时会变化。脚本不下载依赖、不启动 Docker，也不运行完整上游测试集。
+仓库根目录的[入口脚本](../scripts/validate_upstream.sh)在临时目录中按归档布局放置适配器和验证材料，调用[原始验证脚本](../packages/benchmarks/scripts/validate_upstream.sh)。原始脚本检查提交和受跟踪文件，要求输出目录尚不存在。它在独立网络命名空间中只读挂载上游及依赖，执行 `list`、`validate-public`、29 项上游协议测试和合成对接。记录中的时间戳和耗时会变化。脚本不下载依赖、不启动 Docker，也不运行完整上游测试集。
 
 ## 如何核对展示与采纳
 
-参与者入口为 `python -m streampilot.adapters.async_rbench`。它通过 stdin 和 stdout 交换 JSONL，错误写 stderr。脚本只接受禁用工作区的异步计数夹具。子任务只统计各自公开任务文本的词数。内核检查子任务提交，决定何时释放。参与者不读取案例、工作区文件、隐藏断言或预计决策。
+评测环境中的参与者入口为 `python -m streampilot_benchmarks.adapters.async_rbench`。它通过 stdin 和 stdout 交换 JSONL，错误写 stderr。脚本只接受禁用工作区的异步计数夹具。子任务只统计各自公开任务文本的词数。内核检查子任务提交，决定何时释放。参与者不读取案例、工作区文件、隐藏断言或预计决策。
 
-1. [上游探针](../packages/benchmarks/src/streampilot/adapters/_upstream_probe.py)用固定版 `_make_start` 产生公开任务，并通过 `_dispatch_capability` 处理 RPC。子任务只绑定 `episode_started` 允许的工作流和产物。
+1. [上游探针](../packages/benchmarks/src/streampilot_benchmarks/adapters/_upstream_probe.py)用固定版 `_make_start` 产生公开任务，并通过 `_dispatch_capability` 处理 RPC。子任务只绑定 `episode_started` 允许的工作流和产物。
 2. 固定版实际用 `result_delivered` 放行。参与者比对来源、载荷和摘要，每次放行分配新的 `delivery_occurrence_id`，依次发送 `result_available` 和 `adapter_queued`。同一 `completion_id` 再次放行也会得到新展示实例。被拒的提交不能展示或引用。
 3. 参与者只为队首请求 `prepare_result_presentation`。内核记录私有 `presentation_prepared`。只有请求 ID 匹配且 `ok` 和 `prepared` 均为真才继续。脚本后端收到实际请求后触发 `agent_progress` 的主调用开始事件。此时才发送 `result_presented`，随后发送调用结束事件。展示请求只带公开指令与当前放行项，提交请求只带公开指令、产物 ID 与来源。审计器重算两类请求的摘要。
 4. 展示只证明请求已携带该结果。脚本用 `acknowledge_result` 表示决策，用同一动作的 `result_consumed` 明确接受。产物来源只含已消费且指向该产物的完成 ID。路径和摘要来自 `observe_artifact`。禁用工作区只产生模拟摘要，没有写入真实文件。每个展示窗口在一次响应和确认动作完成后关闭，结束时没有开放窗口。该窗口不代表评分事件。
@@ -66,7 +66,7 @@ done
 
 参与者在等待任何 RPC 响应时都能接收放行消息。禁用工作区下，提交请求前先观察产物。若期间收到新放行项，就先处理队列，再重新观察。[RPC 摘要](../reports/public_validation/bridge/after-consumed.rpc.synthetic.jsonl)第 7 至 9 行记录两次观察和中间的展示准备。清理期间收到的消息也须在结束前处理。审计时从完成 ID 追溯子任务、工作流与公开目标，排除未指向该产物的来源。
 
-[负例测试](../tests/test_async_rbench.py)覆盖提前展示、复用展示 ID、未经消费引用、关闭未打开窗口，以及遗漏授权、错误角色、请求摘要或身份错配。正常顺序和同一结果重新展示均通过真实子进程管道验证。
+[负例测试](../packages/benchmarks/tests/test_async_rbench.py)覆盖提前展示、复用展示 ID、未经消费引用、关闭未打开窗口，以及遗漏授权、错误角色、请求摘要或身份错配。正常顺序和同一结果重新展示均通过真实子进程管道验证。
 
 ## 历史结果与 Docker 补测
 

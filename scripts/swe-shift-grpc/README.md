@@ -13,8 +13,8 @@ base=$(mktemp -d runs/grpc-retest.XXXXXXXX)
 bash scripts/swe-shift-grpc/prepare.sh "$base/runtime"
 runner="$PWD/$base/runtime/docker-grpc"
 SWE_SHIFT_DOCKER_BIN="$runner" bash scripts/swe-shift-grpc/check.sh
-SWE_SHIFT_DOCKER_BIN="$runner" uv run --offline --frozen python -m streampilot \
-  benchmarks swe-shift run --manifest "$plan" --agent streampilot \
+SWE_SHIFT_DOCKER_BIN="$runner" uv run --project packages/benchmarks --offline --frozen streampilot-benchmarks \
+  swe-shift run --manifest "$plan" --agent streampilot \
   --cell SSB-F11-A07-REAL-201@T10 --run-dir "$base/201-t10"
 ```
 

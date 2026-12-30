@@ -10,7 +10,8 @@ from hashlib import sha256
 from itertools import groupby
 from pathlib import Path
 
-from streampilot._json import load_object
+from streampilot_benchmarks._json import load_object
+
 from streampilot.agent import Agent, Limits, ReadTool, dump_trace, replay_trace
 from streampilot.agent.local import chat_text, options
 from streampilot.agent.protocol import TOOL_OUTCOMES

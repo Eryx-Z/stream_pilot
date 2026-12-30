@@ -3,8 +3,8 @@
 import json
 
 import pytest
-from model_context import records
-from test_agent_responses import call, completed, message
+from support.model_context import records
+from support.model_responses import call, completed, message
 from test_read_contracts import END, proposal, scripted
 
 from streampilot.agent import (

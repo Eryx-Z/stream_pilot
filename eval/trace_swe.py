@@ -5,9 +5,8 @@ import re
 
 from guard_outcomes import RUN
 from replay_guard import BASE, PILOT, history, read
-
-from streampilot.asynctool.merge import _turns
-from streampilot.swe_shift.report import report
+from streampilot_benchmarks.asynctool.merge import _turns
+from streampilot_benchmarks.swe_shift.report import report
 
 ARMS = ("clean_noop", "relevant_shift")
 BATCHES = ("swe-618-v2a", "swe-618-v2b", "swe-201-v2a")

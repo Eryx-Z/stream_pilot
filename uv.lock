@@ -2,12 +2,6 @@ version = 1
 revision = 3
 requires-python = ">=3.12"
 
-[manifest]
-members = [
-    "streampilot",
-    "streampilot-benchmarks",
-]
-
 [[package]]
 name = "annotated-doc"
 version = "0.0.7"
@@ -384,9 +378,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-benchmarks = [
-    { name = "streampilot-benchmarks" },
-]
 web = [
     { name = "fastapi" },
     { name = "uvicorn" },
@@ -398,7 +389,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
-    { name = "streampilot", extra = ["benchmarks", "web"] },
+    { name = "streampilot", extra = ["web"] },
 ]
 
 [package.metadata]
@@ -406,10 +397,9 @@ requires-dist = [
     { name = "certifi", specifier = ">=2025" },
     { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.165,<1" },
     { name = "httpcore", extras = ["asyncio"], specifier = ">=1.0.9,<1.1" },
-    { name = "streampilot-benchmarks", marker = "extra == 'benchmarks'", editable = "packages/benchmarks" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.55,<1" },
 ]
-provides-extras = ["web", "benchmarks"]
+provides-extras = ["web"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -417,19 +407,8 @@ dev = [
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "pytest-asyncio", specifier = ">=1,<2" },
     { name = "ruff", specifier = ">=0.11,<1" },
-    { name = "streampilot", extras = ["web", "benchmarks"], editable = "." },
+    { name = "streampilot", extras = ["web"] },
 ]
-
-[[package]]
-name = "streampilot-benchmarks"
-version = "1.0.0"
-source = { editable = "packages/benchmarks" }
-dependencies = [
-    { name = "streampilot" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "streampilot", editable = "." }]
 
 [[package]]
 name = "typing-extensions"

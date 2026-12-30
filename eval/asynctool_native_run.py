@@ -18,14 +18,15 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import asynctool_native as native
+from streampilot_benchmarks._identity import code_identity
+from streampilot_benchmarks._json import digest
+from streampilot_benchmarks.asynctool.__main__ import load_tasks, write
+from streampilot_benchmarks.asynctool.agent import reference_steps
+from streampilot_benchmarks.asynctool.policy import POLICY_VERSION, verify_policy
+from streampilot_benchmarks.asynctool.runner import execute
+from streampilot_benchmarks.benchmarks import ROOT, verify_source
 
 import streampilot
-from streampilot._json import digest
-from streampilot.asynctool.__main__ import load_tasks, write
-from streampilot.asynctool.agent import reference_steps
-from streampilot.asynctool.policy import POLICY_VERSION, verify_policy
-from streampilot.asynctool.runner import execute
-from streampilot.benchmarks import ROOT, verify_source
 
 SOURCE = (ROOT / "asynctool").resolve()
 DATA = SOURCE / "AsyncTool/data/bench/712/bench.json"
@@ -59,6 +60,8 @@ def store(path, data):
 def release(wheel):
     root = Path(streampilot.__file__).resolve().parent.parent
     with ZipFile(wheel) as z:
+        if "streampilot/__init__.py" not in z.namelist():
+            raise ValueError("--wheel must be the StreamPilot SDK wheel")
         for fn in z.namelist():
             if (
                 fn.startswith("streampilot/")
@@ -101,6 +104,7 @@ def initialize(wheel):
         "revision": revision,
         "data_sha256": checksum(DATA),
         "wheel_sha256": release(wheel),
+        "code_sha256": code_identity()["sha256"],
         "transport_sha256": checksum(Path(native.__file__)),
         "collector_sha256": checksum(Path(__file__)),
         "tool_count": len(names),

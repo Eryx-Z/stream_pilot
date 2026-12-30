@@ -5,7 +5,7 @@ import weakref
 from dataclasses import replace
 
 import pytest
-from model_context import records
+from support.model_context import records
 
 from streampilot.agent import Clarification, Incomplete, Receipt, ToolCall, Turn
 from streampilot.agent.context import AppendContext, join_records

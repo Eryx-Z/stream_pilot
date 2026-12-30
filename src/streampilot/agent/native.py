@@ -5,7 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from ._write_policy import offered_write
-from .context import INPUT_RULES, AppendContext
+from .context import INPUT_RULES, PENDING_RULES, AppendContext, wait_rule
 from .protocol import ModelAdapter, Proposal, ToolCall, Turn, checked, freeze
 from .responses import decode_responses
 
@@ -33,6 +33,14 @@ def _function(name: str, description: str, parameters: dict | None) -> dict:
     }
 
 
+def _empty_function(name: str, description: str) -> dict:
+    return _function(
+        name,
+        description,
+        {"type": "object", "properties": {}, "additionalProperties": False},
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class NativeProtocol:
     """Adapt Responses events. Set finish_tool to require an explicit final call."""
@@ -48,9 +56,8 @@ class NativeProtocol:
         instructions: str,
         write: dict[str, str] | None,
     ) -> ModelAdapter:
-        functions = [
-            _function(t["name"], t["description"], t["parameters"]) for t in tools
-        ]
+        reads = [_function(t["name"], t["description"], t["parameters"]) for t in tools]
+        functions = reads.copy()
         read_tools = frozenset(t["name"] for t in tools)
         question, finish = self.question_tool, self.finish_tool
         base = _INSTRUCTIONS
@@ -63,9 +70,6 @@ class NativeProtocol:
                 + " alone with the final answer in the text argument. "
                 "Do not send a standalone assistant message."
             )
-        repeated = [t["name"] for t in tools if t["allow_repeated"]]
-        if repeated:
-            base += "\nTools with allow_repeated=true\n" + freeze(repeated)
         reserved = set(read_tools)
         if write:
             reserved.add(write["name"])
@@ -97,32 +101,42 @@ class NativeProtocol:
                     },
                 )
             )
+        wait = "wait_for_results"
+        suffix = 2
+        while wait in reserved:
+            wait = f"wait_for_results_{suffix}"
+            suffix += 1
+        partial = (
+            _INSTRUCTIONS
+            + PENDING_RULES
+            + "\n"
+            + wait_rule(f'"{wait}"', f'Call "{wait}" alone with empty arguments')
+        )
+        partial_functions = reads + [
+            _empty_function(
+                wait, "Wait only if no remaining read can start now. Call alone."
+            )
+        ]
+        extra = ""
+        repeated = [t["name"] for t in tools if t["allow_repeated"]]
+        if repeated:
+            extra += "\nTools with allow_repeated=true\n" + freeze(repeated)
         if instructions:
-            base += "\nApplication instructions\n" + instructions
+            extra += "\nApplication instructions\n" + instructions
 
         context = AppendContext()
 
         def generate(turn: Turn) -> AsyncIterator[Proposal]:
-            system = base
-            available = deepcopy(functions)
+            system = (partial if turn.pending else base) + extra
+            available = deepcopy(partial_functions if turn.pending else functions)
             if (action := offered_write(turn, write)) is not None:
                 system += (
                     "\nThis goal requires one pre-approved action. When ready, call "
                     + freeze(action["name"])
                     + " alone with empty arguments."
                 )
-                available.append(
-                    _function(
-                        action["name"],
-                        action["description"],
-                        {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": False,
-                        },
-                    )
-                )
-            if turn.write:
+                available.append(_empty_function(action["name"], action["description"]))
+            if turn.write and not turn.pending:
                 system += (
                     "\nThe write is confirmed. Secondary failures do not undo it. "
                     "Use the result to answer the user."
@@ -142,6 +156,7 @@ class NativeProtocol:
                 model(request),
                 question_tool=question,
                 finish_tool=finish,
+                wait_tool=wait if turn.pending else None,
                 read_tools=read_tools,
             )
 

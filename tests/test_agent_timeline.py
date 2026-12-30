@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from model_context import records
+from support.model_context import records
 
 from streampilot.agent import Agent, ReadTool, dump_trace
 from streampilot.replay_view import render_agent

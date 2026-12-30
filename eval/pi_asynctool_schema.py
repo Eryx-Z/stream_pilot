@@ -2,6 +2,8 @@
 
 Run from the repository root with the prepared AsyncTool environment:
 
+    npm --prefix integrations/pi ci --ignore-scripts
+    npm --prefix eval/pi run setup
     PYTHONPATH=src:packages/benchmarks/src runs/benchmarks/asynctool/.venv/bin/python \
         -B eval/pi_asynctool_schema.py > /tmp/pi-asynctool-schema.json
 
@@ -24,12 +26,11 @@ from collections import Counter
 from pathlib import Path
 
 from asynctool_native import functions
+from streampilot_benchmarks.asynctool.__main__ import load_tasks
+from streampilot_benchmarks.asynctool.agent import reference_steps
+from streampilot_benchmarks.benchmarks import ROOT, SOURCES, verify_source
 
-from streampilot.asynctool.__main__ import load_tasks
-from streampilot.asynctool.agent import reference_steps
-from streampilot.benchmarks import ROOT, SOURCES, verify_source
-
-PI = Path(__file__).resolve().parents[1] / "integrations/pi"
+PI = Path(__file__).resolve().parent / "pi"
 
 
 def fixture(task, get_func_content):

@@ -17,10 +17,10 @@ from handoff_study import idle_server
 from protocol_e1 import INSTRUCTIONS
 from stream_benchmark import LIMITS, TIMEOUT, TOOL_SEED, action, catalog, declared
 from stream_trial import checksum, seal, sources
+from streampilot_benchmarks.asynctool.policy import _invocation
 
 from streampilot.agent import Agent, dump_trace
 from streampilot.agent.local import chat_text, options
-from streampilot.asynctool.policy import _invocation
 from streampilot.providers.streaming import QWEN4
 
 ROOT = Path("reports/references")

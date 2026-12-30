@@ -11,8 +11,8 @@ from agent_02 import fingerprint
 from handoff_report import service
 from reference_study import ARMS, cases, group, plan, session
 from stream_trial import checksum, seal
+from streampilot_benchmarks._json import load_object
 
-from streampilot._json import load_object
 from streampilot.agent import replay_trace
 from streampilot.agent.protocol import freeze
 from streampilot.providers.streaming import valid_usage

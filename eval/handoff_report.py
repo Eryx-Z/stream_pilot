@@ -14,8 +14,7 @@ from protocol_e1 import inspect
 from protocol_handoff import CONDITIONS, grade
 from stream_score import adjudicate
 from stream_trial import checksum, seal
-
-from streampilot._json import load_object
+from streampilot_benchmarks._json import load_object
 
 
 def groups(definitions, synthetic):

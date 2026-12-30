@@ -2,23 +2,23 @@
 
 [离线基准](../eval/session_latency.py)在同一个 asyncio 事件循环中运行两个会话。一个会话等待用户改口。另一个会话收齐 20 条回执，在提出接下来的 4 次读取前，安排 5 毫秒后调用前一个会话的 `amend()`。脚本要求 24 次读取全部成功，改口后的会话按新版本交付。
 
-默认两个会话都使用 `ProposalProtocol`。加上 `--protocol jsonl` 可让负载会话走 SDK 默认的 JSONL 协议，测量构造模型输入和解码调用在内的会话耗时。等待改口的会话始终使用 `ProposalProtocol`。
+在项目根目录[安装基准扩展](reproduction.md#按需安装)。默认两个会话都使用 `ProposalProtocol`。加上 `--protocol jsonl` 可让负载会话走 SDK 默认的 JSONL 协议，测量构造模型输入和解码调用在内的会话耗时。等待改口的会话始终使用 `ProposalProtocol`。
 
 ```bash
-uv run --offline --frozen python eval/session_latency.py --protocol jsonl --runs 9
+uv run --project packages/benchmarks --offline --frozen python eval/session_latency.py --protocol jsonl --runs 9
 ```
 
 两种模式都在第二轮模型拿到输入后才设置改口计时器。因此，序列化首批大回执的时间计入 `session_ms`，不计入 `amend_lag_ms`。
 
 ## 对比两个版本
 
-在仓库根目录使用同一个 Python 3.12 开发环境和同一份基准脚本。依次运行，尽量保持机器空闲。下列命令只在临时目录解包旧版 SDK，不会切换分支。
+在仓库根目录使用同一个 Python 3.12 评测环境和同一份基准脚本。依次运行，尽量保持机器空闲。下列命令只在临时目录解包旧版 SDK，不会切换分支。
 
 ```bash
 work=$(mktemp -d)
 git archive 54a4b59 src | tar -x -C "$work"
-PYTHONPATH="$work/src" .venv/bin/python -B eval/session_latency.py --runs 9 > "$work/before.json"
-PYTHONPATH="$PWD/src" .venv/bin/python -B eval/session_latency.py --runs 9 > "$work/after.json"
+PYTHONPATH="$work/src" packages/benchmarks/.venv/bin/python -B eval/session_latency.py --runs 9 > "$work/before.json"
+PYTHONPATH="$PWD/src" packages/benchmarks/.venv/bin/python -B eval/session_latency.py --runs 9 > "$work/after.json"
 diff -u "$work/before.json" "$work/after.json"
 ```
 
@@ -32,7 +32,7 @@ diff -u "$work/before.json" "$work/after.json"
 | `reads_per_s` | 以负载会话耗时中位数折算的每秒读取数 |
 | `peak_bytes` | 另跑一次双会话，用 `tracemalloc` 记录新增 Python 分配峰值，不含预先创建的输入 |
 
-短任务可能在改口回调到期前结束。计时受系统负载和调度顺序影响，建议连续复跑，对照同字节数的字符串结果。基准只使用本地回调，不测网络、模型生成或真实工具耗时。[自动测试](../tests/test_session_latency.py)用虚拟时钟模拟延迟并校验指标计算，不设机器性能门槛。
+短任务可能在改口回调到期前结束。计时受系统负载和调度顺序影响，建议连续复跑，对照同字节数的字符串结果。基准只使用本地回调，不测网络、模型生成或真实工具耗时。[自动测试](../packages/benchmarks/tests/test_session_latency.py)用虚拟时钟模拟延迟并校验指标计算，不设机器性能门槛。
 
 ## ProposalProtocol 的历史复测记录
 

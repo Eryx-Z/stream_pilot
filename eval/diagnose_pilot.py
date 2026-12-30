@@ -8,11 +8,11 @@ from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
-from streampilot.asynctool.agent import reference_steps
-from streampilot.asynctool.compare import _load
-from streampilot.benchmarks import verify_source
-from streampilot.contrast import asynctool
-from streampilot.swe_shift.report import report
+from streampilot_benchmarks.asynctool.agent import reference_steps
+from streampilot_benchmarks.asynctool.compare import _load
+from streampilot_benchmarks.benchmarks import verify_source
+from streampilot_benchmarks.contrast import asynctool
+from streampilot_benchmarks.swe_shift.report import report
 
 ROOT = Path("runs/benchmarks")
 BASE = ROOT / "all-20261218"

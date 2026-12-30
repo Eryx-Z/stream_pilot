@@ -15,10 +15,9 @@ import asynctool_native_run as run
 from asynctool_native_report import check, summary
 from eryx_evidence import counters, server_info
 from guard_outcomes import event_repeats
-
-from streampilot.asynctool.compare import _verify_usage
-from streampilot.asynctool.guard import _EVENTS
-from streampilot.asynctool.policy import verify_policy
+from streampilot_benchmarks.asynctool.compare import _verify_usage
+from streampilot_benchmarks.asynctool.guard import _EVENTS
+from streampilot_benchmarks.asynctool.policy import verify_policy
 
 
 def writes(simple, row):

@@ -11,6 +11,7 @@ from .protocol import (
     Clarification,
     Event,
     Incomplete,
+    PendingRead,
     Receipt,
     ToolCall,
     Turn,
@@ -81,6 +82,7 @@ class Snapshot:
     write: WriteOutcome | None
     previous_receipts: tuple[_Entry, ...]
     read_keys: tuple[ReadKey, ...]
+    pending: tuple[PendingRead, ...]
 
     def view(self, *, incomplete: Incomplete | None = None) -> Turn:
         """Expose fresh JSON containers to each application callback."""
@@ -98,6 +100,9 @@ class Snapshot:
             write,
             incomplete=incomplete,
             previous_receipts=tuple(entry.view() for entry in self.previous_receipts),
+            pending=tuple(
+                PendingRead(p.call_id, capture_call(p.call)()) for p in self.pending
+            ),
         )
 
 
@@ -169,6 +174,7 @@ class History:
         inference_id: str,
         input_seq: int,
         write: WriteOutcome | None,
+        pending: tuple[PendingRead, ...] = (),
     ) -> Snapshot:
         return Snapshot(
             revision,
@@ -181,4 +187,5 @@ class History:
             write,
             tuple(self._previous),
             tuple(self._keys),
+            pending,
         )

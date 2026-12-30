@@ -18,7 +18,7 @@ DEPENDENCIES = {
 ORCHESTRATORS = {"runtime", "session", "AgentRuntime", "Session", "Agent"}
 
 
-def _imports(node, package):
+def _imports(node, package, *, include_types=False):
     if isinstance(node, ast.Import):
         for name in node.names:
             yield node.lineno, name.name
@@ -28,13 +28,18 @@ def _imports(node, package):
             yield node.lineno, f"{base}.{name.name}"
     else:
         children = ast.iter_child_nodes(node)
-        if isinstance(node, ast.If) and ast.unparse(node.test) in (
-            "TYPE_CHECKING",
-            "typing.TYPE_CHECKING",
+        if (
+            not include_types
+            and isinstance(node, ast.If)
+            and ast.unparse(node.test)
+            in (
+                "TYPE_CHECKING",
+                "typing.TYPE_CHECKING",
+            )
         ):
             children = node.orelse
         for child in children:
-            yield from _imports(child, package)
+            yield from _imports(child, package, include_types=include_types)
 
 
 def _allowed(source, name):
@@ -69,3 +74,62 @@ def test_runtime_import_direction(layer):
             if not _allowed(source, name):
                 errors.append(f"{source}:{line} imports {name}")
     assert not errors, "\n".join(errors)
+
+
+# Older distributions shared the SDK's namespace, even within execution/.
+EXPERIMENT_MODULES = {
+    "streampilot_benchmarks",
+    "eval",
+    "reports",
+    "packages.benchmarks",
+    "streampilot._identity",
+    "streampilot.adapters",
+    "streampilot.asynctool",
+    "streampilot.benchmarks",
+    "streampilot.contrast",
+    "streampilot.evaluation",
+    "streampilot.execution.decisions",
+    "streampilot.execution.inbox",
+    "streampilot.ib_shopping",
+    "streampilot.planning",
+    "streampilot.swe_shift",
+}
+
+
+def test_sdk_has_no_experiment_imports_or_probes():
+    errors = []
+    for path in sorted(ROOT.rglob("*.py")):
+        source = path.relative_to(ROOT)
+        package = ".".join(("streampilot", *source.parent.parts))
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+        names = list(_imports(tree, package, include_types=True))
+        # Also catch literal module names in import_module, find_spec and python -m.
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and node.args:
+                func = ast.unparse(node.func).split(".")[-1]
+                if func in {"import_module", "find_spec", "__import__"}:
+                    arg = node.args[0]
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        names.append((node.lineno, resolve_name(arg.value, package)))
+            if isinstance(node, (ast.List, ast.Tuple)):
+                for flag, arg in zip(node.elts, node.elts[1:]):
+                    if (
+                        isinstance(flag, ast.Constant)
+                        and flag.value == "-m"
+                        and isinstance(arg, ast.Constant)
+                        and isinstance(arg.value, str)
+                    ):
+                        names.append((arg.lineno, arg.value))
+        for line, name in names:
+            if name in EXPERIMENT_MODULES or name.startswith(
+                tuple(module + "." for module in EXPERIMENT_MODULES)
+            ):
+                errors.append(f"{source}:{line} references {name}")
+    assert not errors, "\n".join(errors)
+
+
+def test_sdk_metadata_does_not_require_the_experiment_checkout():
+    project = ROOT.parents[1]
+    for name in ("pyproject.toml", "uv.lock"):
+        assert "benchmark" not in (project / name).read_text().lower()
+    assert "extend_path" not in (ROOT / "__init__.py").read_text()

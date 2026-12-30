@@ -26,14 +26,14 @@ from stream_trial import (
     tool_rng,
 )
 from stream_view import render
+from streampilot_benchmarks._json import load_object
+from streampilot_benchmarks.asynctool.agent import reference_steps
+from streampilot_benchmarks.asynctool.policy import _invocation
 from verify_paired import check_timings
 
-from streampilot._json import load_object
 from streampilot.agent import ToolCall, replay_trace
 from streampilot.agent.local import options
-from streampilot.agent.protocol import _parse
-from streampilot.asynctool.agent import reference_steps
-from streampilot.asynctool.policy import _invocation
+from streampilot.agent.protocol import parse_proposal
 from streampilot.providers.streaming import QWEN4, valid_usage
 
 
@@ -57,7 +57,7 @@ def sealed_calls(source, turn, wire, arm):
         if i == len(times) and not turn["eos"]:
             break
         try:
-            proposal = _parse(text)
+            proposal = parse_proposal(text)
         except (TypeError, ValueError):
             # A rejected suffix cannot produce further accepted calls.
             break

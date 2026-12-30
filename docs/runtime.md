@@ -4,7 +4,7 @@
 
 ## 从授权到交付
 
-1. 应用读取服务快照，批准具体的目标、原值、版本和新值。参见[条件更新和模拟收件箱](event-runtime.md#单次授权写入)。
+1. 应用读取服务快照，批准具体的目标、原值、版本和新值。参见[条件更新示例](event-runtime.md#单次授权写入)。
 2. 会话领取一次性许可。旧目标被替换、许可过期或其他写入仍待核对时，协调器拒绝交付。
 3. 协调器先将尝试记为 `POSSIBLE`，提交事务后才调用同步交付函数。返回值或网络异常都不足以证明操作是否生效。
 4. 对账核对服务账本和业务资源快照。只有已确认的 `APPLIED` 可以支撑写入成功的答复。撤回和取消无法逆转已发生的写入。
@@ -15,7 +15,7 @@
 
 核心默认提供 `resource.replaced.v1`。应用可以继承 [Contract](../src/streampilot/execution/contracts.py)，用唯一的版本化名称标识契约。同步方法 `validate(receipt)` 返回 `ReceiptCheck`，可以增加回执要求或报告次要失败。协调器仍会独立核验服务来源、尝试编号、版本和内容。适配器须支持条件写入、操作查询和资源读回。
 
-创建协调器时传入 `Coordinator(path, contracts=(my_contract,))`，只对这个实例生效。登记操作时将同一契约的声明传给 [register](../src/streampilot/execution/conditional.py)。重开日志时也要提供原契约，缺少对应实现时对账返回 `UNSUPPORTED_CONTRACT`，未决操作继续保留。参见[可选收件箱适配器](../packages/benchmarks/src/streampilot/execution/inbox.py)和[独立契约测试](../tests/test_write_contracts.py)。
+创建协调器时传入 `Coordinator(path, contracts=(my_contract,))`，只对这个实例生效。登记操作时将同一契约的声明传给 [register](../src/streampilot/execution/conditional.py)。重开日志时也要提供原契约，缺少对应实现时对账返回 `UNSUPPORTED_CONTRACT`，未决操作继续保留。参见[独立契约测试](../tests/test_write_contracts.py)。
 
 ## 进程重启
 
@@ -33,7 +33,7 @@ for run_id in c.run_ids():
 
 ## 对账次数耗尽或授权过期
 
-一次交付结果不明时，普通对账最多两次。对账一开始就计次，进程重启不会重置次数。两种本地契约的授权有效期均为 180 秒。普通对账返回 `CHECK_LIMIT` 或 `DEADLINE` 后，同一协调器仍会阻止新写入，包括其他资源的写入。
+一次交付结果不明时，普通对账最多两次。对账一开始就计次，进程重启不会重置次数。条件更新的授权有效期为 180 秒。普通对账返回 `CHECK_LIMIT` 或 `DEADLINE` 后，同一协调器仍会阻止新写入，包括其他资源的写入。
 
 **由受信应用发起一次只读核查。** 服务恢复且有新证据时，从上面的未决列表选定原操作和尝试。用新回执或人工核查工单的唯一编号作为 `review_id`。编号用于去重和审计。协调器会重新读取服务账本和资源快照，不接受调用方直接指定结果。
 
@@ -58,4 +58,4 @@ async def review_write(c, run_id, operation_id, attempt_id, service, review_id):
 
 通过 `c.events(run_id)` 查找带 `recovery=True` 的核查记录。核查开始后即使超时或进程退出，同一信号也不能再次启动读取。再次核查要有新的回执或人工核查记录。请勿生成随机编号循环重试。已核实的交付结论与提交版本会保留，后续矛盾回执会触发 `RECEIPT_CONFLICT`。
 
-[故障测试](../tests/test_recovery.py)在交付前后和第二次对账期间强制退出子进程，重开协调器和服务，核对实际投递次数与账本。运行 `uv run --frozen python eval/reliability_matrix.py` 可同时检查会话隔离和写入故障。
+[故障测试](../tests/test_recovery.py)在交付前后和第二次对账期间强制退出子进程，重开协调器和服务，核对实际投递次数与账本。运行 `uv run --frozen pytest -q tests/test_recovery.py` 可复核。

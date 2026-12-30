@@ -219,7 +219,7 @@ def report(folder, sources=False):
         json.loads(line) for line in (folder / "trials.jsonl").read_bytes().splitlines()
     ]
     if sources:
-        pi = Path(__file__).resolve().parents[2] / "integrations/pi"
+        pi = Path(__file__).resolve().parents[1] / "pi"
         for path, digest in manifest["sources"].items():
             check(sha(pi / path) == digest, f"source changed: {path}")
     cases = load_cases()
